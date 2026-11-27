@@ -253,10 +253,10 @@ slimmed to `code` + `purpose` (`_wb_slim_run_python`).
   labelled by its own outcome) never swaps a script's element; it runs on the menu path
   only. Guards: `test_browser_next_script_rows_contract.py`,
   `test_browser_next_sampled_contract.py`.
-- **Vision.** Code mode is never entered for a vision step (entry rule 5). Vision itself
-  has no free-text model while d1 is the pinned vision model: d1 outputs decisions only,
-  and since 2026-11-27 discovery no longer routes vision looks to it (see `oracle.md`
-  "UPDATE 2026-11-27").
+- **Vision.** Code mode is never entered for a vision step (entry rule 5). d1 outputs
+  decisions only, so since 2026-11-27 discovery never routes a vision look to it; the
+  ladder serves looks from the configured Brain (deepseek-v4.1-flash) and keeps the local
+  shared server as the fallback (see `oracle.md` "UPDATE 2026-11-27").
 
 ### 1.8 Flags and state
 

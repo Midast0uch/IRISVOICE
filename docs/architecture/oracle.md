@@ -83,7 +83,15 @@ this block records what changed and is measured.
   `["decisions"]`) is never a chat vision server
   (`provider_catalog.published_image_input`). Since the d1-2B swap every vision
   look had gone to `/v1/chat/completions` on :8082 and got 501 (233 failed looks
-  on 2026-11-20). IRIS has NO free-text vision model now: an owner choice.
+  on 2026-11-20). The ladder brain -> tool -> local shared server now reaches
+  the configured Brain (deepseek-v4.1-flash, which sees): OpenCode's
+  dict/MIME `modalities` are read, every vision request to OpenCode carries
+  `x-opencode-session`, and vision calls leave room for hidden reasoning
+  (commits 4abc8edf, 441d4ed2). Live on a real screenshot: Brain tier 4.1 s,
+  fallback tier 5.6 s, both correct; browser 10/10 twice, `tier=brain`, 0
+  vision errors. d1 keeps reading screenshots NATIVELY for its own decisions
+  (`/v1/systemone` with `images`, ~0.5 s): a decision never waits for a
+  free-text description.
 - **Live gate on 95a26698** (5% sampling, `IRIS_DECISION_ENFORCE=tool_choice,web_intent`):
   coding 8/8, research 8/8, browser 10/10, STANDARDS no regression, 0
   tracebacks, 0 vision 501s.
