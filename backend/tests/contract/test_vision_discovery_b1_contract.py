@@ -322,3 +322,48 @@ def test_the_answer_path_never_pays_a_full_discovery_scan(monkeypatch):
         assert len(scans) == 1, "more than one background re-check at a time"
     finally:
         release.set()
+
+
+def test_opencode_published_mime_modalities_mean_the_model_sees():
+    """OpenCode Zen's real /models entry for deepseek-v4.1-flash (2026-11-27):
+    MIME types in a dict. It was read as "says nothing", so the configured
+    Brain - which names the probe colours and describes a screenshot - was
+    never offered as the vision model."""
+    from backend.agent.inference.provider_catalog import published_image_input
+
+    sees = {"id": "deepseek-v4.1-flash", "modalities": {
+        "input": ["text", "image/jpeg", "image/png", "image/gif", "image/webp"],
+        "output": ["text"]}}
+    blind = {"id": "deepseek-v4-pro", "modalities": {"input": ["text"], "output": ["text"]}}
+    assert published_image_input(sees) is True
+    assert published_image_input(blind) is False
+
+
+def test_a_direct_vision_call_to_opencode_carries_its_session_and_reasoning_room(monkeypatch):
+    """OpenCode Zen answers 400 MissingSessionID without `x-opencode-session`,
+    and deepseek spends 45-747 hidden reasoning tokens before an answer: the
+    old 128-token cap came back empty (2026-11-27)."""
+    from backend.agent.inference.provider import ProviderInstance, ProviderKind
+    from backend.agent.inference.router import _DirectVisionClient
+
+    posted: list = []
+
+    class _R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": "Red, blue."}}]}
+
+    def _post(url, *, json, headers=None, timeout=None):
+        posted.append((json, headers or {}))
+        return _R()
+
+    monkeypatch.setattr(httpx, "post", _post)
+    inst = ProviderInstance(id="opencodego", label="OpenCode Go", kind=ProviderKind.API,
+                            model="deepseek-v4.1-flash",
+                            api_base_url="https://opencode.ai/zen/go/v1", api_key="k")
+    assert _DirectVisionClient(inst)._call(b"\x89PNG", "colours?", max_tokens=128) == "Red, blue."
+    body, headers = posted[0]
+    assert headers.get("x-opencode-session")
+    assert body["max_tokens"] >= 1024

@@ -1635,6 +1635,9 @@ class InferenceRouter:
 # ---------------------------------------------------------------------------
 
 
+_VISION_MIN_TOKENS = 2048
+
+
 class _DirectVisionClient:
     """Tier 1/2 vision client: serves a vision request via the ALREADY-bound
     brain/tool provider — the same OpenAI vision chat-completion shape and
@@ -1679,6 +1682,13 @@ class _DirectVisionClient:
             headers = {}
             if self._api_key:
                 headers["Authorization"] = f"Bearer {self._api_key}"
+            # OpenCode Zen refuses a call without `x-opencode-session` (400
+            # MissingSessionID, measured on a vision call 2026-11-27); reuse the
+            # transport's one id per process, as every chat call does.
+            if self._id == "opencodego" or "opencode.ai" in self._base_url:
+                from .transport import _OPENCODE_SESSION_ID
+
+                headers["x-opencode-session"] = _OPENCODE_SESSION_ID
             payload = {
                 "model": self._model,
                 "messages": [
@@ -1694,7 +1704,10 @@ class _DirectVisionClient:
                     }
                 ],
                 "temperature": 0.1,
-                "max_tokens": max_tokens,
+                # a reasoning model spends hidden tokens BEFORE the answer
+                # (deepseek-v4.1-flash: 45 on the probe, 747 on a screenshot);
+                # the old 128 cap returned an empty answer. Room for both.
+                "max_tokens": max(int(max_tokens), _VISION_MIN_TOKENS),
             }
             response = httpx.post(
                 f"{self._base_url}/chat/completions",

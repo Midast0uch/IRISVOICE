@@ -378,6 +378,18 @@ def published_image_input(entry) -> Optional[bool]:
                 return False
         if isinstance(arch, dict) and isinstance(arch.get("input_modalities"), list):
             return "image" in [str(m).lower() for m in arch["input_modalities"]]
+        # OpenCode Zen publishes {"modalities": {"input": ["text", "image/png",
+        # ...], "output": ["text"]}} - MIME types in a dict. Read as "says
+        # nothing" until 2026-11-27, so the configured deepseek-v4.1-flash
+        # (which sees: named the probe colours, described a screenshot) was
+        # never offered as the vision model.
+        mods = entry.get("modalities")
+        if isinstance(mods, dict) and isinstance(mods.get("input"), list):
+            out = mods.get("output")
+            if isinstance(out, list) and "text" not in [str(m).lower() for m in out]:
+                return False
+            return any(str(m).lower() == "image" or str(m).lower().startswith("image/")
+                       for m in mods["input"])
         for key in ("input_modalities", "modalities"):
             if isinstance(entry.get(key), list):
                 return "image" in [str(m).lower() for m in entry[key]]
