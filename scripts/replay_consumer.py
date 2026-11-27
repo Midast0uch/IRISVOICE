@@ -82,10 +82,24 @@ def bool_reference(d: dict):
     acting "no" could never score right, and rows labelled ONLY by an outside
     label were dropped."""
     if d.get("outside_label") is not None:
-        return bool(d["outside_label"])
+        return _as_bool(d["outside_label"])
     if d.get("brain_bool") is not None:
-        return bool(d["brain_bool"])
+        return _as_bool(d["brain_bool"])
     return None
+
+
+def _as_bool(v):
+    """A label as a bool. web_intent stores the STRING "yes"/"no" (explorer
+    resolve_web_intent_turn), and bool("no") is True: MEASURED 2026-11-27, the
+    replay scored every web_intent row against "web needed" (accuracy 0.085,
+    AUROC 0.092, inverted) while the fresh picks matched 400/400."""
+    if isinstance(v, str):
+        s = v.strip().lower()
+        if s in ("yes", "true", "1"):
+            return True
+        if s in ("no", "false", "0", ""):
+            return False
+    return bool(v)
 
 
 def load_rows(consumer: str, limit: int, stamps=None, engine: str = SOURCE_ENGINE):
@@ -114,6 +128,17 @@ def load_rows(consumer: str, limit: int, stamps=None, engine: str = SOURCE_ENGIN
         _cands = d.get("candidates")
         menu = ([x["name"] for x in _cands if isinstance(x, dict)]
                 if isinstance(_cands, list) else list(declaration_text(consumer) or {}))
+        # A row that stores its FULL option list with the option text (the
+        # browser_next element labels, 2026-11-27) replays that menu: the
+        # top-8 candidates alone ask a shorter question with bare ids
+        # (measured fidelity 111/400).
+        _opts = d.get("options")
+        opt_text = None
+        if isinstance(_opts, list) and _opts:
+            opt_text = {str(o[0]): str(o[1]) for o in _opts
+                        if isinstance(o, (list, tuple)) and len(o) == 2}
+            if opt_text:
+                menu = list(opt_text)
         ref = d.get("brain_choice")
         mode = "choice"
         if not state:
@@ -139,6 +164,12 @@ def load_rows(consumer: str, limit: int, stamps=None, engine: str = SOURCE_ENGIN
                      "stamp": d.get("criteria_version"), "ts": ts,
                      "confidence": d.get("confidence"), "chosen": d.get("chosen"),
                      "outside_label": d.get("outside_label"),
+                     # the answer key (oracle_swap_test.py, 2026-11-27) keeps
+                     # where the truth came from and whether the called tool
+                     # worked, so a parity row is never read as an outcome row
+                     "label_source": d.get("label_source"),
+                     "brain_ok": d.get("brain_ok"),
+                     "option_text": opt_text,
                      # the bar's fold group and trivial-rule key (2026-11-10):
                      # without them the replay verdict skipped grouped folds
                      # and clause 3b, so it read more optimistic than the bar
@@ -317,7 +348,10 @@ def _run(variant: str, consumer: str, rows, backend: D1Backend, live: dict, cust
             frame = OracleState(job=job.name, fields=tuple(job.fields), text=state_text,
                                 budget_ids=job.budget_ids,
                                 option_criteria=tuple(
-                                    (n, option_text(variant, n, live, custom)) for n in r["menu"]))
+                                    (n, option_text(variant, n,
+                                                    {**live, **(r.get("option_text") or {})},
+                                                    custom))
+                                    for n in r["menu"]))
         ds = backend.decide(consumer, r["menu"], frame, instruction=instruction or None)
         if ds is None:
             continue
@@ -361,7 +395,10 @@ def _meta(r, probability=None, reference=None) -> dict:
     (the fit never blends an outcome curve with a parity curve)."""
     return {"group": r.get("group"), "rule_key": r.get("rule_key"),
             "probability": probability, "reference": reference,
-            "outside": r.get("outside_label") is not None}
+            "outside": r.get("outside_label") is not None,
+            # the recorded pick and the answer-key row id: the swap test reads
+            # fidelity and the held-out split per row (2026-11-27)
+            "recorded": r.get("chosen"), "key_id": r.get("key_id")}
 
 
 def report(variant: str, res):
@@ -416,25 +453,12 @@ def bar_verdict(consumer: str, res) -> None:
     if not res:
         return
     try:
-        from backend.agent.consumer_bar import ACTING_ANSWER, ACTING_ENFORCED, derive_status
-        from scripts.fit_oracle_calibration import fit_consumer
+        status, gap, honest = bar_fit(consumer, res)
     except Exception as exc:  # noqa: BLE001 - the quick numbers above still stand
         print(f"   BAR: unavailable ({exc!r})")
         return
-    rows = []
-    for x in res:
-        m = x[4] if len(x) > 4 else {}
-        rows.append({"confidence": x[0], "correct": bool(x[1]), "chosen": x[2],
-                     "group": m.get("group"), "rule_key": m.get("rule_key"),
-                     "probability": m.get("probability"),
-                     "reference": m.get("reference"),
-                     "outside_label": bool(x[1]) if m.get("outside") else None})
-    honest = fit_consumer(rows, acting=ACTING_ANSWER.get(consumer), consumer_id=consumer)
-    if consumer in ACTING_ENFORCED:
-        honest["acting_required"] = True
     oof = honest.get("oof") or {}
-    status, gap = derive_status(len(rows), float(oof.get("precision_at_t") or 0.0),
-                                oof.get("ece"), honest=honest)
+    from backend.agent.consumer_bar import ACTING_ANSWER
 
     def _f(v):
         return f"{v:.4f}" if isinstance(v, (int, float)) else str(v)
@@ -450,6 +474,29 @@ def bar_verdict(consumer: str, res) -> None:
     if acting:
         print(f"        acting({ACTING_ANSWER.get(consumer)}): "
               + " ".join(f"{k}={_f(v)}" for k, v in sorted(acting.items())))
+
+
+def bar_fit(consumer: str, res):
+    """(status, gap, fit) of the bar on replayed results - the numbers
+    bar_verdict prints, returned for the swap test (2026-11-27)."""
+    from backend.agent.consumer_bar import ACTING_ANSWER, ACTING_ENFORCED, derive_status
+    from scripts.fit_oracle_calibration import fit_consumer
+
+    rows = []
+    for x in res:
+        m = x[4] if len(x) > 4 else {}
+        rows.append({"confidence": x[0], "correct": bool(x[1]), "chosen": x[2],
+                     "group": m.get("group"), "rule_key": m.get("rule_key"),
+                     "probability": m.get("probability"),
+                     "reference": m.get("reference"),
+                     "outside_label": bool(x[1]) if m.get("outside") else None})
+    honest = fit_consumer(rows, acting=ACTING_ANSWER.get(consumer), consumer_id=consumer)
+    if consumer in ACTING_ENFORCED:
+        honest["acting_required"] = True
+    oof = honest.get("oof") or {}
+    status, gap = derive_status(len(rows), float(oof.get("precision_at_t") or 0.0),
+                                oof.get("ece"), honest=honest)
+    return status, gap, honest
 
 
 def main() -> int:

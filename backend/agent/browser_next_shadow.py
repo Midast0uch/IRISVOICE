@@ -147,10 +147,24 @@ def _browser_input_key(state: str) -> str:
         return ""
 
 
+_OPTIONS_MAX = 120      # = decision_engine.OPTION_CEILING
+_OPTION_TEXT_MAX = 120  # = decision_backend_d1._OPTION_TEXT_CAP (what d1 reads)
+
+
+def row_options(elements) -> list:
+    """The FULL option list with the text d1 read ([[id, label], ...]), so a
+    replay asks the live question (2026-11-27: the row kept only the top-8 ids
+    and no labels - an answer-key replay reproduced 111 of 400 picks).
+    Bounded: <= 120 options of <= 120 chars."""
+    return [[str(eid), str(label or "")[:_OPTION_TEXT_MAX]]
+            for eid, label in list(elements)[:_OPTIONS_MAX]]
+
+
 def shadow_row(ds: Any, brain_choice: str, action: str,
                scope: Optional[Dict[str, str]] = None,
                state: str = "", brain_ok: Optional[bool] = None,
-               input_key: Optional[str] = None) -> Optional[dict]:
+               input_key: Optional[str] = None,
+               options: Optional[list] = None) -> Optional[dict]:
     """The row for one element judgment, or None (no score, no row)."""
     if ds is None:
         return None
@@ -177,6 +191,8 @@ def shadow_row(ds: Any, brain_choice: str, action: str,
         "state": (state or "")[:2000],
         "brain_ok": brain_ok,
     }
+    if options:
+        row["options"] = options
     if input_key:
         # The report's honest dedupe key (docs/architecture/oracle.md 6.1
         # rule 1): a row counts once per distinct INPUT.
@@ -224,13 +240,25 @@ def sampled_pick(
         ds = score(frame, ids, engine)
         if ds is None or str(ds.chosen) not in ids:
             return None
+        try:
+            from backend.agent.decision_engine import job_input
+
+            state = job_input(BROWSER_NEXT_CONSUMER, frame).text
+        except Exception:  # noqa: BLE001 - a replay key never blocks a row
+            state = ""
         row = sampled_row(
             BROWSER_NEXT_CONSUMER, str(ds.chosen), float(ds.confidence),
             engine_latency_ms=ds.engine_latency_ms, brain_choice=target,
             # its own cohort, never pooled with the parity rows
             criteria_version="browser_next/outcome-v1", n_options=len(ids),
             # unscored until the verdict arrives, never "right" by default
-            label_source="outcome", **scope)
+            label_source="outcome",
+            # the question d1 read (2026-11-27): the outcome rows are the
+            # honest label, and without state + options none could be replayed
+            state=state[:2000], options=row_options(elements),
+            candidates=[{"name": c.name, "prob": round(c.prob, 4)}
+                        for c in sorted(ds.distribution or (), key=lambda c: -c.prob)[:_ROW_TOP]],
+            input_key=_browser_input_key(state), **scope)
         from backend.agent import turn_verdict_label as _tvl
 
         if not _tvl.defer(row, emit_row):
@@ -290,7 +318,8 @@ def record_browser_next(
     def _job() -> None:
         row = shadow_row(score(frame, ids, engine), target, action, scope,
                          state=state, brain_ok=brain_ok,
-                         input_key=_browser_input_key(state))
+                         input_key=_browser_input_key(state),
+                         options=row_options(elements))
         if row is not None and via:
             row["via"] = str(via)
         emit_row(row, conversation_id)

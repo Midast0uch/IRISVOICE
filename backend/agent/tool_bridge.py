@@ -85,7 +85,10 @@ _DECISION_META_EXTRA = {
     "repair_route": ("attempt", "error_type", "check_error", "failure_rows", "rule_choice"),
     # Round 6 C4: a browser_next row from a Workbench script carries via="run_python"
     # (calibration can split script clicks from menu clicks).
-    "browser_next": ("via",),
+    "browser_next": ("via",
+                     # the full option list with its text (2026-11-27): a
+                     # replay / answer key asks the live question only with it
+                     "options"),
 }
 
 

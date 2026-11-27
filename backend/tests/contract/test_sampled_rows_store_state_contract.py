@@ -11,10 +11,15 @@ import re
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parents[3]
+# Re-pinned 2026-11-27: the kernel split moved the route_v2 writer to
+# kernel/planning.py and the der_loop / tool_decision writers are gone, so the
+# old list found one call and failed "the sampled writers moved". The
+# browser_next sampled writer (browser_next_shadow.sampled_pick) stores its
+# question from 2026-11-27 and is pinned here too.
 _SITES = (
-    "backend/agent/der_loop.py",
-    "backend/agent/tool_decision.py",
+    "backend/agent/kernel/planning.py",
     "backend/agent/tools/browser_tools.py",
+    "backend/agent/browser_next_shadow.py",
 )
 
 

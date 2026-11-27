@@ -30,6 +30,16 @@ def test_the_label_is_the_outside_label_first():
     assert rc.bool_reference({}) is None
 
 
+def test_a_string_label_is_read_as_its_answer():
+    """web_intent stores the STRING "yes"/"no" as its outcome label. bool("no")
+    is True, so the replay scored every web_intent row against "web needed"
+    (2026-11-27: accuracy 0.085, AUROC 0.092 on 400 key rows whose fresh picks
+    matched 400/400)."""
+    assert rc.bool_reference({"outside_label": "no"}) is False
+    assert rc.bool_reference({"outside_label": "yes"}) is True
+    assert rc.bool_reference({"outside_label": None, "brain_bool": "no"}) is False
+
+
 def test_a_variant_really_changes_the_yes_no_criteria():
     # 2026-11-10: the examples were needs_action/depth_met (retired);
     # tool_approval/done are declared yes/no consumers of the same kind.

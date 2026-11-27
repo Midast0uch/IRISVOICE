@@ -91,7 +91,11 @@ def test_without_scope_or_via_the_row_is_unchanged(monkeypatch):
     assert set(row) == {
         "consumer_id", "job", "chosen", "confidence", "candidates", "n_options",
         "engine_latency_ms", "brain_choice", "action", "shadow", "criteria_version",
-        "state", "brain_ok", "input_key", "turn_id", "step_id"}
+        "state", "brain_ok", "input_key", "turn_id", "step_id",
+        # 2026-11-27 (owner plan: answer key + swap test): the full option
+        # list with the label text d1 read, so a replay asks the live question
+        "options"}
+    assert row["options"] == bn.row_options(bn.parse_page(PAGE)[1])
     assert row["state"] == state[:2000] and row["brain_ok"] is None
     assert row["brain_choice"] == "2" and row["action"] == "click"
 
