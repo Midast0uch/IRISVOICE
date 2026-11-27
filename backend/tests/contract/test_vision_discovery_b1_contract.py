@@ -367,3 +367,25 @@ def test_a_direct_vision_call_to_opencode_carries_its_session_and_reasoning_room
     body, headers = posted[0]
     assert headers.get("x-opencode-session")
     assert body["max_tokens"] >= 1024
+
+
+def test_every_vision_request_to_opencode_carries_its_session(monkeypatch):
+    """The fallback ladder can also reach OpenCode Zen (discovery finds it by
+    its published image input): the probe and the borrowed-server call must
+    carry `x-opencode-session` too, or they get 400 MissingSessionID
+    (measured live 2026-11-27 on the fallback tier)."""
+    seen: list = []
+    server = _Server(["deepseek-v4.1-flash"], sees=("deepseek-v4.1-flash",))
+    _real_post = server.post
+
+    def _post(url, json=None, timeout=1.0, headers=None):
+        seen.append(headers or {})
+        return _real_post(url, json=json, timeout=timeout, headers=headers)
+
+    monkeypatch.setattr(httpx, "get", server.get)
+    monkeypatch.setattr(httpx, "post", _post)
+    assert vl._model_is_multimodal(
+        "https://opencode.ai/zen/go/v1", "deepseek-v4.1-flash",
+        vl._vision_headers("https://opencode.ai/zen/go/v1", "k"), 5.0)
+    assert seen and seen[0].get("x-opencode-session")
+    assert vl._vision_headers("http://127.0.0.1:8082/v1", None) is None

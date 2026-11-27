@@ -137,6 +137,21 @@ def _reset_reused_vision_server() -> None:
     _reused_vision_model = None
 
 
+def _vision_headers(url: str, auth: Optional[str]) -> Optional[dict]:
+    """Request headers for a vision endpoint: the credential, and OpenCode
+    Zen's `x-opencode-session` (it answers 400 MissingSessionID without it;
+    measured on a vision call 2026-11-27) - the transport's one id per process."""
+    h = {"Authorization": f"Bearer {auth}"} if auth else {}
+    if "opencode.ai" in str(url or ""):
+        from backend.agent.inference.transport import _OPENCODE_SESSION_ID
+
+        h["x-opencode-session"] = _OPENCODE_SESSION_ID
+    return h or None
+
+
+_VISION_MIN_TOKENS = 2048
+
+
 def _normalise_vision_base_url(url: str) -> str:
     """OpenAI-compatible servers expose their API under `/v1`. The IRIS-owned
     `base_url` already ends in `/v1`; user-configured endpoints (e.g.
@@ -289,7 +304,7 @@ def _probe_vision_capability(
     Published metadata decides before any image is sent: an entry that states
     its input modalities (OpenRouter `architecture.input_modalities`, a
     `capabilities` list) is trusted - image -> capable, no image -> skipped."""
-    _headers = {"Authorization": f"Bearer {auth}"} if auth else None
+    _headers = _vision_headers(base_url, auth)
     try:
         import httpx
 
@@ -387,9 +402,10 @@ def _model_is_multimodal(
                         ],
                     }
                 ],
-                # Headroom for a short answer; a model that hides reasoning
-                # first may still run out - that reads as "cannot see".
-                "max_tokens": 64,
+                # Headroom for a short answer AND the hidden reasoning a model
+                # spends first (deepseek-v4.1-flash: 45 + 6 tokens on this
+                # probe, 2026-11-27; 64 left it on the edge of "cannot see").
+                "max_tokens": 256,
                 "temperature": 0,
             },
             timeout=timeout,
@@ -955,7 +971,7 @@ def _ensure_vision_server_running(base_url: str = "") -> bool:
         try:
             import httpx
             _auth = _active_vision_auth()
-            _headers = {"Authorization": f"Bearer {_auth}"} if _auth else None
+            _headers = _vision_headers(_active, _auth)
             r = httpx.get(f"{_active}/models", headers=_headers, timeout=1.0)
             if r.status_code == 200:
                 return True
@@ -1067,13 +1083,15 @@ class LFMVLProvider:
             import httpx
 
             img_b64 = _img_to_base64(img_bytes)
-            tokens = max_tokens or self.config.image_max_tokens
+            # a reasoning model on a borrowed endpoint spends hidden tokens
+            # before the answer (deepseek: 45-747 on an image, 2026-11-27)
+            tokens = max(int(max_tokens or self.config.image_max_tokens), _VISION_MIN_TOKENS)
 
             # Route to the server discovery selected; it is a shared/borrowed
             # server, never one we own or may restart.
             _base = _active_vision_base_url(self.config.base_url)
             _auth = _active_vision_auth()
-            _req_headers = {"Authorization": f"Bearer {_auth}"} if _auth else None
+            _req_headers = _vision_headers(_base, _auth)
 
             payload = {
                 # For the borrowed server the model id MUST be the real one —
@@ -1137,7 +1155,7 @@ class LFMVLProvider:
             import httpx
 
             _auth = _active_vision_auth()
-            _headers = {"Authorization": f"Bearer {_auth}"} if _auth else None
+            _headers = _vision_headers(_base, _auth)
             response = httpx.get(
                 f"{_base}/models",
                 headers=_headers,
