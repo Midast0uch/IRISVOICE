@@ -61,7 +61,9 @@ JOBS = {
     "tool_choice": {"stamps": ["tc-decide-v9", "tc-frame-v10"], "limit": 800},
     "route_v2": {"stamps": ["route_v2/binary-v1", "route_v2/outcome-v1"], "limit": 400},
     "web_intent": {"stamps": ["web_intent/v3"], "limit": 400},
-    "browser_next": {"stamps": ["browser_next/v1", "browser_next/outcome-v1"], "limit": 400},
+    # outcome-v1 labelled a failed forced click by the turn verdict alone
+    # (wrong); only v2 rows carry the click's own outcome (2026-11-27)
+    "browser_next": {"stamps": ["browser_next/v1", "browser_next/outcome-v2"], "limit": 400},
 }
 HELDOUT_SHARE = 0.2
 SPARE_PORT = 8093

@@ -256,8 +256,11 @@ def sampled_pick(
         row = sampled_row(
             BROWSER_NEXT_CONSUMER, str(ds.chosen), float(ds.confidence),
             engine_latency_ms=ds.engine_latency_ms, brain_choice=target,
-            # its own cohort, never pooled with the parity rows
-            criteria_version="browser_next/outcome-v1", n_options=len(ids),
+            # its own cohort, never pooled with the parity rows. v2
+            # (2026-11-27): a failed forced click is labelled wrong by its own
+            # outcome (settle_sampled_click); v1 rows labelled it by the turn
+            # verdict alone, so they never blend with v2.
+            criteria_version="browser_next/outcome-v2", n_options=len(ids),
             # unscored until the verdict arrives, never "right" by default
             label_source="outcome",
             # the question d1 read (2026-11-27): the outcome rows are the
