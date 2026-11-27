@@ -65,6 +65,10 @@ _CAPABILITY_TTL_S = 300.0
 # router mode: a few), but an Ollama-style catalog lists every pulled model and
 # answers each probe by LOADING it. Bound the image round trips per endpoint.
 _LOCAL_PROBE_CAP = 4
+# The last FULL discovery verdict (endpoint or None, monotonic stamp), for the
+# answer path (discovered_vision_server_now). Cleared with the capability cache.
+_DISCOVERY_LAST: Optional[Tuple[Optional[str], float]] = None
+_DISCOVERY_REFRESH = threading.Lock()
 
 # Reuse state: set when discovery selects a borrowed server. _call()/health_check()
 # consult these so vision traffic is actually routed to the borrowed server.
@@ -120,7 +124,9 @@ def clear_vision_capability_cache() -> None:
     """Drop cached capability verdicts AND any active reuse selection.
 
     Used by tests between cases and to force re-discovery."""
+    global _DISCOVERY_LAST
     _VISION_CAPABILITY_CACHE.clear()
+    _DISCOVERY_LAST = None
     _reset_reused_vision_server()
 
 
@@ -439,8 +445,46 @@ def _discover_reusable_vision_server(base_url: str) -> Optional[str]:
     routes vision traffic to the borrowed server. Runs OUTSIDE the spawn lock;
     never spawns, never raises.
     """
+    global _DISCOVERY_LAST
     if os.environ.get("IRIS_VISION_REUSE_ENABLED", "1").lower() in ("0", "false", "no"):
         return None
+    _found = _discover_scan(base_url)
+    _DISCOVERY_LAST = (_found, time.monotonic())
+    return _found
+
+
+def discovered_vision_server_now(base_url: str = "") -> Optional[str]:
+    """Discovery for the ANSWER PATH (the router's tier 3, inside a turn).
+
+    A full discovery probes every candidate: measured 2026-11-27, ~26 s with
+    nothing multimodal up (the Ollama port alone 16.8 s). While d1 was taken
+    for a vision server that cost was hidden; with no vision server it would
+    land inside a turn every _CAPABILITY_TTL_S. So: a server already selected
+    is returned at once; a "none" verdict is returned at once and, when older
+    than the TTL, re-checked on ONE background thread. Only a process that
+    never discovered (the boot warm-up normally has) scans inline."""
+    if _reused_vision_base_url:
+        return _reused_vision_base_url
+    last = _DISCOVERY_LAST
+    if last is None or last[0] is not None:
+        # never discovered, or the server it found has since been dropped
+        # (the selection is gone): find out now
+        return _discover_reusable_vision_server(base_url)
+    found, at = last
+    if time.monotonic() - at >= _CAPABILITY_TTL_S and _DISCOVERY_REFRESH.acquire(blocking=False):
+        def _refresh():
+            try:
+                _discover_reusable_vision_server(base_url)
+            except Exception as exc:  # noqa: BLE001 - a refresh never raises
+                logger.debug("[LFMVLProvider] background re-discovery failed: %r", exc)
+            finally:
+                _DISCOVERY_REFRESH.release()
+
+        threading.Thread(target=_refresh, daemon=True, name="vision-rediscover").start()
+    return found
+
+
+def _discover_scan(base_url: str) -> Optional[str]:
     for _cand, _cred, _vm in _candidate_vision_specs(base_url):
         try:
             _secret = _fetch_provider_secret(_cred)
@@ -721,7 +765,9 @@ def _maybe_autoprovision_vision_server() -> bool:
             # The capability cache may hold a stale NEGATIVE probe for this
             # endpoint from the pre-load world — drop it so discovery re-proves
             # the fresh server instead of reusing "not multimodal: measured".
+            global _DISCOVERY_LAST
             _VISION_CAPABILITY_CACHE.clear()
+            _DISCOVERY_LAST = None
             logger.info("[LFMVLProvider] autoload complete: %s", model_path)
             return True
         return False

@@ -245,6 +245,18 @@ slimmed to `code` + `purpose` (`_wb_slim_run_python`).
 - **Oracle.** `tool_choice` asks nothing inside code. One shadow consumer `repair_route`
   (REPAIR / ESCALATE) is asked at each failed check via `on_check` and the repair tracker;
   it stays shadow until the Oracle bar (rows >= 100, precision >= 0.90, ECE <= 0.05).
+  A script's `tools.browser_act(element_id=...)` writes one `browser_next` shadow row per
+  click (`record_browser_next`, `via="run_python"`). From 2026-11-27 that row also stores
+  `options` - every element id with the label text d1 read (<= 120 x 120 chars) - so the
+  Oracle answer key (`scripts/oracle_swap_test.py`) can replay it. The code-mode context
+  has no `on_call` hook, so the sampled rung (`browser_next/outcome-v2`, a forced click
+  labelled by its own outcome) never swaps a script's element; it runs on the menu path
+  only. Guards: `test_browser_next_script_rows_contract.py`,
+  `test_browser_next_sampled_contract.py`.
+- **Vision.** Code mode is never entered for a vision step (entry rule 5). Vision itself
+  has no free-text model while d1 is the pinned vision model: d1 outputs decisions only,
+  and since 2026-11-27 discovery no longer routes vision looks to it (see `oracle.md`
+  "UPDATE 2026-11-27").
 
 ### 1.8 Flags and state
 

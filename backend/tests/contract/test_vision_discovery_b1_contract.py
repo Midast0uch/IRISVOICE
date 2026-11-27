@@ -292,3 +292,33 @@ def test_v9_published_image_input_makes_an_api_model_see(monkeypatch):
     assert supports_vision(_inst("qwen/qwen3-vl-30b")) is True
     assert supports_vision(_inst("poolside/laguna-xs-2.1:free")) is False
     assert supports_vision(_inst("never-published")) is False
+
+
+def test_the_answer_path_never_pays_a_full_discovery_scan(monkeypatch):
+    """With no vision server up a full discovery probes every candidate
+    (~26 s measured 2026-11-27, the Ollama port alone 16.8 s). Inside a turn
+    the router reads the LAST verdict at once; a stale "none" is re-checked on
+    ONE background thread, never inline."""
+    import threading
+    import time as _time
+
+    started, release = threading.Event(), threading.Event()
+    scans: list = []
+
+    def _slow_scan(base_url=""):
+        scans.append(base_url)
+        started.set()
+        release.wait(10)  # stands for the 26 s scan
+        return None
+
+    monkeypatch.setattr(vl, "_discover_scan", _slow_scan)
+    monkeypatch.setattr(vl, "_DISCOVERY_LAST", (None, _time.monotonic() - 10_000.0))
+    try:
+        t0 = _time.monotonic()
+        assert vl.discovered_vision_server_now("") is None
+        assert vl.discovered_vision_server_now("") is None
+        assert _time.monotonic() - t0 < 1.0, "a turn waited for the discovery scan"
+        assert started.wait(5), "the stale verdict was never re-checked"
+        assert len(scans) == 1, "more than one background re-check at a time"
+    finally:
+        release.set()

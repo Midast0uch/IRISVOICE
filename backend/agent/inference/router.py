@@ -978,12 +978,14 @@ class InferenceRouter:
         try:
             from backend.tools.vision_provider import (
                 VisionModelUnavailable,
-                _discover_reusable_vision_server,
+                discovered_vision_server_now,
                 vision_autoload_possible,
             )
 
             requires_load = False
-            if _discover_reusable_vision_server("") is None:
+            # the answer path never pays a full discovery scan (~26 s with no
+            # vision server up, 2026-11-27): the last verdict, refreshed off it
+            if discovered_vision_server_now("") is None:
                 if not vision_autoload_possible():
                     raise VisionModelUnavailable(
                         "vision-single-server: no shared multimodal server is "

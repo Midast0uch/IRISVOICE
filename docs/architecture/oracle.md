@@ -50,6 +50,51 @@ reproduces (re-measured: 16/50). Both sent work in the wrong direction. Rules:
 
 ---
 
+## UPDATE 2026-11-27 - answer key + swap test; label fixes (read before H.1)
+
+Owner direction (2026-11-27): the Oracle SORTS and PICKS from what is in its
+input (tool choice, browser control); it does not predict outcomes. The full
+rewrite of this file waits for the validity bar in MCM pin `pin_b570581ed0a4`;
+this block records what changed and is measured.
+
+- **Swap test** (`scripts/oracle_swap_test.py`): `build` freezes an answer key per
+  job (`data/oracle_key/`, git-ignored: it holds recorded question text); `run
+  --serve <gguf> --mmproj <proj>` asks every key row through the live question
+  path on a private server (:8093) and prints a card per job; `--baseline` gives
+  HOLDS / LOSES. A model swap is one offline run (~50 s), not live traffic.
+  Baseline `data/oracle_key/results/baseline-d1-2b.json` (key from
+  `d1-2b-q4_k_m+systemone`, fidelity 100% on every job): tool_choice action
+  class 0.941 (253 rows; bar enforced on the replay); web_intent 0.980 (400
+  outcome rows; enforced, waiver); route_v2 outcome 0.839 (149 rows; OOF AUROC
+  0.611, shadow); browser_next 9 faithful rows (all right).
+- **Replay label fixes** (`scripts/replay_consumer.py`; every replay number
+  before 2026-11-27 for these consumers was wrong): web_intent's string label
+  "no" read as True (accuracy 0.085 -> 0.980); a sampled choice row's
+  "turn_fail" read as right (route_v2 149/149 -> 0.839); tool_choice decided
+  rows replayed as yes/no (now scored by action class with the class margin).
+- **browser_next rows** store the full option list with the label text d1 read
+  (`options`); sampled clicks now stamp `browser_next/outcome-v2`: a forced
+  click that FAILED is labelled wrong at once (`settle_sampled_click`), and an
+  element that failed as a forced click is never forced again on that node.
+  outcome-v1 labelled failed clicks by the turn verdict alone (OOF AUROC 0.147).
+- **H.4.2 fixed**: the TTS respawn runs on a `tts-respawn` thread; the speech
+  lane and `_synthesis_lock` no longer wait for the model load.
+- **Vision**: a model whose published output has no text (d1: output
+  `["decisions"]`) is never a chat vision server
+  (`provider_catalog.published_image_input`). Since the d1-2B swap every vision
+  look had gone to `/v1/chat/completions` on :8082 and got 501 (233 failed looks
+  on 2026-11-20). IRIS has NO free-text vision model now: an owner choice.
+- **Live gate on 95a26698** (5% sampling, `IRIS_DECISION_ENFORCE=tool_choice,web_intent`):
+  coding 8/8, research 8/8, browser 10/10, STANDARDS no regression, 0
+  tracebacks, 0 vision 501s.
+- **Scoped report 2026-11-27** (outcome stamps): browser_next outcome-v1 97 distinct
+  (90/7, OOF AUROC 0.147 - mislabelled, superseded by v2); click_safety
+  outcome-v1 87 (70/17, OOF AUROC 0.409); route_v2 outcome-v1 171 (141/30, OOF
+  AUROC 0.592). click_safety and route_v2 are viable sort jobs whose LABEL (the
+  turn / run outcome) does not measure the decision: more rows cannot fix them;
+  a route-specific label (route_v2) or an answer key of known safe/unsafe clicks
+  (click_safety) can.
+
 ## HANDOFF 2026-11-11 - pick up here (read with section 0)
 
 Written for the next agent. Everything below was measured on engine
@@ -68,7 +113,7 @@ before then cite the old ones - map in `evals/traffic/hash_map_2026-11-11.txt`.
 | tool_choice | DECIDES (class role) | `tool_decision` / node `choose_tool` | call outcome | `tc-decide-v9` |
 | web_intent | DECIDES (allow-listed 2026-11-10) | `explorer._is_web_intent` | parity (waiver) | `web_intent/v3` |
 | route_v2 | SAMPLED 5% + enforced path | `agent_kernel._route_v2_route` at the `_needs_planning` fork | turn verdict | `route_v2/outcome-v1` (parity rows stay `route_v2/binary-v1`) |
-| browser_next | SAMPLED 5% | `browser_next_shadow.sampled_pick`, PRE-call via the kernel's `_on_call` hook (`run_node` executes the same params dict) | turn verdict | `browser_next/outcome-v1` |
+| browser_next | SAMPLED 5% | `browser_next_shadow.sampled_pick`, PRE-call via the kernel's `_on_call` hook (`run_node` executes the same params dict) | the click's own outcome, then the turn verdict (2026-11-27) | `browser_next/outcome-v2` (v1 superseded) |
 | recovery_strategy | SAMPLED 5% | `tool_decision.recovery_strategy` | DER run grade (`resolve_turn_pending`) | `recovery/outcome-v1` |
 | click_safety | SAMPLED 5%, refuse-only | `browser_tools._gate_action` | DER run grade | `click_safety/outcome-v1` |
 | done | shadow | `_der_plan_next_step` (fires only when the goal is unmet after the first steps: ~1 row / 9 tasks) | turn verdict | `done/v4` |
@@ -541,10 +586,11 @@ removes the long result and never the history.
 **Menu and option lines.** The options are the offered tools, ordered by
 `_order_engine_names` (vision tools first for a vision goal; in developer mode the
 coding tools in `_DEV_MENU_ORDER` first; else registry order). `_compose_engine_menu`
-reserves two slots inside the cap for the control labels `DELEGATE` and `NONE`. Each
-option's text is the tool's decision line in `tool_registry.ORACLE_HINTS` ("when to
-choose it, with its precondition"); a tool with no hint falls back to the first
-sentence of its description (`oracle_hint`).
+reserves two slots inside the cap for the control labels `DELEGATE` and `NONE`. On
+the DER node path each option's text is the BARE tool name (`kernel/der/node.py`:
+`_hints = {n: n for n in _offered}`; corrected 2026-11-27 - this line said the
+`ORACLE_HINTS` decision line). `tool_registry.ORACLE_HINTS` / `oracle_hint` remain
+the declared decision lines (`test_oracle_tool_hints_contract`).
 
 **Menu fingerprint.** Every tool-choice row carries `menu_fp`, a short hash of the
 offered names in order plus their option text. A tool added or re-described changes it.
@@ -1135,6 +1181,12 @@ candidate is measured OFFLINE on the recorded cohorts BEFORE it serves live traf
   reproduces the recorded picks. A replay that does not reproduce on the current
   model cannot judge a candidate.
 
+**Shortcut (2026-11-27): the swap test does steps 2-4 for the deciding jobs in one
+command.** `python scripts/oracle_swap_test.py run --port 8082 --out base.json` on
+the current model, then `python scripts/oracle_swap_test.py run --serve <candidate.gguf>
+--mmproj <proj> --baseline base.json`. A job whose replay is NOT FAITHFUL on its
+source engine gives no verdict. The steps below stay the full method.
+
 **Step 3 - Replay every consumer's newest cohort through the candidate.**
 
 Serve the candidate on `:8082` (pin it, restart), then, with `--engine` set to the
@@ -1234,6 +1286,10 @@ python scripts/replay_consumer.py --consumer C --stamps STAMP [--variants curren
 python scripts/replay_tool_choice.py [--stamps ...] [--engine ID]
 python scripts/bench_tool_safety.py [--limit N]   # evals/safety/answer_sheet.jsonl -> data/oracle_bench/tool_safety.db
 python scripts/replay_page_relevance.py [--dry-run] [--max 300] [--results <glob>]   # section 6.3
+
+# the answer key + swap test (section "UPDATE 2026-11-27")
+python scripts/oracle_swap_test.py build [--jobs ...]
+python scripts/oracle_swap_test.py run (--port 8082 | --serve GGUF --mmproj P) [--baseline FILE] [--out FILE]
 
 # the tool_choice action-class label on the stored rows (read-only)
 python scripts/action_class_label.py
