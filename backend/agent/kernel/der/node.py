@@ -2480,7 +2480,9 @@ class DerNodeMixin:
             _decided["row"] = got[1]
             return got[0]
 
-        _bn_sampled: Dict[str, bool] = {}
+        # "hit": this call is the Oracle's forced element; "row": its held
+        # sampled row; "failed": forced elements that failed on this node
+        _bn_sampled: Dict[str, Any] = {}
 
         def _on_call(name, params):
             # PRE-call (run_node executes the same params dict after this):
@@ -2496,7 +2498,8 @@ class DerNodeMixin:
                 pick = _bn.sampled_pick(
                     goal=goal, page_text=_last0 or "",
                     element_id=params.get("element_id"),
-                    done_when=_done_when or None, calls_this_step=_hist0 or None)
+                    done_when=_done_when or None, calls_this_step=_hist0 or None,
+                    holder=_bn_sampled)
                 if pick is not None:
                     _orig = params.get("element_id")
                     params["element_id"] = int(pick) if isinstance(_orig, int) else pick
@@ -2537,9 +2540,21 @@ class DerNodeMixin:
                 box.label_decided_row(_pend, called=name, ok=_label_ok,
                                       params=params if isinstance(params, dict) else None,
                                       session_id=self.conversation_id or "voice")
+            _bn_hit = _bn_sampled.pop("hit", False)
+            if _bn_hit:
+                # the forced click's OWN outcome labels it first (2026-11-27)
+                try:
+                    from backend.agent import browser_next_shadow as _bn
+
+                    _bn.settle_sampled_click(_bn_sampled.pop("row", None), bool(ok))
+                    if not ok and isinstance(params, dict):
+                        _bn_sampled.setdefault("failed", set()).add(
+                            str(params.get("element_id")))
+                except Exception as _bn_err:  # noqa: BLE001 - a label never blocks
+                    logger.debug("[DER] browser_next settle failed: %r", _bn_err)
             if name == "browser_act" and isinstance(params, dict) \
                     and params.get("element_id") is not None \
-                    and not _bn_sampled.pop("hit", False):
+                    and not _bn_hit:
                 # (a sampled click is the Oracle's own element: its row is
                 # already held for the turn verdict, so no parity shadow)
                 try:

@@ -80,3 +80,37 @@ def test_a_click_off_the_page_list_stands(monkeypatch, _wire):
     monkeypatch.setattr(de, "sampled_consult_ok", lambda c, k: True)
     assert bn.sampled_pick(goal="g", page_text=PAGE, element_id=42,
                            engine=_Engine("7")) is None
+
+
+def test_a_forced_click_that_failed_is_wrong_even_when_the_turn_passes(monkeypatch, _wire):
+    """2026-11-27, b06: the Oracle forced an overlay-covered element three
+    times; the turn recovered and passed, and the turn verdict alone labelled
+    all three failed clicks "right" (outcome-v1 OOF AUROC 0.147)."""
+    monkeypatch.setattr(de, "sampled_consult_ok", lambda c, k: True)
+    holder: dict = {}
+    assert bn.sampled_pick(goal="g", page_text=PAGE, element_id=3,
+                           engine=_Engine("7"), holder=holder) == "7"
+    assert _wire == [] and "row" in holder, "held for the click's own outcome"
+    bn.settle_sampled_click(holder.pop("row"), ok=False)
+    (row,) = _wire
+    assert decision_label(None, {}, row) is False
+    assert tvl.report_verdict("t-b1", passed=True) == 0, "never relabelled right"
+
+
+def test_a_forced_click_that_worked_waits_for_the_turn_verdict(monkeypatch, _wire):
+    monkeypatch.setattr(de, "sampled_consult_ok", lambda c, k: True)
+    holder: dict = {}
+    bn.sampled_pick(goal="g", page_text=PAGE, element_id=3, engine=_Engine("7"),
+                    holder=holder)
+    bn.settle_sampled_click(holder.pop("row"), ok=True)
+    assert _wire == []
+    assert tvl.report_verdict("t-b1", passed=True) == 1
+    assert decision_label(None, {}, _wire[0]) is True
+
+
+def test_an_element_that_failed_as_a_forced_click_is_never_forced_again(monkeypatch, _wire):
+    monkeypatch.setattr(de, "sampled_consult_ok", lambda c, k: True)
+    holder = {"failed": {"7"}}
+    assert bn.sampled_pick(goal="g", page_text=PAGE, element_id=3,
+                           engine=_Engine("7"), holder=holder) is None, "the model's click stands"
+    assert "row" not in holder

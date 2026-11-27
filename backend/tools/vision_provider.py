@@ -313,7 +313,11 @@ def _probe_vision_capability(
             _order.append(preferred_model)
             _base = os.path.basename(preferred_model)
             _file_pin = "\\" in preferred_model or preferred_model.lower().endswith(".gguf")
-            if _base and _base != preferred_model and (_local or _file_pin):
+            # The basename is the SAME model: when the full pin already
+            # publishes "no chat vision" (d1: output ["decisions"]), probing the
+            # basename only sends an image to the one-slot d1 server (2026-11-27).
+            if (_base and _base != preferred_model and (_local or _file_pin)
+                    and _meta.get(preferred_model) is not False):
                 _order.append(_base)
         if _local:
             # Ollama lists "<name>:<tag>-cloud" models: remote models behind

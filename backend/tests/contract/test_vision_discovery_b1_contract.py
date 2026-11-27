@@ -149,6 +149,22 @@ def test_v4_published_image_metadata_is_trusted_without_a_paid_probe(monkeypatch
     assert server.posted == []
 
 
+def test_a_decision_only_model_is_never_a_chat_vision_server(monkeypatch):
+    """d1-2B's real /v1/models entry (2026-11-27): it reads images but outputs
+    DECISIONS, not text, so /v1/chat/completions answers 501. Its image-input
+    metadata made discovery route every vision look there (233 failed looks on
+    2026-11-20). It is not a vision server and gets no probe image."""
+    d1 = "D:\\lmstudio\\models\\LiquidAI\\d1-2B-GGUF\\d1-2B-Q4_K_M.gguf"
+    server = _Server(
+        [d1],
+        meta={d1: {"architecture": {"input_modalities": ["text", "image", "video"],
+                                    "output_modalities": ["decisions"]}}},
+    )
+    _install(monkeypatch, server)
+    assert vl._probe_vision_capability("http://127.0.0.1:8082/v1", preferred_model=d1) is None
+    assert server.posted == []
+
+
 def test_v4_local_probe_round_trips_are_bounded(monkeypatch):
     server = _Server([f"text-{i}" for i in range(20)])
     _install(monkeypatch, server)

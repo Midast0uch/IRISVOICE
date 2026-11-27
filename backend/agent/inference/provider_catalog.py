@@ -367,6 +367,15 @@ def published_image_input(entry) -> Optional[bool]:
         if not isinstance(entry, dict):
             return None
         arch = entry.get("architecture")
+        # A model that publishes its OUTPUT and it is not text cannot answer a
+        # chat vision call, whatever it reads. d1-2B publishes input
+        # text/image/video and output ["decisions"]: vision discovery took it
+        # for a chat vision server and every look got a 501 from
+        # /v1/chat/completions - 233 failed looks on 2026-11-20 alone, the step
+        # reading "Vision unavailable" (found 2026-11-27).
+        if isinstance(arch, dict) and isinstance(arch.get("output_modalities"), list):
+            if "text" not in [str(m).lower() for m in arch["output_modalities"]]:
+                return False
         if isinstance(arch, dict) and isinstance(arch.get("input_modalities"), list):
             return "image" in [str(m).lower() for m in arch["input_modalities"]]
         for key in ("input_modalities", "modalities"):

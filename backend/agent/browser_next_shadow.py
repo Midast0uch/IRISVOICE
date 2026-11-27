@@ -210,6 +210,7 @@ def sampled_pick(
     done_when: Optional[str] = None,
     calls_this_step: Optional[str] = None,
     engine: Any = AUTO_ENGINE,
+    holder: Optional[Dict[str, Any]] = None,
 ) -> Optional[str]:
     """The sampled rung (2026-11-10, owner: "add the honest label"): on a
     bounded share of clicks the ORACLE'S element is clicked, and the turn
@@ -240,6 +241,12 @@ def sampled_pick(
         ds = score(frame, ids, engine)
         if ds is None or str(ds.chosen) not in ids:
             return None
+        # Never force an element that already failed as a forced click on this
+        # step (2026-11-27, b06: the Oracle forced the overlay-covered element
+        # 2 three times while the model chose 1 and 3; three failed clicks,
+        # the failure spoken aloud). The model's click stands.
+        if holder is not None and str(ds.chosen) in holder.get("failed", ()):
+            return None
         try:
             from backend.agent.decision_engine import job_input
 
@@ -259,16 +266,48 @@ def sampled_pick(
             candidates=[{"name": c.name, "prob": round(c.prob, 4)}
                         for c in sorted(ds.distribution or (), key=lambda c: -c.prob)[:_ROW_TOP]],
             input_key=_browser_input_key(state), **scope)
-        from backend.agent import turn_verdict_label as _tvl
-
-        if not _tvl.defer(row, emit_row):
-            emit_row(row)
+        if holder is not None:
+            # the caller settles the row with the click's own outcome
+            # (settle_sampled_click) - a failed forced click is wrong at once
+            holder["row"] = row
+        else:
+            _defer_for_verdict(row)
         logger.info("[browser_next] sampled click oracle=%s model=%s conf=%.3f",
                     ds.chosen, target, float(ds.confidence))
         return str(ds.chosen)
     except Exception as e:  # noqa: BLE001 - the model's click stands on any fault
         logger.debug("[browser_next] sampled pick failed: %r", e)
         return None
+
+
+def _defer_for_verdict(row: dict) -> None:
+    from backend.agent import turn_verdict_label as _tvl
+
+    if not _tvl.defer(row, emit_row):
+        emit_row(row)
+
+
+def settle_sampled_click(row: Optional[dict], ok: bool) -> None:
+    """Label a sampled (forced) click by what the CLICK did first.
+
+    A forced click that failed was a wrong pick, whatever the turn did after:
+    the turn verdict alone labelled the b06 overlay clicks "right" because the
+    turn recovered and passed (2026-11-27; outcome-v1 OOF AUROC 0.147 - the
+    confidence ranked the label backwards). A click that worked waits for the
+    turn verdict as before. Never raises."""
+    if not isinstance(row, dict):
+        return
+    try:
+        if ok:
+            _defer_for_verdict(row)
+            return
+        from backend.agent.decision_engine import OUTCOME_TURN_FAIL
+
+        row["outside_label"] = OUTCOME_TURN_FAIL
+        row["label_reference"] = "click_failed"
+        emit_row(row)
+    except Exception as e:  # noqa: BLE001 - a label never blocks a node
+        logger.debug("[browser_next] settle failed: %r", e)
 
 
 def record_browser_next(
