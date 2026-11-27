@@ -40,6 +40,16 @@ def test_a_string_label_is_read_as_its_answer():
     assert rc.bool_reference({"outside_label": None, "brain_bool": "no"}) is False
 
 
+def test_a_failed_turn_label_is_wrong_for_the_recorded_pick():
+    """A sampled choice row's outcome label is the chosen name on a passed
+    turn and "turn_fail" on a failed one; bool("turn_fail") is True, so the
+    route_v2 key scored 149/149 with 24 failed turns in it (2026-11-27)."""
+    assert rc.recorded_pick_was_right("turn_fail", "der") is False
+    assert rc.recorded_pick_was_right("der", "der") is True
+    assert rc.recorded_pick_was_right(False, "read_file") is False
+    assert rc.recorded_pick_was_right(True, "read_file") is True
+
+
 def test_a_variant_really_changes_the_yes_no_criteria():
     # 2026-11-10: the examples were needs_action/depth_met (retired);
     # tool_approval/done are declared yes/no consumers of the same kind.

@@ -56,7 +56,9 @@ KEY_DIR = _REPO / "data" / "oracle_key"
 # web intent, browser control. Each names the stamps whose rows ask the LIVE
 # question in the declared shape, and how many rows the key keeps.
 JOBS = {
-    "tool_choice": {"stamps": ["tc-frame-v10"], "limit": 600},
+    # tc-decide-v9: decided rows, labelled by the ACTION CLASS (the certified
+    # role); tc-frame-v10: shadow rows, parity with the tool model's call
+    "tool_choice": {"stamps": ["tc-decide-v9", "tc-frame-v10"], "limit": 800},
     "route_v2": {"stamps": ["route_v2/binary-v1", "route_v2/outcome-v1"], "limit": 400},
     "web_intent": {"stamps": ["web_intent/v3"], "limit": 400},
     "browser_next": {"stamps": ["browser_next/v1", "browser_next/outcome-v1"], "limit": 400},
@@ -70,6 +72,13 @@ def _split(group, key_id: str) -> str:
     on the same side, so held-out rows are tasks the key never tuned on."""
     h = hashlib.sha1(str(group or key_id).encode()).digest()[0] / 255.0
     return "heldout" if h < HELDOUT_SHARE else "train"
+
+
+def _spread(rows, n):
+    if len(rows) <= n:
+        return list(rows)
+    step = len(rows) / float(max(n, 1))
+    return [rows[int(i * step)] for i in range(n)]
 
 
 def _declared_choice(consumer: str) -> bool:
@@ -107,25 +116,26 @@ def build(args) -> int:
             # the truth is the tool the tool model CALLED; keep only calls that
             # worked, so a failed call is never the right answer
             rows = [r for r in rows if r.get("brain_ok") is not False]
-        # every outcome row first (real truth is scarce), then an even spread
-        # of the parity rows over the whole cohort
+        # half the key for outside-labelled rows, half for parity rows, each
+        # an even spread over its cohort; a side with fewer rows gives its
+        # room to the other (real truth is scarce, so it is never thinned
+        # below what exists when parity is short)
         limit = spec["limit"]
-        outcome = [r for r in rows if r.get("outside_label") is not None][:limit]
-        parity = [r for r in rows if r.get("outside_label") is None]
-        room = limit - len(outcome)
-        if len(parity) > room:
-            step = len(parity) / float(max(room, 1))
-            parity = [parity[int(i * step)] for i in range(room)]
-        rows = outcome + parity
+        outcome = [r for r in rows if r.get("outside_label") is not None or r.get("required")]
+        parity = [r for r in rows if r.get("outside_label") is None and not r.get("required")]
+        n_out = min(len(outcome), max(limit // 2, limit - len(parity)))
+        n_par = min(len(parity), limit - n_out)
+        rows = _spread(outcome, n_out) + _spread(parity, n_par)
         out = KEY_DIR / f"{job}.jsonl"
-        counts = {"train": 0, "heldout": 0, "outcome": 0, "parity": 0}
+        counts = {"train": 0, "heldout": 0, "outcome": 0, "parity": 0, "action_class": 0}
         with out.open("w", encoding="utf-8") as fh:
             for i, r in enumerate(rows):
                 key_id = f"{job}-{i:04d}"
-                src = "outcome" if r.get("outside_label") is not None else "parity"
+                src = ("action_class" if r.get("required")
+                       else "outcome" if r.get("outside_label") is not None else "parity")
                 rec = {"key_id": key_id, "job": job, "stamp": r["stamp"], "mode": r["mode"],
                        "state": r["state"], "menu": r["menu"], "ref": r["ref"],
-                       "option_text": r.get("option_text"),
+                       "option_text": r.get("option_text"), "required": r.get("required"),
                        "label_source": src, "label_source_raw": r.get("label_source"),
                        "outside_label": r.get("outside_label"),
                        "recorded": {"engine": args.engine, "chosen": r.get("chosen"),
@@ -226,26 +236,30 @@ def score_job(job: str, rows, res, lat_ms, source_engine: str, engine_now: str,
 
     by_id = {r["key_id"]: r for r in rows}
     ok_all, ok_out, ok_par, ok_held, cls_ok, fid = [], [], [], [], [], []
+    ok_ac = []
     pos, neg = [], []
     for conf, ok, chosen, _ref, meta in res:
         r = by_id.get(meta.get("key_id")) or {}
         ok_all.append(bool(ok))
-        (ok_out if r.get("label_source") == "outcome" else ok_par).append(bool(ok))
+        src = r.get("label_source")
+        (ok_out if src == "outcome" else ok_ac if src == "action_class" else ok_par).append(bool(ok))
         if r.get("split") == "heldout":
             ok_held.append(bool(ok))
         (pos if ok else neg).append(float(conf))
         if meta.get("recorded") is not None:
             fid.append(_same_pick(chosen, meta["recorded"]))
-        if job == "tool_choice":
-            from backend.agent.tool_choice_action_class import classify_tool
+        if job == "tool_choice" and r.get("ref"):
+            # parity rows only: the class of the tool the tool model called
+            from backend.agent.tool_choice_action_class import UNKNOWN, classify_tool
 
             want, got = classify_tool(r.get("ref")), classify_tool(chosen)
-            if want and got:
+            if UNKNOWN not in (want, got):
                 cls_ok.append(want == got)
     card = {"key_rows": len(rows), "scored": len(res),
             "accuracy": _acc(ok_all), "accuracy_outcome": _acc(ok_out),
             "accuracy_parity": _acc(ok_par), "accuracy_heldout": _acc(ok_held),
             "rows_outcome": len(ok_out), "rows_parity": len(ok_par), "rows_heldout": len(ok_held),
+            "accuracy_action_class": _acc(ok_ac), "rows_action_class": len(ok_ac),
             "auroc_in_sample": (round(_auroc(pos, neg), 4) if _auroc(pos, neg) is not None else None),
             "latency_ms_p50": round(statistics.median(lat_ms), 1) if lat_ms else None,
             "latency_ms_p95": (round(sorted(lat_ms)[int(0.95 * (len(lat_ms) - 1))], 1)
@@ -279,7 +293,7 @@ def _verdict(card: dict, base: dict, args) -> str:
     if not card.get("scored"):
         return "NO VERDICT (no key rows scored)"
     why = []
-    for k in ("accuracy_outcome", "accuracy", "class_accuracy"):
+    for k in ("accuracy_outcome", "accuracy_action_class", "accuracy", "class_accuracy"):
         a, b = card.get(k), base.get(k)
         if a is not None and b is not None and a < b - args.max_drop:
             why.append(f"{k} {b:.3f}->{a:.3f}")
@@ -371,6 +385,8 @@ def _print_card(job: str, c: dict) -> None:
     print(f"\n{job}: scored {c['scored']}/{c['key_rows']}  accuracy {f(c['accuracy'])} "
           f"(outcome {f(c['accuracy_outcome'])} n={c['rows_outcome']}, "
           f"parity {f(c['accuracy_parity'])} n={c['rows_parity']}, "
+          + (f"action class {f(c['accuracy_action_class'])} n={c['rows_action_class']}, "
+             if c.get("rows_action_class") else "") +
           f"held-out {f(c['accuracy_heldout'])} n={c['rows_heldout']})")
     extra = []
     if "class_accuracy" in c:

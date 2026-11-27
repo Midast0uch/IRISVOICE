@@ -73,7 +73,8 @@ def test_restart_of_wedged_worker_kills_it_and_respawns_without_hanging(mgr):
         assert not t.is_alive(), (
             "_restart_worker hung on a wedged worker (pipes closed before kill)"
         )
-        assert spawned.is_set(), "the restart never reached the respawn"
+        # the respawn runs on its own thread from 2026-11-27: wait for it
+        assert spawned.wait(_RESTART_BOUND_S), "the restart never reached the respawn"
         assert proc.poll() is not None, "the wedged worker was not killed"
         assert mgr._proc is None and mgr._ready is False
         assert proc.stdout.closed and proc.stderr.closed, (
@@ -113,5 +114,30 @@ def test_restart_leaves_pipes_open_when_kill_does_not_end_the_worker(mgr):
     mgr._restart_worker()
 
     assert closed == [], "pipes of a live worker were closed (that close blocks)"
-    assert spawned.is_set()
+    # the respawn runs on its own thread from 2026-11-27: wait for it
+    assert spawned.wait(_RESTART_BOUND_S)
     assert mgr._proc is None and mgr._ready is False
+
+
+def test_restart_returns_before_the_respawn_has_loaded(mgr):
+    """The respawn's model load (up to ~300 s cold) never runs on the caller's
+    thread: every caller is synthesis inside `_synthesis_lock`, so the old
+    synchronous respawn held the speech lane and the lock for the whole load
+    (oracle.md H.4.2, fixed 2026-11-27)."""
+    mgr._proc, mgr._ready = None, False
+    loading, release = threading.Event(), threading.Event()
+
+    def _slow_spawn():
+        loading.set()
+        release.wait(30)  # stands for the cold model load
+
+    mgr._spawn_worker = _slow_spawn
+    t = threading.Thread(target=mgr._restart_worker, daemon=True)
+    try:
+        t.start()
+        t.join(_RESTART_BOUND_S)
+        assert not t.is_alive(), "the restart waited for the respawn's model load"
+        assert loading.wait(_RESTART_BOUND_S), "the respawn never started"
+    finally:
+        release.set()
+        t.join(_RESTART_BOUND_S)

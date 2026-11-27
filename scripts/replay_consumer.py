@@ -88,6 +88,20 @@ def bool_reference(d: dict):
     return None
 
 
+def recorded_pick_was_right(outside_label, recorded_chosen) -> bool:
+    """Was the RECORDED pick right, by the bar's rule (decision_label)?
+
+    A sampled choice row's outcome label is the chosen NAME when the turn
+    passed and "turn_fail" when it failed (decision_engine: str(chosen) if ok
+    else OUTCOME_TURN_FAIL); the bar compares str(chosen) == str(label). The
+    replay read bool("turn_fail") as True: MEASURED 2026-11-27, the route_v2
+    answer key scored 149/149 while 24 of those turns had failed. A bool
+    label (tool_choice decided rows) is the verdict itself."""
+    if isinstance(outside_label, bool):
+        return outside_label
+    return str(outside_label) == str(recorded_chosen)
+
+
 def _as_bool(v):
     """A label as a bool. web_intent stores the STRING "yes"/"no" (explorer
     resolve_web_intent_turn), and bool("no") is True: MEASURED 2026-11-27, the
@@ -143,7 +157,15 @@ def load_rows(consumer: str, limit: int, stamps=None, engine: str = SOURCE_ENGIN
         mode = "choice"
         if not state:
             continue
-        if not menu or ref not in menu:
+        # tool_choice DECIDED rows (tc-decide-v9, 2026-11-27): no brain_choice,
+        # the label is the ACTION CLASS the step needs (the certified role).
+        # A fresh pick is scored by its class against that set; without this
+        # branch the rows fell into the yes/no path and asked a yes/no question.
+        required = d.get("action_class_required")
+        if (d.get("label_source") == "action_class" and required
+                and isinstance(_cands, list) and menu):
+            ref = None
+        elif not menu or ref not in menu:
             # BOOL consumers (2026-11-04): depth_met, done, needs_action,
             # escalate_incomplete and tool_approval answer a yes/no question, so
             # there is no candidate menu. The question is `state` (now recorded
@@ -170,6 +192,8 @@ def load_rows(consumer: str, limit: int, stamps=None, engine: str = SOURCE_ENGIN
                      "label_source": d.get("label_source"),
                      "brain_ok": d.get("brain_ok"),
                      "option_text": opt_text,
+                     "required": (list(required) if (ref is None and mode == "choice"
+                                                     and required) else None),
                      # the bar's fold group and trivial-rule key (2026-11-10):
                      # without them the replay verdict skipped grouped folds
                      # and clause 3b, so it read more optimistic than the bar
@@ -357,7 +381,10 @@ def _run(variant: str, consumer: str, rows, backend: D1Backend, live: dict, cust
             continue
         if r.get("confidence") is not None:
             same_pick += 1 if ds.chosen == r.get("chosen") else 0
-            same_conf += 1 if abs(float(ds.confidence) - float(r["confidence"])) < 1e-6 else 0
+            # rows store the confidence rounded to 4 places; a 1e-6 bound
+            # reported 10/600 "same confidence" on picks that matched 600/600
+            same_conf += 1 if abs(round(float(ds.confidence), 4)
+                                  - float(r["confidence"])) < 5e-5 else 0
             compared += 1
         # The BAR's label for review_verdict is the OUTCOME (the ground
         # truth), not the Brain's verdict: VERIFIED -> pass was right,
@@ -365,9 +392,29 @@ def _run(variant: str, consumer: str, rows, backend: D1Backend, live: dict, cust
         # B). The row carries the ground truth's verdict on the RECORDED
         # pick (outside_label), and the map is binary, so a different pick
         # flips it.
+        if r.get("required"):
+            # the action-class label: the fresh pick's CLASS against the
+            # classes the step needs; an unmapped pick is unscoreable (the
+            # bar's unscoreable_unmapped). Confidence = the class margin, the
+            # certified confidence of this role.
+            from backend.agent.tool_choice_action_class import classify_tool, UNKNOWN
+            from scripts.consumer_enforcement_report import class_margin_confidence
+
+            got = classify_tool(ds.chosen)
+            if ds.chosen in CONTROL_LABELS or got == UNKNOWN:
+                continue
+            margin = class_margin_confidence({
+                "chosen": ds.chosen,
+                "candidates": [{"name": c.name, "prob": c.prob}
+                               for c in (ds.distribution or ())]})
+            if margin is None:
+                continue
+            out.append((float(margin), got in r["required"], ds.chosen, None,
+                        {**_meta(r), "outside": True}))
+            continue
         if r.get("outside_label") is not None:
-            ok = (bool(r["outside_label"]) if ds.chosen == r.get("chosen")
-                  else not bool(r["outside_label"]))
+            rec_ok = recorded_pick_was_right(r["outside_label"], r.get("chosen"))
+            ok = rec_ok if ds.chosen == r.get("chosen") else not rec_ok
         else:
             ok = ds.chosen == r["ref"]
         # THE BAR's rule (calibrate_decision_threshold.py, decision_label): a

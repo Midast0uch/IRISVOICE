@@ -911,7 +911,15 @@ class TTSManager:
                 logger.info(
                     "[TTSManager] old worker pid=%s killed (exit code %s)", _pid, rc
                 )
-        self._spawn_worker()
+        # RESPAWN OFF THE SPEAKING THREAD (2026-11-27, oracle.md H.4.2 open
+        # item). Every caller is synthesis, inside `_synthesis_lock`, and
+        # _spawn_worker waits for the model load (up to
+        # _WORKER_STARTUP_TIMEOUT, ~300 s cold) - the speech lane and the
+        # synthesis lock were held for the whole load. The next synthesis
+        # finds the loading worker through _ensure_worker and adopts it.
+        threading.Thread(
+            target=self._spawn_worker, daemon=True, name="tts-respawn"
+        ).start()
 
     # ------------------------------------------------------------------
     # Public API
