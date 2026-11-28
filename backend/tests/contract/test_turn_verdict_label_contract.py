@@ -193,3 +193,25 @@ def test_the_verdict_memory_is_bounded():
     for i in range(tvl._CAP + 50):
         tvl.report_verdict(f"t{i}", passed=True)
     assert len(tvl._VERDICTS) == tvl._CAP
+
+
+def test_route_v2_is_labelled_by_the_route_not_the_bare_verdict():
+    """route_v2/outcome-v2 (2026-11-28): a planned turn ("der") is right when it
+    made a real tool call, whatever the verdict - v1 let a slow web search or a
+    TTS hang count against the route (OOF AUROC 0.53-0.59); a plan with no tool
+    call was not needed. "direct" is right when the turn passed."""
+    import backend.agent.turn_verdict_label as tvl
+
+    tvl.note_tool_call("t-der-tools")
+    assert tvl.route_label({"chosen": "der", "turn_id": "t-der-tools"}, passed=False) == "der"
+    assert tvl.route_label({"chosen": "der", "turn_id": "t-der-none"}, passed=True) == "turn_fail"
+    assert tvl.route_label({"chosen": "direct", "turn_id": "t-d"}, passed=True) == "direct"
+    assert tvl.route_label({"chosen": "direct", "turn_id": "t-d"}, passed=False) == "turn_fail"
+
+
+def test_the_route_v2_site_defers_with_the_route_label():
+    from backend.tests._kernel_source import kernel_function_source
+
+    src = kernel_function_source("_route_v2_route")
+    assert 'criteria_version="route_v2/outcome-v2"' in src
+    assert "label=_tvl.route_label" in src

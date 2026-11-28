@@ -2484,6 +2484,16 @@ class DerNodeMixin:
         # sampled row; "failed": forced elements that failed on this node
         _bn_sampled: Dict[str, Any] = {}
 
+        def _count_tool_call():
+            # the card counter AND the per-turn count route_v2's label reads
+            self._der_count_tool_call(item)
+            try:
+                from backend.agent import turn_verdict_label as _tvl_c
+
+                _tvl_c.note_tool_call(_turn_id)
+            except Exception:  # noqa: BLE001 - a count never blocks a node
+                pass
+
         def _settle_pending_click(next_action=None):
             # A forced click that RAN is graded once its result is the node's
             # last result: by the agent's next call ("back" undoes it) or at
@@ -2540,7 +2550,7 @@ class DerNodeMixin:
             # `ok` stays the loop-level outcome every other reader uses.
             _hist, _last = _step_so_far()
             # A real tool call: a card-free turn earns its card at the bound.
-            self._der_count_tool_call(item)
+            _count_tool_call()
             # An Oracle-decided pick is labelled by what THIS call did.
             _pend = _decided.pop("row", None)
             if _pend is not None:
@@ -2812,7 +2822,7 @@ class DerNodeMixin:
                 def _wb_on_result(name, params, ok, approval_ok=None):
                     # a real tool call earns the card (kernel.surface counter); no Oracle labels
                     # in code. A finished run_python starts the browser-call count again (C1).
-                    self._der_count_tool_call(item)
+                    _count_tool_call()
                     if name in ("run_python", "run_python_pair") and _wb_hold:
                         _wb_hold[0].new_exec()
 
@@ -2877,7 +2887,7 @@ class DerNodeMixin:
                 logger.info("[workbench] conv=%s step=%s code node", self.conversation_id,
                             getattr(item, "step_id", ""))
                 _wb_handler = _wb_callback_handler(
-                    _execute, _wb_allowed, _wb_cb_calls, lambda: self._der_count_tool_call(item),
+                    _execute, _wb_allowed, _wb_cb_calls, _count_tool_call,
                     browser=_wb_browser,
                     wall_s=(max(0.0, _wb_ctx.budget_s - _WB_BROWSER_MARGIN_S) if _wb_browser else None),
                     on_browser_act=_wb_browser_row if _wb_browser else None)

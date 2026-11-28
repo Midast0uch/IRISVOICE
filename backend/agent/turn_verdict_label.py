@@ -46,7 +46,46 @@ _LOCK = threading.Lock()
 # to wait for a verdict that had already come until the cap dropped it (done,
 # sufficient, page_relevance rows lost). Such a row is labelled at once.
 _VERDICTS: "OrderedDict[str, bool]" = OrderedDict()
+# Real tool calls per turn (2026-11-28, route_v2/outcome-v2): a route row's own
+# label reads it at verdict time - a planned turn that made no tool call did
+# not need the plan. Bounded like _VERDICTS.
+_TOOL_CALLS: "OrderedDict[str, int]" = OrderedDict()
 _LATE = 0
+
+
+def note_tool_call(turn_id: Optional[str]) -> None:
+    """One real tool call finished in ``turn_id``. Never raises."""
+    tid = str(turn_id or "")
+    if not tid:
+        return
+    try:
+        with _LOCK:
+            _TOOL_CALLS[tid] = _TOOL_CALLS.get(tid, 0) + 1
+            _TOOL_CALLS.move_to_end(tid)
+            while len(_TOOL_CALLS) > _CAP:
+                _TOOL_CALLS.popitem(last=False)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def tool_calls(turn_id: Optional[str]) -> int:
+    """Real tool calls counted in ``turn_id`` so far (0 when unknown)."""
+    with _LOCK:
+        return int(_TOOL_CALLS.get(str(turn_id or ""), 0))
+
+
+def route_label(row: Dict[str, Any], passed: bool) -> Any:
+    """route_v2's OWN label (outcome-v2): "der" is right when the turn made a
+    real tool call (the plan was needed), whatever the turn did after; "direct"
+    is right when the turn passed. outcome-v1 used the turn verdict for both,
+    so a planned turn that failed on a slow web search or a TTS hang counted
+    against the ROUTE (OOF AUROC 0.53-0.59)."""
+    ch = str(row.get("chosen") or "")
+    if ch == "der":
+        return ch if tool_calls(row.get("turn_id")) > 0 else "turn_fail"
+    if ch == "direct":
+        return ch if passed else "turn_fail"
+    return None
 
 
 def defer(row: Optional[Dict[str, Any]], write: Callable[[dict], None],

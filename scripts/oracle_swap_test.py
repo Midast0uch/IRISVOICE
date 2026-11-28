@@ -59,7 +59,7 @@ JOBS = {
     # tc-decide-v9: decided rows, labelled by the ACTION CLASS (the certified
     # role); tc-frame-v10: shadow rows, parity with the tool model's call
     "tool_choice": {"stamps": ["tc-decide-v9", "tc-frame-v10"], "limit": 800},
-    "route_v2": {"stamps": ["route_v2/binary-v1", "route_v2/outcome-v1"], "limit": 400},
+    "route_v2": {"stamps": ["route_v2/binary-v1", "route_v2/outcome-v1", "route_v2/outcome-v2"], "limit": 400},
     "web_intent": {"stamps": ["web_intent/v3"], "limit": 400},
     # outcome-v1 labelled a failed forced click by the turn verdict alone
     # (wrong); only v2 rows carry the click's own outcome (2026-11-27)

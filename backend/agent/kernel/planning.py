@@ -2051,7 +2051,9 @@ Respond with a JSON object:
                 brain_choice="der" if gate_plans else "direct",
                 # its own cohort: outcome rows never pool with the parity
                 # rows (route_v2/binary-v1) in a scoped report
-                criteria_version="route_v2/outcome-v1",
+                # outcome-v2 (2026-11-28): the ROUTE's own label
+                # (turn_verdict_label.route_label), not the bare verdict
+                criteria_version="route_v2/outcome-v2",
                 # outcome-labelled from birth: without a verdict (a live turn
                 # swept unlabelled) decision_label leaves it unscored, never
                 # "right" by default
@@ -2059,7 +2061,7 @@ Respond with a JSON object:
                 turn_id=str(turn_id or ""), state=frame)
             from backend.agent import turn_verdict_label as _tvl
 
-            if not _tvl.defer(row, self._shadow_row_sink):
+            if not _tvl.defer(row, self._shadow_row_sink, label=_tvl.route_label):
                 self._shadow_row_sink(row)
             logger.info("[route_v2] sampled turn=%s oracle=%s gate=%s conf=%.3f",
                         turn_id, ds.chosen, "der" if gate_plans else "direct",
