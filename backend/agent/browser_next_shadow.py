@@ -52,10 +52,18 @@ _ROW_SINK: Optional[Callable[[dict], None]] = None
 # agent's next "back" = wrong; the page changed and stayed = right. The turn
 # verdict never labels it (v2: 5 of 6 turn-failure rows were clicks the model
 # chose too and that worked; they inverted the ranking, OOF AUROC 0.188).
-SAMPLED_STAMP = "browser_next/outcome-v3"
+SAMPLED_STAMP = "browser_next/outcome-v4"
+# v4 (2026-11-28): a form control (textbox, radio, ...) whose act "did not
+# change the page" is UNSCORED, not wrong - filling a field never navigates
+# (v3: 6 of 16 wrong rows were b07 form fills the model chose too, at
+# confidence 0.88-0.97); the blind-spot key reads the "Page:" line.
 # what the browser writes when an act changed nothing (browser_tools._do_act)
 _UNCHANGED_MARK = "The page did not change."
 CLICK_OUTCOMES = ("failed", "unchanged", "undone", "changed")
+# roles whose act edits the page in place: "did not change" is no evidence
+_FORM_ROLES = frozenset({"textbox", "searchbox", "radio", "checkbox", "combobox",
+                         "spinbutton", "slider", "switch", "listbox", "option"})
+_PAGE_LINE = re.compile(r'^\s*Page: ".*$', re.M)
 
 # Elements that were WRONG as forced clicks, per page, across runs in this
 # process (v2 traffic: the overlay-covered b06 element 2 was forced in 8 runs;
@@ -67,7 +75,12 @@ _BLIND_LOCK = threading.Lock()
 
 def blind_key(page_head: str, label: str) -> str:
     """One page + one element label: the page line (title + url) of the head."""
-    page = (page_head or "").strip().splitlines()[0] if (page_head or "").strip() else ""
+    # the "Page: \"title\" - url" line; the head's FIRST line is the previous
+    # action's text and changes every call (v3: the b06 Search button was
+    # forced again in 4 runs because the key never matched)
+    m = _PAGE_LINE.search(page_head or "")
+    page = m.group(0).strip() if m else (
+        (page_head or "").strip().splitlines()[0] if (page_head or "").strip() else "")
     return hashlib.sha1(f"{page}|{(label or '').strip().lower()}".encode("utf-8")).hexdigest()[:16]
 
 
@@ -349,6 +362,14 @@ def click_outcome(ok: bool, result_text: str, next_action: Optional[str] = None)
     return "changed"
 
 
+def _chosen_role(row: dict) -> str:
+    """The forced element's role word ('radio' from 'radio "Large"')."""
+    for o in row.get("options") or ():
+        if isinstance(o, (list, tuple)) and len(o) == 2 and str(o[0]) == str(row.get("chosen")):
+            return str(o[1]).strip().split(" ", 1)[0].lower()
+    return ""
+
+
 def settle_click(row: Optional[dict], outcome: str, blind: str = "") -> None:
     """Label a sampled (forced) click by its click outcome and emit it; a wrong
     one also enters the blind-spot memory for its page. Never raises."""
@@ -357,6 +378,11 @@ def settle_click(row: Optional[dict], outcome: str, blind: str = "") -> None:
     try:
         from backend.agent.decision_engine import OUTCOME_TURN_FAIL
 
+        if outcome == "unchanged" and _chosen_role(row) in _FORM_ROLES:
+            row["outside_label"] = None  # unscored: no evidence either way
+            row["label_reference"] = "click_form"
+            emit_row(row)
+            return
         right = outcome == "changed"
         row["outside_label"] = str(row.get("chosen")) if right else OUTCOME_TURN_FAIL
         row["label_reference"] = f"click_{outcome}"

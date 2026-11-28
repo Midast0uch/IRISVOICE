@@ -157,3 +157,46 @@ def test_an_element_that_failed_as_a_forced_click_is_never_forced_again(monkeypa
     assert bn.sampled_pick(goal="g", page_text=PAGE, element_id=3,
                            engine=_Engine("7"), holder=holder) is None, "the model's click stands"
     assert "row" not in holder
+
+
+FORM_PAGE = ('Page: "httpbin form" - https://httpbin.org/forms/post\nText: order\n'
+             "Elements (pass the number as element_id to browser_act):\n"
+             '[1] textbox "Customer name:"\n[6] radio "Large"\n[9] button "Submit order"\n')
+
+
+class _FormEngine:
+    model_id = "d1-test"
+
+    def __init__(self, chosen):
+        self.chosen = chosen
+
+    def decide(self, consumer, options, frame):
+        return SimpleNamespace(chosen=self.chosen, confidence=0.93,
+                               engine_latency_ms=6, distribution=())
+
+
+def test_a_form_control_that_did_not_change_the_page_is_unscored(monkeypatch, _wire):
+    """outcome-v4 (2026-11-28): v3 graded 6 of 16 wrong rows from b07 form
+    fills - a radio or a textbox never navigates, so "The page did not
+    change." is no evidence (confidence 0.88-0.97, the ranking at chance;
+    without them AUROC 0.659 in-sample). Unscored, and never a blind spot."""
+    monkeypatch.setattr(de, "sampled_consult_ok", lambda c, k: True)
+    holder: dict = {}
+    assert bn.sampled_pick(goal="order a large pizza", page_text=FORM_PAGE, element_id=6,
+                           engine=_FormEngine("6"), holder=holder) == "6"
+    bn.settle_click(holder.pop("row"), "unchanged", holder.pop("blind_key"))
+    (row,) = _wire
+    assert row["outside_label"] is None and row["label_reference"] == "click_form"
+    assert decision_label(None, {}, row) is None
+    again: dict = {}
+    assert bn.sampled_pick(goal="order a large pizza", page_text=FORM_PAGE, element_id=6,
+                           engine=_FormEngine("6"), holder=again) == "6", "not a blind spot"
+
+
+def test_the_blind_spot_key_reads_the_page_line_not_the_last_action():
+    """v3: the b06 Search button was forced again in 4 runs - the key read the
+    head's FIRST line, which is the previous action's text."""
+    a = ('click button "Toggle X" done. Page: "Moon" - https://w/Moon. The page changed.\n'
+         'Page: "Moon - Wikipedia" - https://en.wikipedia.org/wiki/Moon\nText: a')
+    b = 'Clicked [3].\nPage: "Moon - Wikipedia" - https://en.wikipedia.org/wiki/Moon\nText: b'
+    assert bn.blind_key(a, 'button "Search"') == bn.blind_key(b, 'button "Search"')
