@@ -108,6 +108,21 @@ this block records what changed and is measured.
   8 wrong, AUROC 0.585 - confidence does not rank click failures either. The
   answer key now holds 152 faithful browser_next rows (fidelity 152/152); full
   4-job baseline refreshed in `data/oracle_key/results/baseline-d1-2b.json`.
+- **browser_next outcome-v3 (owner: "fix label + blind spot", commit 3933f421)**:
+  a forced click is graded by the CLICK alone (`click_outcome`: failed / page
+  unchanged / undone by the agent's next "back" = wrong; page changed = right;
+  the turn verdict never labels it), and a wrong forced click enters a per-page
+  blind-spot memory (`blind_key`, LRU 512, process-local) so it is never forced
+  again. Traffic on 3933f421 with every click forced (log `logs/bn3_rounds.log`):
+  browser 10/10 in ALL 8 rounds + browser_goal 4/4 (v2 traffic: 8-10/10) - the
+  memory removed the repeated b06 failure. 89 rows, 72 right (81%) / 17 wrong
+  (changed 72, failed 7, unchanged 6, undone 4). Scoped report: 85 distinct,
+  OOF AUROC 0.124 (in-sample 0.507; median confidence right 0.628 vs wrong
+  0.635): **d1's confidence carries no information about click correctness.
+  browser_next cannot earn the bar on d1-2B; more rows cannot fix it.** It stays
+  sampled at 5% (forcing costs no pass rate now). Next lever is offline: replay
+  question/option variants on the key (160 rows, 88 outcome-v3) - never live
+  traffic first.
 - **Scoped report 2026-11-27** (outcome stamps): browser_next outcome-v1 97 distinct
   (90/7, OOF AUROC 0.147 - mislabelled, superseded by v2); click_safety
   outcome-v1 87 (70/17, OOF AUROC 0.409); route_v2 outcome-v1 171 (141/30, OOF
