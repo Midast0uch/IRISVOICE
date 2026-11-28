@@ -22,8 +22,11 @@ OPTIONS (rendered into the option lines as dynamic criteria), never state text.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
+import threading
+from collections import OrderedDict
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("browser_next_shadow")
@@ -43,6 +46,50 @@ _ROW_TOP = 8  # candidates kept on the row (bounded row size)
 
 AUTO_ENGINE = object()
 _ROW_SINK: Optional[Callable[[dict], None]] = None
+
+# The sampled rung's stamp. v3 (2026-11-27, owner: "fix the label"): a forced
+# click is graded by the CLICK alone - failed, page unchanged, or undone by the
+# agent's next "back" = wrong; the page changed and stayed = right. The turn
+# verdict never labels it (v2: 5 of 6 turn-failure rows were clicks the model
+# chose too and that worked; they inverted the ranking, OOF AUROC 0.188).
+SAMPLED_STAMP = "browser_next/outcome-v3"
+# what the browser writes when an act changed nothing (browser_tools._do_act)
+_UNCHANGED_MARK = "The page did not change."
+CLICK_OUTCOMES = ("failed", "unchanged", "undone", "changed")
+
+# Elements that were WRONG as forced clicks, per page, across runs in this
+# process (v2 traffic: the overlay-covered b06 element 2 was forced in 8 runs;
+# the per-node memory forgot it every run). Bounded LRU, never persisted.
+_BLIND_MAX = 512
+_BLIND: "OrderedDict[str, int]" = OrderedDict()
+_BLIND_LOCK = threading.Lock()
+
+
+def blind_key(page_head: str, label: str) -> str:
+    """One page + one element label: the page line (title + url) of the head."""
+    page = (page_head or "").strip().splitlines()[0] if (page_head or "").strip() else ""
+    return hashlib.sha1(f"{page}|{(label or '').strip().lower()}".encode("utf-8")).hexdigest()[:16]
+
+
+def _blind_seen(key: str) -> bool:
+    with _BLIND_LOCK:
+        return bool(key) and key in _BLIND
+
+
+def _blind_add(key: str) -> None:
+    if not key:
+        return
+    with _BLIND_LOCK:
+        _BLIND[key] = _BLIND.get(key, 0) + 1
+        _BLIND.move_to_end(key)
+        while len(_BLIND) > _BLIND_MAX:
+            _BLIND.popitem(last=False)
+
+
+def reset_blind_spots() -> None:
+    """Test seam."""
+    with _BLIND_LOCK:
+        _BLIND.clear()
 
 
 def set_row_sink(sink: Optional[Callable[[dict], None]]) -> None:
@@ -241,11 +288,16 @@ def sampled_pick(
         ds = score(frame, ids, engine)
         if ds is None or str(ds.chosen) not in ids:
             return None
-        # Never force an element that already failed as a forced click on this
-        # step (2026-11-27, b06: the Oracle forced the overlay-covered element
-        # 2 three times while the model chose 1 and 3; three failed clicks,
-        # the failure spoken aloud). The model's click stands.
+        # Never force an element that was WRONG as a forced click: on this step
+        # (holder["failed"]) or on this page in any earlier run (the blind-spot
+        # memory). 2026-11-27: the overlay-covered b06 element 2 was forced in
+        # 8 runs. The model's click stands.
+        _label = dict(elements).get(str(ds.chosen), "")
+        _bkey = blind_key(head, _label)
         if holder is not None and str(ds.chosen) in holder.get("failed", ()):
+            return None
+        if _blind_seen(_bkey):
+            logger.info("[browser_next] blind spot: not forcing %r on this page", _label[:60])
             return None
         try:
             from backend.agent.decision_engine import job_input
@@ -256,12 +308,10 @@ def sampled_pick(
         row = sampled_row(
             BROWSER_NEXT_CONSUMER, str(ds.chosen), float(ds.confidence),
             engine_latency_ms=ds.engine_latency_ms, brain_choice=target,
-            # its own cohort, never pooled with the parity rows. v2
-            # (2026-11-27): a failed forced click is labelled wrong by its own
-            # outcome (settle_sampled_click); v1 rows labelled it by the turn
-            # verdict alone, so they never blend with v2.
-            criteria_version="browser_next/outcome-v2", n_options=len(ids),
-            # unscored until the verdict arrives, never "right" by default
+            # its own cohort, never pooled with the parity rows or with the
+            # turn-verdict cohorts v1 / v2 (SAMPLED_STAMP)
+            criteria_version=SAMPLED_STAMP, n_options=len(ids),
+            # unscored until the click is graded, never "right" by default
             label_source="outcome",
             # the question d1 read (2026-11-27): the outcome rows are the
             # honest label, and without state + options none could be replayed
@@ -270,11 +320,11 @@ def sampled_pick(
                         for c in sorted(ds.distribution or (), key=lambda c: -c.prob)[:_ROW_TOP]],
             input_key=_browser_input_key(state), **scope)
         if holder is not None:
-            # the caller settles the row with the click's own outcome
-            # (settle_sampled_click) - a failed forced click is wrong at once
+            # the caller grades the row by the click itself (settle_click)
             holder["row"] = row
+            holder["blind_key"] = _bkey
         else:
-            _defer_for_verdict(row)
+            emit_row(row)  # no caller to grade it: unscored, never turn-labelled
         logger.info("[browser_next] sampled click oracle=%s model=%s conf=%.3f",
                     ds.chosen, target, float(ds.confidence))
         return str(ds.chosen)
@@ -283,31 +333,35 @@ def sampled_pick(
         return None
 
 
-def _defer_for_verdict(row: dict) -> None:
-    from backend.agent import turn_verdict_label as _tvl
+def click_outcome(ok: bool, result_text: str, next_action: Optional[str] = None) -> str:
+    """The forced click's grade from outside evidence only.
 
-    if not _tvl.defer(row, emit_row):
-        emit_row(row)
+    ``failed``: the act did not run. ``undone``: the agent's next call is
+    browser_act "back". ``unchanged``: the browser reported "The page did not
+    change." ``changed``: the page changed and was not undone - the one RIGHT
+    outcome."""
+    if not ok:
+        return "failed"
+    if str(next_action or "").strip().lower() == "back":
+        return "undone"
+    if _UNCHANGED_MARK in str(result_text or ""):
+        return "unchanged"
+    return "changed"
 
 
-def settle_sampled_click(row: Optional[dict], ok: bool) -> None:
-    """Label a sampled (forced) click by what the CLICK did first.
-
-    A forced click that failed was a wrong pick, whatever the turn did after:
-    the turn verdict alone labelled the b06 overlay clicks "right" because the
-    turn recovered and passed (2026-11-27; outcome-v1 OOF AUROC 0.147 - the
-    confidence ranked the label backwards). A click that worked waits for the
-    turn verdict as before. Never raises."""
-    if not isinstance(row, dict):
+def settle_click(row: Optional[dict], outcome: str, blind: str = "") -> None:
+    """Label a sampled (forced) click by its click outcome and emit it; a wrong
+    one also enters the blind-spot memory for its page. Never raises."""
+    if not isinstance(row, dict) or outcome not in CLICK_OUTCOMES:
         return
     try:
-        if ok:
-            _defer_for_verdict(row)
-            return
         from backend.agent.decision_engine import OUTCOME_TURN_FAIL
 
-        row["outside_label"] = OUTCOME_TURN_FAIL
-        row["label_reference"] = "click_failed"
+        right = outcome == "changed"
+        row["outside_label"] = str(row.get("chosen")) if right else OUTCOME_TURN_FAIL
+        row["label_reference"] = f"click_{outcome}"
+        if not right:
+            _blind_add(blind)
         emit_row(row)
     except Exception as e:  # noqa: BLE001 - a label never blocks a node
         logger.debug("[browser_next] settle failed: %r", e)

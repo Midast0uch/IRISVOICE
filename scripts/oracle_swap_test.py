@@ -63,7 +63,7 @@ JOBS = {
     "web_intent": {"stamps": ["web_intent/v3"], "limit": 400},
     # outcome-v1 labelled a failed forced click by the turn verdict alone
     # (wrong); only v2 rows carry the click's own outcome (2026-11-27)
-    "browser_next": {"stamps": ["browser_next/v1", "browser_next/outcome-v2"], "limit": 400},
+    "browser_next": {"stamps": ["browser_next/v1", "browser_next/outcome-v3"], "limit": 400},
 }
 HELDOUT_SHARE = 0.2
 SPARE_PORT = 8093

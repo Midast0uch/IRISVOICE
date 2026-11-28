@@ -2484,10 +2484,29 @@ class DerNodeMixin:
         # sampled row; "failed": forced elements that failed on this node
         _bn_sampled: Dict[str, Any] = {}
 
+        def _settle_pending_click(next_action=None):
+            # A forced click that RAN is graded once its result is the node's
+            # last result: by the agent's next call ("back" undoes it) or at
+            # the node end (browser_next/outcome-v3, 2026-11-27).
+            _pend = _bn_sampled.pop("pending", None)
+            if not _pend:
+                return
+            try:
+                from backend.agent import browser_next_shadow as _bn
+
+                _row, _bkey = _pend
+                _bn.settle_click(_row, _bn.click_outcome(True, _step_so_far()[1] or "",
+                                                         next_action), _bkey)
+            except Exception as _bn_err:  # noqa: BLE001 - a label never blocks
+                logger.debug("[DER] browser_next pending settle failed: %r", _bn_err)
+
         def _on_call(name, params):
             # PRE-call (run_node executes the same params dict after this):
             # browser_next's sampled rung may swap the element the model chose
-            # for the Oracle's, labelled later by the turn verdict.
+            # for the Oracle's, graded later by the click itself.
+            _settle_pending_click(
+                (params or {}).get("action") if name == "browser_act"
+                and isinstance(params, dict) else None)
             if name != "browser_act" or not isinstance(params, dict) \
                     or params.get("element_id") is None:
                 return
@@ -2542,14 +2561,20 @@ class DerNodeMixin:
                                       session_id=self.conversation_id or "voice")
             _bn_hit = _bn_sampled.pop("hit", False)
             if _bn_hit:
-                # the forced click's OWN outcome labels it first (2026-11-27)
+                # the forced click is graded by the click alone (outcome-v3):
+                # a failed one now; one that ran when its result is in view
                 try:
                     from backend.agent import browser_next_shadow as _bn
 
-                    _bn.settle_sampled_click(_bn_sampled.pop("row", None), bool(ok))
-                    if not ok and isinstance(params, dict):
-                        _bn_sampled.setdefault("failed", set()).add(
-                            str(params.get("element_id")))
+                    _row = _bn_sampled.pop("row", None)
+                    _bkey = _bn_sampled.pop("blind_key", "")
+                    if not ok:
+                        _bn.settle_click(_row, "failed", _bkey)
+                        if isinstance(params, dict):
+                            _bn_sampled.setdefault("failed", set()).add(
+                                str(params.get("element_id")))
+                    elif _row is not None:
+                        _bn_sampled["pending"] = (_row, _bkey)
                 except Exception as _bn_err:  # noqa: BLE001 - a label never blocks
                     logger.debug("[DER] browser_next settle failed: %r", _bn_err)
             if name == "browser_act" and isinstance(params, dict) \
@@ -2895,6 +2920,7 @@ class DerNodeMixin:
             else:
                 result = run_node(goal, _node_ctx)
             _flush_decided()  # a last pick the step finished without calling
+            _settle_pending_click()  # a forced click that was the step's last call
         finally:
             for _c in _held:
                 _der_release(self, _c)

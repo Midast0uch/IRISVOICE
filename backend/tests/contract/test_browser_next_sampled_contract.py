@@ -39,10 +39,14 @@ class _Engine:
 @pytest.fixture(autouse=True)
 def _wire(monkeypatch):
     tvl.reset()
+    # the blind-spot memory is process-wide (2026-11-27): every test starts clean
+    _reset = getattr(bn, "reset_blind_spots", lambda: None)
+    _reset()
     rows: list = []
     monkeypatch.setattr(bn, "_scope_now", lambda: {"turn_id": "t-b1", "step_id": "s1"})
     monkeypatch.setattr(bn, "emit_row", rows.append)
     yield rows
+    _reset()
     tvl.reset()
 
 
@@ -50,23 +54,32 @@ def test_browser_next_is_in_the_sampled_tier():
     assert "browser_next" in de.TIER_SAMPLABLE
 
 
-def test_a_sampled_click_uses_the_oracles_element_and_waits_for_the_verdict(monkeypatch, _wire):
+def test_a_sampled_click_uses_the_oracles_element_and_waits_for_its_grade(monkeypatch, _wire):
+    # 2026-11-27 (owner: grade a click by the click, outcome-v3): the row is
+    # held for the click's own grade, never for the turn verdict
     monkeypatch.setattr(de, "sampled_consult_ok", lambda c, k: True)
+    holder: dict = {}
     pick = bn.sampled_pick(goal="open the library reference", page_text=PAGE,
-                           element_id=3, engine=_Engine("7"))
+                           element_id=3, engine=_Engine("7"), holder=holder)
     assert pick == "7"
-    assert _wire == [], "held for the turn verdict"
-    assert tvl.report_verdict("t-b1", passed=True) == 1
+    assert _wire == [] and holder["row"]["criteria_version"] == bn.SAMPLED_STAMP
+    assert tvl.report_verdict("t-b1", passed=True) == 0, "the turn verdict never labels it"
+    bn.settle_click(holder.pop("row"), "changed", holder.pop("blind_key"))
     (row,) = _wire
     assert row["route"] == "sampled" and row["brain_choice"] == "3"
     assert row["outside_label"] == "7" and decision_label(None, {}, row) is True
 
 
-def test_a_failed_turn_scores_the_click_wrong(monkeypatch, _wire):
+def test_a_failed_turn_does_not_label_a_click(monkeypatch, _wire):
+    # was test_a_failed_turn_scores_the_click_wrong (turn-verdict label, v1/v2);
+    # v2 traffic: 5 of 6 turn-failure rows were clicks the model chose too
+    # and that worked - the turn verdict blamed the click (OOF AUROC 0.188)
     monkeypatch.setattr(de, "sampled_consult_ok", lambda c, k: True)
-    bn.sampled_pick(goal="g", page_text=PAGE, element_id=3, engine=_Engine("9"))
-    tvl.report_verdict("t-b1", passed=False)
-    assert decision_label(None, {}, _wire[0]) is False
+    holder: dict = {}
+    bn.sampled_pick(goal="g", page_text=PAGE, element_id=3, engine=_Engine("9"), holder=holder)
+    assert tvl.report_verdict("t-b1", passed=False) == 0
+    bn.settle_click(holder.pop("row"), "changed", holder.pop("blind_key"))
+    assert decision_label(None, {}, _wire[0]) is True
 
 
 def test_an_unsampled_click_stands(monkeypatch, _wire):
@@ -91,21 +104,51 @@ def test_a_forced_click_that_failed_is_wrong_even_when_the_turn_passes(monkeypat
     assert bn.sampled_pick(goal="g", page_text=PAGE, element_id=3,
                            engine=_Engine("7"), holder=holder) == "7"
     assert _wire == [] and "row" in holder, "held for the click's own outcome"
-    bn.settle_sampled_click(holder.pop("row"), ok=False)
+    bn.settle_click(holder.pop("row"), bn.click_outcome(False, ""), holder.pop("blind_key"))
     (row,) = _wire
     assert decision_label(None, {}, row) is False
     assert tvl.report_verdict("t-b1", passed=True) == 0, "never relabelled right"
 
 
-def test_a_forced_click_that_worked_waits_for_the_turn_verdict(monkeypatch, _wire):
+_CHANGED = ('Clicked [7].\nPage: "Library reference" - https://docs.python.org/3/library/\n'
+            "Elements (pass the number as element_id to browser_act):\n[1] Built-in functions")
+
+
+@pytest.mark.parametrize("ok,text,nxt,want,right", [
+    (False, "", None, "failed", False),
+    (True, "Clicked [7]. The page did not change.", None, "unchanged", False),
+    (True, _CHANGED, "back", "undone", False),
+    (True, _CHANGED, "click", "changed", True),
+])
+def test_a_forced_click_is_graded_by_the_click_alone(monkeypatch, _wire, ok, text, nxt, want, right):
+    """outcome-v3 (2026-11-27, owner): failed / page unchanged / undone by the
+    agent's next "back" = wrong; the page changed and stayed = right."""
     monkeypatch.setattr(de, "sampled_consult_ok", lambda c, k: True)
     holder: dict = {}
-    bn.sampled_pick(goal="g", page_text=PAGE, element_id=3, engine=_Engine("7"),
-                    holder=holder)
-    bn.settle_sampled_click(holder.pop("row"), ok=True)
-    assert _wire == []
-    assert tvl.report_verdict("t-b1", passed=True) == 1
-    assert decision_label(None, {}, _wire[0]) is True
+    bn.sampled_pick(goal="g", page_text=PAGE, element_id=3, engine=_Engine("7"), holder=holder)
+    got = bn.click_outcome(ok, text, nxt)
+    assert got == want
+    bn.settle_click(holder.pop("row"), got, holder.pop("blind_key"))
+    assert decision_label(None, {}, _wire[0]) is right
+    assert _wire[0]["label_reference"] == f"click_{want}"
+
+
+def test_a_page_element_that_was_wrong_is_never_forced_again_in_a_later_run(monkeypatch, _wire):
+    """v2 traffic: the overlay-covered b06 element 2 was forced in 8 runs -
+    the per-node memory forgot it every run. The blind-spot memory is per page
+    and element label, across runs in the process."""
+    monkeypatch.setattr(de, "sampled_consult_ok", lambda c, k: True)
+    bn.reset_blind_spots()
+    try:
+        first: dict = {}
+        assert bn.sampled_pick(goal="g", page_text=PAGE, element_id=3,
+                               engine=_Engine("7"), holder=first) == "7"
+        bn.settle_click(first.pop("row"), "failed", first.pop("blind_key"))
+        later: dict = {}  # a NEW node (a later run): no per-node memory
+        assert bn.sampled_pick(goal="g", page_text=PAGE, element_id=3,
+                               engine=_Engine("7"), holder=later) is None
+    finally:
+        bn.reset_blind_spots()
 
 
 def test_an_element_that_failed_as_a_forced_click_is_never_forced_again(monkeypatch, _wire):
