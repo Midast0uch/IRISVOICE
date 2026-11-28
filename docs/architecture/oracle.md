@@ -123,6 +123,21 @@ this block records what changed and is measured.
   sampled at 5% (forcing costs no pass rate now). Next lever is offline: replay
   question/option variants on the key (160 rows, 88 outcome-v3) - never live
   traffic first.
+- **browser_next outcome-v4 (2026-11-28, commit d1bed91d)**: offline variant replay
+  on the key (88 v3 rows, fidelity 88/88) put every wording at chance (current
+  0.524, bare 0.331, goal-label 0.548, trim 0.536, plain 0.544) and showed two
+  defects in our grading: 6 of 16 "wrong" were b07 form fills ("did not change"
+  is no evidence for a textbox / radio) and the blind-spot key read the previous
+  action's line. v4: an unchanged form control is UNSCORED; the key reads the
+  `Page:` line. FRESH traffic only (12 browser rounds + browser_goal, every click
+  forced, log `logs/bn4_rounds.log`): browser 9-10/10 per round (failures were
+  reply text: b05 x2-3, b07), browser_goal 4/4; 105 scored rows, 100 right
+  (95.2%), 5 failed clicks, 22 form fills unscored; the b06 button failed once
+  and was never forced again. Scoped report: precision 0.952 / Wilson 0.893 at
+  0.846 PASS; minority 4.8% < 5% FAIL (5 errors do not exclude a 5% rate - the
+  waiver needs ~240 rows at this error count), ECE 0.079 > 0.05 FAIL, OOF AUROC
+  0.331 (5 errors: untestable). **browser_next stays sampled at 5%**: it is
+  accurate, but its few errors cannot yet be shown to be ranked or rare enough.
 - **Scoped report 2026-11-27** (outcome stamps): browser_next outcome-v1 97 distinct
   (90/7, OOF AUROC 0.147 - mislabelled, superseded by v2); click_safety
   outcome-v1 87 (70/17, OOF AUROC 0.409); route_v2 outcome-v1 171 (141/30, OOF
