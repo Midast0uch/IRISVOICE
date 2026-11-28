@@ -95,6 +95,19 @@ this block records what changed and is measured.
 - **Live gate on 95a26698** (5% sampling, `IRIS_DECISION_ENFORCE=tool_choice,web_intent`):
   coding 8/8, research 8/8, browser 10/10, STANDARDS no regression, 0
   tracebacks, 0 vision 501s.
+- **browser_next click traffic 2026-11-27** (backend on 7641b3b1 with
+  `IRIS_ORACLE_SAMPLE_FRACTION_BROWSER_NEXT=1`, browser group x8 + browser_goal;
+  log `logs/bn_rounds.log`): `browser_next/outcome-v2` 105 distinct rows, 91 right /
+  14 wrong; OOF AUROC 0.188 -> SHADOW. Browser pass with every click forced:
+  10,10,9,9,10,9,8,10 of 10 (normal settings: 10/10). Of the 14 wrong: 8 are ONE
+  blind spot (b06 Wikipedia: element 2, covered by an overlay, chosen in every run;
+  the "never force again" memory lasts one node) and 6 are turn failures, 5 of them
+  where the Oracle picked the SAME element as the model and the click worked - the
+  turn verdict blames the click (the referee-by-the-match-result label problem).
+  Diagnostic only (in-sample, not a verdict): click-outcome-only label 99 rows,
+  8 wrong, AUROC 0.585 - confidence does not rank click failures either. The
+  answer key now holds 152 faithful browser_next rows (fidelity 152/152); full
+  4-job baseline refreshed in `data/oracle_key/results/baseline-d1-2b.json`.
 - **Scoped report 2026-11-27** (outcome stamps): browser_next outcome-v1 97 distinct
   (90/7, OOF AUROC 0.147 - mislabelled, superseded by v2); click_safety
   outcome-v1 87 (70/17, OOF AUROC 0.409); route_v2 outcome-v1 171 (141/30, OOF
