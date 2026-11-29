@@ -104,3 +104,26 @@ def test_the_replay_verdict_uses_the_bars_folds_and_rule(monkeypatch):
     r0 = seen["rows"][0]
     assert r0["group"] == "task0" and r0["rule_key"] == "read_file"
     assert r0["probability"] == 0.8 and r0["outside_label"] is not None
+
+
+def test_a_different_pick_on_a_many_option_outcome_row_is_unscoreable():
+    """An outcome label grades only the RECORDED pick. On a page of ~40
+    elements a different pick is neither right nor wrong by that label; the
+    old flip scored browser_next candidates 0.50 / 0.65 (2026-11-29)."""
+    from types import SimpleNamespace
+
+    class _B:
+        def decide(self, consumer, menu, frame, instruction=None):
+            return SimpleNamespace(chosen="9", confidence=0.7, distribution=())
+
+    row = {"state": "page", "menu": ["1", "2", "9"], "ref": "1", "mode": "choice",
+           "chosen": "1", "confidence": 0.5, "outside_label": "turn_fail"}
+    assert rc._run("current", "browser_next", [row], _B(), {}, {}) == []
+    two = dict(row, menu=["der", "direct"], chosen="der", ref="der")
+
+    class _B2:
+        def decide(self, consumer, menu, frame, instruction=None):
+            return SimpleNamespace(chosen="direct", confidence=0.7, distribution=())
+
+    (res,) = rc._run("current", "route_v2", [two], _B2(), {}, {})
+    assert res[1] is True, "two options: the other route was right"

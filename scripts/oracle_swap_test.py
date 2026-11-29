@@ -240,6 +240,7 @@ def score_job(job: str, rows, res, lat_ms, source_engine: str, engine_now: str,
     ok_all, ok_out, ok_par, ok_held, cls_ok, fid = [], [], [], [], [], []
     ok_ac = []
     pos, neg = [], []
+    per_row: dict = {}  # key_id -> [right, label source, class right or None]
     for conf, ok, chosen, _ref, meta in res:
         r = by_id.get(meta.get("key_id")) or {}
         ok_all.append(bool(ok))
@@ -250,6 +251,7 @@ def score_job(job: str, rows, res, lat_ms, source_engine: str, engine_now: str,
         (pos if ok else neg).append(float(conf))
         if meta.get("recorded") is not None:
             fid.append(_same_pick(chosen, meta["recorded"]))
+        _cls = None
         if job == "tool_choice" and r.get("ref"):
             # parity rows only: the class of the tool the tool model called
             from backend.agent.tool_choice_action_class import UNKNOWN, classify_tool
@@ -257,6 +259,9 @@ def score_job(job: str, rows, res, lat_ms, source_engine: str, engine_now: str,
             want, got = classify_tool(r.get("ref")), classify_tool(chosen)
             if UNKNOWN not in (want, got):
                 cls_ok.append(want == got)
+                _cls = want == got
+        if meta.get("key_id"):
+            per_row[meta["key_id"]] = [bool(ok), src or "parity", _cls]
     card = {"key_rows": len(rows), "scored": len(res),
             "accuracy": _acc(ok_all), "accuracy_outcome": _acc(ok_out),
             "accuracy_parity": _acc(ok_par), "accuracy_heldout": _acc(ok_held),
@@ -266,6 +271,7 @@ def score_job(job: str, rows, res, lat_ms, source_engine: str, engine_now: str,
             "latency_ms_p50": round(statistics.median(lat_ms), 1) if lat_ms else None,
             "latency_ms_p95": (round(sorted(lat_ms)[int(0.95 * (len(lat_ms) - 1))], 1)
                                if lat_ms else None)}
+    card["per_row"] = per_row
     if cls_ok:
         card["class_accuracy"] = _acc(cls_ok)
         card["class_rows"] = len(cls_ok)
@@ -286,6 +292,28 @@ def score_job(job: str, rows, res, lat_ms, source_engine: str, engine_now: str,
     return card
 
 
+def _same_rows(card: dict, base: dict) -> dict:
+    """Each accuracy on the key rows BOTH runs could grade (2026-11-29: a
+    candidate that picks a different element on a many-option outcome row is
+    unscoreable there, so its overall accuracy covered other rows than the
+    baseline's - browser_next read LOSES on a row-mix, not on the picks)."""
+    a, b = card.get("per_row") or {}, base.get("per_row") or {}
+    common = set(a) & set(b)
+    if not common:
+        return {}
+    out = {}
+    for k, pick in (("accuracy", lambda r: True),
+                    ("accuracy_outcome", lambda r: r[1] == "outcome"),
+                    ("accuracy_action_class", lambda r: r[1] == "action_class")):
+        ids = [i for i in common if pick(a[i])]
+        if ids:
+            out[k] = (_acc([a[i][0] for i in ids]), _acc([b[i][0] for i in ids]))
+    ids = [i for i in common if a[i][2] is not None and b[i][2] is not None]
+    if ids:
+        out["class_accuracy"] = (_acc([a[i][2] for i in ids]), _acc([b[i][2] for i in ids]))
+    return out
+
+
 def _verdict(card: dict, base: dict, args) -> str:
     """The swap rule: no job loses more than --max-drop accuracy (outcome
     rows first, else all rows; tool_choice also its class accuracy) and p95
@@ -295,8 +323,9 @@ def _verdict(card: dict, base: dict, args) -> str:
     if not card.get("scored"):
         return "NO VERDICT (no key rows scored)"
     why = []
+    pairs = _same_rows(card, base)
     for k in ("accuracy_outcome", "accuracy_action_class", "accuracy", "class_accuracy"):
-        a, b = card.get(k), base.get(k)
+        a, b = pairs.get(k, (card.get(k), base.get(k)))
         if a is not None and b is not None and a < b - args.max_drop:
             why.append(f"{k} {b:.3f}->{a:.3f}")
     a, b = card.get("latency_ms_p95"), base.get("latency_ms_p95")

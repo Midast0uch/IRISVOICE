@@ -414,6 +414,13 @@ def _run(variant: str, consumer: str, rows, backend: D1Backend, live: dict, cust
             continue
         if r.get("outside_label") is not None:
             rec_ok = recorded_pick_was_right(r["outside_label"], r.get("chosen"))
+            if ds.chosen != r.get("chosen") and len(r.get("menu") or ()) > 2:
+                # the outcome grades only the RECORDED pick; "a different
+                # pick is right when the recorded one was wrong" holds for two
+                # options (route_v2), never for a page of ~40 elements
+                # (2026-11-29: browser_next candidates read 0.50 / 0.65 on
+                # that false flip). Unscoreable, never guessed.
+                continue
             ok = rec_ok if ds.chosen == r.get("chosen") else not rec_ok
         else:
             ok = ds.chosen == r["ref"]
