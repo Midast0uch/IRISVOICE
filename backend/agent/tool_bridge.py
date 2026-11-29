@@ -80,9 +80,8 @@ def _note_web_tool_used(tool_name: str, result: Any) -> None:
 
 
 # F3: evidence a consumer computed that its rows need for REPLAY. Per consumer, so no
-# other consumer's row changes shape. repair_route: the failed check's frame + the rule's call.
+# other consumer's row changes shape.
 _DECISION_META_EXTRA = {
-    "repair_route": ("attempt", "error_type", "check_error", "failure_rows", "rule_choice"),
     # Round 6 C4: a browser_next row from a Workbench script carries via="run_python"
     # (calibration can split script clicks from menu clicks).
     "browser_next": ("via",

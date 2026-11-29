@@ -9,6 +9,11 @@ AC6.3   a sampled row is labelled by OUTCOME (joined on turn_id), never by
         the incumbent.
 AC6.4   the fraction is a named constant with a kill switch.
 AC6.6b  no tier, no sampling - and tier C (call_closing) is refused outright.
+
+CHANGED (2026-11-29): the example consumer was `recovery_strategy` (retired,
+owner); `route_v2` (a current samplable consumer) takes its place, and
+`web_intent` replaces the retired `done` as the untiered example. Inputs only -
+no assertion changed.
 """
 from __future__ import annotations
 
@@ -38,8 +43,8 @@ def test_untiered_and_refused_consumers_can_never_be_sampled(monkeypatch):
     # never_acts below pins that a sampled pick of a non-read-only tool never
     # narrows anything without the eval switch.
     assert de.sampled_consult_ok("tool_choice", "scope") is True
-    assert de.sampled_consult_ok("done", "scope") is False
-    assert de.sampled_consult_ok("recovery_strategy", "scope") is True  # was needs_action (retired 2026-11-10)
+    assert de.sampled_consult_ok("web_intent", "scope") is False  # was done (retired 2026-11-29)
+    assert de.sampled_consult_ok("route_v2", "scope") is True  # was needs_action, then route_v2 (retired 2026-11-29)
 
 
 def _tool_box(chosen):
@@ -85,10 +90,10 @@ def test_a_sampled_side_effect_pick_never_acts(monkeypatch):
 
 def test_the_fraction_is_bounded_and_the_kill_switch_kills(monkeypatch):
     monkeypatch.setenv("IRIS_ORACLE_SAMPLE_FRACTION", "0")
-    assert de.sampled_consult_ok("recovery_strategy", "scope") is False
+    assert de.sampled_consult_ok("route_v2", "scope") is False
     monkeypatch.setenv("IRIS_ORACLE_SAMPLE", "0")
     monkeypatch.setenv("IRIS_ORACLE_SAMPLE_FRACTION", "1.0")
-    assert de.sampled_consult_ok("recovery_strategy", "scope") is False, (
+    assert de.sampled_consult_ok("route_v2", "scope") is False, (
         "the kill switch wins over any fraction")
 
 
@@ -96,11 +101,11 @@ def test_sampling_is_deterministic_and_bounded(monkeypatch):
     """A re-asked consult answers the same way; over many scopes the hit rate
     tracks the stated fraction."""
     monkeypatch.setenv("IRIS_ORACLE_SAMPLE_FRACTION", "0.5")
-    a = de.sampled_consult_ok("recovery_strategy", "t1|s1|x")
-    assert de.sampled_consult_ok("recovery_strategy", "t1|s1|x") == a
+    a = de.sampled_consult_ok("route_v2", "t1|s1|x")
+    assert de.sampled_consult_ok("route_v2", "t1|s1|x") == a
     monkeypatch.setenv("IRIS_ORACLE_SAMPLE_FRACTION", "0.25")
     hits = sum(
-        de.sampled_consult_ok("recovery_strategy", f"turn-{i}")
+        de.sampled_consult_ok("route_v2", f"turn-{i}")
         for i in range(400))
     assert 40 < hits < 160, (  # 25% of 400 = 100; very wide band, no flake
         f"hit rate {hits}/400 is not near the stated fraction")
@@ -111,7 +116,7 @@ def test_default_fraction_is_the_named_constant(monkeypatch):
     monkeypatch.delenv("IRIS_ORACLE_SAMPLE", raising=False)
     assert de.SAMPLE_FRACTION == 0.05
     hits = sum(
-        de.sampled_consult_ok("recovery_strategy", f"turn-{i}")
+        de.sampled_consult_ok("route_v2", f"turn-{i}")
         for i in range(400))
     assert hits <= 60, f"{hits}/400 far above the 5% default"
 
@@ -124,7 +129,7 @@ def test_a_sampled_row_joins_on_turn_id_from_the_turn_outcome(monkeypatch):
     monkeypatch.setattr(de, "_TURN_PENDING", de.OrderedDict())
     monkeypatch.setattr(de, "_OUTCOME_SINK", rows.append)
     scope = {"turn_id": "tA", "step_id": "s3"}
-    de.register_turn_pending(scope, de.sampled_row("recovery_strategy", True, 0.91))
+    de.register_turn_pending(scope, de.sampled_row("route_v2", True, 0.91))
     assert rows == [], "the row waits for the turn outcome - never parity"
     assert de.resolve_turn_pending("tA", True) == 1
     (row,) = rows
@@ -139,7 +144,7 @@ def test_a_failed_turn_labels_the_sampled_row_against_it(monkeypatch):
     monkeypatch.setattr(de, "_TURN_PENDING", de.OrderedDict())
     monkeypatch.setattr(de, "_OUTCOME_SINK", rows.append)
     de.register_turn_pending({"turn_id": "tB"}, de.sampled_row(
-        "recovery_strategy", False, 0.7))
+        "route_v2", False, 0.7))
     assert de.resolve_turn_pending("tB", False) == 1
     assert rows[0]["outside_label"] is False
     assert rows[0]["outcome_label"] == "turn_fail"
@@ -158,9 +163,9 @@ def test_a_choice_rowed_sampled_consult_is_scored_by_the_turn_outcome(monkeypatc
     monkeypatch.setattr(de, "_TURN_PENDING", de.OrderedDict())
     monkeypatch.setattr(de, "_OUTCOME_SINK", rows.append)
     de.register_turn_pending({"turn_id": "tB2"}, de.sampled_row(
-        "recovery_strategy", "retry_same", 0.7))
+        "route_v2", "retry_same", 0.7))
     de.register_turn_pending({"turn_id": "tB3"}, de.sampled_row(
-        "recovery_strategy", "decompose", 0.8))
+        "route_v2", "decompose", 0.8))
     assert de.resolve_turn_pending("tB2", False) == 1
     assert de.resolve_turn_pending("tB3", True) == 1
     failed, passed = rows
@@ -195,8 +200,8 @@ def test_the_full_bar_still_wins_over_sampled():
 def test_superseded_flips_still_skips_sampled_consumers():
     """AC13.8, kept visible: a `sampled` consumer is not inspected (it is
     live-ish, but enforcing nothing) - stated, not silently absent."""
-    record = {"recovery_strategy": cb.ConsumerBar(
-        consumer_id="recovery_strategy", rows=50, precision=0.9, ece=0.1,
+    record = {"route_v2": cb.ConsumerBar(
+        consumer_id="route_v2", rows=50, precision=0.9, ece=0.1,
         status="sampled", config={"candidate_cap": 8})}
     assert cb.superseded_flips(record, {"candidate_cap": 6}) == []
 

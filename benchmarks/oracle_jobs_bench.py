@@ -7,7 +7,7 @@ budget is what bounds the cost. Writes benchmarks/oracle_jobs.json.
 
 Target (owner, 2026-10-01): decisions the reply waits for (interpret, route,
 guard) under 150 ms at p50 where the model allows; every job bounded by its
-budget (judge_goal at 128 ids is the slowest by design).
+budget.
 
 MEASUREMENT RULE: keep the machine quiet (no eval, no test run).
 Usage: python benchmarks/oracle_jobs_bench.py [--reps 9]
@@ -37,8 +37,6 @@ _CASES = {
                               "DELEGATE", "NONE"]),
     "guard": ("click_safety", ["safe", "unsafe", "unsure"]),
     "judge_step": ("review_verdict", ["PASS", "FAIL", "RETRY"]),
-    "judge_goal": ("done", ["yes", "no"]),
-    "shape": ("presentation", ["plain_text", "markdown", "artifact"]),
     "classify_event": ("event_family", ["problem", "safety", "memory", "delivery"]),
 }
 

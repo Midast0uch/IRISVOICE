@@ -30,7 +30,7 @@ import pytest
 
 # Oracle Stage B (2026-10-05): the stand-in engine decides only through the
 # real enforcement chokepoint; see conftest.oracle_decides_module.
-ORACLE_DECIDES = ('tool_choice', 'recovery_strategy')
+ORACLE_DECIDES = ('tool_choice',)
 pytestmark = pytest.mark.usefixtures("oracle_decides_module")
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -110,8 +110,9 @@ class TestRuledOutInFrame:
 
 class TestMetaCarriesRecoveryFields:
     def test_meta_carries_recovery_fields(self):
-        """AC11.5: `failed_tool` and `recovery_strategy` are recorded on the
-        decision meta so calibration can join them."""
+        """AC11.5: `failed_tool` is recorded on the decision meta so
+        calibration can join it. (`recovery_strategy` was recorded here too
+        until the consumer was retired 2026-11-29; it is gone from the meta.)"""
         engine = _RecordingEngine(chosen="search")
         box = _box(engine)
 
@@ -123,7 +124,7 @@ class TestMetaCarriesRecoveryFields:
         )
 
         assert d.meta["failed_tool"] == "crawler_query"
-        assert "recovery_strategy" in d.meta
+        assert "recovery_strategy" not in d.meta
         assert d.meta["ruled_out"] == ["crawler_query"]
         # the vetoed tool did not win
         assert d.tool == "search"

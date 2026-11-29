@@ -1,4 +1,4 @@
-"""CLM-11 Round 3 / T7.14 + T7.15: the repair loop and its Oracle shadow question.
+"""CLM-11 Round 3 / T7.14: the repair loop.
 
 T7.14 - the escalation hook, proven end to end. The REAL `AgentKernel._der_run_node`
 (code mode) runs over a real Workbench worker and the real `_run_python_tool`; only the
@@ -8,12 +8,13 @@ Brain call (the repair brief), a third tool-model attempt that passes. The Brain
 called a second time (one escalation per node), and a node that keeps failing ends at
 max_calls and goes to recovery.
 
-T7.15 - `repair_route`: a shadow row per failed check (REPAIR or ESCALATE), labelled by
-whether the next attempt passed. Nothing here changes what the node does.
+T7.15 (the `repair_route` Oracle shadow question) was RETIRED 2026-11-29: the stated rule
+(escalate at the 2nd failed check) decided every repair and still does; its tests went
+with it, the rule's tests above stay.
 
-The node module (WB_NODE_FILE), the executor (WB_EXECUTOR_FILE) and the shadow module
-(WB_REPAIR_ROUTE_FILE) can be pointed at a deliberately broken copy for the failure
-demonstrations; the workbench package through WORKBENCH_PKG / WORKBENCH_PKG_PATH.
+The node module (WB_NODE_FILE) and the executor (WB_EXECUTOR_FILE) can be pointed at a
+deliberately broken copy for the failure demonstrations; the workbench package through
+WORKBENCH_PKG / WORKBENCH_PKG_PATH.
 """
 import asyncio
 import importlib
@@ -182,226 +183,6 @@ def test_the_brain_is_called_once_per_node_and_the_node_ends_at_max_calls(repair
     assert [c["tool"] for c in k.item.node_call_log] == ["run_python"] * 6
 
 
-# --- T7.15: repair_route shadow rows ------------------------------------------------
-def _rr_module():
-    """The shadow module the node uses. WB_REPAIR_ROUTE_FILE points at a deliberately
-    broken copy; it is installed under the REAL name (node.py imports it by name)."""
-    path = os.environ.get("WB_REPAIR_ROUTE_FILE")
-    if not path:
-        return importlib.import_module("backend.agent.repair_route_shadow")
-    spec = importlib.util.spec_from_file_location("backend.agent.repair_route_shadow", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-class _FakeEngine:
-    """Records every consult (and the thread it ran on); answers REPAIR 0.7."""
-
-    model_id = "fake-d1"
-
-    def __init__(self, raises=False):
-        self.calls, self.raises = [], raises
-
-    def decide(self, consumer_id, options, frame, instruction=None):
-        self.calls.append((consumer_id, list(options), dict(frame),
-                           threading.current_thread().name))
-        if self.raises:
-            raise RuntimeError("engine down")
-        from backend.agent import decision_engine as de
-
-        return de.DecisionScore(
-            consumer_id, "REPAIR", 0.7,
-            (de.CandidateScore("REPAIR", -0.3, 0.7), de.CandidateScore("ESCALATE", -1.2, 0.3)), 4)
-
-
-@pytest.fixture
-def shadow(repair_node, monkeypatch):
-    """The node of `repair_node` with the repair_route shadow wired to a fake engine and a
-    list sink (the kernel's own `_shadow_row_sink` seam, as in production)."""
-    import backend.agent as agent_pkg
-    from backend.agent import decision_engine as de
-    from backend.utils.durability_queue import lane
-
-    rr = _rr_module()
-    monkeypatch.setitem(sys.modules, "backend.agent.repair_route_shadow", rr)
-    monkeypatch.setattr(agent_pkg, "repair_route_shadow", rr, raising=False)
-    rr.reset()
-    rows, eng = [], _FakeEngine()
-    repair_node._shadow_row_sink = rows.append
-    monkeypatch.setattr(rr, "ENGINE", eng)
-    token = de.set_scope(turn_id="turn-rr", step_id=None, node_exec_id=None)
-
-    def drain():
-        assert lane("oracle_shadow").flush(10.0)
-        return sorted(rows, key=lambda r: r["attempt"])
-
-    repair_node.rr, repair_node.rows, repair_node.eng, repair_node.drain = rr, rows, eng, drain
-    yield repair_node
-    de._SCOPE.reset(token)
-    rr.set_row_sink(None)
-    rr.reset()
-
-
 def _run(k):
     k.roles.clear()
     return k._der_run_node(k.item, "sess", "turn-1", [])
-
-
-def test_a_failed_check_writes_one_repair_route_row_with_the_evidence_fields(shadow):
-    k = shadow
-    k.item.check = "result['k'] == 42"
-    k.scripts += ["result = 1", "result = {'k': 42}"]
-    _text, ok = _run(k)
-    assert ok is True
-    (row,) = k.drain()                                  # ONE failed check -> ONE row
-    assert row["consumer_id"] == "repair_route" and row["job"] == "judge_repair"
-    assert row["criteria_version"] == "repair_route/v1" and row["shadow"] is True
-    assert row["chosen"] in ("REPAIR", "ESCALATE") and row["rule_choice"] == "REPAIR"
-    assert [c["name"] for c in row["candidates"]] == ["REPAIR", "ESCALATE"]
-    assert row["attempt"] == 1 and row["turn_id"] == "turn-1" and row["step_id"] == "s1"   # the node scope
-    # the evidence the engine read: attempt, error type, the check's own message
-    (cid, options, frame, _thread) = k.eng.calls[0]
-    assert cid == "repair_route" and options == ["REPAIR", "ESCALATE"]
-    assert frame["attempt"] == "1" and frame["error_type"] == "CheckFailed"
-    assert frame["check_error"].startswith("TypeError")
-    assert "attempt: 1" in row["state"] and "error_type: CheckFailed" in row["state"]
-    assert row["input_key"]
-
-
-def test_a_raising_body_is_the_error_type_and_the_row_carries_the_typed_failure_counts(shadow):
-    k = shadow
-    conn = SimpleNamespace(execute=lambda sql, params: SimpleNamespace(
-        fetchall=lambda: [("BUG", 2), ("DEAD_END", 1)]))
-    k._memory_interface = SimpleNamespace(_mycelium=SimpleNamespace(conn=conn))
-    k.scripts += ["raise ValueError('boom')", "result = 42"]
-    _run(k)
-    (row,) = k.drain()
-    frame = k.eng.calls[0][2]
-    assert frame["error_type"] == "ValueError" and frame["check_error"] == "body raised"
-    assert frame["failure_rows"] == "BUG=2 OBSTACLE=0 DEAD_END=1"
-    assert "failure_rows: BUG=2 OBSTACLE=0 DEAD_END=1" in row["state"]
-
-
-def test_unreadable_failure_rows_leave_the_field_out_and_are_counted(shadow):
-    k = shadow
-
-    def boom(sql, params):
-        raise RuntimeError("locked")
-    k._memory_interface = SimpleNamespace(
-        _mycelium=SimpleNamespace(conn=SimpleNamespace(execute=boom)))
-    k.scripts += ["result = 1", "result = 42"]
-    _run(k)
-    k.drain()
-    assert "failure_rows" not in k.eng.calls[0][2]            # never a made-up 0
-    assert k.rr.stats()["failure_rows_unavailable"] == 1
-
-
-def test_the_row_is_labelled_REPAIR_when_the_next_attempt_passes_without_the_brain(shadow):
-    k = shadow
-    k.scripts += ["result = 1", "result = 42"]
-    _run(k)
-    (row,) = k.drain()
-    assert k.roles.count("reasoning") == 0
-    assert row["outside_label"] == "REPAIR" and row["label_source"] == "outcome"
-    assert row["label_detail"] == "pass_without_brief" and "unlabelled" not in row
-
-
-def test_rows_are_labelled_ESCALATE_when_a_brief_came_before_the_pass(shadow):
-    k = shadow
-    k.scripts += ["result = 1", "result = 2", "exec(skeleton)"]
-    _text, ok = _run(k)
-    assert ok is True and k.roles.count("reasoning") == 1
-    r1, r2 = k.drain()
-    assert (r1["attempt"], r2["attempt"]) == (1, 2)
-    assert (r1["rule_choice"], r2["rule_choice"]) == ("REPAIR", "ESCALATE")   # the stated rule
-    assert r1["outside_label"] == r2["outside_label"] == "ESCALATE"
-    assert r1["label_detail"] == "pass_after_brief"
-
-
-def test_a_node_that_never_passes_writes_its_rows_unlabelled(shadow):
-    k = shadow
-    k.scripts += [f"result = {i}" for i in range(10)]
-    _text, ok = _run(k)
-    assert ok is False
-    rows = k.drain()
-    assert len(rows) == 6                                       # one per failed check, max_calls
-    assert all("outside_label" not in r and r["unlabelled"] == "no_pass_after" for r in rows)
-    assert k.rr.stats()["unlabelled"] == 6
-
-
-def test_a_step_without_a_check_asks_no_question(shadow):
-    k = shadow
-    k.item.check = ""
-    k.scripts += ["result = 1"]
-    _run(k)
-    assert k.drain() == [] and k.eng.calls == []
-
-
-def test_the_consult_runs_on_the_lane_never_on_the_nodes_thread(shadow):
-    k = shadow
-    k.scripts += ["result = 1", "result = 42"]
-    _run(k)
-    k.drain()
-    assert k.eng.calls and all(c[3] != threading.current_thread().name for c in k.eng.calls)
-    assert all(c[3].startswith("iris-") for c in k.eng.calls)       # an ordered lane's worker
-
-
-def test_the_frame_never_carries_the_script_the_brief_or_the_skeleton(shadow):
-    k = shadow
-    k.scripts += ["result = 1", "result = 2", "exec(skeleton)"]
-    _run(k)
-    rows = k.drain()
-    for text in [json.dumps(c[2]) for c in k.eng.calls] + [r["state"] for r in rows]:
-        assert "result = " not in text and "skeleton" not in text and "set result" not in text
-
-
-def test_nothing_the_node_does_changes_with_the_shadow_even_when_it_fails(shadow):
-    """Same roles, same outcome as the T7.14 trace with the engine down AND the sink
-    raising; the failures are COUNTED (errors / sink_failed), never raised."""
-    k = shadow
-    k.eng.raises = True
-    k.scripts += ["result = 1", "result = 2", "exec(skeleton)"]
-    _text, ok = _run(k)
-    assert ok is True
-    assert k.roles == ["tool_execution", "tool_execution", "reasoning", "tool_execution"]
-    k.drain()
-    assert k.rows == [] and k.rr.stats()["errors"] == 2          # no score -> no row, counted
-
-    def bad_sink(row):
-        raise RuntimeError("ledger down")
-    k.eng.raises = False
-    k._shadow_row_sink = bad_sink
-    k.rr.reset()
-    k.scripts[:] = ["result = 1", "result = 2", "exec(skeleton)"]
-    k.roles.clear()
-    k.rr.set_row_sink(None)
-    _text, ok = _run(k)
-    assert ok is True
-    assert k.roles == ["tool_execution", "tool_execution", "reasoning", "tool_execution"]
-    k.drain()
-    assert k.rr.stats()["sink_failed"] == 2 and k.rr.stats()["labelled"] == 2
-
-
-def test_a_raising_observer_never_changes_what_the_node_does(shadow, monkeypatch):
-    k = shadow
-
-    def boom(self, *a, **kw):
-        raise RuntimeError("observer bug")
-    monkeypatch.setattr(k.rr.RepairTracker, "failed", boom)
-    monkeypatch.setattr(k.rr.RepairTracker, "passed", boom)
-    k.scripts += ["result = 1", "result = 2", "exec(skeleton)"]
-    _text, ok = _run(k)
-    assert ok is True
-    assert k.roles == ["tool_execution", "tool_execution", "reasoning", "tool_execution"]
-
-
-def test_the_question_is_declared_with_two_fixed_labels_and_no_decision_site():
-    from backend.agent import decision_engine as de
-
-    assert "repair_route" in de.CONSUMERS and "repair_route" in de.NO_DECISION_SITE
-    assert de.declared_type("repair_route") == "choice"
-    assert set(de.declared_criteria("repair_route")) == {"REPAIR", "ESCALATE"}
-    job = de.oracle_job("repair_route")
-    assert job.name == "judge_repair" and job.fields == (
-        "attempt", "error_type", "check_error", "failure_rows")

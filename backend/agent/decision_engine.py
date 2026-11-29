@@ -90,13 +90,14 @@ CONSUMERS: Tuple[str, ...] = (
     # went with them (no other consumer used them). The ledger's historical
     # rows stay (declared_only drops them from every report).
     # Guard: contract/test_six_consumers_retired_contract.py.
-    # REQ-11 AC11.3 (T15): the graft-recovery triage consumer. Consulted BEFORE
-    # Brain planning spend — the Brain plans only on DELEGATE / below threshold.
-    "recovery_strategy",
-    # REQ-14 AC14.1 (T18): the three loop-monitor bool consumers, answered with
-    # a `Noul` (P(statement true)) rather than a two-option Choice (AC14.6).
-    "sufficient",
-    "done",
+    # SIX MORE RETIRED 2026-11-29 (owner): done, sufficient, recovery_strategy,
+    # repair_route, page_relevance, page_blocked - prediction-shaped shadow
+    # jobs that never earned a bar. The incumbent decides in each case, byte
+    # for byte: the Brain's done / sufficient bits, the failure counters, the
+    # stated repair rule (escalate at the 2nd failed check), the unconditional
+    # page extraction and browser escalation. Their jobs `judge_goal`,
+    # `judge_page`, `inspect_page` and `judge_repair` went with them.
+    # Guard: contract/test_prediction_consumers_retired_contract.py.
     # `on_track` REMOVED 2026-10-05 (owner, Oracle Stage B): no production caller
     # since 2026-10-02 - a consumer nothing consults is a calibration line that
     # can never move. `has_gaps` removed with it (below).
@@ -152,21 +153,6 @@ CONSUMERS: Tuple[str, ...] = (
     # (100 rows, precision >= 0.90, ECE <= 0.05). Declaring it is required by
     # AC1.6: the backend refuses to score an undeclared consumer.
     "route_v2",
-    # page_relevance / page_blocked (2026-11-10): two SHADOW questions in the
-    # web research path (backend/agent/page_shadow.py). page_relevance asks
-    # per usable fetched page, before the extraction, whether it answers the
-    # question (label: the extraction cited it in a PASSED turn);
-    # page_blocked asks at the Tier-1 -> browser escalation whether the page
-    # is blocked (label: the browser fetch's own usability outcome). Both are
-    # in NO_DECISION_SITE: nothing reads their answer until they earn the bar.
-    "page_relevance",
-    "page_blocked",
-    # repair_route (2026-11-16, T7.15): ONE shadow question at each failed check of
-    # a Workbench code node - REPAIR (the tool model tries again) or ESCALATE (the
-    # Brain writes a repair brief). Label: whether a check passed next, and whether
-    # a brief came first (backend/agent/repair_route_shadow.py). In NO_DECISION_SITE:
-    # the stated rule (escalate on the 2nd failure) still decides.
-    "repair_route",
 )
 
 
@@ -252,8 +238,7 @@ ORACLE_JOBS: Dict[str, OracleJob] = {j.name: j for j in (
               # Budget 64 -> 256 (1024 chars rendered): goal[:200] plus a
               # ~600-char result snippet must both fit; at 64 the goal alone
               # nearly filled the cap. The budget is a CAP, not a floor, so the
-              # other route consumers (depth_route, recovery_strategy) are
-              # unaffected beyond headroom.
+              # other route consumers are unaffected beyond headroom.
               # FRAME/JOB MISMATCH FIX (2026-10-10): the route consumers'
               # frames carry evidence the job never declared, so the renderer
               # dropped it: tool_choice's resolve frame carries task_class,
@@ -284,6 +269,8 @@ ORACLE_JOBS: Dict[str, OracleJob] = {j.name: j for j in (
               # read/changed it, plus the last command's result: the facts
               # that decide read vs edit vs write vs run (node_executor.
               # step_facts). Before last_result, so the cap never cuts them.
+              # 2026-11-29: `error_snippet` REMOVED with recovery_strategy
+              # (retired), the only consumer whose frame carried it.
               # 2026-11-10: `coverage`, `open_facts`, `depth_met`, `grade` and
               # `pushes_used` REMOVED with depth_route (retired), the only
               # route consumer whose frame carried them. An absent key renders
@@ -292,7 +279,7 @@ ORACLE_JOBS: Dict[str, OracleJob] = {j.name: j for j in (
                "done_when", "calls_this_step", "step_facts",
                "last_result", "task_class", "previous_chosen",
                "previous_outcome", "step_index", "needs_vision",
-               "vision_candidates", "ruled_out", "error_snippet"), 384),
+               "vision_candidates", "ruled_out"), 384),
     # tool_approval (2026-10-10, pin_1fb3ce63bb3b): the binary
     # outcome-referenced approval question. A NEW job, not an extension of
     # `route` — route's cohorts must not re-stamp. The state carries the
@@ -336,8 +323,9 @@ ORACLE_JOBS: Dict[str, OracleJob] = {j.name: j for j in (
     # `judge_review` (review_verdict), `judge_depth` (depth_met) and `shape`
     # (presentation + narration) REMOVED 2026-11-10 with their only consumers
     # (retired; see CONSUMERS).
-    OracleJob("judge_goal", "is the objective met, deep and sufficient?",
-              ("goal", "open_facts", "evidence"), 128),
+    # `judge_goal` (done + sufficient), `judge_page` (page_relevance),
+    # `inspect_page` (page_blocked) and `judge_repair` (repair_route) REMOVED
+    # 2026-11-29 with their only consumers (retired; see CONSUMERS).
     OracleJob("classify_event", "which event family/type is this?",
               ("goal",), 64),
     # REQ-10 (AC10.3/AC10.7): `call_closing`'s own job. The state carries the
@@ -347,26 +335,6 @@ ORACLE_JOBS: Dict[str, OracleJob] = {j.name: j for j in (
     # addition (the spec text and AC10.7 disagree) and the wave notes record it.
     OracleJob("judge_call", "was this call the closing call of the step?",
               ("goal", "call", "result"), 96),
-    # page_relevance's job (2026-11-10): the research question plus what the
-    # fetch saw - title, url and a bounded text head. The extraction is the
-    # LABEL, so nothing derived from it (or from the answer) is a field. The
-    # head renders LAST: a budget cut trims page text, never the question.
-    # 384 ids = 1536 chars: question 300 + title 150 + url 200 + head 800 +
-    # the field labels.
-    OracleJob("judge_page", "does this fetched page answer the question?",
-              ("goal", "title", "url", "page_head"), 384),
-    # page_blocked's job (2026-11-10): the Tier-1 page as fetched. No goal
-    # (being blocked does not depend on the question) and no image field: no
-    # screenshot exists at the Tier-1 -> browser fork it is asked at.
-    # 256 ids = 1024 chars: url 200 + title 150 + status + head 600.
-    OracleJob("inspect_page", "is this page blocked from being read?",
-              ("url", "title", "status", "page_head"), 256),
-    # repair_route's job (2026-11-16): the failed check as the harness saw it. No goal
-    # and no script/digest/brief: the evidence is the attempt number, the error type,
-    # the check's own message and the typed failure counts for the thread (BUG /
-    # OBSTACLE / DEAD_END). 192 ids = 768 chars: 4 short fields + the labels.
-    OracleJob("judge_repair", "after this failed check, repair alone or escalate?",
-              ("attempt", "error_type", "check_error", "failure_rows"), 192),
     OracleJob("general", "a consumer not yet assigned to a job",
               ("goal",), 128),
 )}
@@ -374,7 +342,7 @@ ORACLE_JOBS: Dict[str, OracleJob] = {j.name: j for j in (
 CONSUMER_JOBS: Dict[str, str] = {
     # `mode` REMOVED 2026-10-10 (owner): see the CONSUMERS tuple.
     "web_intent": "interpret_web", "user_feedback": "interpret",
-    "tool_choice": "route", "recovery_strategy": "route",
+    "tool_choice": "route",
     "route_v2": "route",
     # tool_approval (2026-10-10): its own job — the pre-call approval question.
     "tool_approval": "approve",
@@ -389,12 +357,7 @@ CONSUMER_JOBS: Dict[str, str] = {
     "click_safety": "guard",
     # REQ-10: the per-call closing question has its own job (AC10.7).
     "call_closing": "judge_call",
-    "done": "judge_goal", "sufficient": "judge_goal",
     "event_family": "classify_event",
-    # 2026-11-10: the research-path page questions (page_shadow.py)
-    "page_relevance": "judge_page", "page_blocked": "inspect_page",
-    # 2026-11-16 (repair_route_shadow.py): the failed-check route question
-    "repair_route": "judge_repair",
 }
 
 
@@ -464,50 +427,18 @@ CONSUMER_DECLARATIONS: Dict[str, ConsumerDeclaration] = {
                    "the recalled facts)"),
         "der": "Plan and execute a multi-step task with tools",
     }),
-    # Descriptions (2026-10-11): the reference renders "A {description}"; bare
-    # names like `decompose` carry little meaning to the model.
-    "recovery_strategy": ConsumerDeclaration("choice", {
-        "retry_same": "Run the same tool call again (a transient error)",
-        "retry_different_tool": "Reach the same goal with a different tool",
-        "decompose": "Split the failed step into smaller steps",
-        "escalate": "Give up on this approach and make a new plan",
-        "DELEGATE": "Not sure - let the planner decide",
-    }),
     # `mode` REMOVED 2026-10-10 (owner) and presentation, narration,
     # review_verdict, depth_route, depth_met, needs_action REMOVED 2026-11-10
-    # (owner): see the CONSUMERS tuple. A consumer absent from this table
-    # registers UNDECLARED and the engine REFUSES to score it (AC1.6) - the
-    # removal is fail-closed by construction.
+    # and done, sufficient, recovery_strategy, repair_route, page_relevance,
+    # page_blocked REMOVED 2026-11-29 (owner): see the CONSUMERS tuple. A
+    # consumer absent from this table registers UNDECLARED and the engine
+    # REFUSES to score it (AC1.6) - the removal is fail-closed by construction.
     # ── noul: a statement answered with P(true) ─────────────────────────────
-    # `sufficient`/`done` are documented noul (oracle.md AC14.6),
-    # and d1 was TRAINED on yes/no questions in this shape (V1 probe:
-    # 98.8%/96.5% polarity-correct).
-    "done": ConsumerDeclaration("noul", {
-        "true": "The task is finished: every required fact is covered",
-        "false": "The task still needs work",
-    }),
-    "sufficient": ConsumerDeclaration("noul", {
-        "true": "The objective is covered by the work done so far",
-        "false": "The objective is not yet covered",
-    }),
+    # noul consumers are documented in oracle.md AC14.6, and d1 was TRAINED on
+    # yes/no questions in this shape (V1 probe: 98.8%/96.5% polarity-correct).
     "web_intent": ConsumerDeclaration("noul", {
         "true": "This request requires fetching information from the web",
         "false": "This request does not require the web",
-    }),
-    # 2026-11-10 (page_shadow.py): the two research-path page questions.
-    "page_relevance": ConsumerDeclaration("noul", {
-        "true": "The page holds facts that answer the question",
-        "false": "The page does not answer the question",
-    }),
-    "page_blocked": ConsumerDeclaration("noul", {
-        "true": ("Blocked: a cookie or consent wall, a login wall, a captcha, "
-                 "a paywall or an error page hides the content"),
-        "false": "The page content can be read",
-    }),
-    # 2026-11-16 (repair_route_shadow.py): two fixed labels, one question per failed check.
-    "repair_route": ConsumerDeclaration("choice", {
-        "REPAIR": "The tool model can fix it alone: it tries again without the Brain",
-        "ESCALATE": "The tool model needs help: the Brain writes a repair brief first",
     }),
     # tool_approval (2026-10-10, pin_1fb3ce63bb3b): the binary
     # outcome-referenced approval consumer. The reference is the call's OUTCOME
@@ -681,8 +612,8 @@ def ensure_consumer_spec(
     someone hand-wrote a ``ConsumerSpec``, and ``DecisionEngine.decide`` refused
     any id outside the frozen CONSUMERS tuple - so the application could not
     evolve with use, and every new consumer needed manual creation. Measured
-    consequence: `recovery_strategy` scored nothing for its whole life, and
-    `narration` produced no row until a registration block was written by hand.
+    consequence: a consumer scored nothing for its whole life until a
+    registration block was written by hand.
 
     The caller already passes the option set on EVERY call, so the labels need no
     declaration. ``instruction`` is taken from the caller when given (the best
@@ -1216,16 +1147,12 @@ _ENFORCEMENT_IDENTITY: Optional[str] = None
 # this set against the source (it fails when a site is added or removed).
 # route_v2 left 2026-11-10: agent_kernel._route_v2_route acts on it (sampled
 # rung + oracle_acts) at the turn-route fork.
-# narration, review_verdict and depth_route left 2026-11-10: retired.
+# narration, review_verdict and depth_route left 2026-11-10: retired;
+# page_relevance, page_blocked and repair_route left 2026-11-29: retired.
 NO_DECISION_SITE = frozenset({
     # 2026-11-10: the safety question is shadow only
     # (its old reliability guard was removed)
-    "tool_approval",
-    # 2026-11-10: shadow questions, no site yet
-    # (page_shadow.py; they must earn the bar first)
-    "page_relevance", "page_blocked",
-    # 2026-11-16: the stated rule decides (repair_route_shadow.py)
-    "repair_route"})
+    "tool_approval"})
 
 
 def _log_enforcement_once() -> None:
@@ -1271,9 +1198,9 @@ def _log_enforcement_once() -> None:
 #
 # `call_closing` is here BY DESIGN (REQ-10 AC10.0 fence 1). The owner's fear -
 # "the agent stops its work early thinking it's done and not adhering to the
-# goal contract" - is NOT hypothetical: `done` already has a live enforcement
-# path (agent_kernel.py:20962 passes `enforced=_done_dec` and :20970 writes the
-# Oracle's answer into `data["done"]`, the bit the loop reads). So a
+# goal contract" - is NOT hypothetical: `done` HAD a live enforcement
+# path (it wrote the Oracle's answer into `data["done"]`, the bit the loop
+# reads; retired 2026-11-29, the Brain's bit decides alone). So a
 # naming convention is not a defence. Three fences stand instead: this refusal,
 # a contract test that `node_executor` never reads the answer (T1.12), and the
 # existing goal-contract veto at agent_kernel.py:20983-20989.
@@ -1623,9 +1550,9 @@ def call_closing_counters() -> Dict[str, int]:
 #   Gate 1 REVERSIBILITY: a wrong answer must be cheap and reversible.
 #   Gate 2 GROUND TRUTH: an outcome signal must exist to label the row.
 # The tier table is the structural admission; `call_closing` is tier C
-# (REFUSED, never sampleable); done/sufficient are
-# JOIN-only (labelled by outcome, never sampled); consumers with no ground
-# truth are observation-only (event_*).
+# (REFUSED, never sampleable); the JOIN-only tier (labelled by outcome,
+# never sampled) is empty since done / sufficient retired 2026-11-29;
+# consumers with no ground truth are observation-only (event_*).
 # tool_choice JOINS the samplable tier (owner, 2026-10-11: "the Oracle decides
 # all tools if capable - find out how"). Gate 1: a sampled pick only NARROWS the
 # tool model's menu to one tool - the model still writes the arguments, may
@@ -1635,7 +1562,7 @@ def call_closing_counters() -> Dict[str, int]:
 # list_directory / glob_files) score two of them "wrong" (replay 2026-10-11:
 # 57.8% agreement with the decision lines).
 TIER_SAMPLABLE: frozenset = frozenset({
-    "recovery_strategy", "tool_choice",
+    "tool_choice",
     # 2026-11-10: the turn route; labelled by the turn verdict
     # (turn_verdict_label), since a direct turn has no DER run grade.
     "route_v2",
@@ -1649,9 +1576,7 @@ TIER_SAMPLABLE: frozenset = frozenset({
 TIER_REFUSE_ONLY: frozenset = frozenset({
     "click_safety",
 })
-TIER_JOIN_ONLY: frozenset = frozenset({
-    "done", "sufficient",
-})
+TIER_JOIN_ONLY: frozenset = frozenset()
 
 # AC6.4: the fraction is a NAMED CONSTANT with a stated default and a kill
 # switch. It is never raised on a measurement that lacks outcome labels - the
@@ -2882,8 +2807,7 @@ class DecisionEngine:
     ) -> Optional[Noul]:
         """REQ-14 AC14.6 (T18): score a STATEMENT and return P(true).
 
-        The bool monitor consumers (``sufficient`` / ``done``)
-        ask "is this statement true", so they are answered with a ``Noul`` — a
+        The bool consumers ask "is this statement true", so they are answered with a ``Noul`` — a
         single calibrated probability — rather than a two-option Choice.
 
         Returns None when the engine is unavailable, the consumer has no

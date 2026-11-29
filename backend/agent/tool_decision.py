@@ -693,16 +693,6 @@ class ToolDecisionBox:
         # permanently-failing call kept escaping its failure budget. Cleared
         # for a given call as soon as that call succeeds.
         self._permanent_failed_args: Dict[tuple, int] = {}
-        # REQ-11 AC11.3/AC11.5 (T15): the last `recovery_strategy` consumer
-        # verdict for this box ("" until the gate runs). Recorded in meta so
-        # calibration can join the strategy against the outcome.
-        self._recovery_strategy: str = ""
-        # REQ-17 AC17.1 (T21): the LAST failure-triage shadow row — the engine's
-        # verdict (with `retry_same` offered) PAIRED with what the counters
-        # actually decided. None when no triage row was produced (no engine, or
-        # the deterministic double-failure escalate, which pays no model call).
-        # Shadow only: the counters remain the deciders (AC17.2).
-        self.last_triage_shadow: Optional[Dict[str, Any]] = None
         # REQ-11 AC11.4 (T15): objective -> the tools that failed for it, in
         # order. Two consecutive identical entries means a third identical
         # attempt must escalate instead of being grafted.
@@ -1219,11 +1209,9 @@ class ToolDecisionBox:
                 ),
                 # REQ-11 AC11.5 (T14/T15): the recovery join keys. `failed_tool`
                 # is what just failed for this objective; `ruled_out` is the
-                # full veto set; `recovery_strategy` is the engine consumer's
-                # verdict (REQ-11 AC11.3) — "" until T15's gate runs.
+                # full veto set.
                 "failed_tool": failed_tool or None,
                 "ruled_out": sorted(ruled_out or ()),
-                "recovery_strategy": self._recovery_strategy or None,
                 # REQ-28 AC28.6/AC28.7 (T45): PRESENT and USED are recorded
                 # separately, so an unused retrieval is never scored as a
                 # success and calibration can measure whether the prior helped.
@@ -2182,7 +2170,7 @@ class ToolDecisionBox:
         # The arbiter is the Oracle's `web_intent` consumer through _mem_lookup,
         # which only pre-commits crawler_query for a CONFIDENT web-intent goal.
         # `_vetoed` now carries the memory/physics sanction only. See the removal
-        # note below _RECOVERY_STRATEGIES.)
+        # note further down.)
 
         # ── 3. Build propose prompt and call router ────────────────────
         tool_list = "\n".join(
@@ -2842,14 +2830,6 @@ class ToolDecisionBox:
         self._last_call.clear()
         self._tool_call_nodes.clear()
 
-    # ── REQ-11 AC11.3/AC11.4 (T15) + REQ-17 AC17.1/AC17.2 (T21) ────────────
-    # The triage menu. T21 (AC17.1) EXTENDS it with `retry_same`, so the engine
-    # can express the retry|graft|escalate distinction the heuristic counters
-    # used to own implicitly.
-    _RECOVERY_STRATEGIES = (
-        "retry_same", "retry_different_tool", "decompose", "escalate",
-    )
-
     # ── REMOVED (session 366): the LOCAL-workspace web veto ────────────────
     # `_WEB_GATHER_TOOLS`, `_LOCAL_WORKSPACE_MARKERS`, `_is_local_workspace_goal`
     # and `_local_web_veto` were a phrase-list band-aid, now deleted as debt
@@ -2868,8 +2848,7 @@ class ToolDecisionBox:
 
         One row, one writer (D4): the same bridge method route-only decisions
         already use. Best-effort — a ledger write never breaks a recovery or a
-        reply. Shared by the failure-triage row (REQ-17) and the RespondDirect
-        tool-choice row (REQ-16 AC16.2).
+        reply. Used by the tool-choice rows (REQ-16 AC16.2).
         """
         if not row:
             return
@@ -2880,7 +2859,7 @@ class ToolDecisionBox:
             # tc-decide-v7 (2026-11-07): the DECIDED tool_choice row is held
             # until its step settles, then written with the step's COMPLETION
             # (one row, one writer - the review_verdict precedent). Other rows
-            # (the failure-triage row, the RespondDirect shadow row) fall
+            # (the RespondDirect shadow row) fall
             # straight through: `defer` returns False for them.
             from backend.agent import tool_choice_outcome_label as _tcol
 
@@ -2907,21 +2886,16 @@ class ToolDecisionBox:
         """Triage a graft failure BEFORE the Brain is asked to plan recovery.
 
         Returns ``{"strategy", "confidence", "delegate"}``. ``delegate=True``
-        means "this gate declined — run the Brain planning path"; the Brain is
-        consulted ONLY on DELEGATE or below threshold (AC11.3).
+        means "run the Brain planning path"; the Brain is consulted ONLY on
+        DELEGATE (AC11.3).
 
-        AC11.4 is decided DETERMINISTICALLY, ahead of the model: when the same
+        AC11.4 is decided DETERMINISTICALLY, with no model call: when the same
         tool has failed twice consecutively for one objective, the strategy is
-        ``escalate`` — a third identical attempt is never grafted, and no model
-        call is spent to see a repeat. Never raises.
-
-        REQ-17 AC17.1/AC17.2 (T21): the menu now offers ``retry_same`` and a
-        shadow row is recorded on every MODEL-CONSULTED triage — the engine's
-        verdict PAIRED with the counters' decision (``counter_choice``). The
-        engine only records: the counters keep deciding, so a confident
-        ``retry_same`` is never returned (AC17.2). The deterministic
-        double-failure escalate stays model-free per AC11.4, so it records no
-        row rather than a fabricated one.
+        ``escalate`` - a third identical attempt is never grafted. Every other
+        failure delegates to the Brain. The Oracle `recovery_strategy`
+        consumer that used to be consulted in between was retired (owner,
+        2026-11-29): the counters decide alone. Never raises. ``error_snippet``
+        and ``threshold`` are kept so the callers stay unchanged.
         """
         _key = objective or ""
         try:
@@ -2933,202 +2907,12 @@ class ToolDecisionBox:
                         "[TOOL_DECISION] recovery: %s failed twice consecutively "
                         "for one objective -> escalate", failed_tool,
                     )
-                    self._recovery_strategy = "escalate"
-                    # AC11.4 forbids a model call here, so there is no engine
-                    # verdict to pair — the counters decided (AC17.2).
-                    self.last_triage_shadow = None
                     return {"strategy": "escalate", "confidence": 1.0,
                             "delegate": False}
         except Exception:  # noqa: BLE001 — triage must never raise
             pass
 
-        _thr = self._decision_threshold if threshold is None else float(threshold)
-        eng = self._engine()
-        _row: Optional[Dict[str, Any]] = None
-        if eng is not None:
-            try:
-                frame = {
-                    "goal": objective or f"recover from {failed_tool or 'a failure'}",
-                    # AC11.2: the failed tool is ruled out of the triage too.
-                    "ruled_out": [failed_tool] if failed_tool else [],
-                    "error_snippet": (error_snippet or "")[:200],
-                }
-                # Criteria registration (2026-09-27). Without it the engine
-                # REFUSES to score this consumer - measured live:
-                #   decision_backend_onnx: no criteria for consumer=
-                #   recovery_strategy - refusing to score (legacy path)
-                # A refusal returns no Noul, so no row is written and the
-                # consumer can never reach the Wave 7 bar however often the
-                # triage runs. Registered on first use, mirroring the reviewer.
-                # FIXED 2026-10-11: this used to register a bare ConsumerSpec
-                # with NO decision_type (and only when the spec was absent).
-                # The backend's ensure_consumer_spec reads a typeless spec as
-                # pre-REQ-4 and RE-registers it with AUTO_INSTRUCTION - so d1
-                # never saw this question, only the generic "choose the best
-                # option for the goal". The declared path (type + criteria
-                # from the declaration table) keeps the authored question.
-                try:
-                    from backend.agent.decision_engine import (
-                        get_consumer_spec,
-                        needs_upgrade,
-                        register_declared,
-                    )
-
-                    if needs_upgrade(get_consumer_spec("recovery_strategy")):
-                        register_declared(
-                            "recovery_strategy",
-                            "A tool step failed. Which recovery should happen next?",
-                            tuple(list(self._RECOVERY_STRATEGIES)
-                                  + [self._DE_DELEGATE]),
-                        )
-                except Exception:  # noqa: BLE001 — criteria are best-effort
-                    pass
-                _opts = list(self._RECOVERY_STRATEGIES) + [self._DE_DELEGATE]
-                # Stage B (2026-10-05): the engine steers ONLY through the
-                # enforcement chokepoint. It used to steer whenever its
-                # confidence reached the raw 0.40 threshold, with no enforced
-                # check. Not deciding: the score is a calibration row, so it
-                # runs on the lane and the counters' path answers now.
-                from backend.agent.decision_engine import (
-                    decides,
-                    oracle_acts,
-                    register_turn_pending,
-                    sampled_consult_ok,
-                    scope_now,
-                )
-
-                _scope = scope_now()
-                # REQ-6 AC6.2 (Wave 5): sampled consults take the engine's
-                # answer on a bounded, deterministic fraction (outcome-
-                # labelled at turn end); AC17.2's retry_same stay shadow-only
-                # regardless.
-                _sampled = decides("recovery_strategy") is None and sampled_consult_ok(
-                    "recovery_strategy", "|".join((
-                        _scope.get("turn_id", ""), _scope.get("step_id", ""),
-                        failed_tool or "")))
-                if decides("recovery_strategy") is None and not _sampled:
-                    self._shadow_triage(eng, _opts, frame, failed_tool, _thr)
-                    ds = None
-                else:
-                    ds = eng.decide("recovery_strategy", _opts, frame)
-                if _sampled and ds is not None:
-                    register_turn_pending(_scope, {
-                        "consumer_id": "recovery_strategy",
-                        "engine": getattr(eng, "model_id", None) or "decision-engine",
-                        "job": "route",
-                        "chosen": ds.chosen,
-                        "confidence": round(float(ds.confidence), 4),
-                        "candidates": [
-                            {"name": c.name, "prob": round(c.prob, 4)}
-                            for c in (ds.distribution or ())
-                        ],
-                        "route": "sampled",
-                        "engine_latency_ms": ds.engine_latency_ms,
-                        # its own cohort (2026-11-10): outcome rows, never
-                        # pooled with the parity rows (recovery/route-v2)
-                        "criteria_version": "recovery/outcome-v1",
-                    })
-                if ds is not None:
-                    # The shadow PAIR: what the engine said vs what ran.
-                    _row = {
-                        "consumer_id": "recovery_strategy",
-                        "engine": getattr(eng, "model_id", None) or "decision-engine",
-                        "chosen": ds.chosen,
-                        "confidence": round(float(ds.confidence), 4),
-                        "candidates": [
-                            {"name": c.name, "prob": round(c.prob, 4)}
-                            for c in (ds.distribution or ())
-                        ],
-                        "threshold": _thr,
-                        "engine_latency_ms": ds.engine_latency_ms,
-                        "retry_same_offered": "retry_same" in self._RECOVERY_STRATEGIES,
-                        "failed_tool": failed_tool or None,
-                        "shadow": True,
-                        # FRAME SHAPE CHANGE (2026-10-10): the route job now
-                        # renders ruled_out and error_snippet from this
-                        # frame's evidence. First stamp; no earlier cohort.
-                        "criteria_version": "recovery/route-v2",
-                    }
-                # AC17.2: `retry_same` is SHADOW-ONLY. A confident retry_same
-                # is recorded and then discarded — the counters own the
-                # retry-vs-graft call, so the engine can never route a repeat
-                # that the counters would have escalated. A SAMPLED consult
-                # (AC6.2) acts on the answer directly - the bounded fraction,
-                # not a fitted curve, is its guard.
-                if (ds is not None and ds.chosen != self._DE_DELEGATE
-                        and ds.chosen != "retry_same"
-                        and (_sampled
-                             or oracle_acts("recovery_strategy", ds.confidence))):
-                    self._recovery_strategy = ds.chosen
-                    if _row is not None and not _sampled:
-                        # The engine and the counters agree on the outcome.
-                        _row["counter_choice"] = ds.chosen
-                        # The parity reference under the name the ledger passes
-                        # through and the report reads (2026-09-27). The Brain's
-                        # ACTUAL decision here is the counters' one, so that is
-                        # what the engine's pick must be judged against.
-                        _row["brain_choice"] = ds.chosen
-                        self.last_triage_shadow = _row
-                        self._record_shadow_row(_row)
-                    return {"strategy": ds.chosen,
-                            "confidence": round(ds.confidence, 4),
-                            "delegate": False}
-            except Exception as _e:  # noqa: BLE001 — degrade to Brain
-                logger.warning(
-                    "[TOOL_DECISION] recovery_strategy gate failed (%r) — "
-                    "delegating to Brain", _e,
-                )
-
-        self._recovery_strategy = ""
-        if _row is not None and not locals().get("_sampled"):
-            # AC17.2: the counters' decision stands (delegate = the Brain
-            # plans), whatever the engine picked.
-            _row["counter_choice"] = "delegate"
-            # ...and the same fact as the parity reference (2026-09-27).
-            _row["brain_choice"] = "delegate"
-            self.last_triage_shadow = _row
-            self._record_shadow_row(_row)
         return {"strategy": "delegate", "confidence": 0.0, "delegate": True}
-
-    def _shadow_triage(self, eng, opts, frame, failed_tool, thr) -> None:
-        """Score the triage on the ``oracle_shadow`` lane and record the PAIR
-        (engine verdict vs the counters' delegate) from there. Values are bound
-        now; the row shape is the one the inline path always wrote."""
-        def _job() -> None:
-            ds = eng.decide("recovery_strategy", opts, frame)
-            if ds is None:
-                return
-            row = {
-                "consumer_id": "recovery_strategy",
-                "engine": getattr(eng, "model_id", None) or "decision-engine",
-                "chosen": ds.chosen,
-                "confidence": round(float(ds.confidence), 4),
-                "candidates": [
-                    {"name": c.name, "prob": round(c.prob, 4)}
-                    for c in (ds.distribution or ())
-                ],
-                "threshold": thr,
-                "engine_latency_ms": ds.engine_latency_ms,
-                "retry_same_offered": "retry_same" in self._RECOVERY_STRATEGIES,
-                "failed_tool": failed_tool or None,
-                "shadow": True,
-                # FRAME SHAPE CHANGE (2026-10-10): see the inline row above.
-                "criteria_version": "recovery/route-v2",
-                # AC17.2: the counters' decision stands (delegate = the Brain
-                # plans), whatever the engine picked.
-                "counter_choice": "delegate",
-                "brain_choice": "delegate",
-            }
-            self.last_triage_shadow = row
-            self._record_shadow_row(row)
-
-        try:
-            from backend.utils.durability_queue import lane
-
-            if not lane("oracle_shadow").submit("shadow:recovery_strategy", _job):
-                logger.warning("[TOOL_DECISION] recovery_strategy shadow dropped (lane full)")
-        except Exception as _e:  # noqa: BLE001 - a shadow never raises
-            logger.warning("[TOOL_DECISION] recovery_strategy shadow submit failed: %r", _e)
 
     def record_tool_call(
         self,

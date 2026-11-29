@@ -16,24 +16,6 @@
     "rows": 2570,
     "status": "enforced"
   },
-  "done": {
-    "config": {
-      "backend_id": "d1-2b-q4_k_m+systemone|systemone|476a1e03c9bc",
-      "backend_identity_source": "declared d1 variant",
-      "calibrated_cap": 32,
-      "candidate_cap": 32,
-      "criteria_hash": "476a1e03c9bc",
-      "criteria_version": "done/v2",
-      "engine_id": "d1-2b-q4_k_m+systemone",
-      "readout_mode": "systemone"
-    },
-    "consumer_id": "done",
-    "ece": null,
-    "gap": "oof AUROC 0.5823 < 0.65 (confidence does not rank errors)",
-    "precision": 0.0,
-    "rows": 176,
-    "status": "shadow"
-  },
   "event_family": {
     "config": {
       "backend_id": "d1-2b-q4_k_m+systemone|systemone|3368a26b3a9f",
@@ -170,23 +152,6 @@
     "rows": 1,
     "status": "shadow"
   },
-  "recovery_strategy": {
-    "config": {
-      "backend_id": "d1-2b-q4_k_m+systemone|systemone|542a7577a71f",
-      "backend_identity_source": "declared d1 variant",
-      "calibrated_cap": 32,
-      "candidate_cap": 32,
-      "criteria_hash": "542a7577a71f",
-      "engine_id": "d1-2b-q4_k_m+systemone",
-      "readout_mode": "systemone"
-    },
-    "consumer_id": "recovery_strategy",
-    "ece": null,
-    "gap": "distinct rows 0 < 100",
-    "precision": 0.0,
-    "rows": 0,
-    "status": "shadow"
-  },
   "route_v2": {
     "config": {
       "backend_id": "d1-2b-q4_k_m+systemone|systemone|2f63498e744c",
@@ -204,23 +169,6 @@
     "precision": 0.968,
     "rows": 1242,
     "status": "enforced"
-  },
-  "sufficient": {
-    "config": {
-      "backend_id": "d1-2b-q4_k_m+systemone|systemone|8960f98f1362",
-      "backend_identity_source": "declared d1 variant",
-      "calibrated_cap": 32,
-      "candidate_cap": 32,
-      "criteria_hash": "8960f98f1362",
-      "engine_id": "d1-2b-q4_k_m+systemone",
-      "readout_mode": "systemone"
-    },
-    "consumer_id": "sufficient",
-    "ece": null,
-    "gap": "distinct rows 0 < 100",
-    "precision": 0.0,
-    "rows": 0,
-    "status": "shadow"
   },
   "tool_approval": {
     "config": {

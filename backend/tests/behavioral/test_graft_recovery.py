@@ -1,7 +1,10 @@
 """Behavioral tests: graft recovery triage (REQ-11 AC11.3/AC11.4, T15).
 
-AC11.3  a `recovery_strategy` engine consumer is consulted BEFORE Brain
-        planning spend; the Brain plans only on DELEGATE or below threshold.
+AC11.3  the Brain plans every failure that the counters do not escalate: the
+        triage returns DELEGATE. (The Oracle `recovery_strategy` consumer that
+        used to be consulted first was RETIRED 2026-11-29; an engine is never
+        consulted now - the tests below hand the box an engine that records
+        every consult and assert it saw none.)
 AC11.4  the same tool failing twice consecutively for one objective escalates
         instead of grafting a third identical attempt.
 """
@@ -17,16 +20,10 @@ from backend.agent.decision_engine import (
 )
 from backend.agent.tool_decision import ToolDecisionBox
 
-import pytest
-
-# Oracle Stage B (2026-10-05): the stand-in engine decides only through the
-# real enforcement chokepoint; see conftest.oracle_decides_module.
-ORACLE_DECIDES = ('tool_choice', 'recovery_strategy')
-pytestmark = pytest.mark.usefixtures("oracle_decides_module")
-
 
 class _StrategyEngine:
-    """Engine stub returning a fixed strategy verdict."""
+    """Engine stub that would answer with a fixed strategy - and records every
+    consult, so a test can assert it was never asked."""
 
     def __init__(self, chosen="retry_different_tool", confidence=0.95):
         self._chosen = chosen
@@ -37,8 +34,6 @@ class _StrategyEngine:
 
     def decide(self, consumer_id, options, frame):
         self.consumers.append(consumer_id)
-        if consumer_id != "recovery_strategy":
-            return None
         return DecisionScore(
             consumer_id=consumer_id, chosen=self._chosen, confidence=self._conf,
             distribution=tuple(
@@ -68,37 +63,28 @@ def _box(engine):
     )
 
 
-class TestStrategyGateBeforeBrain:
-    def test_strategy_gate_before_brain(self):
-        """AC11.3: a confident engine strategy is returned WITHOUT Brain spend."""
-        engine = _StrategyEngine("retry_different_tool", 0.95)
-        box = _box(engine)
-
-        out = box.recovery_strategy(
-            failed_tool="crawler_query", error_snippet="upstream timeout",
-            objective="OBJ-1",
-        )
-
-        assert out["delegate"] is False
-        assert out["strategy"] == "retry_different_tool"
-        assert "recovery_strategy" in engine.consumers
-        assert box._router.calls == 0, "the Brain was spent on a confident gate"
-
-    def test_delegate_and_low_confidence_fall_to_the_brain(self):
-        """AC11.3: DELEGATE — or a verdict below threshold — hands off to the
-        Brain planning path."""
-        for chosen, conf, expected_delegate in [
-            ("DELEGATE", 0.99, True),
-            ("decompose", 0.30, True),      # below threshold
-            ("escalate", 0.91, False),      # confident
+class TestStrategyDelegatesToTheBrain:
+    def test_a_first_failure_delegates_and_no_engine_is_consulted(self):
+        """AC11.3: whatever an engine would say, the Brain plans the recovery."""
+        for chosen, conf in [
+            ("retry_different_tool", 0.95),
+            ("DELEGATE", 0.99),
+            ("decompose", 0.30),
+            ("escalate", 0.91),
         ]:
             engine = _StrategyEngine(chosen, conf)
             box = _box(engine)
-            out = box.recovery_strategy(failed_tool="search", objective="OBJ-2")
-            assert out["delegate"] is expected_delegate, (chosen, conf, out)
+            out = box.recovery_strategy(
+                failed_tool="crawler_query", error_snippet="upstream timeout",
+                objective="OBJ-1",
+            )
+            assert out == {"strategy": "delegate", "confidence": 0.0,
+                           "delegate": True}, (chosen, conf, out)
+            assert engine.consumers == [], "the engine was consulted"
+            assert box._router.calls == 0
 
     def test_engine_unavailable_degrades_to_the_brain(self):
-        """No engine → today's behaviour (the Brain plans)."""
+        """No engine -> the Brain plans (the same answer)."""
         box = ToolDecisionBox(
             router=_BrainRouter(), tool_bridge=SimpleNamespace(),
             get_available_tools=lambda: [],
@@ -112,13 +98,13 @@ class TestStrategyGateBeforeBrain:
 class TestDoubleFailureEscalates:
     def test_double_failure_escalates(self):
         """AC11.4: the second consecutive failure of the SAME tool escalates
-        deterministically — no third identical graft, no model call spent."""
+        deterministically - no third identical graft, no model call spent."""
         engine = _StrategyEngine("retry_different_tool", 0.99)
         box = _box(engine)
 
         first = box.recovery_strategy(failed_tool="crawler_query",
                                       objective="OBJ-X")
-        assert first["strategy"] == "retry_different_tool"  # first failure: retry
+        assert first["strategy"] == "delegate"  # first failure: the Brain plans
 
         second = box.recovery_strategy(failed_tool="crawler_query",
                                        objective="OBJ-X")
@@ -127,7 +113,8 @@ class TestDoubleFailureEscalates:
 
         # A DIFFERENT tool failing next is a fresh triage, not a repeat.
         third = box.recovery_strategy(failed_tool="search", objective="OBJ-X")
-        assert third["strategy"] == "retry_different_tool"
+        assert third["strategy"] == "delegate"
+        assert engine.consumers == []
 
     def test_double_failure_is_scoped_per_objective(self):
         """Two failures of the same tool under DIFFERENT objectives are not a
@@ -137,4 +124,4 @@ class TestDoubleFailureEscalates:
 
         box.recovery_strategy(failed_tool="crawler_query", objective="OBJ-A")
         out = box.recovery_strategy(failed_tool="crawler_query", objective="OBJ-B")
-        assert out["strategy"] == "retry_different_tool"
+        assert out["strategy"] == "delegate"

@@ -86,54 +86,6 @@
       "rows_raw": 3684,
       "threshold": 0.9594
     },
-    "done": {
-      "baseline": {
-        "keys": 1,
-        "metric": "truth_auroc",
-        "model": 0.7599,
-        "rule": 0.4192
-      },
-      "classes": {
-        "correct": 127,
-        "wrong": 49
-      },
-      "criteria_version": "done/v2",
-      "fitted_at": "2026-11-10T07:36:49+00:00",
-      "folds": {
-        "grouped": true,
-        "groups": 116,
-        "split_rows": 0
-      },
-      "knots": [
-        [
-          0.61888,
-          0.542857
-        ],
-        [
-          0.815355,
-          0.632653
-        ],
-        [
-          0.955872,
-          0.836957
-        ]
-      ],
-      "label_source": "agreement with the incumbent (brain_choice/brain_bool)",
-      "method": "isotonic",
-      "mixed_dropped": 0,
-      "oof": {
-        "auroc": 0.5823,
-        "brier": 0.1982,
-        "ece": 0.0464,
-        "precision_at_t": null,
-        "wilson_lb": null
-      },
-      "reference": "parity",
-      "rows_above": 0,
-      "rows_distinct": 176,
-      "rows_raw": 180,
-      "threshold": null
-    },
     "event_family": {
       "baseline": {
         "keys": 1,
@@ -1133,56 +1085,6 @@
       "threshold": 0.9936
     }
   },
-  "d1-2b-q4_k_m+systemone|systemone|476a1e03c9bc": {
-    "done": {
-      "baseline": {
-        "keys": 1,
-        "metric": "truth_auroc",
-        "model": 0.7599,
-        "rule": 0.4192
-      },
-      "classes": {
-        "correct": 127,
-        "wrong": 49
-      },
-      "criteria_version": "done/v2",
-      "fitted_at": "2026-11-10T07:36:49+00:00",
-      "folds": {
-        "grouped": true,
-        "groups": 116,
-        "split_rows": 0
-      },
-      "knots": [
-        [
-          0.61888,
-          0.542857
-        ],
-        [
-          0.815355,
-          0.632653
-        ],
-        [
-          0.955872,
-          0.836957
-        ]
-      ],
-      "label_source": "agreement with the incumbent (brain_choice/brain_bool)",
-      "method": "isotonic",
-      "mixed_dropped": 0,
-      "oof": {
-        "auroc": 0.5823,
-        "brier": 0.1982,
-        "ece": 0.0464,
-        "precision_at_t": null,
-        "wilson_lb": null
-      },
-      "reference": "parity",
-      "rows_above": 0,
-      "rows_distinct": 176,
-      "rows_raw": 180,
-      "threshold": null
-    }
-  },
   "d1-2b-q4_k_m+systemone|systemone|e941571f9081": {
     "call_closing": {
       "baseline": null,
@@ -1355,43 +1257,6 @@
       "rows_distinct": 2451,
       "rows_raw": 3528,
       "threshold": 0.966
-    },
-    "done": {
-      "classes": {
-        "correct": 127,
-        "wrong": 49
-      },
-      "criteria_version": "done/v2",
-      "fitted_at": "2026-11-06T21:45:16+00:00",
-      "knots": [
-        [
-          0.61888,
-          0.542857
-        ],
-        [
-          0.815355,
-          0.632653
-        ],
-        [
-          0.955872,
-          0.836957
-        ]
-      ],
-      "label_source": "agreement with the incumbent (brain_choice/brain_bool)",
-      "method": "isotonic",
-      "mixed_dropped": 0,
-      "oof": {
-        "auroc": 0.5827,
-        "brier": 0.199,
-        "ece": 0.0587,
-        "precision_at_t": null,
-        "wilson_lb": null
-      },
-      "reference": "parity",
-      "rows_above": 0,
-      "rows_distinct": 176,
-      "rows_raw": 180,
-      "threshold": null
     },
     "event_family": {
       "classes": {
@@ -2283,60 +2148,6 @@
       "threshold": 0.0484
     }
   },
-  "d1-3b-ad-q4_k_m+letters|letters|476a1e03c9bc": {
-    "done": {
-      "classes": {
-        "correct": 692,
-        "wrong": 255
-      },
-      "fitted_at": "2026-10-24T15:38:00+00:00",
-      "knots": [
-        [
-          0.562937,
-          0.530435
-        ],
-        [
-          0.648452,
-          0.6
-        ],
-        [
-          0.716563,
-          0.683453
-        ],
-        [
-          0.791104,
-          0.735714
-        ],
-        [
-          0.845544,
-          0.778378
-        ],
-        [
-          0.913753,
-          0.809524
-        ],
-        [
-          0.963691,
-          0.875
-        ]
-      ],
-      "label_source": "agreement with the incumbent (brain_choice/brain_bool)",
-      "method": "isotonic",
-      "mixed_dropped": 0,
-      "oof": {
-        "auroc": 0.6111,
-        "brier": 0.1908,
-        "ece": 0.0211,
-        "precision_at_t": null,
-        "wilson_lb": null
-      },
-      "reference": "parity",
-      "rows_above": 0,
-      "rows_distinct": 947,
-      "rows_raw": 1003,
-      "threshold": null
-    }
-  },
   "d1-3b-ad-q4_k_m+letters|letters|74985c9984d7": {
     "click_safety": {
       "classes": {
@@ -2559,58 +2370,6 @@
       "rows_distinct": 210,
       "rows_raw": 484,
       "threshold": 0.9216
-    },
-    "done": {
-      "classes": {
-        "correct": 692,
-        "wrong": 255
-      },
-      "fitted_at": "2026-10-24T15:38:00+00:00",
-      "knots": [
-        [
-          0.562937,
-          0.530435
-        ],
-        [
-          0.648452,
-          0.6
-        ],
-        [
-          0.716563,
-          0.683453
-        ],
-        [
-          0.791104,
-          0.735714
-        ],
-        [
-          0.845544,
-          0.778378
-        ],
-        [
-          0.913753,
-          0.809524
-        ],
-        [
-          0.963691,
-          0.875
-        ]
-      ],
-      "label_source": "agreement with the incumbent (brain_choice/brain_bool)",
-      "method": "isotonic",
-      "mixed_dropped": 0,
-      "oof": {
-        "auroc": 0.6111,
-        "brier": 0.1908,
-        "ece": 0.0211,
-        "precision_at_t": null,
-        "wilson_lb": null
-      },
-      "reference": "parity",
-      "rows_above": 0,
-      "rows_distinct": 947,
-      "rows_raw": 1003,
-      "threshold": null
     },
     "event_family": {
       "classes": {
@@ -3083,56 +2842,6 @@
     }
   },
   "gliner25-decide-onnx-int8": {
-    "done": {
-      "classes": {
-        "correct": 395,
-        "wrong": 139
-      },
-      "fitted_at": "2026-10-06T00:06:42+00:00",
-      "knots": [
-        [
-          0.610647,
-          0.575758
-        ],
-        [
-          0.718686,
-          0.619048
-        ],
-        [
-          0.772551,
-          0.716216
-        ],
-        [
-          0.846145,
-          0.819277
-        ],
-        [
-          0.914913,
-          0.866667
-        ],
-        [
-          0.960776,
-          0.918919
-        ],
-        [
-          0.989407,
-          0.953488
-        ]
-      ],
-      "label_source": "agreement with the incumbent (brain_choice/brain_bool)",
-      "method": "isotonic",
-      "oof": {
-        "auroc": 0.6705,
-        "brier": 0.1795,
-        "ece": 0.0208,
-        "precision_at_t": null,
-        "wilson_lb": null
-      },
-      "rows_above": 0,
-      "rows_distinct": 534,
-      "rows_raw": 552,
-      "threshold": null
-    },
     "event_family": {
       "classes": {
         "correct": 1,
@@ -3317,48 +3026,6 @@
       "rows_distinct": 418,
       "rows_raw": 428,
       "threshold": 0.7398
-    },
-    "recovery_strategy": {
-      "classes": {
-        "correct": 0,
-        "wrong": 72
-      },
-      "fitted_at": "2026-10-06T00:06:42+00:00",
-      "knots": [],
-      "label_source": "agreement with the incumbent (brain_choice/brain_bool)",
-      "method": "isotonic",
-      "oof": {
-        "auroc": null,
-        "brier": null,
-        "ece": null,
-        "precision_at_t": null,
-        "wilson_lb": null
-      },
-      "rows_above": 0,
-      "rows_distinct": 72,
-      "rows_raw": 159,
-      "threshold": null
-    },
-    "sufficient": {
-      "classes": {
-        "correct": 0,
-        "wrong": 4
-      },
-      "fitted_at": "2026-10-06T00:06:42+00:00",
-      "knots": [],
-      "label_source": "agreement with the incumbent (brain_choice/brain_bool)",
-      "method": "isotonic",
-      "oof": {
-        "auroc": null,
-        "brier": null,
-        "ece": null,
-        "precision_at_t": null,
-        "wilson_lb": null
-      },
-      "rows_above": 0,
-      "rows_distinct": 4,
-      "rows_raw": 5,
-      "threshold": null
     },
     "tool_choice": {
       "classes": {

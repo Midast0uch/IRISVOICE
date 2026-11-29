@@ -39,7 +39,6 @@ import pytest
 from backend.agent import consumer_bar as cb
 from backend.agent import decision_engine as de
 from backend.agent import explorer
-from backend.agent import monitor_shadow as ms
 from backend.agent import oracle_calibration as oc
 from backend.agent import surface_shadow as ss
 from backend.agent import tool_decision
@@ -202,6 +201,12 @@ class TestChokepoint:
     # _owner_allow_list() (which filters by the declared set) could
     # never allow-list it. `sufficient` is a surviving declared
     # consumer; no assertion is weakened by the switch.
+    #
+    # SUBJECT SWITCH (2026-11-29, stale-by-spec): `sufficient` and `done` were
+    # retired (owner); `route_v2` and `web_intent` (both current, declared,
+    # switchable consumers) stand in - `sufficient` -> `route_v2`, `done` ->
+    # `web_intent` (and, in the intersection test, `web_intent` -> `tool_choice`
+    # for the withheld one). Inputs only; no assertion is weakened.
 
     def test_default_configuration_decides_nothing(self, chokepoint):
         """Fails on the old code: IRIS_DECISION_ENFORCE defaulted to
@@ -213,64 +218,64 @@ class TestChokepoint:
             assert de.oracle_acts(c, 1.0) is False, c
 
     def test_allow_listed_but_not_earned_does_not_decide(self, chokepoint):
-        chokepoint.enable(["sufficient"], earned=[])
-        assert de.decides("sufficient") is None
+        chokepoint.enable(["route_v2"], earned=[])
+        assert de.decides("route_v2") is None
         assert de.enforced_consumers() == frozenset()
 
     def test_earned_but_not_allow_listed_does_not_decide(self, chokepoint):
         """Fails on the old code: a bar record alone enforced (union)."""
-        chokepoint.enable(["sufficient"], allow=[])
-        assert de.decides("sufficient") is None
+        chokepoint.enable(["route_v2"], allow=[])
+        assert de.decides("route_v2") is None
         assert de.enforced_consumers() == frozenset()
 
     def test_allow_listed_earned_without_a_fitted_threshold_does_not_decide(self, chokepoint):
-        chokepoint.enable(["sufficient"], fitted=[])
-        assert de.decides("sufficient") is None
+        chokepoint.enable(["route_v2"], fitted=[])
+        assert de.decides("route_v2") is None
 
     def test_a_bar_earned_on_a_retired_engine_does_not_decide(self, chokepoint):
-        chokepoint.enable(["sufficient"], record_engine="LFM2-350M-Extract")
-        assert de.decides("sufficient") is None
+        chokepoint.enable(["route_v2"], record_engine="LFM2-350M-Extract")
+        assert de.decides("route_v2") is None
 
     def test_all_four_keys_decide_with_the_calibrated_threshold(self, chokepoint):
-        chokepoint.enable(["sufficient"], threshold=0.73)
-        assert de.decides("sufficient") == pytest.approx(0.73)
-        assert de.enforced_consumers() == frozenset({"sufficient"})
+        chokepoint.enable(["route_v2"], threshold=0.73)
+        assert de.decides("route_v2") == pytest.approx(0.73)
+        assert de.enforced_consumers() == frozenset({"route_v2"})
 
     def test_a_stale_configuration_decides_nothing(self, chokepoint):
-        chokepoint.enable(["sufficient", "done"])
+        chokepoint.enable(["route_v2", "web_intent"])
         chokepoint.stale = True
-        assert de.decides("sufficient") is None
+        assert de.decides("route_v2") is None
         assert de.enforced_consumers() == frozenset()
 
     def test_enforced_consumers_is_the_intersection(self, chokepoint):
         chokepoint.enable(
-            ["sufficient", "done", "web_intent", "depth_met"],
-            allow=["sufficient", "done", "web_intent"],
-            earned=["sufficient", "web_intent", "depth_met"],
-            fitted=["sufficient", "web_intent", "done"],
+            ["route_v2", "tool_choice", "web_intent", "depth_met"],
+            allow=["route_v2", "tool_choice", "web_intent"],
+            earned=["route_v2", "web_intent", "depth_met"],
+            fitted=["route_v2", "web_intent", "tool_choice"],
         )
-        assert de.enforced_consumers() == frozenset({"sufficient", "web_intent"})
+        assert de.enforced_consumers() == frozenset({"route_v2", "web_intent"})
 
     def test_oracle_acts_uses_the_calibrated_confidence(self, chokepoint):
-        chokepoint.enable(["sufficient"], threshold=0.80)
-        assert de.oracle_acts("sufficient", 0.85) is True
-        assert de.oracle_acts("sufficient", 0.79) is False
-        assert de.oracle_acts("done", 0.99) is False  # not switched on
+        chokepoint.enable(["route_v2"], threshold=0.80)
+        assert de.oracle_acts("route_v2", 0.85) is True
+        assert de.oracle_acts("route_v2", 0.79) is False
+        assert de.oracle_acts("web_intent", 0.99) is False  # not switched on
 
     def test_the_decision_is_logged_once_with_the_reason(self, chokepoint, caplog):
-        chokepoint.enable(["sufficient", "done"], earned=["sufficient"])
+        chokepoint.enable(["route_v2", "web_intent"], earned=["route_v2"])
         with caplog.at_level(logging.INFO, logger="decision_engine"):
             for _ in range(4):
-                de.decides("sufficient")
-                de.decides("done")
+                de.decides("route_v2")
+                de.decides("web_intent")
         lines = [r.getMessage() for r in caplog.records
                  if "enforcement:" in r.getMessage()]
         assert len(lines) == 1, lines
-        assert "sufficient@" in lines[0] and "done (not earned" in lines[0], lines[0]
+        assert "route_v2@" in lines[0] and "web_intent (not earned" in lines[0], lines[0]
 
     def test_a_silent_default_is_logged_too(self, chokepoint, caplog):
         with caplog.at_level(logging.INFO, logger="decision_engine"):
-            de.decides("sufficient")
+            de.decides("route_v2")
         assert any("IRIS_DECISION_ENFORCE is empty" in r.getMessage()
                    for r in caplog.records)
 
@@ -280,7 +285,6 @@ class TestChokepoint:
         for dead in ("on_track", "has_gaps"):
             assert dead not in de.CONSUMERS
             assert dead not in de.CONSUMER_JOBS
-            assert dead not in ms.MONITOR_CONSUMERS
             assert dead not in getattr(ss, "SURFACE_CONSUMERS", {})
             assert dead not in oc.binary_consumers()
 
@@ -294,27 +298,6 @@ class TestChokepoint:
 def _drive_web_intent(eng):
     return explorer._is_web_intent(
         "please grab that article for me", engine=eng, turn_key=object())
-
-
-def _drive_sufficient(eng):
-    from backend.agent.agent_kernel import AgentKernel
-
-    k = AgentKernel.__new__(AgentKernel)
-    k.infer = lambda prompt, **kw: SimpleNamespace(
-        raw_text='{"sufficient": false, "missing": "the figures"}')
-    item = SimpleNamespace(result="some findings " * 10)
-    return k._der_findings_sufficient("find the figures", [item])[0]
-
-
-def _drive_recovery_strategy(eng):
-    box = tool_decision.ToolDecisionBox(
-        router=SimpleNamespace(generate=lambda *a, **kw: ("", "", [])),
-        tool_bridge=SimpleNamespace(record_decision=lambda *a, **k: None),
-        get_available_tools=lambda: [],
-        validate_tool_call=lambda t, p: (True, None),
-        decision_engine=eng,
-    )
-    return box.recovery_strategy(failed_tool="search", objective="OBJ-9")["strategy"]
 
 
 def _drive_tool_choice(eng):
@@ -333,9 +316,9 @@ SITES = {
     # `needs_action` REMOVED from SITES (2026-11-10, owner): the consumer was
     # retired; the lexical rule decides alone (pinned below and in
     # test_six_consumers_retired_contract).
-    "sufficient": ("sufficient", _drive_sufficient, {}, False, True, True),
-    "recovery_strategy": ("recovery_strategy", _drive_recovery_strategy,
-                          {"chosen": "decompose"}, "delegate", "decompose", True),
+    # `sufficient` and `recovery_strategy` REMOVED from SITES (2026-11-29, owner):
+    # both consumers were retired; the Brain's sufficiency bit and the failure
+    # counters decide alone (pinned in test_prediction_consumers_retired_contract).
     # `mode` REMOVED from SITES (2026-10-10, owner): the consumer itself was
     # removed — its incumbent is the free keyword rule. STALE-BY-SPEC.
     # tool_choice: nothing is scored at all while it does not decide.
@@ -417,89 +400,10 @@ def test_web_intent_is_scored_once_per_turn_and_goal(install):
     assert len(eng.calls) == 2, eng.calls
 
 
-# -- depth_met / done: the sites sit deep inside the kernel loop, so the wiring is
-# -- pinned structurally and the behaviour on the two helpers they call.
-
-_AGENT_DIR = __import__("pathlib").Path(__file__).resolve().parents[2] / "agent"
-
-
-def _kernel_src():
-    from backend.tests._kernel_source import kernel_source
-    return kernel_source(encoding="utf-8", errors="replace")
-
-
-def _call_kwargs(src, attr, first_arg):
-    import ast
-
-    out = []
-    for n in ast.walk(src):
-        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                and n.func.attr == attr and n.args
-                and isinstance(n.args[0], ast.Constant)
-                and n.args[0].value == first_arg):
-            out.append({k.arg: ast.unparse(k.value) for k in n.keywords})
-    return out
-
-
-# depth_met REMOVED from this parametrize (2026-11-10, owner): retired.
-@pytest.mark.parametrize("attr,consumer", [("monitor_bool", "done")])
-def test_depth_met_and_done_sites_go_through_the_chokepoint(attr, consumer):
-    """Fails on the old code: depth_met read `"depth_met" in enforced_consumers()`
-    and a private IRIS_DEPTH_MET_THRESHOLD tau; `done` passed no `enforced=`."""
-    src = _kernel_src()
-    from backend.tests._kernel_source import kernel_tree
-    (kw,) = _call_kwargs(kernel_tree(), attr, consumer)
-    assert "enforced" in kw and "acts" in kw, kw
-    assert f"oracle_acts('{consumer}'" in kw["acts"], kw["acts"]
-    assert "threshold" not in kw, "a private tau came back"
-    assert kw.get("defer") == "True", "a not-deciding score must defer to the lane"
-    assert 'environ.get("IRIS_DEPTH_MET_THRESHOLD"' not in src, (
-        "the private depth_met tau is back")
-    assert f'decides("{consumer}")' in src
-
-
-def test_done_adopts_the_deciding_value():
-    """A `done` that decides must change what the loop reads (a computed signal
-    must change behaviour). Fails on the old code: the value was dropped."""
-    from backend.tests._kernel_source import kernel_source
-    src = kernel_source(encoding="utf-8", errors="replace")
-    assert 'data["done"] = bool(_done_value)' in src
-
-
-@pytest.mark.parametrize("consumer", ["done", "sufficient"])
-def test_monitor_bool_not_deciding_defers_and_deciding_acts(
-        consumer, chokepoint):
-    brain_text = lambda: "next goal"  # noqa: E731
-    # not deciding: the Brain answers; the score lands on the lane
-    eng = _Eng(p=0.85)
-    rows = []
-    ms.set_row_sink(rows.append)
-    try:
-        value, text, row = ms.monitor_bool(
-            consumer, "is it done?", brain_bool_fn=lambda: False,
-            brain_text_fn=brain_text, engine=eng, defer=True, enforced=False)
-        assert (value, row) == (False, None) and eng.on_calling_thread() == []
-        _flush()
-        assert eng.off_calling_thread() == [consumer] and rows
-    finally:
-        ms.set_row_sink(None)
-    # deciding + confident: the Oracle's bit
-    chokepoint.enable([consumer], threshold=0.70)
-    eng = _Eng(p=0.75)
-    value, _t, _r = ms.monitor_bool(
-        consumer, "is it done?", brain_bool_fn=lambda: False,
-        brain_text_fn=brain_text, engine=eng, defer=True, enforced=True,
-        acts=lambda c: de.oracle_acts(consumer, c))
-    assert value is True
-    # deciding + below the threshold: the Brain's bit
-    chokepoint.enable([consumer], threshold=0.95)
-    eng = _Eng(p=0.85)
-    value, _t, _r = ms.monitor_bool(
-        consumer, "is it done?", brain_bool_fn=lambda: False,
-        brain_text_fn=brain_text, engine=eng, defer=True, enforced=True,
-        acts=lambda c: de.oracle_acts(consumer, c))
-    assert value is False
-
+# -- the `done` site (monitor_bool + `data["done"] = ...`) and the monitor_bool
+# -- helper were REMOVED 2026-11-29 (owner): `done` and `sufficient` are retired;
+# -- the Brain's bit decides alone (pinned in
+# -- test_prediction_consumers_retired_contract).
 
 
 def test_needs_action_with_a_lexical_true_is_never_scored(install):
@@ -570,12 +474,12 @@ def test_the_narration_gate_never_decides_and_never_scores(
 
 @pytest.fixture
 def recovery_spec_restored():
-    had = CONSUMER_TASKS.get("recovery_strategy")
+    had = CONSUMER_TASKS.get("route_v2")
     yield
     if had is None:
-        CONSUMER_TASKS.pop("recovery_strategy", None)
+        CONSUMER_TASKS.pop("route_v2", None)
     else:
-        CONSUMER_TASKS["recovery_strategy"] = had
+        CONSUMER_TASKS["route_v2"] = had
 
 
 def test_gate_acts_only_on_the_registered_question(
@@ -583,19 +487,21 @@ def test_gate_acts_only_on_the_registered_question(
     """A matching menu may act, and only above the calibrated threshold.
 
     (2026-11-10: the example consumer was `narration`, retired; a switchable
-    consumer with a fixed label set stands in - same gate, same assertions.)"""
+    consumer with a fixed label set stands in - same gate, same assertions.
+    2026-11-29: the stand-in `recovery_strategy` was retired in turn; `route_v2`
+    takes its place - same assertions.)"""
     from backend.agent.decision_engine import ConsumerSpec, register_consumer_spec
 
     labels = ("retry_same", "decompose", "escalate")
     register_consumer_spec(ConsumerSpec(
-        consumer_id="recovery_strategy", task_name="recovery_strategy",
+        consumer_id="route_v2", task_name="route_v2",
         instruction="q", labels=labels))
-    chokepoint.enable(["recovery_strategy"], threshold=0.70)
+    chokepoint.enable(["route_v2"], threshold=0.70)
     install(_Eng(p=0.80, chosen="escalate"))
-    ds, enforced = de.gate("recovery_strategy", list(labels), {})
+    ds, enforced = de.gate("route_v2", list(labels), {})
     assert ds is not None and enforced is True
     install(_Eng(p=0.60, chosen="escalate"))
-    ds, enforced = de.gate("recovery_strategy", list(labels), {})
+    ds, enforced = de.gate("route_v2", list(labels), {})
     assert ds is not None and enforced is False
 
 

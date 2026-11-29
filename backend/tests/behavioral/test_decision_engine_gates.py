@@ -157,14 +157,16 @@ class TestCtDe7Registry:
         # decision; earned on the v6 cohort). Both changes are pinned by
         # test_consumer_declarations_contract.
         assert CONSUMERS == (
-            "tool_choice", "recovery_strategy",
-            "sufficient", "done",
+            "tool_choice",
             "web_intent",
             # `escalate_incomplete` REMOVED 2026-11-09 (owner retirement;
             # test_escalate_incomplete_retired_contract pins the removal).
             # presentation, narration, review_verdict, needs_action,
             # depth_met, depth_route REMOVED 2026-11-10 (owner retirement;
             # test_six_consumers_retired_contract pins the removal).
+            # done, sufficient, recovery_strategy, repair_route, page_relevance,
+            # page_blocked REMOVED 2026-11-29 (owner retirement;
+            # test_prediction_consumers_retired_contract pins the removal).
             # STALE-BY-SPEC (2026-10-08, specs/oracle-native-decision-surface
             # AC9.1 sanctioned exception 3): `call_closing` (REQ-10,
             # permanently measurement-only).

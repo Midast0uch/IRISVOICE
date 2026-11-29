@@ -38,11 +38,11 @@ THE LABEL (be explicit — a precision number is meaningless without it)
     halves, so the reference is recorded, not assumed. The reference arrives in
     one of two shapes, because consumers answer in two kinds (2026-09-27):
 
-      - `brain_bool`  — a BOOL consumer (sufficient, done, on_track, has_gaps,
+      - `brain_bool`  — a BOOL consumer (on_track, has_gaps,
         use_thinking, escalate_incomplete, needs_action). The Brain's answer IS
         a boolean, so `chosen` is compared as a boolean.
       - `brain_choice` — a LABEL consumer (mode, review_verdict, web_intent,
-        recovery_strategy, retry_same, tool_choice, presentation, narration).
+        retry_same, tool_choice, presentation, narration).
         Its answer is a NAME, and comparing names is the only honest test:
         collapsing a name to a bool would manufacture agreement and inflate
         precision.

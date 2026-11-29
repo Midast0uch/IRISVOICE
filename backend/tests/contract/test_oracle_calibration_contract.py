@@ -29,7 +29,6 @@ from backend.agent.explorer import (
     _engine_web_intent,
     set_row_sink,
 )
-from backend.agent.monitor_shadow import shadow_row as monitor_row
 from backend.agent.oracle_calibration import (
     apply_knots,
     binary_consumers,
@@ -95,8 +94,8 @@ def _web_intent_row(p, keyword):
 
 
 @pytest.mark.parametrize("make_row", [
-    pytest.param(lambda p: monitor_row("sufficient", _Noul(p), brain_bool=False),
-                 id="monitor_shadow"),
+    # (The monitor_shadow row family is gone too: sufficient / done retired
+    # 2026-11-29, monitor_shadow.py deleted with them.)
     # The surface_shadow row family is gone (needs_action/depth_met retired
     # 2026-11-10; surface_shadow.shadow_row was deleted with them).
     pytest.param(lambda p: _web_intent_row(p, keyword=False), id="explorer_web_intent"),
@@ -153,8 +152,8 @@ class TestLoadRows:
         stored as 0.1 is a 0.9-confident no. The binary set comes from the
         engine's own specs (no `binary=` passed)."""
         db = _db(tmp_path, [
-            _row("sufficient", False, 0.1, brain_bool=False),
-            _row("sufficient", True, 0.7, brain_bool=True),
+            _row("web_intent", False, 0.1, brain_bool=False),
+            _row("web_intent", True, 0.7, brain_bool=True),
         ])
         rows, _ = load_rows(db)
         by_chosen = {r["chosen"]: r for r in rows}
@@ -172,11 +171,10 @@ class TestLoadRows:
         b = binary_consumers()
         # `on_track` and `has_gaps` were removed 2026-10-05 (Stage B, owner-approved);
         # `escalate_incomplete` 2026-11-09 (owner); `needs_action` and
-        # `depth_met` 2026-11-10 (owner).
-        assert {"sufficient", "done",
-                WEB_INTENT_CONSUMER} <= b
+        # `depth_met` 2026-11-10 (owner); `sufficient` and `done` 2026-11-29 (owner).
+        assert {WEB_INTENT_CONSUMER} <= b
         assert not ({"on_track", "has_gaps", "escalate_incomplete",
-                     "needs_action", "depth_met"} & b)
+                     "needs_action", "depth_met", "sufficient", "done"} & b)
         assert not ({"mode", "tool_choice", "presentation", "narration",
                      "review_verdict", "recovery_strategy"} & b)
 

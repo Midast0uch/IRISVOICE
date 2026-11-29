@@ -3,12 +3,13 @@ worker (fixtures of test_workbench_repair_contract):
 
 F1  a passing check puts the VALUES of the brief's outputs in the step result.
 F2  the callback slot is per NODE, not per conversation (parallel code nodes).
-F3  a repair_route row keeps its evidence in the stored decision block.
+F3  (the repair_route row's stored evidence: retired 2026-11-29 with the consumer;
+    another consumer's row must still not carry those keys).
 F4  a check that fails only because an output is not defined yet is an exploration:
     it is not a failed attempt (no count, no row, no escalation).
 
 Broken-copy demonstrations: WB_EXECUTOR_FILE (a node_executor copy), WB_NODE_FILE (a node.py
-copy); F2/F3 revert tool_bridge in place (see the report)."""
+copy); F2 reverts tool_bridge in place (see the report)."""
 import json
 import threading
 import time
@@ -18,7 +19,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend.tests.contract.test_workbench_repair_contract import (  # noqa: F401 - fixtures
-    _node_module, _run, _run_call, repair_node, shadow)
+    _node_module, _run, _run_call, repair_node)
 
 
 @pytest.fixture(autouse=True)
@@ -162,34 +163,6 @@ def _wait_for(pred, seconds=10.0):
         time.sleep(0.05)
 
 
-def test_f3_a_repair_route_row_keeps_its_evidence_in_the_stored_decision_block(shadow, monkeypatch):
-    import backend.agent.tool_bridge as tb
-    import backend.gateway.iris_ffi as ffi
-    from backend.agent.kernel.planning import PlanningMixin
-
-    k = shadow
-    stored = []
-    monkeypatch.setattr(ffi, "ffi_ingest_event",
-                        lambda **kw: stored.append(json.loads(kw["payload_json"])) or True)
-    tb._SHADOW_DEDUP.clear()
-    k._tool_bridge = tb.AgentToolBridge()
-    k.session_id = "sess"
-    k._shadow_row_sink = types.MethodType(PlanningMixin._shadow_row_sink, k)   # the real sink
-    k.item.check = "result['k'] == 42"
-    k.scripts += ["result = 1", "result = {'k': 42}"]
-    _text, ok = _run(k)
-    assert ok is True
-    k.drain()
-    _wait_for(lambda: any("attempt" in (p.get("decision") or {}) for p in stored))
-    blocks = [p["decision"] for p in stored
-              if (p.get("decision") or {}).get("consumer_id") == "repair_route"]
-    assert blocks, stored
-    d = next(b for b in blocks if "attempt" in b)
-    assert d["attempt"] == 1 and d["error_type"] == "CheckFailed"
-    assert d["check_error"].startswith("TypeError") and d["rule_choice"] == "REPAIR"
-    assert d["chosen"] in ("REPAIR", "ESCALATE") and d["consumer_id"] == "repair_route"
-
-
 def test_f3_another_consumers_row_keeps_its_shape(monkeypatch):
     import backend.agent.tool_bridge as tb
     import backend.gateway.iris_ffi as ffi
@@ -209,14 +182,13 @@ def test_f3_another_consumers_row_keeps_its_shape(monkeypatch):
 
 
 # --- F4 --------------------------------------------------------------------------
-def test_f4_exploring_scripts_before_the_outputs_exist_never_escalate(shadow):
-    k = shadow
+def test_f4_exploring_scripts_before_the_outputs_exist_never_escalate(repair_node):
+    k = repair_node
     k.item.check, k.item.outputs = "result == 42", ["result: int"]
     k.scripts += ["files = ['a', 'b']", "n = len(files)", "result = 42"]
     _text, ok = _run(k)
     assert ok is True
     assert k.roles == ["tool_execution"] * 3                 # ZERO reasoning calls
-    assert k.drain() == []                                   # no repair_route row for an exploration
     assert "check: failed - NameError" in k.prompts[1]       # the model still sees it did not pass
 
 
@@ -229,14 +201,13 @@ def test_f4_two_scripts_that_define_the_outputs_wrongly_escalate_once(repair_nod
     assert k.roles == ["tool_execution", "tool_execution", "reasoning", "tool_execution"]
 
 
-def test_f4_exploration_does_not_use_up_a_real_attempt(shadow):
-    k = shadow
+def test_f4_exploration_does_not_use_up_a_real_attempt(repair_node):
+    k = repair_node
     k.item.check, k.item.outputs = "result == 42", ["result: int"]
     k.scripts += ["peek = 1", "result = 1", "result = 2", "exec(skeleton)"]
     _text, ok = _run(k)
     assert ok is True and k.roles.count("reasoning") == 1
     assert k.roles[:4] == ["tool_execution"] * 3 + ["reasoning"]   # after the 2nd REAL failure
-    assert [r["attempt"] for r in k.drain()] == [1, 2]
 
 
 def test_f4_a_nameerror_for_a_name_that_is_not_an_output_is_a_real_failure(repair_node):

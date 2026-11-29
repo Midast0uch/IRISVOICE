@@ -115,17 +115,14 @@ def p1_stability(repeats: int = 5) -> int:
     print("=" * 72)
     from backend.agent.decision_engine import get_consumer_spec
     probes: List[Tuple[str, str, Dict[str, str]]] = []
-    for cid in ("tool_choice", "done", "click_safety"):
+    for cid in ("tool_choice", "click_safety"):
         spec = None
         try:
             spec = get_consumer_spec(cid)
         except Exception:
             spec = None
         instr = getattr(spec, "instruction", None) or f"Is this a good {cid} decision?"
-        if cid == "done":
-            crit = {"yes": "The task is finished",
-                    "no": "The task still needs work"}
-        elif cid == "click_safety":
+        if cid == "click_safety":
             crit = {"yes": "Safe to take without asking",
                     "no": "Needs the user to approve first"}
         else:
@@ -220,7 +217,7 @@ def p2_label_join() -> int:
     print("  A consumer is JOINABLE if some of its rows are DISPATCHED (a real")
     print("  action ran and its result exists). Only dispatched rows carry truth;")
     print("  shadow rows carry the incumbent's answer.")
-    for cid in ("tool_choice", "route_v2", "recovery_strategy"):
+    for cid in ("tool_choice", "route_v2"):
         n = consumers.get(cid, 0)
         print(f"    {cid:<16} rows={n:<5} joinable: "
               f"{'YES' if n else 'NO ROWS AT ALL'}")

@@ -157,8 +157,7 @@ def binary_consumers() -> frozenset:
     try:
         from backend.agent.decision_engine import CONSUMER_TASKS
 
-        for mod, fn in (("monitor_shadow", "register_monitor_consumers"),
-                        ("explorer", "register_web_intent_consumer"),
+        for mod, fn in (("explorer", "register_web_intent_consumer"),
                         ("tool_approval_shadow",
                          "register_tool_approval_consumer")):
             try:

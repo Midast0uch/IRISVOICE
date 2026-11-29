@@ -1998,31 +1998,7 @@ class DerRecoveryMixin:
         except Exception as _gate_exc:
             logger.debug("[DER] sufficiency gate inference failed: %s", _gate_exc)
             return False, ""
-
-        # REQ-14 AC14.1 (T18): shadow-score the `sufficient` consumer and emit
-        # the row. The BRAIN's answer still decides, and the gate stays
-        # advisory-FAIL-CLOSED (AC14.4): `sufficiency_gate` returns (False, "")
-        # on any failure, exactly the shape this method already had. The engine
-        # never writes the `missing` text (AC14.2).
-        try:
-            from backend.agent import monitor_shadow as _ms
-            from backend.agent.decision_engine import decides, oracle_acts
-
-            # Stage B: only the chokepoint lets the Oracle replace the Brain's
-            # bit; otherwise the score runs on the lane (off the reply path).
-            _dec = decides("sufficient") is not None
-            _value, _missing = _ms.sufficiency_gate(
-                _prompt,
-                brain_bool_fn=lambda: _brain_sufficient,
-                brain_text_fn=lambda: _brain_missing,
-                engine=_ms.AUTO_ENGINE,
-                # defer is ignored once enforced: a deciding consumer is waited for.
-                enforced=_dec, defer=True,
-                acts=lambda c: oracle_acts("sufficient", c),
-            )
-            return _value, _missing
-        except Exception:  # noqa: BLE001 â€” the gate is advisory
-            return _brain_sufficient, _brain_missing
+        return _brain_sufficient, _brain_missing
 
     @classmethod
     def _declared_file_names(cls, text: str) -> list:

@@ -1,9 +1,13 @@
 """Unit test: the Noul envelope (REQ-14 AC14.6, T18).
 
-A monitor judgment is P(statement true) — one calibrated probability, with NO
+A yes/no judgment is P(statement true) — one calibrated probability, with NO
 winner and NO separate confidence field. A two-option Choice is a different
 object, and AC14.4's fail-closed semantics depend on the probability meaning
 what it claims.
+
+CHANGED (2026-11-29): the example consumers were `sufficient` / `done` (retired,
+owner; their registrar went with monitor_shadow); `web_intent` (a current noul
+consumer) takes their place. Inputs only - no assertion changed.
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ from backend.agent.decision_engine import (
     EngineConfig,
     Noul,
 )
-from backend.agent.monitor_shadow import register_monitor_consumers
+from backend.agent.explorer import register_web_intent_consumer
 
 
 class _StubEngine:
@@ -40,7 +44,7 @@ class _StubEngine:
 
 def test_noul_single_calibrated_probability():
     """AC14.6: the envelope carries ONE probability of truth."""
-    register_monitor_consumers()
+    register_web_intent_consumer()
     engine = _StubEngine(p_true=0.82)
 
     # A REAL engine instance with only its scoring bound to the stub, so the
@@ -49,11 +53,11 @@ def test_noul_single_calibrated_probability():
     real = DecisionEngine(config=EngineConfig())
     real.decide = engine.decide  # type: ignore[method-assign]
 
-    noul = real.noul("sufficient", "Is the evidence sufficient?",
+    noul = real.noul("web_intent", "Does this need the web?",
                      {"goal": "state"})
 
     assert isinstance(noul, Noul)
-    assert noul.consumer_id == "sufficient"
+    assert noul.consumer_id == "web_intent"
     assert abs(noul.probability - 0.82) < 1e-9
     assert noul.engine_latency_ms >= 0
 
@@ -82,7 +86,7 @@ def test_noul_is_none_when_the_engine_cannot_answer():
 
     real = DecisionEngine(config=EngineConfig())
     real.decide = _NoLabels().decide  # type: ignore[method-assign]
-    assert real.noul("done", "Is the objective complete?") is None
+    assert real.noul("web_intent", "Does this need the web?") is None
 
     real.decide = lambda *a, **kw: None  # type: ignore[method-assign]
-    assert real.noul("done", "Is the objective complete?") is None
+    assert real.noul("web_intent", "Does this need the web?") is None

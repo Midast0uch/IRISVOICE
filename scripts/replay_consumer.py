@@ -10,7 +10,7 @@ is written).
 Only the consumers whose rows carry the rendered question can be replayed:
 the payload must hold `state` (what d1 read), `candidates` (the menu) and
 `brain_choice` (the reference label). MEASURED 2026-11-04: review_verdict
-and tool_choice carry them; the noul consumers (done, sufficient, depth_met)
+and tool_choice carry them; the noul consumers (depth_met)
 and the binary ones (tool_approval, escalate_incomplete) do not - their
 question is not recorded, so their fix must be in the LABEL or the question
 must start being recorded.
@@ -166,7 +166,7 @@ def load_rows(consumer: str, limit: int, stamps=None, engine: str = SOURCE_ENGIN
                 and isinstance(_cands, list) and menu):
             ref = None
         elif not menu or ref not in menu:
-            # BOOL consumers (2026-11-04): depth_met, done, needs_action,
+            # BOOL consumers (2026-11-04): depth_met, needs_action,
             # escalate_incomplete and tool_approval answer a yes/no question, so
             # there is no candidate menu. The question is `state` (now recorded
             # by every writer). Without this branch the replay skipped all five,

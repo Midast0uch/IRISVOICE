@@ -58,18 +58,15 @@ class TestConsumerSetIsPinned:
         `presentation` is still preserved, and it is still an OBSERVER.
         """
         assert set(de.CONSUMERS) == {
-            "tool_choice", "recovery_strategy",
-            "sufficient", "done",
+            "tool_choice",
             "web_intent",
             # escalate_incomplete retired 2026-11-09; presentation, narration,
-            # review_verdict, needs_action, depth_met, depth_route 2026-11-10
+            # review_verdict, needs_action, depth_met, depth_route 2026-11-10;
+            # done, sufficient, recovery_strategy, repair_route, page_relevance,
+            # page_blocked 2026-11-29
             "call_closing",
             "tool_approval",
             "route_v2",
-            # 2026-11-10: research-path shadow questions (page_shadow.py)
-            "page_relevance", "page_blocked",
-            # 2026-11-16: the failed-check shadow question (repair_route_shadow.py)
-            "repair_route",
         }, (
             "the consumer set changed — cross-spec lock with "
             "specs/tool-decision-engine REQ-11/13/14/15/17/29"

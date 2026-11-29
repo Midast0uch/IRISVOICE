@@ -24,8 +24,8 @@ try/except-clean and the hold lives off the answer path (the shadow lane).
 A verdict for an unknown turn is a no-op (counted by stats, never an error).
 
 depth_met itself was RETIRED 2026-11-10 (decision_engine.CONSUMERS); the hold
-now serves the consumers that still defer to the turn verdict (done,
-route_v2, browser_next).
+now serves the consumers that still defer to the turn verdict (route_v2,
+browser_next); done retired 2026-11-29.
 
 DELETION CONTRACT (keep this true): this module, the router in backend/api/eval_verdict.py,
 its include_router line in backend/main.py, the verdict POST in
@@ -43,8 +43,8 @@ _DROPPED = 0
 _LOCK = threading.Lock()
 # Verdicts already reported, bounded like _PENDING (2026-11-11). A row scored
 # on the shadow lane can be deferred AFTER its turn's verdict arrived; it used
-# to wait for a verdict that had already come until the cap dropped it (done,
-# sufficient, page_relevance rows lost). Such a row is labelled at once.
+# to wait for a verdict that had already come until the cap dropped it (rows of
+# since-retired consumers were lost). Such a row is labelled at once.
 _VERDICTS: "OrderedDict[str, bool]" = OrderedDict()
 # Real tool calls per turn (2026-11-28, route_v2/outcome-v2): a route row's own
 # label reads it at verdict time - a planned turn that made no tool call did
@@ -97,7 +97,7 @@ def defer(row: Optional[Dict[str, Any]], write: Callable[[dict], None],
     turn_id - no join key means parity is the only reference available, and
     holding it would strand it. Never raises.
 
-    ``label(row, passed)`` (2026-11-10, page_relevance): a row whose label is
+    ``label(row, passed)`` (2026-11-10): a row whose label is
     NOT the bare verdict supplies its own rule; it returns the outside label,
     or None to write the row unlabelled. Without it the verdict is the label.
     """

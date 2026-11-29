@@ -1,9 +1,9 @@
-"""Unit tests: the failure triage stays counter-owned (REQ-17 AC17.2, T21).
+"""Unit tests: the failure triage is counter-owned (REQ-17 AC17.2, T21).
 
-AC17.2 — heuristic counters SHALL remain the deciders until the consumer passes
-its calibration bar; the engine only records. So the triage row is always a
-SHADOW PAIR (engine verdict vs counter decision), and the deterministic
-double-failure escalate keeps paying no model call at all (AC11.4).
+The heuristic counters are the only deciders. The Oracle `recovery_strategy`
+consumer (a shadow pair of the engine verdict vs the counters) was RETIRED
+2026-11-29, so no engine is consulted at all, and the deterministic
+double-failure escalate keeps paying no model call (AC11.4).
 """
 
 from __future__ import annotations
@@ -16,13 +16,6 @@ from backend.agent.decision_engine import (
     EngineCounters,
 )
 from backend.agent.tool_decision import ToolDecisionBox
-
-import pytest
-
-# Oracle Stage B (2026-10-05): the stand-in engine decides only through the
-# real enforcement chokepoint; see conftest.oracle_decides_module.
-ORACLE_DECIDES = ('tool_choice', 'recovery_strategy')
-pytestmark = pytest.mark.usefixtures("oracle_decides_module")
 
 
 class _Engine:
@@ -64,7 +57,8 @@ def _box(engine):
 
 class TestCountersStillDecide:
     def test_counters_still_decide(self):
-        """AC17.2: a confident engine `retry_same` is recorded, never returned."""
+        """AC17.2: a confident engine `retry_same` is never returned, never
+        asked for and never recorded - the counters' delegate stands."""
         engine = _Engine("retry_same")
         box = _box(engine)
 
@@ -75,8 +69,8 @@ class TestCountersStillDecide:
             "the engine routed a retry the counters own (AC17.2)"
         )
         assert out["strategy"] == "delegate"
-        assert box.last_triage_shadow["chosen"] == "retry_same"
-        assert box.last_triage_shadow["counter_choice"] == "delegate"
+        assert engine.calls == 0
+        assert box._tool_bridge.rows == []
 
     def test_double_failure_escalates_without_a_model_call(self):
         """AC11.4 + AC17.2: the deterministic escalate stays model-free, so the
@@ -85,29 +79,10 @@ class TestCountersStillDecide:
         box = _box(engine)
 
         box.recovery_strategy(failed_tool="crawler_query", objective="OBJ-2")
-        assert engine.calls == 1
+        assert engine.calls == 0
 
         out = box.recovery_strategy(failed_tool="crawler_query", objective="OBJ-2")
 
         assert out["strategy"] == "escalate"
-        assert engine.calls == 1, "a repeat must not spend a model call (AC11.4)"
-        assert box.last_triage_shadow is None
-
-    def test_engine_still_steers_the_three_legacy_strategies(self):
-        """T15 is preserved: a confident retry_different_tool / decompose /
-        escalate still returns (AC11.3)."""
-        engine = _Engine("decompose")
-        box = _box(engine)
-
-        out = box.recovery_strategy(failed_tool="search", objective="OBJ-3")
-
-        assert out["strategy"] == "decompose" and out["delegate"] is False
-        assert box.last_triage_shadow["chosen"] == "decompose"
-        assert box.last_triage_shadow["counter_choice"] == "decompose"
-
-    def test_no_engine_records_no_row(self):
-        """No engine → no row (a shadow must never fabricate one)."""
-        box = _box(None)
-        out = box.recovery_strategy(failed_tool="search", objective="OBJ-4")
-        assert out["delegate"] is True
-        assert box.last_triage_shadow is None
+        assert engine.calls == 0, "a repeat must not spend a model call (AC11.4)"
+        assert box._tool_bridge.rows == []

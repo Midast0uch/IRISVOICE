@@ -16,6 +16,11 @@ THE CONTRACT (specs/oracle-native-decision-surface, TG-3)
     re-identifies every choice consumer exactly as editing its criteria does.
   * AC13.8 (stated, not fixed): a ``sampled`` consumer is never reported as
     superseded, because the function returns early on ``bar.flipped``.
+
+CHANGED (2026-11-29): the example consumer was `recovery_strategy` (and `done`
+as the "other" one), both retired (owner); `route_v2` (a current choice
+consumer) and `web_intent` (a current noul consumer) take their place. Inputs
+only - no assertion changed.
 """
 from __future__ import annotations
 
@@ -33,8 +38,8 @@ from backend.agent import decision_engine as de
 
 
 def test_identity_composes_model_readout_and_criteria():
-    h = de.criteria_hash("recovery_strategy")
-    assert de.decision_identity("d1-x", de.CURRENT_READOUT_MODE, "recovery_strategy") == (
+    h = de.criteria_hash("route_v2")
+    assert de.decision_identity("d1-x", de.CURRENT_READOUT_MODE, "route_v2") == (
         f"d1-x|{de.CURRENT_READOUT_MODE}|{h}"
     )
 
@@ -47,9 +52,9 @@ def test_the_retired_letter_readout_is_a_nameable_identity():
     actually carry: "letters". No row was ever written as "legacy_letters";
     that placeholder is gone."""
     legacy = de.decision_identity(
-        "d1-x", de.LEGACY_READOUT_MODE, "recovery_strategy")
+        "d1-x", de.LEGACY_READOUT_MODE, "route_v2")
     native = de.decision_identity(
-        "d1-x", de.CURRENT_READOUT_MODE, "recovery_strategy")
+        "d1-x", de.CURRENT_READOUT_MODE, "route_v2")
     assert de.LEGACY_READOUT_MODE == "letters"
     assert legacy != native
     assert legacy.split("|")[1] == "letters"
@@ -71,30 +76,30 @@ def test_backend_identity_without_a_consumer_carries_no_criteria_hash():
 def test_criteria_edit_reidentifies_the_consumer(monkeypatch):
     """T3.4 drive: edit one consumer's criteria text and it is a NEW
     identity (oracle.md Â§19.3.6)."""
-    before = de.criteria_hash("recovery_strategy")
-    decl = de.CONSUMER_DECLARATIONS["recovery_strategy"]
+    before = de.criteria_hash("route_v2")
+    decl = de.CONSUMER_DECLARATIONS["route_v2"]
     edited = dict(decl.criteria)
     edited["spec"] = "Write or update a specification (edited)"
     monkeypatch.setitem(
-        de.CONSUMER_DECLARATIONS, "recovery_strategy",
+        de.CONSUMER_DECLARATIONS, "route_v2",
         de.ConsumerDeclaration(decl.decision_type, edited))
-    assert de.criteria_hash("recovery_strategy") != before
+    assert de.criteria_hash("route_v2") != before
 
 
 def test_the_candidate_cap_is_inside_the_hash():
     """AC13.3: tuning the cap re-identifies the consumer, exactly as an edit
     does - nobody may 'harmlessly' tune the cap and keep a stale flip."""
-    assert de.criteria_hash("recovery_strategy", 6) != de.criteria_hash("recovery_strategy", 8)
+    assert de.criteria_hash("route_v2", 6) != de.criteria_hash("route_v2", 8)
 
 
 def test_criteria_hash_is_stable_and_typed():
     """Same input, same digest; and the decision TYPE is part of the digest,
     so `native_choice` vs `native_noul` can never collide through the hash."""
-    a = de.criteria_hash("recovery_strategy")
-    b = de.criteria_hash("recovery_strategy")
+    a = de.criteria_hash("route_v2")
+    b = de.criteria_hash("route_v2")
     assert a == b and len(a) == 12
-    decl = de.CONSUMER_DECLARATIONS["recovery_strategy"]
-    assert de.criteria_hash("recovery_strategy") != de.criteria_hash("done")
+    decl = de.CONSUMER_DECLARATIONS["route_v2"]
+    assert de.criteria_hash("route_v2") != de.criteria_hash("web_intent")
     assert decl.decision_type == "choice"
 
 
@@ -113,43 +118,43 @@ def test_a_threshold_resolves_only_under_its_own_decision_identity():
     # cap 6: _cfg's default width - the key must be composed at the SAME cap
     # the config will use, or it is not this config's identity.
     key = de.decision_identity(
-        "d1-x", de.CURRENT_READOUT_MODE, "recovery_strategy", 6)
-    assert _cfg("d1-x", {key: 0.73}).threshold_for("recovery_strategy") == pytest.approx(0.73)
+        "d1-x", de.CURRENT_READOUT_MODE, "route_v2", 6)
+    assert _cfg("d1-x", {key: 0.73}).threshold_for("route_v2") == pytest.approx(0.73)
     # The same number recorded for ANOTHER consumer's identity is not theirs.
-    assert _cfg("d1-x", {key: 0.73}).threshold_for("done") is None
+    assert _cfg("d1-x", {key: 0.73}).threshold_for("web_intent") is None
     # And a bare model id is NO LONGER a key (the pre-Wave-3 shape).
-    assert _cfg("d1-x", {"d1-x": 0.73}).threshold_for("recovery_strategy") is None
+    assert _cfg("d1-x", {"d1-x": 0.73}).threshold_for("route_v2") is None
 
 
 def test_a_readout_change_kills_the_threshold():
     """AC2.2: the letter-era entry must not resolve under the native readout."""
-    legacy_key = de.decision_identity("d1-x", de.LEGACY_READOUT_MODE, "recovery_strategy", 6)
+    legacy_key = de.decision_identity("d1-x", de.LEGACY_READOUT_MODE, "route_v2", 6)
     cfg = _cfg("d1-x", {legacy_key: 0.73})
-    assert cfg.threshold_for("recovery_strategy") is None, (
+    assert cfg.threshold_for("route_v2") is None, (
         "a threshold measured under the retired letter readout resolved "
         "against the native identity")
 
 
 def test_a_criteria_edit_kills_the_threshold(monkeypatch):
     """TG-3: an edit to the criteria empties the map for that consumer."""
-    key = de.decision_identity("d1-x", de.CURRENT_READOUT_MODE, "recovery_strategy", 6)
+    key = de.decision_identity("d1-x", de.CURRENT_READOUT_MODE, "route_v2", 6)
     cfg = _cfg("d1-x", {key: 0.73})
-    assert cfg.threshold_for("recovery_strategy") == pytest.approx(0.73)
-    decl = de.CONSUMER_DECLARATIONS["recovery_strategy"]
+    assert cfg.threshold_for("route_v2") == pytest.approx(0.73)
+    decl = de.CONSUMER_DECLARATIONS["route_v2"]
     edited = dict(decl.criteria)
     edited["research"] = "Gather information before acting (edited)"
     monkeypatch.setitem(
-        de.CONSUMER_DECLARATIONS, "recovery_strategy",
+        de.CONSUMER_DECLARATIONS, "route_v2",
         de.ConsumerDeclaration(decl.decision_type, edited))
-    assert cfg.threshold_for("recovery_strategy") is None, (
+    assert cfg.threshold_for("route_v2") is None, (
         "a criteria edit left the old threshold resolving")
 
 
 def test_a_cap_change_kills_the_threshold():
     """AC13.3 at the gate: the same entry stops resolving at a new width."""
-    key = de.decision_identity("d1-x", de.CURRENT_READOUT_MODE, "recovery_strategy", 6)
+    key = de.decision_identity("d1-x", de.CURRENT_READOUT_MODE, "route_v2", 6)
     cfg = _cfg("d1-x", {key: 0.73}, cap=8)
-    assert cfg.threshold_for("recovery_strategy") is None
+    assert cfg.threshold_for("route_v2") is None
 
 
 # ---------------------------------------------------------------------------
@@ -172,34 +177,34 @@ _DEPLOYED = {
 
 
 def test_a_flip_measured_under_the_letter_readout_is_superseded():
-    record = {"recovery_strategy": _bar(
-        "recovery_strategy", candidate_cap=6, backend_id="d1-3b-ad-q4_k_m",
+    record = {"route_v2": _bar(
+        "route_v2", candidate_cap=6, backend_id="d1-3b-ad-q4_k_m",
         variant="", readout_mode=de.LEGACY_READOUT_MODE)}
-    assert cb.superseded_flips(record, dict(_DEPLOYED)) == ["recovery_strategy"]
+    assert cb.superseded_flips(record, dict(_DEPLOYED)) == ["route_v2"]
 
 
 def test_a_flip_measured_under_edited_criteria_is_superseded():
-    record = {"recovery_strategy": _bar(
-        "recovery_strategy", candidate_cap=6, backend_id="d1-3b-ad-q4_k_m",
+    record = {"route_v2": _bar(
+        "route_v2", candidate_cap=6, backend_id="d1-3b-ad-q4_k_m",
         variant="", readout_mode=de.CURRENT_READOUT_MODE,
         criteria_hash="stalehash123")}
     out = cb.superseded_flips(
         record, dict(_DEPLOYED),
         criteria_hash_of=lambda cid: de.criteria_hash(cid, 6))
-    assert out == ["recovery_strategy"], "a criteria edit left the old flip standing"
+    assert out == ["route_v2"], "a criteria edit left the old flip standing"
 
 
 def test_a_flip_measured_at_another_cap_is_superseded():
-    record = {"recovery_strategy": _bar("recovery_strategy", candidate_cap=8)}
-    assert cb.superseded_flips(record, {"candidate_cap": 6}) == ["recovery_strategy"]
+    record = {"route_v2": _bar("route_v2", candidate_cap=8)}
+    assert cb.superseded_flips(record, {"candidate_cap": 6}) == ["route_v2"]
 
 
 def test_an_unchanged_configuration_keeps_its_flip_and_its_rows():
     """The flip stands ONLY when every compared scalar matches, and the
     record is never mutated to get there."""
-    h = de.criteria_hash("recovery_strategy", 6)
-    record = {"recovery_strategy": _bar(
-        "recovery_strategy", candidate_cap=6, backend_id="d1-3b-ad-q4_k_m",
+    h = de.criteria_hash("route_v2", 6)
+    record = {"route_v2": _bar(
+        "route_v2", candidate_cap=6, backend_id="d1-3b-ad-q4_k_m",
         variant="", readout_mode=de.CURRENT_READOUT_MODE,
         criteria_hash=h)}
     snapshot = copy.deepcopy({c: b.config for c, b in record.items()})
@@ -215,8 +220,8 @@ def test_a_sampled_consumer_is_never_reported_superseded_yet():
     """AC13.8 (stated, not fixed): only `status == "enforced"` is inspected;
     a `sampled` consumer's superseded configuration is a real gap once the
     sampled rung (Wave 5) is live."""
-    record = {"recovery_strategy": cb.ConsumerBar(
-        consumer_id="recovery_strategy", rows=200, precision=0.95, ece=0.01,
+    record = {"route_v2": cb.ConsumerBar(
+        consumer_id="route_v2", rows=200, precision=0.95, ece=0.01,
         status="sampled",
         config={"candidate_cap": 8, "readout_mode": de.LEGACY_READOUT_MODE})}
     assert cb.superseded_flips(record, dict(_DEPLOYED)) == []

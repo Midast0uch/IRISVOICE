@@ -295,7 +295,7 @@ class NodeContext:
     check: str = ""
     on_check_failed: Optional[Callable[[int, str, str], Optional[str]]] = None
     # T7.15: an OBSERVER of every run_python check result - on_check(attempt, ok,
-    # error_type, check_error) - for the repair_route shadow rows. It runs BEFORE
+    # error_type, check_error). It runs BEFORE
     # on_check_failed, its return is ignored and an exception in it is logged: it
     # can never change what the node does.
     on_check: Optional[Callable[[int, bool, str, str], None]] = None
@@ -748,7 +748,7 @@ def step_facts(goal: str, done_when: str, calls: List[Dict[str, Any]],
 
 
 def _observe_check(ctx: "NodeContext", attempt: int, ok: bool, raw: Any) -> None:
-    """T7.15: tell the check observer (repair_route shadow) one run_python check result.
+    """T7.15: tell the check observer one run_python check result.
     Never changes the node: an observer that raises is logged and the node goes on."""
     if ctx.on_check is None:
         return

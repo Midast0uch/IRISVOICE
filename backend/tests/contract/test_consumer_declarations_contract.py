@@ -42,9 +42,10 @@ def test_criteria_match_the_declared_type():
 
 
 def test_the_documented_noul_consumers_are_noul():
-    """AC4.4: `sufficient` and `done` are documented noul (oracle.md AC14.6).
-    (`depth_met` was the third; retired 2026-11-10.)"""
-    for cid in ("sufficient", "done"):
+    """AC4.4: the yes/no consumers are documented noul (oracle.md AC14.6).
+    (`sufficient` and `done` were two of them, `depth_met` the third; retired
+    2026-11-29 and 2026-11-10. The still-live noul consumers take their place.)"""
+    for cid in ("web_intent", "tool_approval"):
         assert de.declared_type(cid) == "noul", cid
 
 
@@ -109,24 +110,28 @@ def test_a_pre_req4_spec_is_upgraded():
     """The register functions are idempotent, so an already-registered consumer
     would otherwise keep its pre-REQ-4 shape forever: the change would work in
     tests (fresh registry) and never take effect in production (warm registry)."""
+    # CHANGED (2026-11-29): the example id was `done` (retired); the still-live
+    # noul consumer `web_intent` takes its place. Inputs only.
     de.register_consumer_spec(de.ConsumerSpec(
-        consumer_id="done", task_name="done", instruction="old", labels=("yes", "no"),
+        consumer_id="web_intent", task_name="web_intent", instruction="old",
+        labels=("yes", "no"),
     ))
-    assert de.get_consumer_spec("done").decision_type == ""
-    assert de.needs_upgrade(de.get_consumer_spec("done")) is True
+    assert de.get_consumer_spec("web_intent").decision_type == ""
+    assert de.needs_upgrade(de.get_consumer_spec("web_intent")) is True
 
-    upgraded = de.ensure_consumer_spec("done", ["yes", "no"], "Is it done?")
+    upgraded = de.ensure_consumer_spec("web_intent", ["yes", "no"], "Is it web?")
     assert upgraded.decision_type == "noul"
-    assert de.needs_upgrade(de.get_consumer_spec("done")) is False
+    assert de.needs_upgrade(de.get_consumer_spec("web_intent")) is False
     # RESTORE (2026-10-10): the upgraded spec carries no labels, and the
-    # registry is PROCESS-GLOBAL — leaving it mutated made 'done' vanish from
-    # binary_consumers() for every later test in the same process (measured:
-    # test_oracle_calibration_contract's binary-set test failed in group
-    # runs, passed solo). Re-register the production shape so this test
+    # registry is PROCESS-GLOBAL — leaving it mutated made the consumer vanish
+    # from binary_consumers() for every later test in the same process
+    # (measured: test_oracle_calibration_contract's binary-set test failed in
+    # group runs, passed solo). Re-register the production shape so this test
     # leaves the registry as it found it. No assertion above is weakened.
     de.register_consumer_spec(de.ConsumerSpec(
-        consumer_id="done", task_name="done",
-        instruction="Is the objective complete?", labels=("yes", "no"),
+        consumer_id="web_intent", task_name="web_intent",
+        instruction="Does this request require fetching information from the web?",
+        labels=("yes", "no"),
     ))
 
 
@@ -159,13 +164,14 @@ def test_dead_job_assignments_are_removed_and_the_new_ones_added():
     #   questions with production callers; page_shadow.py)
     # + 1 repair_route (2026-11-16, T7.15: the failed-check shadow question;
     #   repair_route_shadow.py)
-    assert len(de.CONSUMER_JOBS) == 15
-    assert de.CONSUMER_JOBS["repair_route"] == "judge_repair"
-    assert de.CONSUMER_JOBS["page_relevance"] == "judge_page"
-    assert de.CONSUMER_JOBS["page_blocked"] == "inspect_page"
+    # - 6 done, sufficient, recovery_strategy, repair_route, page_relevance,
+    #   page_blocked (owner retirement, 2026-11-29)
+    assert len(de.CONSUMER_JOBS) == 9
     assert "escalate_incomplete" not in de.CONSUMER_JOBS
     for cid in ("presentation", "narration", "review_verdict", "depth_route",
-                "needs_action", "depth_met"):
+                "needs_action", "depth_met", "done", "sufficient",
+                "recovery_strategy", "repair_route", "page_relevance",
+                "page_blocked"):
         assert cid not in de.CONSUMER_JOBS, cid
     assert "mode" not in de.CONSUMER_JOBS
 
@@ -213,16 +219,18 @@ def test_oracle_jobs_gained_only_the_call_closing_job():
     # head) and `inspect_page` (page_blocked: the Tier-1 page, no question).
     # 12, not 11 (2026-11-16): + `judge_repair` (repair_route: the failed check's
     # attempt, error type, check message and typed failure counts).
-    assert len(de.ORACLE_JOBS) == 12
+    # 8, not 12 (2026-11-29): `judge_goal`, `judge_page`, `inspect_page` and
+    # `judge_repair` removed with their only consumers (owner retirement of
+    # done, sufficient, page_relevance, page_blocked, repair_route).
+    assert len(de.ORACLE_JOBS) == 8
     assert "judge_step" not in de.ORACLE_JOBS
-    for job in ("shape", "judge_review", "judge_depth", "interpret_step"):
+    for job in ("shape", "judge_review", "judge_depth", "interpret_step",
+                "judge_goal", "judge_page", "inspect_page", "judge_repair"):
         assert job not in de.ORACLE_JOBS, job
     assert de.ORACLE_JOBS["interpret_web"].fields == ("goal",)
     assert de.ORACLE_JOBS["interpret_web"].budget_ids == 128
     assert de.CONSUMER_JOBS["web_intent"] == "interpret_web"
     assert de.CONSUMER_JOBS["user_feedback"] == "interpret"
-    assert de.CONSUMER_JOBS["done"] == "judge_goal"
-    assert de.CONSUMER_JOBS["sufficient"] == "judge_goal"
     assert de.ORACLE_JOBS["judge_call"].fields == ("goal", "call", "result")
     # STALE-BY-SPEC update (2026-10-11, tool_approval/v3): `calls_this_step`
     # joins the approve job - the step's own calls were invisible (the frame
@@ -252,19 +260,19 @@ def test_consumers_grew_by_exactly_two():
     0.0398, precision@t 0.9034) and its live decision exists (the pre-call
     guard in node_executor). TIER_REFUSE_ONLY: it may only reject a call, and
     its correction budget bounds it."""
-    # + page_relevance / page_blocked (2026-11-10): shadow questions in the
-    # research path, both in NO_DECISION_SITE (page_shadow.py)
+    # (page_relevance / page_blocked / repair_route joined 2026-11-10 / 2026-11-16
+    # and were retired 2026-11-29: they leave this line again.)
     assert set(de.CONSUMERS) - _PRIOR_CONSUMERS == {
-        "call_closing", "tool_approval", "route_v2",
-        "page_relevance", "page_blocked",
-        "repair_route"}   # 2026-11-16: the failed-check shadow question (T7.15)
+        "call_closing", "tool_approval", "route_v2"}
     # owner-directed removals: `mode` (2026-10-10), `use_thinking` (2026-10-13),
     # `escalate_incomplete` (2026-11-09), and presentation, narration,
     # review_verdict, needs_action, depth_met (2026-11-10; depth_route, also
-    # retired that day, was an addition, so it leaves the line above)
+    # retired that day, was an addition, so it leaves the line above), and
+    # recovery_strategy, sufficient, done (2026-11-29)
     assert _PRIOR_CONSUMERS - set(de.CONSUMERS) == {
         "mode", "use_thinking", "escalate_incomplete", "presentation",
-        "narration", "review_verdict", "needs_action", "depth_met"}
+        "narration", "review_verdict", "needs_action", "depth_met",
+        "recovery_strategy", "sufficient", "done"}
     # 2026-11-10 (owner): tool_approval now asks the SAFETY question and its
     # acting answer is "yes" (skip the prompt) - not refuse-only; its old
     # pre-call guard is removed, so it has no decision site at all.

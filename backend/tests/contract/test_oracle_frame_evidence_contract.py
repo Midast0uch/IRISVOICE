@@ -178,14 +178,17 @@ def test_async_shadow_carries_the_steps_own_calls_and_done_when():
 
 
 def test_route_frame_renders_recovery_evidence():
-    """error_snippet is the most predictive signal for a recovery choice."""
-    state = job_input("recovery_strategy", {
+    """The veto set (`ruled_out`) reaches the model. CHANGED 2026-11-29:
+    `error_snippet` (recovery_strategy's evidence) went with that consumer, so
+    the route job no longer renders it; the example consumer is `tool_choice`,
+    whose resolve frame also carries `ruled_out`."""
+    state = job_input("tool_choice", {
         "goal": "recover from run_command failure",
         "ruled_out": ["run_command"],
         "error_snippet": "exit code 1: file not found",
     })
-    assert "error_snippet: exit code 1: file not found" in state.text
     assert "ruled_out" in state.text
+    assert "error_snippet" not in state.text
 
 
 def test_route_frame_renders_tool_choice_history():

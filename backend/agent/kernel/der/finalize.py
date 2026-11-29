@@ -34,35 +34,6 @@ from backend.agent.kernel.der.physics import (
 )
 
 
-_MONITOR_STATEMENT_CHARS = 900
-
-def _monitor_statement(objective: str, completed_items, n: int = 4) -> str:
-    """The Oracle's input for the `done` / `on_track` monitors: the objective
-    and one bounded status line per recent step (~150-250 tokens).
-
-    They used to score the Brain's whole continuation prompt, cut at the
-    engine's 512-id cap: the instructions plus raw step outputs, so every
-    call ran the longest input the model takes - `done` p50 2.3 s, max 4.3 s
-    over 69 calls of one coding eval (2026-10-01), against ~0.2 s for a short
-    input. The question needs the goal and what each step returned, nothing
-    more. Shape change = new calibrated identity: rows carry criteria v2.
-    """
-    # Newest step first: the engine cuts the text at the job's budget (Oracle
-    # jobs, judge_goal = 128 ids), and the cut must drop the OLDEST step.
-    lines = [f"OBJECTIVE: {str(objective or '')[:200]}", "STEPS (newest first):"]
-    for it in reversed(list(completed_items or [])[-n:]):
-        env = getattr(it, "envelope", None)
-        try:
-            state = env.line() if env is not None else (
-                str(getattr(it, "result", "") or "")[:160])
-        except Exception:  # noqa: BLE001 - a status line is best-effort
-            state = ""
-        lines.append(
-            f"[{getattr(it, 'step_number', '?')}] "
-            f"{str(getattr(it, 'description', '') or '')[:80]}: {state[:200]}"
-        )
-    return "\n".join(lines)[:_MONITOR_STATEMENT_CHARS]
-
 def _mycelium_ingest_step_tools(memory, item, step_success: bool, total_steps: int, session_id: str) -> None:
     """Tell the toolpath space which tools a settled step ACTUALLY called: one
     ingest per call, in order, all at the step number. ``item.tool`` is only the
@@ -2327,16 +2298,10 @@ class DerFinalizeMixin:
             m = re.search(r"\{[\s\S]+\}", raw)
             if not m:
                 # FALLBACK EXTRACTION (2026-09-27). This used to end the turn
-                # here, silently, and that one line had two faults:
-                #  1. `return None` is the SAME value the caller gets for "no
-                #     next step wanted", so a prose reply silently ENDED the task
-                #     with no way to tell the two apart.
-                #  2. It skips the `done` shadow consult below entirely â€” no row,
-                #     no log line, a consumer that looks unwired.
-                # Recover the done-bit from the common non-JSON shapes first. A
-                # recovered bit keeps the row PAIRABLE (an unpaired row carries
-                # brain_bool=None and is not scorable), which is worth more than
-                # merely recording a row.
+                # here, silently: `return None` is the SAME value the caller
+                # gets for "no next step wanted", so a prose reply silently
+                # ENDED the task with no way to tell the two apart.
+                # Recover the done-bit from the common non-JSON shapes first.
                 _bit_m = re.search(
                     r'"done"\s*:\s*(true|false)', raw, re.IGNORECASE
                 ) or re.search(
@@ -2355,67 +2320,6 @@ class DerFinalizeMixin:
                 data = {"done": _bit_m.group(1).lower() in ("true", "yes")}
             else:
                 data = _json.loads(m.group())
-            # REQ-14 AC14.1 (T18): shadow-score the `done` consumer and emit
-            # the row. The Brain's bit still decides â€” the goal-contract
-            # override below is PRESERVED (AC14.1) â€” and the engine only ever
-            # supplies the bool, never the next-goal text (AC14.2).
-            try:
-                from backend.agent import monitor_shadow as _ms
-                from backend.agent.decision_engine import decides, oracle_acts
-
-                _done_dec = decides("done") is not None
-                # 3-TUPLE, not 2 (2026-09-27). monitor_bool returns
-                # (value, text, shadow_row). Unpacking two names raised
-                #   ValueError: too many values to unpack (expected 2, got 3)
-                # BEFORE emit_row below, so the `done` row was never written -
-                # silently, because this block used to end in a bare `pass`.
-                # That one character is why the consumer read "0 rows" all
-                # session and looked unwired. Caught the moment the bare `pass`
-                # became a logged warning.
-                _done_value, _done_text, _done_row = _ms.monitor_bool(
-                    "done", _monitor_statement(task_objective, completed_items),
-                    # v3 (2026-11-06): the instruction moved from "Is the
-                    # objective complete?" to one that names what complete means
-                    # ("every required fact covered... nothing required is still
-                    # missing"). MEASURED on the 63 distinct parity rows: the same
-                    # 61.9% agreement with the Brain's done-bit at AUROC 0.7019
-                    # against 0.6549 - a strict improvement, no trade-off. A
-                    # question change is a new calibrated identity, so the stamp
-                    # moves and the v2 cohort is never blended in.
-                    # v4 (2026-11-10): the declared question reaches the
-                    # model for the first time (monitor registrar fix); the
-                    # v3 rows were asked the generic AUTO_INSTRUCTION.
-                    criteria_version="done/v4",
-                    brain_bool_fn=lambda: data.get("done") is True,
-                    brain_text_fn=lambda: str(data.get("description", "") or ""),
-                    engine=_ms.AUTO_ENGINE,
-                    # shadow score off the reply path (4.3 s at turn end,
-                    # eval c04 2026-10-01); the row is emitted from the lane.
-                    # Stage B: deferral applies only while `done` does not
-                    # decide (monitor_bool ignores defer once enforced) - a
-                    # deciding consumer must be waited for.
-                    defer=True,
-                    enforced=_done_dec,
-                    acts=lambda c: oracle_acts("done", c),
-                )
-                _ms.emit_row(_done_row)
-                if _done_dec:
-                    # The value is the final decision (the Oracle's when it was
-                    # confident, else the Brain's own bit): make it the one the
-                    # loop reads below. The Brain's next-goal text stays.
-                    data["done"] = bool(_done_value)
-            except Exception as _mon_err:  # noqa: BLE001 â€” advisory observer
-                # VISIBLE, but still ADVISORY (2026-09-27). This was a bare
-                # `pass`, so a failing monitor consult lost its calibration row
-                # in total silence â€” the exact class of silence that made seven
-                # consumers look unwired for a whole session. A skipped consumer
-                # must leave a trace. Warning, not debug: losing a row is a real
-                # calibration event, and the observed failure mode was NO row
-                # with NO log line at all.
-                logger.warning(
-                    "[monitor] done shadow consult failed (row NOT recorded): %r",
-                    _mon_err,
-                )
             if data.get("done") is True:
                 # Goal contract T6 (REQ-3 AC3.6): the turn SHALL NOT end while
                 # a required fact is open and unblocked â€” request work on the

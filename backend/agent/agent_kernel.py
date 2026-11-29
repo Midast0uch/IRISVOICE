@@ -291,12 +291,10 @@ from backend.agent.kernel.der.run import (
 import backend.agent.kernel.der.run as _k_der_run
 from backend.agent.kernel.der.finalize import (
     DER_SUBLOOP_BRANCH_LABEL,
-    _MONITOR_STATEMENT_CHARS,
     _der_post_step,
     _der_prior_research_delivered,
     _edit_diff_fields,
     _gc_coverage_label,
-    _monitor_statement,
     _mycelium_ingest_step_tools,
     _node_failed_after_change,
     _remember_turn_urls,
@@ -551,7 +549,7 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
         #     No local model loaded for in-process inference
         # No plan means no DER, so the step consumers (review_verdict,
         # sufficient, done, on_track, has_gaps, needs_action,
-        # recovery_strategy) never ran and could never reach the Wave 7 bar no
+        # recovery_strategy; all since retired) never ran and could never reach the Wave 7 bar no
         # matter how much traffic was driven. The manager is a process-wide
         # singleton, so attach it here instead of depending on load-time fan-out
         # reaching every future kernel. get_local_model_manager() constructs the
@@ -727,13 +725,11 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
         # the dispatched decisions use, so one reader sees every consumer.
         try:
             from backend.agent import explorer as _ex_rows
-            from backend.agent import monitor_shadow as _ms_rows
 
             _shadow_sink = self._shadow_row_sink
-            _ms_rows.set_row_sink(_shadow_sink)
             # web_intent (2026-09-27): this consumer had criteria and a live call
             # site but no row path at all, so it could never be scored however
-            # often it ran. Same single-writer sink as the other two.
+            # often it ran. Same single-writer sink as the others.
             _ex_rows.set_row_sink(_shadow_sink)
             # click_safety (W2): the browser click gate's Oracle shadow rows.
             from backend.agent import click_safety_shadow as _cs_rows
@@ -752,11 +748,6 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
             from backend.agent import browser_next_shadow as _bn_rows
 
             _bn_rows.set_row_sink(_shadow_sink)
-            # page_relevance / page_blocked (2026-11-10): the research-path
-            # page questions (crawler shadow consults). Same sink.
-            from backend.agent import page_shadow as _ps_rows
-
-            _ps_rows.set_row_sink(_shadow_sink)
             # REQ-14 (Wave 5): resolved OUTCOME-labelled rows (the deferred
             # registry) land on the SAME single-writer sink.
             from backend.agent import decision_engine as _de_rows
@@ -764,7 +755,7 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
             _de_rows.set_outcome_sink(_shadow_sink)
             logger.info(
                 "[AgentKernel] shadow row sink installed "
-                "(monitor + web_intent + the other consumers)"
+                "(web_intent + the other consumers)"
             )
         except Exception as _sink_err:  # noqa: BLE001 â€” advisory
             logger.warning(

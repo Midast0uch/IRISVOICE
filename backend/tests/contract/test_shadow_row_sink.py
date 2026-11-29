@@ -1,11 +1,11 @@
 """Contract pin: the shadow-consumer row sink (REQ-14 AC14.1, REQ-29; T18, T46-T49).
 
-Why this contract exists. The monitor consumers (`sufficient`, `done`,
-`on_track`) and the other module-sink consumers (the surface consumers
-`needs_action`, `has_gaps`, `escalate_incomplete` and `depth_met` are all
-retired since) are SHADOW: each must WRITE a calibration row and change no
-decision. Their modules emit that row to a module-level sink
-(`monitor_shadow.set_row_sink`, `click_safety_shadow.set_row_sink`, ...).
+Why this contract exists. The module-sink consumers (the monitor consumers
+`sufficient`, `done`, `on_track` and the surface consumers `needs_action`,
+`has_gaps`, `escalate_incomplete` and `depth_met` are all retired since;
+`sufficient` / `done` on 2026-11-29) are SHADOW: each must WRITE a calibration
+row and change no decision. Their modules emit that row to a module-level sink
+(`tool_approval_shadow.set_row_sink`, `click_safety_shadow.set_row_sink`, ...).
 
 MEASURED 2026-09-26: no production code installed a sink — the only callers of
 `set_row_sink` were tests. In a live session every row fell through to a
@@ -30,12 +30,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from backend.agent.agent_kernel import AgentKernel
-from backend.agent.monitor_shadow import shadow_row
+from backend.agent.tool_approval_shadow import shadow_row
 from backend.agent.tool_bridge import _DECISION_META_KEYS
 
 
 class _Noul:
-    """The Noul primitive the monitor consumers score with."""
+    """The Noul primitive the yes/no consumers score with."""
 
     def __init__(self, probability: float, latency_ms: int = 3):
         self.probability = probability
@@ -65,10 +65,13 @@ def _kernel(bridge):
 
 
 class TestSinkRoutesRowsToTheLedger:
-    def test_a_real_monitor_row_keeps_its_parity_pair(self):
+    def test_a_real_module_row_keeps_its_parity_pair(self):
         """The whole point: a shadow row reaches the ledger with BOTH halves
-        of the parity pair intact, so a reader can compute precision/ECE."""
-        row = shadow_row("sufficient", _Noul(0.91), brain_bool=True)
+        of the parity pair intact, so a reader can compute precision/ECE.
+        (CHANGED 2026-11-29: the row family was monitor_shadow's, deleted with
+        `sufficient` / `done`; tool_approval's row stands in - same pair.)"""
+        row = shadow_row(_Noul(0.91), True, label_source="user",
+                         state={"goal": "g"})
         assert row is not None, "no row was built for a scored judgment"
 
         rec = _Recorder()
@@ -81,7 +84,7 @@ class TestSinkRoutesRowsToTheLedger:
 
         # Apply the ledger's own filter: the parity pair must survive it.
         block = {k: meta.get(k) for k in _DECISION_META_KEYS if k in meta}
-        assert block["consumer_id"] == "sufficient"
+        assert block["consumer_id"] == "tool_approval"
         assert block["chosen"] is True
         assert block["brain_bool"] is True, (
             "the ledger filter dropped the reference answer — the row cannot "
@@ -94,14 +97,14 @@ class TestSinkRoutesRowsToTheLedger:
         """The install path, exercised through the modules' own emit_row —
         the seam that had no production caller."""
         import backend.agent.click_safety_shadow as ss  # was surface_shadow (retired 2026-11-10)
-        import backend.agent.monitor_shadow as ms
+        import backend.agent.tool_approval_shadow as ms  # was monitor_shadow (deleted 2026-11-29)
 
         rec = _Recorder()
         sink = AgentKernel._shadow_row_sink.__get__(_kernel(rec))
         ms.set_row_sink(sink)
         ss.set_row_sink(sink)
         try:
-            ms.emit_row({"consumer_id": "sufficient", "chosen": True,
+            ms.emit_row({"consumer_id": "tool_approval", "chosen": True,
                          "confidence": 0.9, "brain_bool": True, "shadow": True})
             ss.emit_row({"consumer_id": "click_safety", "chosen": False,
                          "confidence": 0.8, "brain_bool": False, "shadow": True})
@@ -110,7 +113,7 @@ class TestSinkRoutesRowsToTheLedger:
             ss.set_row_sink(None)
 
         assert [m["consumer_id"] for m, _k, _s in rec.calls] == [
-            "sufficient", "click_safety",
+            "tool_approval", "click_safety",
         ]
         assert all(k == "shadow" for _m, k, _s in rec.calls)
 
@@ -120,7 +123,7 @@ class TestSinkRoutesRowsToTheLedger:
         from the active backend — a reader can then separate a GLiNER row from
         a historical LFM row."""
         rec = _Recorder()
-        row = {"consumer_id": "sufficient", "chosen": True, "confidence": 0.7}
+        row = {"consumer_id": "tool_approval", "chosen": True, "confidence": 0.7}
         AgentKernel._shadow_row_sink(_kernel(rec), row)
         meta, _kind, _s = rec.calls[0]
         assert "engine" in meta, "the row cannot be attributed to a backend"

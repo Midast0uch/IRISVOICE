@@ -218,9 +218,8 @@ const KIND_WORD={screen:'screenshots',web:'web captures',code:'code',doc:'docume
 const ORACLE_PLAIN={tool_choice:'picking the next tool',
   user_feedback:'reading what you meant',browser_next:'choosing where to click next',
   tool_approval:'predicting if a tool call will work',web_intent:'knowing when to search the web',
-  click_safety:'knowing if a click is safe',call_closing:'knowing a call was the last one',recovery_strategy:'choosing how to recover',
-  sufficient:'knowing an answer is enough',event_family:'sorting what happened',event_type:'naming what happened',
-  done:'knowing a goal is done',
+  click_safety:'knowing if a click is safe',call_closing:'knowing a call was the last one',
+  event_family:'sorting what happened',event_type:'naming what happened',
   mode:'choosing how to work on a step (retired)'};
 // event_type:<family> is one consumer per family: name the family
 const oracleWord=c=>{const [b,f]=String(c).split(':');return (ORACLE_PLAIN[b]||b.replace(/_/g,' '))+(f?' · '+((FAM[FAMI[f]]||{}).word||f):'')};
@@ -389,7 +388,7 @@ function synthMemory(){
     ['user_feedback','shadow',165,.91,.054,.88],
     ['browser_next','shadow',126,.66,.08,.7],['tool_approval','shadow',1880,.56,.07,.75],
     ['web_intent','shadow',199,.49,.11,.55],['click_safety','shadow',92,.6,.09,.7],['call_closing','shadow',657,.6,.06,.8],
-    ['recovery_strategy','shadow',40,.55,.1,.6],['sufficient','shadow',35,.55,.1,.6],['event_family','shadow',24,.6,.1,.6],['event_type','shadow',18,.6,.1,.6],
+    ['event_family','shadow',24,.6,.1,.6],['event_type','shadow',18,.6,.1,.6],
   ].map(([c,state,rows,auroc,ece,precision])=>({consumer:c,state,rows,auroc,ece,precision}));
   const famCounts={intent:1450,control:3920,problem:2610,knowledge:4380,feedback:610,delivery:2950,memory:2260,safety:140,environment:481};
   const mind=['your exact request','plan · step 3 of 5','turn_store.py · lines 40–120','the failing test output','what "the wing" means to you',
@@ -633,7 +632,7 @@ const helixY=s=>lerp(-HELIX_H,HELIX_H,s);
 const STATE_RANK={enforced:2,sampled:1,shadow:0};
 // grouped by job (UX-PLAN 9.2), trusted first inside a job; up to MAXSEC sectors (16 hid 9 of 25 consumers)
 const MAXSEC=32;
-const JOB_ORDER=['route','approve','guard','judge_goal','interpret','classify_event','judge_call'];
+const JOB_ORDER=['route','approve','guard','interpret','classify_event','judge_call'];
 const jobRank=o=>{const i=JOB_ORDER.indexOf(o.job);return i<0?JOB_ORDER.length:i};
 const ORC=M.oracle.slice().sort((a,b)=>(jobRank(a)-jobRank(b))||(STATE_RANK[b.state]-STATE_RANK[a.state])||(b.rows-a.rows)).slice(0,MAXSEC);
 const NSEC=Math.max(1,ORC.length);

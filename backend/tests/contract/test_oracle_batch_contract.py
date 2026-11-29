@@ -82,12 +82,12 @@ def test_batch_answers_each_question_at_its_own_id(monkeypatch):
     })
     out = b.decide_batch("the shared state", [
         ("user_feedback", ["alpha", "beta"], None),
-        ("done", ["yes", "no"], None),
+        ("tool_approval", ["yes", "no"], None),
     ])
     a, n = out
     assert a is not None and n is not None
     assert a.consumer_id == "user_feedback" and a.chosen == "alpha"
-    assert n.consumer_id == "done" and n.chosen == "no"
+    assert n.consumer_id == "tool_approval" and n.chosen == "no"
     payload = client.payloads[0]
     assert payload["state"] == "the shared state"
     assert set(payload["questions"]) == {"q0", "q1"}, "one state, two questions"
@@ -100,14 +100,15 @@ def test_criteria_never_bleed_across_batch_members(monkeypatch):
     question within one pass."""
     b, client = _backend(monkeypatch, {
         "q0": _choice("der", {"direct": 0.1, "der": 0.9}),
-        "q1": _choice("decompose", {"decompose": 0.9, "escalate": 0.1}),
+        "q1": _choice("safe", {"safe": 0.9, "unsafe": 0.1}),
     })
     # (each member needs DECLARED criteria of its own. 2026-11-10: the pair was
-    # narration + presentation, both retired; route_v2 + recovery_strategy are
-    # declared choice consumers too - user_feedback declares none)
+    # narration + presentation, both retired; route_v2 + recovery_strategy took
+    # their place. 2026-11-29: recovery_strategy retired, click_safety - also a
+    # declared choice consumer - takes its place; user_feedback declares none)
     out = b.decide_batch("shared", [
         ("route_v2", ["direct", "der"], None),
-        ("recovery_strategy", ["decompose", "escalate"], None),
+        ("click_safety", ["safe", "unsafe"], None),
     ])
     assert all(x is not None for x in out)
     q0 = str(client.payloads[0]["questions"]["q0"])
@@ -116,7 +117,7 @@ def test_criteria_never_bleed_across_batch_members(monkeypatch):
     # the other member's question.
     assert "Plan and execute a multi-step task" in q0
     assert "Plan and execute a multi-step task" not in q1
-    assert "Split the failed step" in q1 and "Split the failed step" not in q0
+    assert "Safe to take without asking" in q1 and "Safe to take without asking" not in q0
 
 
 def test_a_malformed_member_fails_only_itself(monkeypatch):
@@ -141,7 +142,10 @@ def test_the_engine_groups_by_job_and_shared_state(monkeypatch):
     as "the same job". `web_intent` now declares its own job
     (`interpret_web`), so that pair is two jobs and MUST NOT merge - the old
     input asserted the opposite of the rule. `done` + `sufficient` (both
-    `judge_goal`) exercise the merge the test is about."""
+    `judge_goal`) exercised the merge the test is about.
+
+    INPUTS UPDATED 2026-11-29: `done` and `sufficient` are retired; `tool_choice`
+    + `route_v2` (both `route`) exercise the same merge."""
     eng = de.DecisionEngine.__new__(de.DecisionEngine)
     eng._cfg = de.EngineConfig()
     passes: list = []
@@ -153,14 +157,14 @@ def test_the_engine_groups_by_job_and_shared_state(monkeypatch):
     eng._decide_batch_group = _group
     frame = {"goal": "the same turn text"}
     eng.decide_many([
-        ("done", ["yes", "no"], frame),                 # judge_goal
-        ("sufficient", ["yes", "no"], frame),           # judge_goal, same state
+        ("tool_choice", ["read_file", "edit_file"], frame),  # route
+        ("route_v2", ["direct", "der"], frame),              # route, same state
         ("user_feedback", ["spec", "research"], frame),  # interpret: other job
         ("narration", ["speak_all", "stay_silent"], {"goal": "different text"}),
     ])
     jobs = [s for s, _c in passes]
     assert len(passes) == 3, f"groups must be job+state: {passes}"
-    assert passes[0][1] == ["done", "sufficient"], (
+    assert passes[0][1] == ["tool_choice", "route_v2"], (
         "same job + same state merged into one pass")
     assert jobs[2] == "different text"
     # The interpret consult is its own pass (a different job).
@@ -238,7 +242,7 @@ def test_the_load_counts_questions_while_a_batch_flies(monkeypatch):
     out = eng.decide_many([
         ("tool_choice", ["read_file", "edit_file"], frame),
         ("route_v2", ["read_file", "edit_file"], frame),
-        ("recovery_strategy", ["retry", "escalate"], frame),
+        ("browser_next", ["read_file", "edit_file"], frame),
     ])
     assert len(out) == 3
     assert during == [3], ("the in-flight counter must count the QUESTIONS "

@@ -37,12 +37,10 @@ WS_URL = "ws://127.0.0.1:8090/ws/row-accumulator?session_id=row-accumulator"
 # Messages that trigger different consumers:
 # - tool_choice: any message that needs a tool
 # - web_intent: messages that need web search
-# - sufficient/done/on_track: any step completion
 MESSAGES = [
     # ── LOCAL-TOOL prompts FIRST (2026-09-27) ──
-    # The completion monitors (sufficient, done, on_track) and the per-step
-    # director (has_gaps) only fire when a step COMPLETES. The web prompts below
-    # fail on this box (search blocked), so those consumers never saw a
+    # The per-step consumers only fire when a step COMPLETES. The web prompts
+    # below fail on this box (search blocked), so those consumers never saw a
     # completed step and had zero rows. These prompts use tools that succeed
     # locally - file reads, directory listing, system info, memory - so steps
     # actually finish and the completion checks run.

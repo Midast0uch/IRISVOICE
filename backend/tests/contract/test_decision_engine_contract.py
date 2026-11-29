@@ -157,14 +157,16 @@ class TestCtDe1Shapes:
         # REQ-29's four surface consumers (T46–T49). `tier0_classify` stays
         # OUT: a recorded non-fit (AC29.5).
         assert CONSUMERS == (
-            "tool_choice", "recovery_strategy",
-            "sufficient", "done",
+            "tool_choice",
             "web_intent",
             # `escalate_incomplete` REMOVED 2026-11-09 (owner retirement;
             # test_escalate_incomplete_retired_contract pins the removal).
             # presentation, narration, review_verdict, needs_action,
             # depth_met, depth_route REMOVED 2026-11-10 (owner retirement;
             # test_six_consumers_retired_contract pins the removal).
+            # done, sufficient, recovery_strategy, repair_route, page_relevance,
+            # page_blocked REMOVED 2026-11-29 (owner retirement;
+            # test_prediction_consumers_retired_contract pins the removal).
             "call_closing",
             "tool_approval",
             "route_v2",
