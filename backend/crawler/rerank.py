@@ -39,6 +39,8 @@ _EMBED_BUDGET_S = float(os.environ.get("IRIS_RERANK_EMBED_BUDGET_S", "20"))
 _EMBED_MAX_TEXT_CHARS = int(
     os.environ.get("IRIS_RERANK_EMBED_MAX_CHARS", "2048")
 )
+# How many passages (the top by BM25) one rerank embeds (2026-11-29).
+_EMBED_MAX_PASSAGES = int(os.environ.get("IRIS_RERANK_EMBED_MAX_PASSAGES", "64"))
 
 # Session 247: circuit-breaker cooldown. After one embed pass exceeds its
 # budget, embedding is skipped entirely for this many seconds — later reranks
@@ -250,17 +252,28 @@ def rerank_passages(passages: list[Passage], query: str, cred_map) -> RerankOutc
     bm25 = _bm25(q_tokens, doc_tokens)
 
     # Session 244: bounded embedding pass — BM25-only fallback on exceed.
+    # 2026-11-29: also bounded in COUNT - only the top _EMBED_MAX_PASSAGES by
+    # BM25 are embedded. A large page set gave thousands of passages; the
+    # deadline was checked only before the batch call, so the pass ran for 2 h
+    # holding every vector (the 10 GB freeze). The rest keep a BM25-only score.
     _embed_deadline = time.monotonic() + _EMBED_BUDGET_S
     emb_query = None
-    emb_docs = _embed([p.text for p in passages], deadline=_embed_deadline)
-    if emb_docs:
+    _order = sorted(range(len(passages)), key=lambda j: -(bm25[j] if j < len(bm25) else 0.0))
+    _top = _order[:_EMBED_MAX_PASSAGES]
+    _sub = _embed([passages[j].text for j in _top], deadline=_embed_deadline)
+    emb_docs = None
+    if _sub:
+        emb_docs = [None] * len(passages)
+        for j, v in zip(_top, _sub):
+            emb_docs[j] = v
         q_emb = _embed([query], deadline=_embed_deadline + 5.0)
         emb_query = q_emb[0] if q_emb else None
 
     for i, p in enumerate(passages):
         hybrid = bm25[i] if i < len(bm25) else 0.0
         if emb_query is not None and emb_docs is not None:
-            sim = _cosine(emb_query, emb_docs[i])
+            # an unembedded passage scores as if its similarity were 0
+            sim = _cosine(emb_query, emb_docs[i]) if emb_docs[i] else 0.0
             hybrid = 0.5 * hybrid + 0.5 * sim
         # credibility weighting (REQ-5/7): credible sources rank higher
         src_cred = cred_map.per_source.get(p.url, 0.5) if cred_map else 0.5

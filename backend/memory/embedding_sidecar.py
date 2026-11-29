@@ -130,7 +130,15 @@ def _spawn() -> bool:
         "--embedding",           # /v1/embeddings endpoint
         "-m", model,
         "--port", str(_SIDECAR_PORT),
-        "-c", "2048",            # headroom: 4 parallel slots x 512 window
+        # 4 parallel slots x 1024 tokens, and a physical batch that holds one
+        # whole slot (2026-11-29). At 2048 / 4 = 512 tokens a slot, the shared
+        # 1024-char chunk of web text (~540 tokens) was rejected EVERY time,
+        # so every batch fell to the one-at-a-time shrink path: a research
+        # rerank of a large page set ran 2 h, embedding ~77 items/s and
+        # holding every vector, until the backend reached 10 GB and froze the PC.
+        "-c", "4096",
+        "-b", "1024",
+        "-ub", "1024",
         "--parallel", "4",       # concurrent slots — sequential slots 503'd
                                  # under the backend's parallel recall calls
         # No host-RAM prompt cache (2026-10-23, the d1 fix applied here):
@@ -317,8 +325,9 @@ def embed(text: str, timeout_s: float = 30.0) -> Optional[List[float]]:
 # The chunker normally caps chunks at EMBED_MAX_CHARS (1024), but the
 # encode_batch fast path can hand us an over-long chunk, and one bad element
 # poisons the entire batch. Clip at the HTTP boundary so no caller can 500 the
-# sidecar. 1024 chars is the project's shared EMBED_MAX_CHARS standard and is
-# comfortably inside the 512-token slot.
+# sidecar. 1024 chars is the project's shared EMBED_MAX_CHARS standard; the slot
+# is 1024 tokens since 2026-11-29 (it was 512, and 1024 chars of web text is
+# ~540 tokens - every chunk was rejected).
 _MAX_INPUT_CHARS = 1024
 
 # A char bound is NOT a token bound (measured 2026-10-27). The sidecar's
@@ -330,7 +339,10 @@ _MAX_INPUT_CHARS = 1024
 # retry clips, tried only after the server rejects an input, so long prose keeps
 # its full 1024-char embed and only the dense tail shrinks.
 _RETRY_CLIPS = (640, 448, 320)
-RETRIES: Dict[str, int] = {"batch_retry": 0, "item_retry": 0, "gave_up": 0}
+RETRIES: Dict[str, int] = {"batch_retry": 0, "item_retry": 0, "gave_up": 0,
+                           "budget_cut": 0}
+# Wall budget of ONE embed_batch's item-by-item fallback (2026-11-29).
+_FALLBACK_BUDGET_S = float(os.environ.get("IRIS_EMB_FALLBACK_BUDGET_S", "20"))
 
 
 def _clip(text: str) -> str:
@@ -411,15 +423,38 @@ sured live, a batch of 6 costs 88ms total vs ~100ms EACH sequential —
         return out
     # The server rejects the WHOLE array when one element is over its slot.
     # Retry only the rejected items, shrinking until they fit (see _RETRY_CLIPS).
+    # BOUNDED (2026-11-29): this loop had no clock - a large array ran item by
+    # item for 2 h (the 10 GB freeze). It now stops at _FALLBACK_BUDGET_S and
+    # returns None for the rest (the caller's existing failure path), and a clip
+    # size that worked is tried FIRST for the next items instead of re-paying
+    # the doomed full-size attempt each time.
     RETRIES["batch_retry"] += 1
     whole_failed = out is None
     known = out or [None] * len(clipped)
     fixed: List[Optional[List[float]]] = []
+    _t0 = time.monotonic()
+    _good: Optional[int] = None
     for text, vec in zip(clipped, known):
         if vec is not None:
             fixed.append(vec)
-        else:
-            fixed.append(_embed_one_shrinking(text, timeout_s, skip_first=whole_failed))
+            continue
+        if time.monotonic() - _t0 > _FALLBACK_BUDGET_S:
+            RETRIES["budget_cut"] += 1
+            fixed.append(None)
+            continue
+        if _good is not None and len(text) > _good:
+            got = _post_embeddings([text[:_good]], timeout_s)
+            if got and got[0] is not None:
+                fixed.append(got[0])
+                continue
+        v = _embed_one_shrinking(text, timeout_s, skip_first=whole_failed)
+        if v is not None and _good is None:
+            _good = next((c for c in _RETRY_CLIPS if c < len(text)), None)
+        fixed.append(v)
+    if RETRIES["budget_cut"] and fixed.count(None):
+        logger.warning(
+            "[EmbSidecar] item fallback stopped at its %.0fs budget: %d of %d "
+            "inputs left unembedded", _FALLBACK_BUDGET_S, fixed.count(None), len(fixed))
     if any(v is not None for v in fixed):
         touch()
     return fixed

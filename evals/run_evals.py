@@ -239,7 +239,13 @@ async def _run_turn(task: dict, conv_id: str, workdir: Path | None, timeout_s: f
         # tools, wrote scripts, and waited 120 s on the save-folder question).
         # browser_data (Round 6, 2026-11-17) too: its smoke runs replied "Web search is
         # currently disabled" because the group was not in this list.
-        if task["group"] in ("research", "browser", "browser_goal", "browser_data"):
+        # calibration _web / _research tasks too (2026-11-29): they ran with web
+        # OFF unless an earlier task had left the in-memory toggle on, and
+        # replied "Web search is currently disabled" (heard over TTS in the
+        # route_v2 traffic) - a turn the route label could not grade.
+        if task["group"] in ("research", "browser", "browser_goal", "browser_data") or (
+                task["group"] == "calibration"
+                and str(task["id"]).endswith(("_web", "_research"))):
             await ws.send(json.dumps({"type": "set_web_mode", "payload": {"enabled": True}}))
 
         if task["path"] == "dev_cli":
