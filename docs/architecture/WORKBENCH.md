@@ -242,15 +242,16 @@ slimmed to `code` + `purpose` (`_wb_slim_run_python`).
   20,000 files, `ICACLS_TIMEOUT_S` 120). Off Windows the confinement is a no-op, logged once.
 - **Permissions.** `run_python` has permission `side_effect`; callbacks pass the node's own
   dispatch, so tool approval and the browser claim apply per callback.
-- **Oracle.** `tool_choice` asks nothing inside code. One shadow consumer `repair_route`
-  (REPAIR / ESCALATE) is asked at each failed check via `on_check` and the repair tracker;
-  it stays shadow until the Oracle bar (rows >= 100, precision >= 0.90, ECE <= 0.05).
+- **Oracle.** `tool_choice` asks nothing inside code. The `repair_route` shadow consumer
+  (REPAIR / ESCALATE at a failed check) was retired 2026-11-29 with the other
+  prediction-shaped consumers (oracle.md section 9); a failed check repairs or escalates by
+  the repair rules alone, as before.
   A script's `tools.browser_act(element_id=...)` writes one `browser_next` shadow row per
   click (`record_browser_next`, `via="run_python"`). From 2026-11-27 that row also stores
   `options` - every element id with the label text d1 read (<= 120 x 120 chars) - so the
   Oracle answer key (`scripts/oracle_swap_test.py`) can replay it. The code-mode context
-  has no `on_call` hook, so the sampled rung (`browser_next/outcome-v2`, a forced click
-  labelled by its own outcome) never swaps a script's element; it runs on the menu path
+  has no `on_call` hook, so the sampled rung (`browser_next/outcome-v4`, a forced click
+  graded by the click alone) never swaps a script's element; it runs on the menu path
   only. Guards: `test_browser_next_script_rows_contract.py`,
   `test_browser_next_sampled_contract.py`.
 - **Vision.** Code mode is never entered for a vision step (entry rule 5). d1 outputs

@@ -216,8 +216,9 @@ flowchart LR
   reply does not need goes here.
 - **Caducean physics**: Σ = (x, y, ξ, u). `recommend`: 0 EXPAND, 1 COMPRESS, 2 CONTINUE,
   3 TOPO_VIOLATION. The scheduler never reads live u/ξ; the cognitive layer may.
-- **Oracle**: shadow consumers (`decision_engine`, `monitor_shadow`, `event_oracle`) until
-  the bar (rows ≥ 100, precision ≥ 0.90, ECE ≤ 0.05).
+- **Oracle**: sorts and picks (`decision_engine`, `event_oracle`); tool_choice and web_intent
+  decide, the rest stay shadow or sampled until the bar (rows ≥ 100, precision ≥ 0.90,
+  ECE ≤ 0.05). See `docs/architecture/oracle.md` section 1.
 - **Research memory**: `PRIOR RESEARCH` + `CROSS-CHECK` head on search results; one record
   per distinct finding (S55).
 

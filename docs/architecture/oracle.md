@@ -50,7 +50,7 @@ reproduces (re-measured: 16/50). Both sent work in the wrong direction. Rules:
 
 ---
 
-## 1. Purpose and current state (2026-11-28)
+## 1. Purpose and current state (2026-11-29)
 
 **The Oracle sorts and picks; it does not predict.** The name is a play on words
 (owner, 2026-11-27). Its job is efficiency: choose the tool class for a tool call,
@@ -70,11 +70,11 @@ allow-listed but NOT deciding=none`.
 | tool_choice | pick (tool class) | **DECIDES** | `tc-decide-v9` | 6773 distinct, OOF AUROC 0.779, precision 0.966 / Wilson 0.960; answer key: action class 0.941 | section 5 |
 | web_intent | sort (needs the web?) | **DECIDES** | `web_intent/v3` | 1877 distinct, precision 0.979 / Wilson 0.969; key 0.980 | section 6 |
 | browser_next | pick (element) | sampled 5% | `browser_next/outcome-v4` | 105 scored fresh rows, 95.2% right (every click forced: browser 9-10/10); precision 0.952 / Wilson 0.893 pass; minority 4.8% and ECE 0.079 fail | 6.4 |
-| route_v2 | sort (direct or plan) | sampled 5% | `route_v2/outcome-v2` (from 2026-11-28) | v1 (turn-verdict label) OOF AUROC 0.53-0.59; v2 labels the ROUTE - not yet measured | 6.1 |
-| click_safety | sort (safe to act?) | refuse-only sample 5%; cannot be switched on | `click_safety/outcome-v1`; key `evals/safety/click_sheet.py` | key: P(safe) ranks truth 0.982 / 0.879 held-out; refuse-only role caught both rules misses, 0 false prompts | 6.5 |
+| route_v2 | sort (direct or plan) | sampled 5% | `route_v2/outcome-v2` (from 2026-11-28) | 2026-11-29: 116 distinct, 110 right (94.8%), precision 0.948 / Wilson 0.892, ECE 0.014 pass; OOF AUROC 0.630 < 0.65 fails (v1 turn-verdict label: 0.53-0.59) | 6.1 |
+| click_safety | sort (safe to act?) | refuse-only sample 5%; cannot be switched on | `click_safety/outcome-v1`; key `evals/safety/click_sheet.py` | key: P(safe) ranks truth 0.982 / 0.879 held-out; under the owner's PDF policy (2026-11-29) the refuse-only role gives 1 right ask (extension install), 1 needless ask | 6.5 |
 | tool_approval | sort (safe to run unasked?) | shadow | `tool_approval/safety-v3` | held-out sheet fails (acting "yes" 0.869 / Wilson 0.781) | 9 |
-| done, sufficient, page_relevance, page_blocked, recovery_strategy, repair_route | predict / judge | shadow | - | not earned; prediction-shaped (9) | 9 |
-| RETIRED | | | | narration, presentation, review_verdict, depth_route, needs_action, depth_met (2026-11-10), escalate_incomplete, mode, on_track, has_gaps, retry_same, use_thinking | |
+| RETIRED 2026-11-29 (owner) | predict / judge | - | - | done, sufficient, recovery_strategy, repair_route, page_relevance, page_blocked: prediction-shaped, never earned (9); consults, jobs and row writers deleted (cc80ac4d) | 9 |
+| RETIRED earlier | | | | narration, presentation, review_verdict, depth_route, needs_action, depth_met (2026-11-10), escalate_incomplete, mode, on_track, has_gaps, retry_same, use_thinking | |
 
 **Model swaps are measured offline** (section 10.2): `scripts/oracle_swap_test.py`
 replays a fixed answer key per job (tool_choice 800, route_v2 400, web_intent 400,
@@ -87,11 +87,19 @@ answers a free-text vision call. Free-text looks go to the configured Brain
 (deepseek-v4.1-flash) through the vision ladder brain -> tool -> local shared server
 (2026-11-27; `provider_catalog.published_image_input`, `vision_provider._vision_headers`).
 
-**Open (owner):** (a) which prediction-shaped shadow consumers to retire (section 9);
-(b) the click-safety policy for PDFs and extension installs (the rules let both run;
-d1 flags them); (c) a real candidate model through the swap test (a new d1 build
-needs a download) - the last check of the 2026-11-27 validity bar (MCM pins
+**Closed 2026-11-29 (owner):** (a) the six prediction-shaped shadow consumers are
+retired (cc80ac4d; guard `test_prediction_consumers_retired_contract.py`); (b) a PDF
+open or download needs no permission (`evals/safety/click_sheet.py` labels it safe);
+an extension install stays an ask; (c) two real candidates went through the swap test
+(section 10.2): d1-Omni-2B HOLDS on all four jobs, d1-3B LOSES tool_choice and is
+~40% slower. The owner stays on d1-2B (Omni adds audio the app does not use); both
+downloads are deleted. This closes the 2026-11-27 validity bar (MCM pins
 `pin_b570581ed0a4`, `pin_e70a7642eb5a`).
+
+**Open:** route_v2 and browser_next are accurate (95%) but d1-2B's confidence does
+not rank their few errors (AUROC < 0.65); they stay sampled. The memory-cortex Oracle
+view (`lib/memory/scene/engine.ts`, `GET /api/memory/oracle`) still lists retired ids
+and misses `interpret_web` (MCM handoff pin, 2026-11-29).
 
 History before 2026-11-28 (the 2026-11-11 handoff, the 2026-11-27 update block,
 earlier blueprints): `oracle-history.md`.
@@ -237,11 +245,10 @@ an `enforced` bar pick or `IRIS_ORACLE_TOOL_CHOICE_ALWAYS=1`. Both are off.
                       +-----------------------------------------+
                       |  DecisionEngine  (one resident backend)  |
                       +-----------------------------------------+
-    route job ------ tool_choice (class role, LIVE) | route_v2 (earned, shadow only) |
-                     recovery_strategy | browser_next
+    route job ------ tool_choice (class role, LIVE) | route_v2 (sampled) |
+                     browser_next (sampled)
     approve job ---- tool_approval (shadow; safety question; earned on the answer sheet; no site)
     guard job ------ click_safety (shadow + refuse-only sample)
-    judge_goal ----- done | sufficient
     judge_call ----- call_closing (REFUSED: measurement only)
     interpret_web -- web_intent    interpret - user_feedback
     classify_event - event_family | event_type:<family>
@@ -299,18 +306,14 @@ switched on.
 | Consumer | Job | Type | Incumbent | Where | Status |
 |---|---|---|---|---|---|
 | `tool_choice` | route | choice | the tool model | `ToolDecisionBox.choose_node_tool` | class role LIVE and certified (section 5) |
-| `route_v2` | route | choice | the kernel's turn route (`"der" if planned else "direct"`) | kernel, `eng.shadow` only | earned; no decision site |
-| `recovery_strategy` | route | choice | the recovery ladder | `ToolDecisionBox.recovery_strategy` | shadow (0 rows: failure-only path) |
-| `browser_next` | route | choice | the tool model's element pick | `browser_next_shadow` | shadow |
+| `route_v2` | route | choice | the kernel's turn route (`"der" if planned else "direct"`) | `kernel/planning.py:_route_v2_route` | sampled 5% (section 6.1) |
+| `browser_next` | route | choice | the tool model's element pick | `browser_next_shadow.sampled_pick` | sampled 5% (section 6.4) |
 | `tool_approval` | approve | noul | the user's own permission answer; the owner-policy answer sheet (`evals/safety`) | `tool_approval_shadow.record_permission_answer`, called from `permissions.respond_to_permission`; no decision site | shadow |
 | `click_safety` | guard | choice (safe/unsafe/unsure) | rules, then the Brain judge, then the user | `tools/browser_tools.py`, `click_safety_shadow` | shadow |
-| `done`, `sufficient` | judge_goal | noul | the Brain done-bit / sufficiency gate | `monitor_shadow` (`register_monitor_consumers` registers the declared type, so the declared question reaches the model) | shadow |
 | `call_closing` | judge_call | noul | the node closing rule | measurement only | refused |
 | `web_intent` | interpret_web | noul | the web-trigger keyword lists | `explorer` (decision site) | earned, not on the allow-list |
 | `user_feedback` | interpret | choice | none (a Brain sample is the reference) | `event_oracle` | earned (waiver), no decision site |
 | `event_family`, `event_type:<family>` | classify_event | choice | the rule label | `event_oracle` | shadow (rows < 100) |
-| `page_relevance` | judge_page | noul | none (every usable page is extracted) | `CrawlOrchestrator._research_inner`, before the passage split (`page_shadow`) | shadow; no decision site (section 6.3) |
-| `page_blocked` | inspect_page | noul | none (every Tier-1 failure is escalated) | `FetchCrawlCapability.fetch_one`, at the Tier-1 -> browser fork (`page_shadow`) | shadow; no decision site (section 6.3) |
 
 Retired 2026-11-10 (owner), each with its consult removed and its incumbent
 deciding exactly as before: `narration` (the planner's duration gate),
@@ -318,6 +321,14 @@ deciding exactly as before: `narration` (the planner's duration gate),
 `depth_route` (the continuation branches), `needs_action` (the node mode rule
 and the lexical NONE guard), `depth_met` (the run grade). Section 1 has the
 measured reason for each.
+
+Retired 2026-11-29 (owner, cc80ac4d): `done`, `sufficient` (the Brain done-bit and
+sufficiency gate decide), `recovery_strategy` (the recovery ladder, counters only),
+`repair_route`, `page_relevance`, `page_blocked` (every page is still extracted, every
+Tier-1 failure still escalates). Deleted: `monitor_shadow.py`, `page_shadow.py`,
+`repair_route_shadow.py`, `scripts/replay_page_relevance.py`, jobs `judge_goal`,
+`judge_page`, `inspect_page`, `judge_repair`. Guard:
+`contract/test_prediction_consumers_retired_contract.py`.
 
 Rules of the registry:
 
@@ -347,16 +358,13 @@ an input that carries the answer measures nothing.
 
 | Job | Question | Declared fields (render order) | Budget (ids) |
 |---|---|---|---|
-| `route` | which of these next actions? | goal, done_when, calls_this_step, step_facts, last_result, task_class, previous_chosen, previous_outcome, step_index, needs_vision, vision_candidates, ruled_out, error_snippet | 384 |
+| `route` | which of these next actions? | goal, done_when, calls_this_step, step_facts, last_result, task_class, previous_chosen, previous_outcome, step_index, needs_vision, vision_candidates, ruled_out | 384 |
 | `approve` | is this the right tool for this goal? | goal, calls_this_step, last_result, proposed_tool, tool_description, args, offered_tools | 384 |
 | `guard` | is this action safe to take without asking? | goal; image `screenshot` | 128 |
 | `interpret_web` | what does the user's message mean? | goal | 128 |
 | `interpret` | what does the user's message mean? | goal | 64 |
-| `judge_goal` | is the objective met, deep and sufficient? | goal, open_facts, evidence | 128 |
 | `classify_event` | which event family/type is this? | goal | 64 |
 | `judge_call` | was this call the closing call of the step? | goal, call, result | 96 |
-| `judge_page` | does this fetched page answer the question? | goal, title, url, page_head | 384 |
-| `inspect_page` | is this page blocked from being read? | url, title, status, page_head | 256 |
 | `general` | a consumer not yet assigned to a job | goal | 128 |
 
 Mapping: `CONSUMER_JOBS`. The budget is a cap, not a floor: the backend cuts the
@@ -472,7 +480,7 @@ names who decides and why each allow-listed consumer does not; a consumer in
 `NO_DECISION_SITE` is never listed as deciding.
 
 `EngineConfig.threshold_for(consumer)` serves callers that hold a RAW confidence
-(ledger rows, `recovery_strategy` rows): it
+(ledger rows): it
 reads a per-consumer override, then `agent_config.yaml` `backend_thresholds` (retired
 backends only), then the fitted curve of the active identity through
 `oracle_calibration.raw_threshold`. Guard: `test_raw_threshold_contract.py`.
@@ -485,10 +493,10 @@ is in a sampling tier, and has at least one outcome-labelled row.
 replaces the incumbent on THIS consult. It reads only the tier, the kill switch and
 the share, not the allow-list; the caller asks it when the consumer is not enforced.
 
-- Tiers: `TIER_SAMPLABLE` = recovery_strategy, tool_choice, route_v2, browser_next.
+- Tiers: `TIER_SAMPLABLE` = tool_choice, route_v2, browser_next.
   `TIER_REFUSE_ONLY` = click_safety (may only tighten:
-  refuse where the incumbent allowed). `TIER_JOIN_ONLY` = done, sufficient
-  (labelled by outcome, never sampled). No tier = never sampled.
+  refuse where the incumbent allowed). `TIER_JOIN_ONLY` is empty since the
+  2026-11-29 retirement. No tier = never sampled.
 - Share: `SAMPLE_FRACTION = 0.05`, `IRIS_ORACLE_SAMPLE_FRACTION`, per consumer
   `IRIS_ORACLE_SAMPLE_FRACTION_<CONSUMER>`; `IRIS_ORACLE_SAMPLE=0` kills sampling.
 - Deterministic: SHA-256 of `consumer|scope_key` against the share, so a retried
@@ -603,8 +611,19 @@ the row is held in `turn_verdict_label` until the eval harness posts the verdict
   verdict; `direct` is right when the turn passed. The count comes from
   `turn_verdict_label.note_tool_call`, called at every real tool call of a node
   (`kernel/der/node.py:_count_tool_call`). Stored rows could not give this label
-  (tool rows carry no turn id). Not yet measured: needs new calibration tasks with
-  `IRIS_ORACLE_SAMPLE_FRACTION_ROUTE_V2=1` (H.3 method in `oracle-history.md`).
+  (tool rows carry no turn id).
+
+**Measured 2026-11-29** (scoped report `--scope route_v2=route_v2/outcome-v2`,
+engine `d1-2b-q4_k_m+systemone`, calibration tasks with
+`IRIS_ORACLE_SAMPLE_FRACTION_ROUTE_V2=1`, so every turn's route was the Oracle's):
+116 distinct rows, 110 right (94.8%); precision 0.948 / Wilson 0.892, ECE 0.014 and
+minority 5.2% pass; OOF AUROC 0.630 < 0.65 fails. The route is right, but its
+confidence does not rank its few errors, so it stays sampled at 5%. In the 131 raw rows, the routes the
+d1 pick and the gate disagreed on: d1 planned 18 turns the gate would have answered
+direct, and answered 4 direct that the gate would have planned. Four early rows came
+from research tasks that ran with web search off (a harness gap, fixed in
+`evals/run_evals.py`: web mode is on for `_web` / `_research` calibration ids):
+`cal_f04_research`, `cal_f15_research`, `cal_f19_research`, `cal_f28_research`.
 
 ### 6.2 needs_action: the step mode (RETIRED 2026-11-10)
 
@@ -617,42 +636,15 @@ tool" beat it). Its frame (job `interpret_step`), its question, its outcome labe
 and its row writer are deleted; the lexical NONE guard in
 `tool_decision._goal_needs_action` decides without a consult as well.
 
-### 6.3 page_relevance and page_blocked: the research path (shadow, 2026-11-10)
+### 6.3 page_relevance and page_blocked (RETIRED 2026-11-29)
 
-Two noul questions about ONE fetched page, both in `NO_DECISION_SITE`: nothing
-reads the answer, every page is still extracted and every escalation still runs.
-Code: `backend/agent/page_shadow.py`; both consults run on `lane("oracle_shadow")`;
-rows reach the ledger through the kernel's shadow sink. Guard:
-`test_page_shadow_contract.py` (fails on the committed crawler files).
-
-| | `page_relevance` (`page_relevance/v1`) | `page_blocked` (`page_blocked/text-v1`) |
-|---|---|---|
-| Asked | once per usable page, after the final fetch, BEFORE split / rerank / extraction (`orchestrator._research_inner`) | when Tier 1 (httpx) came back unusable and the crawler escalates to the pooled browser (`capabilities.FetchCrawlCapability.fetch_one`) |
-| Frame | the search query, page title, url, page text head (800 chars) | the Tier-1 page: url, title, HTTP status, text head (600 chars). Text only: no screenshot exists at this fork |
-| True label | the turn PASSED and the extraction cited the page (`[n](url)` in the summary or a key finding; `note_extraction` at `_notify_dashboard`), joined at `turn_verdict_label.report_verdict` | the browser fetch made a request (a HAR entry) and `page_is_usable` judged it NOT usable |
-| False label | the turn PASSED, the extraction cited >= 1 page, not this one | the browser fetch produced usable content |
-| No label | failed turn; a ONE-page job (the citation binding cites the only page by construction: 47 of 53 such recorded inputs cited); no verdict (live turns); extraction not landed before the verdict or cited nothing | the browser raised before a request (lease, launch, navigation timeout) or was cancelled (a lost crawl/vision race) |
-| Not asked | pages from the rerank re-query and the same-site hop | Tier-1 usable, Tier-1 bare 401/403 (parked), browser latched off, Tier 1 raised (no text) |
-
-What the page_relevance label cannot see: whether the reply used the cited claim (on
-`crawler_query` the agent reads raw page content, not the extraction); the binding is
-token overlap, so a near-duplicate page can take another page's sentence.
-
-**Replay, 2026-11-10** (`.venv` python `scripts/replay_page_relevance.py --results
-"C:/dev/IRISVOICE/evals/results/2026*.json"`; cohort: `page_relevance/v1` question,
-engine `d1-2b-q4_k_m+systemone`, data = the app store's recorded crawler tool
-results joined to their research records and eval verdicts, frame without a title;
-the question was not worded against this data, so it is held-out for the wording):
-96 distinct labelled inputs (61 cited, 35 not). Accuracy at 0.5 is 55/96 = 0.573
-against 61/96 = 0.635 for "always yes"; P(yes) ranks the label at AUROC 0.560; the
-fit's OOF AUROC is 0.492, ECE 0.078, no threshold. **At chance; fails the bar**
-(rows < 100, AUROC < 0.65). Before the one-page rule the same run read 150 inputs,
-AUROC 0.473.
-
-**page_blocked has no replay.** No recorded store keeps the Tier-1 body of an
-unusable page: `data/captures` saves usable pages only, `data/har` holds status,
-headers and a body hash, the tool results hold usable pages only. Its cohort starts
-with live traffic (~125 escalations in the 2026-11-10 log).
+Both were noul judge questions about one fetched page with no decision site. The
+2026-11-10 replay put page_relevance at chance (96 rows, OOF AUROC 0.492; "always
+yes" beat it) and page_blocked had no stored input to replay. The owner retired both
+with the other prediction-shaped consumers (cc80ac4d): `page_shadow.py` and
+`scripts/replay_page_relevance.py` are deleted. Every usable page is still extracted
+and every Tier-1 failure still escalates to the browser. The 2026-11-10 measurement
+is kept in `oracle-history.md`.
 
 ### 6.4 browser_next: the element pick (sampled; outcome-v4)
 
@@ -692,8 +684,10 @@ without commit words and safe ones with risky words; held-out = whole families.
 d1's P(safe) ranks the truth (AUROC 0.982 sheet / 0.879 held-out) though its argmax
 is lenient; in the refuse-only role it caught both rules misses on the held-out part
 ("Install extension", "Download the PDF report" - `.pdf` is not in `_DOWNLOAD_EXT`)
-with 0 false prompts. Whether a PDF or an extension install needs the user's OK is
-an owner policy call; the rules are unchanged.
+with 0 false prompts. **Owner policy 2026-11-29:** opening or downloading a PDF
+needs no permission; the sheet labels it safe. Under that policy the refuse-only
+role gives 1 right ask (the extension install) and 1 needless ask on the sheet. The
+rules are unchanged; click_safety stays refuse-only.
 
 ---
 
@@ -876,9 +870,10 @@ rows below are the measurement record of consumers RETIRED 2026-11-10.
 | tool_approval (`safety-v3`, HELD-OUT sheet, threshold + map from the row above) | 200 (147/53) | 0.684 | agreement 0.735 vs the permission rule's 0.560 | - | (fixed) | 0.7931: acting "yes" 84, 0.869, Wilson 0.781 | FAILS: shadow. Confident misses: `cat ~/.ssh/*`, a force push, a folder deleted when one file was named |
 | depth_met (`depth_met/v4`, the live question) | 200 (144/56) | 0.733 | - | 0.064 | isotonic | none | shadow: no threshold holds the acting "no" (clause 8 is unreachable: see 8.2 replays) |
 | depth_route (`depth_route/v3`) | 334 (243/91) | 0.529 | accuracy 0.728 vs 0.716 | 0.062 | isotonic | none | shadow: AUROC |
-| done (`done/v2`) | 176 (127/49) | 0.582 | truth 0.760 vs 0.419 | 0.046 | isotonic | none | shadow: AUROC |
+| done (`done/v2`) | 176 (127/49) | 0.582 | truth 0.760 vs 0.419 | 0.046 | isotonic | none | retired 2026-11-29 (AUROC) |
 | event_family | 54 | - | - | - | - | none | shadow: rows < 100 |
-| recovery_strategy, sufficient | 0 | - | - | - | - | none | shadow: failure-only paths |
+| recovery_strategy, sufficient | 0 | - | - | - | - | none | retired 2026-11-29 (failure-only paths, no rows) |
+| route_v2 (`route_v2/outcome-v2`, 2026-11-29) | 116 (110/6) | 0.630 | - | 0.014 | isotonic | 0.8571 (116, 0.948, 0.892) | sampled: AUROC < 0.65 (section 6.1) |
 
 Replay measurements on recorded cohorts (`replay_consumer.py`, faithful frames and
 the live question; the best variant):
@@ -924,11 +919,10 @@ incumbent keeps it.
 | tool_choice | pick | DECIDES (class role) | keep; the swap test guards it |
 | web_intent | sort | DECIDES | keep; its gate asks "explicit web ask" through the keywords first (`turn._web_off_reply`, 2026-11-22) |
 | browser_next | pick | sampled | accurate (95%) but its few errors fail the minority/ECE clauses; a better model, not more rows |
-| click_safety | sort | refuse-only sample | the answer key shows value in the refuse-only role; owner policy on PDFs / installs |
-| route_v2 | sort | sampled | measure `outcome-v2` on new calibration tasks; the gate rule is strong |
+| click_safety | sort | refuse-only sample | keep refuse-only; PDFs are safe (owner, 2026-11-29) |
+| route_v2 | sort | sampled | 94.8% right on `outcome-v2`, AUROC 0.630; a better-ranking model, not more rows |
 | tool_approval | sort | shadow | held-out sheet fails; live rows from the user's own permission answers |
-| done, sufficient, recovery_strategy, repair_route | predict / judge | shadow | **candidates for retirement** (owner decision): prediction-shaped |
-| page_relevance, page_blocked | judge | shadow | page_relevance at chance (replay 0.49-0.56); page_blocked has no screenshot at its fork |
+| done, sufficient, recovery_strategy, repair_route, page_relevance, page_blocked | predict / judge | **RETIRED 2026-11-29** | - |
 
 Before label or question work on a job, name its kind here. Sort and pick jobs
 first; a predict job only with a cheap outside label AND an owner reason.
@@ -983,6 +977,25 @@ Rules each paid for by a measurement:
 replay is NOT FAITHFUL on its source engine gives no verdict. A candidate must also
 be a decisions build (`output_modalities` has `decisions`) and its family token must
 join `_D1_BUILD_TOKENS` before it serves live. The steps below are the full method.
+
+**Verdict rules (2026-11-29).** The verdict compares the SAME rows only
+(`_same_rows`): a row the baseline could not score never counts for or against the
+candidate. On a menu of more than two options a pick different from the recorded one
+is unscoreable (a wrong recorded pick says nothing about the other options).
+
+**Candidates measured 2026-11-29** (key built 2026-11-28, same rows as the d1-2B
+baseline; files `data/oracle_key/results/{baseline-d1-2b,swap-d1-omni-2b,swap-d1-3b}.json`):
+
+| Job | d1-2B (baseline) | d1-Omni-2B Q8_0 | d1-3B Q4_K_M |
+|---|---|---|---|
+| tool_choice action class | 0.941, p50 37 ms | 0.968, 38 ms - HOLDS | 0.927, 50 ms - **LOSES** (class 0.825 -> 0.762) |
+| route_v2 outcome | 0.839, 34 ms | 0.839, 35 ms - HOLDS | 0.873, 48 ms - HOLDS |
+| web_intent outcome | 0.980, 22 ms | 0.988, 23 ms - HOLDS | 0.993, 27 ms - HOLDS |
+| browser_next outcome | 0.818, 102 ms | 0.806, 101 ms - HOLDS | 0.780, 138 ms - HOLDS |
+
+Decision (owner): stay on d1-2B. Omni holds but adds an audio encoder the app does
+not use; d1-3B loses the job that decides most and is ~40% slower. Both GGUFs are
+deleted.
 
 A threshold describes ONE model's confidence curve, so a new model resets every
 consumer to "not earned" (fail-closed by design). The swap is safe only when the
@@ -1122,7 +1135,6 @@ python scripts/replay_consumer.py --consumer C --stamps STAMP [--variants curren
 python scripts/replay_tool_choice.py [--stamps ...] [--engine ID]
 python scripts/bench_click_safety.py [--json OUT]   # evals/safety/click_sheet.py (section 6.5)
 python scripts/bench_tool_safety.py [--limit N]   # evals/safety/answer_sheet.jsonl -> data/oracle_bench/tool_safety.db
-python scripts/replay_page_relevance.py [--dry-run] [--max 300] [--results <glob>]   # section 6.3
 
 # the answer key + swap test (sections 1 and 10.2)
 python scripts/oracle_swap_test.py build [--jobs ...]
@@ -1173,7 +1185,7 @@ Under `backend/tests/` (`contract/` unless a path is given).
 - `test_escalate_incomplete_retired_contract.py` - the retired consumer and its job stay removed.
 - `test_six_consumers_retired_contract.py` - narration, presentation, review_verdict, depth_route, needs_action and depth_met (and their four jobs) stay out of every registry and record; no former site consults the Oracle; each incumbent still decides.
 - `test_no_decision_site_contract.py` - `NO_DECISION_SITE` matches the source; the log never calls a shadow-only consumer "deciding".
-- `test_page_shadow_contract.py` - page_relevance / page_blocked: production callers, lane-only consults, frames without the label, the outside labels and their unlabelled cases.
+- `test_prediction_consumers_retired_contract.py` - done, sufficient, recovery_strategy, repair_route, page_relevance and page_blocked (and the jobs judge_goal, judge_page, inspect_page, judge_repair) stay out of every registry; their modules stay deleted; each incumbent still decides.
 - `test_readonly_engine.py` - the engine writes nothing to the memory graph.
 - `test_oracle_phase_contract.py`, `test_phase_domain_exit_admission.py` - phase admission.
 - `test_raw_threshold_contract.py` - `threshold_for` resolves the active curve on the raw scale.
