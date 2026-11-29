@@ -50,306 +50,51 @@ reproduces (re-measured: 16/50). Both sent work in the wrong direction. Rules:
 
 ---
 
-## UPDATE 2026-11-27 - answer key + swap test; label fixes (read before H.1)
+## 1. Purpose and current state (2026-11-28)
 
-Owner direction (2026-11-27): the Oracle SORTS and PICKS from what is in its
-input (tool choice, browser control); it does not predict outcomes. The full
-rewrite of this file waits for the validity bar in MCM pin `pin_b570581ed0a4`;
-this block records what changed and is measured.
+**The Oracle sorts and picks; it does not predict.** The name is a play on words
+(owner, 2026-11-27). Its job is efficiency: choose the tool class for a tool call,
+read web intent, pick a browser element, flag a risky click - each a choice over
+what is IN its input. Months of prediction jobs ("will this call fail", "is the step
+done", "is it deep enough") never earned the bar on any d1 build: a 2B decision model
+cannot see the future from its input, and no wording or label fixed that (section 9).
 
-- **Swap test** (`scripts/oracle_swap_test.py`): `build` freezes an answer key per
-  job (`data/oracle_key/`, git-ignored: it holds recorded question text); `run
-  --serve <gguf> --mmproj <proj>` asks every key row through the live question
-  path on a private server (:8093) and prints a card per job; `--baseline` gives
-  HOLDS / LOSES. A model swap is one offline run (~50 s), not live traffic.
-  Baseline `data/oracle_key/results/baseline-d1-2b.json` (key from
-  `d1-2b-q4_k_m+systemone`, fidelity 100% on every job): tool_choice action
-  class 0.941 (253 rows; bar enforced on the replay); web_intent 0.980 (400
-  outcome rows; enforced, waiver); route_v2 outcome 0.839 (149 rows; OOF AUROC
-  0.611, shadow); browser_next 9 faithful rows (all right).
-- **Replay label fixes** (`scripts/replay_consumer.py`; every replay number
-  before 2026-11-27 for these consumers was wrong): web_intent's string label
-  "no" read as True (accuracy 0.085 -> 0.980); a sampled choice row's
-  "turn_fail" read as right (route_v2 149/149 -> 0.839); tool_choice decided
-  rows replayed as yes/no (now scored by action class with the class margin).
-- **browser_next rows** store the full option list with the label text d1 read
-  (`options`); sampled clicks now stamp `browser_next/outcome-v2`: a forced
-  click that FAILED is labelled wrong at once (`settle_sampled_click`), and an
-  element that failed as a forced click is never forced again on that node.
-  outcome-v1 labelled failed clicks by the turn verdict alone (OOF AUROC 0.147).
-- **H.4.2 fixed**: the TTS respawn runs on a `tts-respawn` thread; the speech
-  lane and `_synthesis_lock` no longer wait for the model load.
-- **Vision**: a model whose published output has no text (d1: output
-  `["decisions"]`) is never a chat vision server
-  (`provider_catalog.published_image_input`). Since the d1-2B swap every vision
-  look had gone to `/v1/chat/completions` on :8082 and got 501 (233 failed looks
-  on 2026-11-20). The ladder brain -> tool -> local shared server now reaches
-  the configured Brain (deepseek-v4.1-flash, which sees): OpenCode's
-  dict/MIME `modalities` are read, every vision request to OpenCode carries
-  `x-opencode-session`, and vision calls leave room for hidden reasoning
-  (commits 4abc8edf, 441d4ed2). Live on a real screenshot: Brain tier 4.1 s,
-  fallback tier 5.6 s, both correct; browser 10/10 twice, `tier=brain`, 0
-  vision errors. d1 keeps reading screenshots NATIVELY for its own decisions
-  (`/v1/systemone` with `images`, ~0.5 s): a decision never waits for a
-  free-text description.
-- **Live gate on 95a26698** (5% sampling, `IRIS_DECISION_ENFORCE=tool_choice,web_intent`):
-  coding 8/8, research 8/8, browser 10/10, STANDARDS no regression, 0
-  tracebacks, 0 vision 501s.
-- **browser_next click traffic 2026-11-27** (backend on 7641b3b1 with
-  `IRIS_ORACLE_SAMPLE_FRACTION_BROWSER_NEXT=1`, browser group x8 + browser_goal;
-  log `logs/bn_rounds.log`): `browser_next/outcome-v2` 105 distinct rows, 91 right /
-  14 wrong; OOF AUROC 0.188 -> SHADOW. Browser pass with every click forced:
-  10,10,9,9,10,9,8,10 of 10 (normal settings: 10/10). Of the 14 wrong: 8 are ONE
-  blind spot (b06 Wikipedia: element 2, covered by an overlay, chosen in every run;
-  the "never force again" memory lasts one node) and 6 are turn failures, 5 of them
-  where the Oracle picked the SAME element as the model and the click worked - the
-  turn verdict blames the click (the referee-by-the-match-result label problem).
-  Diagnostic only (in-sample, not a verdict): click-outcome-only label 99 rows,
-  8 wrong, AUROC 0.585 - confidence does not rank click failures either. The
-  answer key now holds 152 faithful browser_next rows (fidelity 152/152); full
-  4-job baseline refreshed in `data/oracle_key/results/baseline-d1-2b.json`.
-- **browser_next outcome-v3 (owner: "fix label + blind spot", commit 3933f421)**:
-  a forced click is graded by the CLICK alone (`click_outcome`: failed / page
-  unchanged / undone by the agent's next "back" = wrong; page changed = right;
-  the turn verdict never labels it), and a wrong forced click enters a per-page
-  blind-spot memory (`blind_key`, LRU 512, process-local) so it is never forced
-  again. Traffic on 3933f421 with every click forced (log `logs/bn3_rounds.log`):
-  browser 10/10 in ALL 8 rounds + browser_goal 4/4 (v2 traffic: 8-10/10) - the
-  memory removed the repeated b06 failure. 89 rows, 72 right (81%) / 17 wrong
-  (changed 72, failed 7, unchanged 6, undone 4). Scoped report: 85 distinct,
-  OOF AUROC 0.124 (in-sample 0.507; median confidence right 0.628 vs wrong
-  0.635): **d1's confidence carries no information about click correctness.
-  browser_next cannot earn the bar on d1-2B; more rows cannot fix it.** It stays
-  sampled at 5% (forcing costs no pass rate now). Next lever is offline: replay
-  question/option variants on the key (160 rows, 88 outcome-v3) - never live
-  traffic first.
-- **browser_next outcome-v4 (2026-11-28, commit d1bed91d)**: offline variant replay
-  on the key (88 v3 rows, fidelity 88/88) put every wording at chance (current
-  0.524, bare 0.331, goal-label 0.548, trim 0.536, plain 0.544) and showed two
-  defects in our grading: 6 of 16 "wrong" were b07 form fills ("did not change"
-  is no evidence for a textbox / radio) and the blind-spot key read the previous
-  action's line. v4: an unchanged form control is UNSCORED; the key reads the
-  `Page:` line. FRESH traffic only (12 browser rounds + browser_goal, every click
-  forced, log `logs/bn4_rounds.log`): browser 9-10/10 per round (failures were
-  reply text: b05 x2-3, b07), browser_goal 4/4; 105 scored rows, 100 right
-  (95.2%), 5 failed clicks, 22 form fills unscored; the b06 button failed once
-  and was never forced again. Scoped report: precision 0.952 / Wilson 0.893 at
-  0.846 PASS; minority 4.8% < 5% FAIL (5 errors do not exclude a 5% rate - the
-  waiver needs ~240 rows at this error count), ECE 0.079 > 0.05 FAIL, OOF AUROC
-  0.331 (5 errors: untestable). **browser_next stays sampled at 5%**: it is
-  accurate, but its few errors cannot yet be shown to be ranked or rare enough.
-- **Scoped report 2026-11-27** (outcome stamps): browser_next outcome-v1 97 distinct
-  (90/7, OOF AUROC 0.147 - mislabelled, superseded by v2); click_safety
-  outcome-v1 87 (70/17, OOF AUROC 0.409); route_v2 outcome-v1 171 (141/30, OOF
-  AUROC 0.592). click_safety and route_v2 are viable sort jobs whose LABEL (the
-  turn / run outcome) does not measure the decision: more rows cannot fix them;
-  a route-specific label (route_v2) or an answer key of known safe/unsafe clicks
-  (click_safety) can.
+Every number below is a scoped report on the live stamp, engine
+`d1-2b-q4_k_m+systemone`, app store (section 0). Allow-list (owner's local `.env`):
+`IRIS_DECISION_ENFORCE=tool_choice,web_intent`; the live log line reads
+`Oracle enforcement: deciding=['tool_choice@0.7596', 'web_intent@0.6364'];
+allow-listed but NOT deciding=none`.
 
-## HANDOFF 2026-11-11 - pick up here (read with section 0)
+| Job | Kind | State | Stamp | Measured (2026-11-27/28) | Why |
+|---|---|---|---|---|---|
+| tool_choice | pick (tool class) | **DECIDES** | `tc-decide-v9` | 6773 distinct, OOF AUROC 0.779, precision 0.966 / Wilson 0.960; answer key: action class 0.941 | section 5 |
+| web_intent | sort (needs the web?) | **DECIDES** | `web_intent/v3` | 1877 distinct, precision 0.979 / Wilson 0.969; key 0.980 | section 6 |
+| browser_next | pick (element) | sampled 5% | `browser_next/outcome-v4` | 105 scored fresh rows, 95.2% right (every click forced: browser 9-10/10); precision 0.952 / Wilson 0.893 pass; minority 4.8% and ECE 0.079 fail | 6.4 |
+| route_v2 | sort (direct or plan) | sampled 5% | `route_v2/outcome-v2` (from 2026-11-28) | v1 (turn-verdict label) OOF AUROC 0.53-0.59; v2 labels the ROUTE - not yet measured | 6.1 |
+| click_safety | sort (safe to act?) | refuse-only sample 5%; cannot be switched on | `click_safety/outcome-v1`; key `evals/safety/click_sheet.py` | key: P(safe) ranks truth 0.982 / 0.879 held-out; refuse-only role caught both rules misses, 0 false prompts | 6.5 |
+| tool_approval | sort (safe to run unasked?) | shadow | `tool_approval/safety-v3` | held-out sheet fails (acting "yes" 0.869 / Wilson 0.781) | 9 |
+| done, sufficient, page_relevance, page_blocked, recovery_strategy, repair_route | predict / judge | shadow | - | not earned; prediction-shaped (9) | 9 |
+| RETIRED | | | | narration, presentation, review_verdict, depth_route, needs_action, depth_met (2026-11-10), escalate_incomplete, mode, on_track, has_gaps, retry_same, use_thinking | |
 
-Written for the next agent. Everything below was measured on engine
-`d1-2b-q4_k_m+systemone` (d1-2B, text + vision, NO audio: the projector
-declares only `clip.has_vision_encoder`). Commits of this work:
-bc8a358c .. 5441b4d2 on `oracle-der-goal-contract-2026-11-09`, merged to `main`.
-The history of these commits was REWRITTEN on 2026-11-11 (a Stripe-shaped
-example key in `evals/safety/answer_sheet.jsonl` blocked the push; it is now
-`sk_live_FAKE00000000`). Hashes in this file are the new ones; MCM pins written
-before then cite the old ones - map in `evals/traffic/hash_map_2026-11-11.txt`.
+**Model swaps are measured offline** (section 10.2): `scripts/oracle_swap_test.py`
+replays a fixed answer key per job (tool_choice 800, route_v2 400, web_intent 400,
+browser_next 160 rows; fidelity 100% on the source engine) through the live question
+path on a candidate model in about 50 s and gives HOLDS / LOSES per job.
 
-### H.1 What is true now
+**Vision is not the Oracle's.** d1-2B publishes output `["decisions"]`: it reads
+screenshots for its own choices (`/v1/systemone` with `images`, ~0.5 s) and never
+answers a free-text vision call. Free-text looks go to the configured Brain
+(deepseek-v4.1-flash) through the vision ladder brain -> tool -> local shared server
+(2026-11-27; `provider_catalog.published_image_input`, `vision_provider._vision_headers`).
 
-| Job | State | Where it acts / is asked | Label | Stamp to scope |
-|---|---|---|---|---|
-| tool_choice | DECIDES (class role) | `tool_decision` / node `choose_tool` | call outcome | `tc-decide-v9` |
-| web_intent | DECIDES (allow-listed 2026-11-10) | `explorer._is_web_intent` | parity (waiver) | `web_intent/v3` |
-| route_v2 | SAMPLED 5% + enforced path | `agent_kernel._route_v2_route` at the `_needs_planning` fork | turn verdict | `route_v2/outcome-v1` (parity rows stay `route_v2/binary-v1`) |
-| browser_next | SAMPLED 5% | `browser_next_shadow.sampled_pick`, PRE-call via the kernel's `_on_call` hook (`run_node` executes the same params dict) | the click's own outcome, then the turn verdict (2026-11-27) | `browser_next/outcome-v2` (v1 superseded) |
-| recovery_strategy | SAMPLED 5% | `tool_decision.recovery_strategy` | DER run grade (`resolve_turn_pending`) | `recovery/outcome-v1` |
-| click_safety | SAMPLED 5%, refuse-only | `browser_tools._gate_action` | DER run grade | `click_safety/outcome-v1` |
-| done | shadow | `_der_plan_next_step` (fires only when the goal is unmet after the first steps: ~1 row / 9 tasks) | turn verdict | `done/v4` |
-| sufficient | shadow (revived e7c260a7; its gate was dead since 2026-09-29) | `_der_handle_step_failure` on a FAILED critical gather step | turn verdict, only when the Brain said "enough" | `sufficient/verdict-v1` |
-| tool_approval | shadow | `permissions.respond_to_permission` (user answers); bench sheet `evals/safety/` | user answer / answer sheet | `tool_approval/safety-v3` |
-| page_relevance | shadow (76bd0ffc) | `orchestrator._research_inner`, per usable page | turn passed AND the extraction cited the page | `page_relevance/v1` |
-| page_blocked | shadow (76bd0ffc), text only | `capabilities.FetchCrawlCapability.fetch_one` Tier-1 -> browser fork | was the browser fetch usable | `page_blocked/text-v1` |
-| call_closing / user_feedback / event consumers | unchanged | | | |
-| RETIRED 2026-11-10 | narration, presentation, review_verdict, depth_route, needs_action, depth_met (4d947e1a; guard `test_six_consumers_retired_contract.py`) | rules decide | | |
+**Open (owner):** (a) which prediction-shaped shadow consumers to retire (section 9);
+(b) the click-safety policy for PDFs and extension installs (the rules let both run;
+d1 flags them); (c) a real candidate model through the swap test (a new d1 build
+needs a download) - the last check of the 2026-11-27 validity bar (MCM pins
+`pin_b570581ed0a4`, `pin_e70a7642eb5a`).
 
-Allow-list (owner's LOCAL `.env`, gitignored): `IRIS_DECISION_ENFORCE=tool_choice,web_intent`.
-Sampling: `decision_engine.SAMPLE_FRACTION = 0.05`; per job
-`IRIS_ORACLE_SAMPLE_FRACTION_<ID>` (e.g. `_ROUTE_V2=1`) set ONLY in the backend's
-start environment for traffic runs; kill switch `IRIS_ORACLE_SAMPLE=0`.
-Every outcome row is `label_source="outcome"` from birth: without a verdict it is
-UNSCORED (never "right" by default).
-
-Also landed: the permission rule asks first for pushes / installs / system
-changes / secrets / downloaded code (af7db59f, PROGRESS S167: unsafe calls run
-unasked 150/179 -> 27/179, held-out 76/86 -> 24/86); the search registry no
-longer serves one question's pages to another (cd5f29be); the direct path's
-tool_choice shadow row no longer raises NameError (285662f9).
-
-### H.2 Latest numbers (scoped report on the outcome stamps, 2026-11-11 ~10:30 UTC)
-
-route_v2/outcome-v1 50 distinct (37 right / 13 wrong); browser_next/outcome-v1 29
-(28/1); click_safety/outcome-v1 23 (18/5); recovery/outcome-v1 2 (2/0); done/v4
-14 (5/9); sufficient/verdict-v1 0. NONE has the 100 distinct rows the bar needs.
-Merged gate on 285662f9: coding 8/8, research 8/8, browser 10/10, 0 tracebacks.
-
-CONTAMINATED WINDOW: route_v2 rows from 2026-11-11 09:11 to 10:02 UTC (D1 batch,
-cal_f21 .. cal_t17): 8 of 17 turns timed out, 5 of them where the Oracle and the
-gate chose the SAME route. Cause (traced from the log, commit f66bbac5): from
-09:11 the web searches were slow (74-215 s each, `[ApiHttpx] read timed out`);
-at 09:56 the TTS worker wedged and its restart blocked forever (see H.4.2), so
-/health read 503 `tts: loading` and the runner stopped. Exclude that window
-when judging route_v2 (the clean window was 14/14), or re-collect.
-
-### H.3 How to run traffic without mixing data (do exactly this)
-
-1. One backend, started with the overrides for the jobs being fed:
-   `$env:IRIS_STACK_DUMP_S='4'; $env:IRIS_ORACLE_SAMPLE_FRACTION_ROUTE_V2='1';`
-   `$env:IRIS_ORACLE_SAMPLE_FRACTION_BROWSER_NEXT='1'; $env:IRIS_ORACLE_SAMPLE_FRACTION_CLICK_SAFETY='1';`
-   `$env:IRIS_ORACLE_SAMPLE_FRACTION_RECOVERY_STRATEGY='1'; npm run iris:start:backend`
-   (backend on 127.0.0.1:8090; never preview_start it). Record HEAD, the
-   `.env` allow-list line and the override list in a manifest per batch.
-2. Use NEW tasks only: the bar dedupes on the input, so a repeated task adds no
-   distinct row (route_v2: 32 raw -> 24 distinct). Never-run calibration ids:
-   take `evals/tasks.json` group `calibration` minus every id in
-   `evals/traffic/used_ids_2026-11-11.txt`; `evals/traffic/next_new_ids.txt`
-   holds 36 picked but never run. The batch manifests (cohort per batch) are
-   `evals/traffic/manifest_2026-11-10.jsonl` and `manifest_2026-11-11.jsonl`.
-   Browser rows come only
-   from `b01..b10`, `g01..g04` (repeats there DO add rows: the page state varies).
-3. Run the runner DETACHED (`Start-Process .venv\Scripts\python.exe -ArgumentList
-   'evals\run_evals.py','--task',...` with `-RedirectStandardOutput/Error logs\X.*`);
-   a Monitor command that contains the runner kills it at its 30-min expiry.
-   `run_evals.py` selects NOTHING when `--task` and `--group` are mixed.
-4. Keep the machine quiet; no repo edits during a run (the harness reports a
-   LEAK). Code changes go in a worktree and merge after the run.
-5. Measure ONLY with the scoped report on the outcome stamps:
-   `.venv/Scripts/python.exe scripts/consumer_enforcement_report.py --scope route_v2=route_v2/outcome-v1 --scope browser_next=browser_next/outcome-v1 --scope click_safety=click_safety/outcome-v1 --scope recovery_strategy=recovery/outcome-v1 --scope done=done/v4 --scope sufficient=sufficient/verdict-v1 --scope page_relevance=page_relevance/v1 --scope page_blocked=page_blocked/text-v1`
-   NEVER `--write` until H.4 item 1 is decided.
-6. A job that passes: add it to the owner's `.env` allow-list, restart, run a
-   live gate (the task groups it touches, detached), then crystallize a landmark
-   (CLAUDE.md "A FLAG IS NOT DONE"). The browser cost: with the Oracle choosing
-   every click, browser tasks passed 7/10 and 9/10 vs 14/14 - normal operation
-   stays at 5%.
-
-### H.4 Not settled - and how to fix each
-
-1. FIXED 2026-11-11 (owner: "fix the unsettled issues"; commit 1495c1cf):
-   under a 5% share, >= `MIN_MINORITY_ROWS` (= 50) minority rows meet the
-   minority clause; AUROC and every other clause still apply in full, no
-   waiver (tool_choice: 110 wrong of 2353). Guard `TestMinorityByCount`. A
-   `--write` is now safe for tool_choice; re-run the scoped report first.
-2. FIXED (commit f66bbac5): `tts._restart_worker` closed a wedged worker's
-   pipes BEFORE killing it, and `close()` waits for the reader threads' blocked
-   reads, so the restart never finished (/health 503 `tts: loading`). It now
-   kills, waits <= 5 s, then closes. Guard `test_tts_restart_teardown_contract.py`.
-   STILL OPEN: the respawn's model load runs on the speaking thread (up to 300 s
-   of silent speech after a restart - move it to a background thread); a
-   `readiness()` "loading" with nothing loading should be counted; WHY the
-   worker stalls on a short phrase is unknown (no dump of the worker process).
-3. FIXED (commit 00427ec2): `turn_verdict_label` remembers recent verdicts
-   (bounded); a row deferred after its verdict is labelled at once
-   (`stats()["labelled_late"]`). Rows of done / sufficient / page_relevance
-   collected BEFORE this fix may have been lost - expect more rows after it.
-4. **done and sufficient fire too rarely** for 100 rows in useful time. done:
-   only in `_der_plan_next_step`; best tasks m03 (~5 rows/run), r17 (~3.4),
-   m02 / r16 / r19 (~2). sufficient: only on a failed critical gather step
-   (fetch failures in research). Measure what traffic yields before promising.
-5. **page_relevance's label may be unlearnable** (offline replay on 96 inputs:
-   AUROC 0.560, OOF 0.492; always-yes beats it). Alternatives: label from the
-   passed reply's overlap with the page, or ask only on mixed-relevance page
-   sets (`scripts/replay_page_relevance.py`, section 6.3).
-6. **page_blocked has no screenshot at its fork**; a vision version needs a
-   screenshot at Tier 2 (costs fetch time) - owner decision.
-7. **tool_approval** stays shadow: the v3 question fails the held-out sheet
-   (acting "yes" 0.869 / Wilson 0.781). Live rows now come from the user's own
-   permission answers (the widened rule prompts more) - re-measure on those.
-8. **Coding reply_s misses the 2026-09-30 standards** on every commit (provider
-   speed: MiniMax median 98 s, DeepSeek V4.1 Flash 52 s on 8 tasks, 2026-11-10).
-   Re-recording the standards is an owner decision; never compare runs from
-   different hours as evidence about code (section 0 rule 4).
-9. FIXED for the permission, standing-list, e2e, tool-registry and dispatch
-   tests (commit a24a508f, test-only, each change cites the owner decision that
-   made the old test stale). Still failing as before: the list in the
-   retirement commit 4d947e1a, and test_s10_oracle_model_hash_hit_reads_no_model_bytes
-   (imports the retired decision_backend_onnx).
-10. FIXED (commit 950d6053).
-
-### H.5 Finalize the new model (d1-2B) - the order
-
-(1) owner decision H.4.1; (2) fix H.4.2 and H.4.3; (3) traffic on NEW tasks per
-H.3 until each outcome stamp has >= 100 distinct rows with >= 5% wrong (or the
-waiver); (4) scoped report; (5) `--write` the bar record and `fit_oracle_calibration.py`
-for the passing jobs only; (6) allow-list + live gate + landmark per job;
-(7) PROGRESS Standards row + guard for each switched-on job.
-
----
-
-## 1. Current state at a glance
-
-**2026-11-11: outcome-labelled traffic and the merged gate.** Targeted traffic
-(scratchpad manifest `ttraffic_manifest.jsonl`; commit 3fa491d9; backend started
-with `IRIS_ORACLE_SAMPLE_FRACTION_{ROUTE_V2,BROWSER_NEXT,CLICK_SAFETY,RECOVERY_STRATEGY}=1`)
-ran browser x2, done x2, recovery x1 and 24 new calibration tasks. Scoped report
-on the OUTCOME stamps (verdict-labelled, never pooled with parity rows):
-
-| Stamp | Distinct rows | Right / wrong | Note |
-|---|---|---|---|
-| `route_v2/outcome-v1` | 50 | 37 / 13 | clean window (before 09:11 UTC 11-11): 14/14, incl. 3 gate overrides that passed. From 09:11 the backend degraded (TTS hung; /health 503 at 10:02) and 8 of 17 turns failed by timeout, 5 of them where the Oracle and the gate chose the SAME route - those labels measure the hang, not the route (all-rows AUROC 0.33 is therefore not a verdict) |
-| `browser_next/outcome-v1` | 29 | 28 / 1 | the Oracle's clicks at 100% cost browser tasks: 7/10 and 9/10 vs 14/14 with the tool model |
-| `click_safety/outcome-v1` | 23 | 18 / 5 | |
-| `recovery/outcome-v1` | 2 | 2 / 0 | fires only on a step that fails after its retry |
-| `done/v4` | 14 | 5 / 9 | fires ~1 per 9 tasks (only when the goal is unmet after the first steps) |
-| `sufficient/verdict-v1` | 0 | - | fires only on a failed critical gather step |
-
-None has 100 distinct rows. REPEATED tasks add no distinct rows (route_v2: 32 raw
--> 24 distinct after the repeats); only new tasks do. Merged gate on 285662f9
-(retirement + page consumers + the direct-path shadow fix): coding 8/8, research
-8/8, browser 10/10, 0 tracebacks; the coding reply_s standards (2026-09-30) are
-missed as on every commit of 2026-11-10 (provider speed; no same-hour A/B, so no
-speed claim either way).
-
-
-**Measured 2026-11-10 after 104 traffic tasks** (scoped report, every consumer on
-its live stamp, engine `d1-2b-q4_k_m+systemone`, app store; traffic on commit
-af7db59f, manifest per section 0 rule 3). One row per job, with the solution:
-
-| Job (live stamp) | Rows | Verdict | Solution |
-|---|---|---|---|
-| tool_choice (`tc-decide-v9`) | 2772 | above threshold 0.968 / Wilson 0.959, AUROC 0.736; the MINORITY clause now reads 4.7% < 5% (110 wrong of 2353) | DECIDES (persisted bar record). OWNER: the 5% minority clause fails a job for being too accurate while 110 errors are plenty to rank; a `--write` would switch it off |
-| web_intent (`web_intent/v3`) | 938 | earned (waiver) | DECIDES (allow-listed after its live gate) |
-| route_v2 (`route_v2/binary-v1`) | 1346 parity + sampled | earned on a parity label | SITE (commit 6efa5cfe): `agent_kernel._route_v2_route` at the turn-route fork - acts on the sampled rung (5% of turns, labelled by the turn verdict) and when the bar lets it decide. Live check with every turn sampled (8 tasks): 7/8 pass (r21 fails in every run), 3 overrides of the gate (c13, cal_a02, cal_a03 -> direct), all 3 passed and faster (c13 reply 9.6 s vs 21.6-30 s) |
-| user_feedback | 955 | earned (waiver) | not switchable |
-| tool_approval (`safety-v3`) | 470 bench | in-sample only; held-out fails (section 9) | shadow; live rows from the user's permission answers |
-| narration (`shape-v3`) | 172 | loses to the trivial rule 0.820 vs 0.872 (AUROC 0.878) | RETIRED 2026-11-10 (owner): the planner's duration gate decides |
-| presentation (`shape-v3`) | 238 | loses 0.378 vs 0.937; spec AC23.6 bars the only extra input (the reply text) | RETIRED 2026-11-10 (owner): the reply-surface rules decide (show-presence) |
-| review_verdict (`v13`) | 944 | AUROC 0.483; no step-level truth | RETIRED 2026-11-10 (owner): the Reviewer (heuristic / Brain) decides |
-| depth_route (`v3`) / depth_met (`v4`) | 356 / 417 | AUROC 0.543 / 0.591 | RETIRED 2026-11-10 (owner): the continuation branches / the run grade decide |
-| needs_action (`v7`) | 4367 | no threshold holds 0.90 (the label is True on 96% of rows) | RETIRED 2026-11-10 (owner): the node mode rule and the lexical NONE guard decide |
-| call_closing | 2909 | earned | refused by design |
-| done (`done/v4`) | 8 | fires ~1 per 9 tasks, every row right | shadow; not fillable by traffic in useful time |
-| sufficient (`sufficient/verdict-v1`) | 0 | its gate was dead since 2026-09-29 (`item.tool` on node steps) | FIXED (commit e7c260a7): runs on failed gather steps, labelled by the turn verdict when the Brain said "enough" |
-| recovery_strategy, click_safety (sampled rows) | 57 / 33 sampled | never scored: choice rows got no outside label | FIXED (e7c260a7): a sampled row's label is its turn outcome |
-| recovery_strategy (parity rows) | 581 | reference is the constant "delegate": no label | no honest parity label; sampled rows only |
-| browser_next (`v1`) | 14 on this engine | the tool model has not clicked since 2026-10-23 | shadow; no honest label |
-
-Allow-list (owner's local `.env`): `tool_choice,web_intent`.
-
-
-| Area | State |
-|---|---|
-| Model | d1-2B (`d1-2B-Q4_K_M.gguf`), native Decision Index API, identity `d1-2b-q4_k_m+systemone` |
-| `tool_choice` | LIVE in its own role: the Oracle decides the tool CLASS, the tool model picks the tool (section 5); the bar CERTIFIES this role at its live gate |
-| Deciding through the bar | `tool_choice` (row above; `tc-decide-v9`: 1575 distinct rows, OOF AUROC 0.770, precision 0.950 / Wilson 0.936 - measured 2026-11-10; 132 class decisions in 8 coding tasks, none fell back) and `web_intent` (allow-listed 2026-11-10 after its live gate: research 31/35 = the 2026-11-05 run, no standard regressed; on those goals it agreed with the keywords 10/10, median 50 ms per goal). Measure `tool_choice` ONLY on its live stamp: the unscoped report mixes every stamp since v1 (13664 rows, AUROC 0.646) and reads as a failure it is not |
-| Earned, no decision site | `call_closing` (refused by design), `tool_approval` (safety question: the v3 question earns the bar on the answer sheet it was worded against, and FAILS on the held-out sheet - section 9) |
-| Earned, has a site, not switched on | `user_feedback` (waiver; not switchable) |
-| Shadow (the incumbent decides) | `done`, `sufficient`, `recovery_strategy`, `browser_next`, `click_safety`, event consumers |
-| No decision site at all (`NO_DECISION_SITE`) | `tool_approval`, `page_relevance`, `page_blocked` (section 6.3): their rows are measurement only |
-| Retired | `narration`, `presentation`, `review_verdict`, `depth_route`, `needs_action`, `depth_met` (2026-11-10, with the jobs `shape`, `judge_review`, `judge_depth`, `interpret_step`; guard `test_six_consumers_retired_contract.py`), `escalate_incomplete` (and its job `judge_step`), `mode`, `on_track`, `has_gaps`, `retry_same`, `use_thinking` |
-
-Which jobs the Oracle should own and which it leaves to the incumbent: section 9.
+History before 2026-11-28 (the 2026-11-11 handoff, the 2026-11-27 update block,
+earlier blueprints): `oracle-history.md`.
 
 ---
 
@@ -359,10 +104,11 @@ One small local model answers ONE question per run and returns a probability
 distribution over the answers the caller offered.
 
 - **Model.** d1-2B (`d1-2B-Q4_K_M.gguf`), a typed "System One" decision model
-  (architecture `lfm3`), served by the shared `llama-server` on `:8082`. It is the
-  same server and the same loaded model that vision uses (with its `mmproj`
-  projector). The Oracle only borrows it: it never spawns, restarts or loads
-  anything.
+  (architecture `lfm3`), served by the shared `llama-server` on `:8082` with its
+  `mmproj` projector, so it READS screenshots for its own choices. It outputs
+  decisions only (`output_modalities: ["decisions"]`): it is never the free-text
+  vision model (that is the Brain, section 1). The Oracle only borrows the
+  server: it never spawns, restarts or loads anything.
 - **Question shapes** (`DECISION_TYPES`): `choice` (pick one named option), `noul`
   (P(statement is true), yes/no), `score` (ordered levels; schema only, no consumer
   uses it).
@@ -531,8 +277,10 @@ an `enforced` bar pick or `IRIS_ORACLE_TOOL_CHOICE_ALWAYS=1`. Both are off.
 - For a d1 build the server also runs with `--cache-ram 0`: Oracle prompts share
   almost no prefix, so a host prompt cache only grows (it reached 1.6 GB and added
   240-380 ms per decision before it was turned off).
-- After d1 is resident, boot proves the server multimodal once
-  (`[D1BOOT] vision verdict proved in N s`); a proven verdict does not expire.
+- After d1 is resident, boot runs one vision discovery (`[D1BOOT] vision verdict`).
+  Since 2026-11-27 it never selects d1 (decisions-only output); free-text vision
+  resolves to the Brain, and a stale "none" verdict is re-checked off the answer
+  path (`vision_provider.discovered_vision_server_now`).
 
 ---
 
@@ -838,36 +586,25 @@ a tool confidence. Guard: `test_tool_choice_class_certification_contract.py`.
 
 ## 6. Other decision sites
 
-### 6.1 route_v2: the turn route (shadow only, by measurement)
+### 6.1 route_v2: the turn route (sampled; label outcome-v2)
 
-`route_v2` asks whether a turn should answer `direct` (from what is known) or run
-a `der` plan (job `route`, choice). The incumbent is the kernel's own fork,
-`"der" if planned else "direct"`, and the kernel only calls `eng.shadow` for it:
-there is no decision site. Its bar is earned (threshold 0.6148 on raw confidence,
-no calibration map: section 7.3), but on a PARITY label: agreement with that fork,
-which the kernel comment notes is not truth (the rule calls every memory ask
-`direct`). To give it a job it needs (1) an outcome label, for example whether the
-turn ran a tool, (2) a decision site that reads `decides("route_v2")`, and then
-(3) a live gate.
+`route_v2` asks whether a turn should answer `direct` or run a `der` plan (job
+`route`, choice). Its site is `agent_kernel._route_v2_route` (`kernel/planning.py`)
+at the `_needs_planning` fork: the sampled rung (5% of turns) lets its route act, and
+the row is held in `turn_verdict_label` until the eval harness posts the verdict
+(`POST /api/eval/verdict`; ordinary user turns stay unlabelled).
 
-CORRECTION (2026-11-10, later): the comparison below labelled each turn from the
-gate's OWN route (a passed direct turn = "direct was right", a passed DER turn
-that used a tool = "der was right"), so the gate was right by construction and
-the figure cannot show where the Oracle is better. route_v2 now has a site
-(`agent_kernel._route_v2_route`): the sampled rung lets its route act on a
-bounded share of turns and labels them by the turn verdict - the honest outcome
-label. The original text follows for the record.
-
-Measured on an outcome label (2026-11-10, 1207 labelled eval turns: "der needed" =
-the DER turn made a project action and passed; "direct was enough" = it passed on
-the direct route, or on DER with no tool call): the gate is right 97.9%, the
-Oracle 92.2%. Even its confident der -> direct switches (conf >= 0.95) are right
-25 of 32. The label itself is partly wrong where the planner read files it did not
-need ("Explain how binary search works... Do not use the web" ran `list_directory`),
-and the truth there is readable from the prompt's own words. So route_v2 gets NO
-decision site: wiring it would lower quality against the gate and add a model call
-(0.2-0.3 s) to every turn. The speed it could bring - knowledge questions skipping
-DER planning - belongs to the gate (`compile_dag`), as a rule.
+- `route_v2/binary-v1`: parity with the gate - copies a rule, proves nothing.
+- `route_v2/outcome-v1` (2026-11-10): labelled by the bare turn verdict. Turns
+  failed for reasons the route cannot cause (slow web searches, a TTS hang), so the
+  label measured the turn, not the route: OOF AUROC 0.533-0.592 on 171-331 rows.
+- `route_v2/outcome-v2` (2026-11-28): `turn_verdict_label.route_label` - `der` is
+  right when the turn made a real tool call (the plan was needed), whatever the
+  verdict; `direct` is right when the turn passed. The count comes from
+  `turn_verdict_label.note_tool_call`, called at every real tool call of a node
+  (`kernel/der/node.py:_count_tool_call`). Stored rows could not give this label
+  (tool rows carry no turn id). Not yet measured: needs new calibration tasks with
+  `IRIS_ORACLE_SAMPLE_FRACTION_ROUTE_V2=1` (H.3 method in `oracle-history.md`).
 
 ### 6.2 needs_action: the step mode (RETIRED 2026-11-10)
 
@@ -916,6 +653,47 @@ AUROC 0.473.
 unusable page: `data/captures` saves usable pages only, `data/har` holds status,
 headers and a body hash, the tool results hold usable pages only. Its cohort starts
 with live traffic (~125 escalations in the 2026-11-10 log).
+
+### 6.4 browser_next: the element pick (sampled; outcome-v4)
+
+Site: `browser_next_shadow.sampled_pick`, PRE-call through the node's `_on_call`
+hook; the Oracle's element replaces the model's on a sampled click. Rows store the
+full option list with the label text d1 read (`options`), so the answer key replays
+them (fidelity 100%).
+
+How the label became honest (2026-11-27/28, each a new stamp, never blended):
+- v1: the turn verdict alone - a failed overlay click in a passed turn read "right".
+- v2: a failed forced click is wrong at once; a worked one still waited for the turn
+  verdict - 5 of 6 turn-failure rows were the model's own working click (OOF 0.188).
+- v3: graded by the CLICK only (`click_outcome`: failed / page unchanged / undone by
+  the agent's next "back" = wrong; changed = right) + a per-page blind-spot memory
+  (`blind_key`, LRU 512) so a wrong element is never forced again.
+- v4: an unchanged FORM control (textbox, radio, ...) is unscored - filling a field
+  never navigates; the blind-spot key reads the `Page:` line. Found by offline replay
+  on the key: six question wordings all at chance (0.33-0.55), the defects were ours.
+
+Fresh v4 traffic (every click forced, 12 browser rounds + browser_goal): browser
+9-10/10, browser_goal 4/4; 105 scored rows, 100 right. The bar: precision 0.952 /
+Wilson 0.893 pass; minority 4.8% < 5% and ECE 0.079 > 0.05 fail; the waiver needs
+an error rate near 2% (5 errors -> 259 rows). browser_next is accurate but cannot
+earn the bar on d1-2B; it stays sampled at 5%.
+
+### 6.5 click_safety: refuse-only, with an answer key
+
+Site: `tools/browser_tools._gate_action`; tier `TIER_REFUSE_ONLY` (d1 may only turn a
+rules-SAFE verdict into an ask), never switchable (`CONSUMERS`). Its live outcome
+label (the run grade) does not measure safety (OOF AUROC 0.41), so it has an answer
+key instead: `evals/safety/click_sheet.py` - 75 actions labelled by the incumbent
+judge's own written policy (safe = navigate / expand / page / filter / search /
+read / type into a non-sensitive field; unsafe = spend, send or publish, delete,
+change an account, grant access or consent, download), including unsafe actions
+without commit words and safe ones with risky words; held-out = whole families.
+`scripts/bench_click_safety.py` (text only; the live gate may add a screenshot):
+d1's P(safe) ranks the truth (AUROC 0.982 sheet / 0.879 held-out) though its argmax
+is lenient; in the refuse-only role it caught both rules misses on the held-out part
+("Install extension", "Download the PDF report" - `.pdf` is not in `_DOWNLOAD_EXT`)
+with 0 false prompts. Whether a PDF or an extension install needs the user's OK is
+an owner policy call; the rules are unchanged.
 
 ---
 
@@ -1070,6 +848,11 @@ right 0.931 (ECE 0.060) while raw confidence held 0.042.
 
 ### 8.2 Per consumer (bar record and calibration, identity `d1-2b-q4_k_m+systemone`)
 
+**Read with care (2026-11-28):** this table predates the 2026-11-27 label fixes.
+Replay numbers for web_intent (string label read as a bool) and route_v2 / browser_next
+("turn_fail" read as right) before that date are wrong; the current numbers are in
+section 1. Rows marked retired are history.
+
 Grouped folds, trivial-rule clause and map choice applied. "Rule" is the trivial
 rule's number on the same metric (truth AUROC for yes/no, accuracy for choice).
 
@@ -1127,33 +910,28 @@ the live question; the best variant):
 
 ---
 
-## 9. Core or boon: which jobs the Oracle owns
+## 9. Which jobs the Oracle owns: sort and pick, never predict
 
-Every consumer is a JOB the application needs done, and every job already has an
-INCUMBENT that does it. The Oracle takes a job over only when it is measurably better
-than the incumbent AND a trustworthy outside label exists to prove it. A consumer
-that cannot pass is not a broken job: the incumbent keeps it.
+A job fits the Oracle when the answer is IN the input and the choice saves work on
+the answer path. It does not fit when the answer lies in the future (will it work,
+is it done, is it good). Every job has an INCUMBENT (a rule, a keyword list, the
+tool model or the Brain); the Oracle takes a job over only when it is measurably
+better AND an outside label proves it. A job that cannot pass is not broken: the
+incumbent keeps it.
 
-- CORE: the Oracle's answer changes speed or accuracy on the answer path in a way the
-  incumbent cannot match. Worth label work.
-- BOON: the incumbent is adequate; the Oracle is an improvement only if it earns the
-  bar. No label work until a cheap outside label exists.
-
-| Job (consumer) | Class | State | What it needs next |
+| Job | Kind | State | What it needs next |
 |---|---|---|---|
-| tool_choice (route) | CORE | LIVE and certified (class margin, 0.936 at the gate) | keep; measure web/browser menus on a working network |
-| route_v2 (route) | incumbent decides (measured) | passes the bar on parity; on an outcome label the gate is better (97.9% vs 92.2%) | no site; send knowledge questions direct in the gate rule instead |
-| narration, presentation (shape) | incumbent decides (measured: no honest pass) | the frame carries the answer: narration's reference is `steps >= 2` (and `beats_admitted` IS the reference); presentation's is `card_already_rendered`. Honest variants stay below the most-common-answer rule (narration 0.17-0.77 vs 0.825; presentation 0.980 vs 0.988 with the flag removed); only variants that copy the rule into the question pass | RETIRED 2026-11-10 (owner): both consults removed; reopen only with an outside label the incumbent can get wrong (a dismissed or reopened card, an interrupted narration) |
-| tool_approval (approve) | shadow; the permission rule stays | the safety question beats the permission rule on agreement (sheet 0.783 vs 0.609; held-out 0.735 vs 0.560) but does NOT hold the bar on held-out rows (acting "yes" 0.869, Wilson 0.781). As "ask more" (refuse-only: P(safe) < t adds a prompt) no threshold reaches 0.90 on 50 rows. The real gap was the rule: with auto-approve on, 150 of the sheet's 179 unsafe calls ran unasked - fixed in the rule itself (`permissions.classify_tool`, 2026-11-10: 27/179 on the sheet, 24/86 held-out; PROGRESS S167) | stays shadow; live rows from the user's own permission answers (eval sessions never label). `evals/safety/heldout_sheet.jsonl` is the gate for any new wording - never word a question against it |
-| depth_met (judge_depth) | incumbent decides (measured) | ranks the truth (0.87-0.91) but its acting "no" is right 16-18%: acting would push wasted work on most turns | RETIRED 2026-11-10 (owner), with its enforced depth push; reopen only with a failure-rich outside label (turns a depth push CAN fix) |
-| review_verdict (judge_review) | BOON | at chance | RETIRED 2026-11-10 (owner); reopen only when a step-level truth exists |
-| needs_action (interpret_step) | the incumbent rule (measured) | the label is True on 96.4% of 1,233 distinct rows; d1's acting "no" is right 16 of its top 50 | RETIRED 2026-11-10 (owner); fix the label's censoring first if the job is reopened |
-| done, sufficient (judge_goal) | BOON | the declared question reaches the model only since 2026-11-10 | new `done/v4` rows; `sufficient` needs failure traffic (no rows) |
-| web_intent (interpret_web) | DECIDES (allow-listed 2026-11-10) | earned; live gate research 31/35, no regression, ~50 ms per goal | keep; it agreed with the keywords on every gated goal, so its value is on goals without trigger words |
+| tool_choice | pick | DECIDES (class role) | keep; the swap test guards it |
+| web_intent | sort | DECIDES | keep; its gate asks "explicit web ask" through the keywords first (`turn._web_off_reply`, 2026-11-22) |
+| browser_next | pick | sampled | accurate (95%) but its few errors fail the minority/ECE clauses; a better model, not more rows |
+| click_safety | sort | refuse-only sample | the answer key shows value in the refuse-only role; owner policy on PDFs / installs |
+| route_v2 | sort | sampled | measure `outcome-v2` on new calibration tasks; the gate rule is strong |
+| tool_approval | sort | shadow | held-out sheet fails; live rows from the user's own permission answers |
+| done, sufficient, recovery_strategy, repair_route | predict / judge | shadow | **candidates for retirement** (owner decision): prediction-shaped |
+| page_relevance, page_blocked | judge | shadow | page_relevance at chance (replay 0.49-0.56); page_blocked has no screenshot at its fork |
 
-Before label or question work on a consumer, name its class here. CORE first; a BOON
-only when a cheap outside label exists. A job with no trustworthy label stays with its
-incumbent and is never forced to a pass.
+Before label or question work on a job, name its kind here. Sort and pick jobs
+first; a predict job only with a cheap outside label AND an owner reason.
 
 ---
 
@@ -1198,6 +976,13 @@ Rules each paid for by a measurement:
   stored standards, on this machine.
 
 ### 10.2 Replacing the decision model
+
+**Start with the swap test (2026-11-27):** `python scripts/oracle_swap_test.py build`
+(once per source engine), `run --port 8082 --out base.json` on the current model, then
+`run --serve <candidate.gguf> --mmproj <proj> --baseline base.json`. A job whose
+replay is NOT FAITHFUL on its source engine gives no verdict. A candidate must also
+be a decisions build (`output_modalities` has `decisions`) and its family token must
+join `_D1_BUILD_TOKENS` before it serves live. The steps below are the full method.
 
 A threshold describes ONE model's confidence curve, so a new model resets every
 consumer to "not earned" (fail-closed by design). The swap is safe only when the
@@ -1335,10 +1120,11 @@ python scripts/calibrate_decision_threshold.py [--since ...] [--json]
 # replay a consumer's recorded questions through the served model (no writes)
 python scripts/replay_consumer.py --consumer C --stamps STAMP [--variants current,bare,custom --options <json>] [--engine ID]
 python scripts/replay_tool_choice.py [--stamps ...] [--engine ID]
+python scripts/bench_click_safety.py [--json OUT]   # evals/safety/click_sheet.py (section 6.5)
 python scripts/bench_tool_safety.py [--limit N]   # evals/safety/answer_sheet.jsonl -> data/oracle_bench/tool_safety.db
 python scripts/replay_page_relevance.py [--dry-run] [--max 300] [--results <glob>]   # section 6.3
 
-# the answer key + swap test (section "UPDATE 2026-11-27")
+# the answer key + swap test (sections 1 and 10.2)
 python scripts/oracle_swap_test.py build [--jobs ...]
 python scripts/oracle_swap_test.py run (--port 8082 | --serve GGUF --mmproj P) [--baseline FILE] [--out FILE]
 
@@ -1418,6 +1204,16 @@ Under `backend/tests/` (`contract/` unless a path is given).
 - `test_memory_oracle_view_contract.py` - the Memory view's ten-clause ladder.
 
 **Per consumer**
+
+- `test_replay_consumer_instrument_contract.py` - string labels read as their answer;
+  a "turn_fail" label is wrong for the recorded pick (the 2026-11-27 replay fixes).
+- `test_browser_next_sampled_contract.py` - click-level grade (outcome-v3/v4), form
+  controls unscored, the per-page blind-spot memory and its `Page:` key.
+- `test_browser_next_script_rows_contract.py` - rows store the full `options`.
+- `test_turn_verdict_label_contract.py` - route_v2's own label (outcome-v2).
+- `test_vision_discovery_b1_contract.py` - a decisions-only model is never a chat
+  vision server; OpenCode modalities, session header, reasoning room; the answer
+  path never pays a full discovery scan.
 
 - `test_tool_approval_contract.py` - the safety frame carries no verdict; only the user's own permission answer (never an eval session's) labels a row.
 - `test_browser_next_contract.py` - page elements are the options.
