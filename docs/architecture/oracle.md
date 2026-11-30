@@ -108,8 +108,10 @@ it EARNED; the two differ (route_v2 earned the bar on `binary-v1` parity rows an
 samples; user_feedback earned it and has no site). `stamp` is the record's
 `criteria_version` (none = every stamp pooled). `recent` holds the newest ledger rows per
 COHORT (stamp, route, engine, label source), scored by `decision_label`, never pooled, each
-with its latest wrong answers. Known gap: web_intent writes its rows as `shadow` even when
-it decides, so the view cannot count its acted decisions.
+with its latest wrong answers. web_intent rows record whether the Oracle acted (from
+2026-11-30: `route` "enforced" when its answer was used, "shadow" when the keywords decided;
+`shadow` stays True, the keyword answer being the row's parity reference). Older v4 rows say
+shadow either way.
 
 History before 2026-11-28 (the 2026-11-11 handoff, the 2026-11-27 update block,
 earlier blueprints): `oracle-history.md`.

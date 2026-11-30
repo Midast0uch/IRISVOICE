@@ -219,6 +219,25 @@ def test_web_intent_without_a_sink_does_not_raise():
     )
 
 
+@pytest.mark.usefixtures("oracle_decides_module")
+def test_web_intent_row_records_whether_the_oracle_acted():
+    """2026-11-30: every web_intent row said route "shadow", also when the Oracle
+    decided, so nobody could count how often it acted. The per-decision gate
+    now runs before the row is written: "enforced" when its answer was used,
+    "shadow" when the keywords decided. `shadow` stays True both times - the
+    keyword answer is the row's parity reference, and decision_label must not
+    score it by the event outcome."""
+    seen = []
+    set_row_sink(seen.append)
+    try:
+        acted = _engine_web_intent("search the web for the price", _FakeEngine(0.93), keyword=True)
+        unsure = _engine_web_intent("maybe look it up", _FakeEngine(0.6), keyword=False)
+    finally:
+        set_row_sink(None)
+    assert (acted, unsure) == (True, None)          # 0.6 is under the threshold: the keywords decide
+    assert [(r["route"], r["shadow"]) for r in seen] == [("enforced", True), ("shadow", True)]
+
+
 def test_web_intent_without_an_engine_emits_nothing():
     """No engine -> no row. A missing scorer must never fabricate one."""
     seen = []

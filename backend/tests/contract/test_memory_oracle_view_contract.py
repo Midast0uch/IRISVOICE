@@ -328,6 +328,18 @@ def test_recent_rows_use_the_reports_own_label_rule(bench, client, gates, tmp_pa
     assert (c["rows"], c["right"], c["wrong"], c["unlabelled"], c["wrong_recent"]) == (1, 0, 0, 1, [])
 
 
+def test_a_row_that_acted_counts_as_acted_whatever_its_shadow_flag(bench, client, gates, tmp_path):
+    """web_intent (2026-11-30) writes route "enforced" with shadow True when it acted: the ROUTE says the answer
+    was used, the flag only names the row's label reference."""
+    wi = {"consumer_id": "web_intent", "criteria_version": "web_intent/v4", "chosen": "yes", "confidence": 0.9,
+          "brain_choice": "no", "shadow": True}
+    _ledger(tmp_path, gates, [("2026-11-30 10:00:00", None, "conv-1", {**wi, "route": "enforced"}),
+                              ("2026-11-30 10:01:00", None, "conv-1", {**wi, "route": "shadow"})])
+    _write(bench, {}, {})
+    got = {c["route"]: c["acted"] for c in _get(client)["web_intent"]["recent"]["cohorts"]}
+    assert got == {"enforced": True, "shadow": False}
+
+
 def test_the_recent_read_is_bounded(tmp_path, gates):
     rows = [(f"2026-11-30 10:0{i}:00", None, "s", _rv2("v", "shadow", "der", brain_choice="der", shadow=True))
             for i in range(6)]

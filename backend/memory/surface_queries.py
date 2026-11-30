@@ -1454,8 +1454,8 @@ def oracle_recent(limit: int = ORACLE_RECENT_ROWS) -> dict:
 
     cohort = {stamp, route, engine, label_source, acted, rows, right, wrong, unlabelled, latency_ms_p50, last_at,
               wrong_recent: [{at, session, turn, chosen, reference, confidence}]}   newest first, <= ORACLE_WRONG_SHOWN
-      acted: the route says the Oracle's answer was used (anything but shadow / no route). A consumer that decides
-      but writes its rows as shadow (web_intent, 2026-11-30) shows acted false: the row does not record it.
+      acted: the route says the Oracle's answer was used (anything but shadow / no route). web_intent rows record it
+      from 2026-11-30 (route "enforced"); its older rows say shadow whether or not it acted.
       The wrong list is PER COHORT: a parity row's "wrong" is a disagreement with the incumbent in shadow, an acted
       row's is a decision that went wrong - one list would pool the two.
     Raises StoreUnavailable when the store cannot be read (the caller decides what the view shows)."""
@@ -1478,7 +1478,9 @@ def oracle_recent(limit: int = ORACLE_RECENT_ROWS) -> dict:
         first = r[1]
         cid = str(d["consumer_id"])
         route = d.get("route")
-        acted = route not in (None, "shadow") and not d.get("shadow")
+        # the ROUTE says whether the answer was used; the `shadow` flag says which label reference the row carries
+        # (a web_intent row that acted keeps shadow=True: the keyword answer is still its parity reference)
+        acted = route not in (None, "shadow")
         key = (cid, d.get("criteria_version"), route, d.get("engine"), d.get("label_source"))
         c = cohorts.get(key)
         if c is None:

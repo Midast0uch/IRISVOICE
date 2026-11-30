@@ -279,8 +279,19 @@ def _scope_now_values() -> Dict[str, str]:
 def _score_web_intent(
     goal: str, engine: Any, keyword: Optional[bool],
     scope: Optional[Dict[str, str]] = None,
-) -> Optional[Any]:
-    """Score the goal, write the calibration row, return the Noul (or None).
+    deciding: bool = False,
+) -> Tuple[Optional[Any], bool]:
+    """Score the goal, write the calibration row, return ``(noul, acted)``.
+
+    ``deciding``: the caller holds an earned, switched-on consumer
+    (``decides()`` returned a threshold). The per-decision gate
+    (``oracle_acts``) then runs HERE, BEFORE the row is written, so the row
+    records whether the Oracle's answer was used: ``route`` "enforced" when it
+    acted, "shadow" when the keywords decided (2026-11-30: every row said
+    shadow, so nobody could count how often web_intent acted). ``shadow`` stays
+    True either way: the keyword answer is still the row's parity reference,
+    and a non-shadow row with no outside label would be scored by the event
+    outcome (always "right" for a no_tool row) - a false label.
 
     ``keyword`` is the keyword heuristic's OWN answer, supplied by the caller so
     the row can carry it as the PARITY REFERENCE (2026-09-27). The row records
@@ -299,8 +310,14 @@ def _score_web_intent(
             true_label="yes", false_label="no",
         )
         if noul is None:
-            return None
+            return None, False
         verdict = bool(noul.true(0.5))
+        p = float(noul.probability)
+        acted = False
+        if deciding:
+            from backend.agent.decision_engine import oracle_acts
+
+            acted = bool(oracle_acts(WEB_INTENT_CONSUMER, max(p, 1.0 - p)))
         if keyword is not None:
             _scope = dict(scope) if scope else dict(_scope_now_values() or {})
             # DIAGNOSTIC (2026-10-17): the row does not store the goal (the
@@ -327,6 +344,8 @@ def _score_web_intent(
                 "probability": round(float(noul.probability), 4),
                 "engine_latency_ms": getattr(noul, "engine_latency_ms", None),
                 "shadow": True,
+                # whether the Oracle's answer was USED (see the docstring)
+                "route": "enforced" if acted else "shadow",
                 # v3 (2026-10-18): the cohort stamp. v1 rows carry no
                 # criteria_version; v2's cohort mixed pre-hold rows scored
                 # against the keyword (the noisy reference) and - the real
@@ -349,10 +368,10 @@ def _score_web_intent(
                 # REQ-6 AC6.3a (T5.0): the scope ids ride the row.
                 **_scope,
             }, goal)
-        return noul
+        return noul, acted
     except Exception as e:  # noqa: BLE001 — fall back to the keywords
         logger.debug("[web_intent] engine scoring failed: %r", e)
-        return None
+        return None, False
 
 
 def _engine_web_intent(
@@ -377,16 +396,13 @@ def _engine_web_intent(
     if engine is None:
         return None
     try:
-        from backend.agent.decision_engine import decides, oracle_acts
+        from backend.agent.decision_engine import decides
 
         if decides(WEB_INTENT_CONSUMER) is None:
             _shadow_web_intent(goal, engine, keyword)
             return None
-        noul = _score_web_intent(goal, engine, keyword)
-        if noul is None:
-            return None
-        p = float(noul.probability)
-        if not oracle_acts(WEB_INTENT_CONSUMER, max(p, 1.0 - p)):
+        noul, acted = _score_web_intent(goal, engine, keyword, deciding=True)
+        if noul is None or not acted:
             return None
         return bool(noul.true(0.5))
     except Exception as e:  # noqa: BLE001 — fall back to the keywords
