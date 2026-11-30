@@ -60,7 +60,10 @@ JOBS = {
     # role); tc-frame-v10: shadow rows, parity with the tool model's call
     "tool_choice": {"stamps": ["tc-decide-v9", "tc-frame-v10"], "limit": 800},
     "route_v2": {"stamps": ["route_v2/binary-v1", "route_v2/outcome-v1", "route_v2/outcome-v2"], "limit": 400},
-    "web_intent": {"stamps": ["web_intent/v3"], "limit": 400},
+    # v4 (2026-11-29): the same question, labelled by what the TASK needs; v3's
+    # outcome label credited needless web use (118 of 166 "wrong" rows were local
+    # tasks that crawled) - its rows still replay, but read their grade with care
+    "web_intent": {"stamps": ["web_intent/v3", "web_intent/v4"], "limit": 400},
     # outcome-v1 labelled a failed forced click by the turn verdict alone
     # (wrong); only v2 rows carry the click's own outcome (2026-11-27)
     "browser_next": {"stamps": ["browser_next/v1", "browser_next/outcome-v3", "browser_next/outcome-v4"], "limit": 400},

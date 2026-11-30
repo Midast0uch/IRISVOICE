@@ -68,7 +68,7 @@ allow-listed but NOT deciding=none`.
 | Job | Kind | State | Stamp | Measured (2026-11-27/28) | Why |
 |---|---|---|---|---|---|
 | tool_choice | pick (tool class) | **DECIDES** | `tc-decide-v9` | 6773 distinct, OOF AUROC 0.779, precision 0.966 / Wilson 0.960; answer key: action class 0.941 | section 5 |
-| web_intent | sort (needs the web?) | **DECIDES** | `web_intent/v3` | 1877 distinct, precision 0.979 / Wilson 0.969; key 0.980 | section 6 |
+| web_intent | sort (needs the web?) | **DECIDES** | `web_intent/v4` (label from 2026-11-29; question unchanged) | v3 rows relabelled by the task's need: 1048 distinct, 13 wrong (1.2%); first live v4 rows 16/17 right; v3's own label (by web USE) read 4.9% wrong and AUROC 0.63 - a label defect | 6.6 |
 | browser_next | pick (element) | sampled 5% | `browser_next/outcome-v4` | 105 scored fresh rows, 95.2% right (every click forced: browser 9-10/10); precision 0.952 / Wilson 0.893 pass; minority 4.8% and ECE 0.079 fail | 6.4 |
 | route_v2 | sort (direct or plan) | sampled 5% | `route_v2/outcome-v2` (from 2026-11-28) | 2026-11-29: 116 distinct, 110 right (94.8%), precision 0.948 / Wilson 0.892, ECE 0.014 pass; OOF AUROC 0.630 < 0.65 fails (v1 turn-verdict label: 0.53-0.59) | 6.1 |
 | click_safety | sort (safe to act?) | refuse-only sample 5%; cannot be switched on | `click_safety/outcome-v1`; key `evals/safety/click_sheet.py` | key: P(safe) ranks truth 0.982 / 0.879 held-out; under the owner's PDF policy (2026-11-29) the refuse-only role gives 1 right ask (extension install), 1 needless ask | 6.5 |
@@ -646,6 +646,37 @@ with the other prediction-shaped consumers (cc80ac4d): `page_shadow.py` and
 and every Tier-1 failure still escalates to the browser. The 2026-11-10 measurement
 is kept in `oracle-history.md`.
 
+### 6.6 web_intent: the label is what the TASK needs (v4, 2026-11-29)
+
+`web_intent` asks "does this request need the web?" (job `interpret_web`, noul) at
+`explorer` and decides with the bar. Its rows are held in `turn_verdict_label` until
+the eval verdict arrives (`defer_web_intent_row` -> `defer(..., label=web_need_label)`).
+
+- v2/v3 labelled a row by what the TURN did: "yes" when a passed turn used a web tool
+  (`tool_bridge._note_web_tool_used`, read at turn grade in `kernel/der/report.py`).
+  Measured 2026-11-29 on 1255 v3 outcome rows: 62 distinct wrong (4.9%), the waiver
+  lost, OOF AUROC 0.63 - the scoped report put web_intent in shadow. But 118 of the
+  166 raw wrong rows were passed coding / calibration turns that ran a needless crawl
+  on a LOCAL task: d1 said "no" (right) and the label said "yes". Research tasks that
+  forbid the web were labelled by use as well.
+- v4: the eval harness sends `needs_web` with the verdict (`evals/run_evals.py
+  _needs_web`: the task's own `needs_web` field first; a URL = yes; local project,
+  coding, memory and context = no; research and browser groups and `*_web` = yes;
+  one-shot and correction = no; anything else (trivia, depth) = no label). Eight
+  research tasks that forbid the web carry `"needs_web": false` in `evals/tasks.json`.
+  A failed turn is labelled too: the need is the task's, not the outcome's. Ordinary
+  user turns stay unlabelled (no verdict arrives).
+- Relabelled offline, the v3 rows read 13 real errors in 1048 distinct (1.2%): 8 on
+  one memory question (`x06_timeframe_recall`), 5 on "Search the web..." prompts that
+  the keyword gate catches first. First live v4 run (24 tasks, all passed): 17 rows,
+  16 right (the miss: `r22` "Search the web: ..." - the keyword gate's case).
+- The question and its identity are unchanged (the identity hashes the declared
+  criteria, not the row stamp), so the existing bar record still decides; the v4
+  cohort re-earns it with `consumer_enforcement_report.py --scope
+  web_intent=web_intent/v4` once it has >= 100 distinct rows.
+- Guard: `contract/test_web_intent_turn_label_contract.py` (16; 9 fail on the v3
+  code - proven).
+
 ### 6.4 browser_next: the element pick (sampled; outcome-v4)
 
 Site: `browser_next_shadow.sampled_pick`, PRE-call through the node's `_on_call`
@@ -917,7 +948,7 @@ incumbent keeps it.
 | Job | Kind | State | What it needs next |
 |---|---|---|---|
 | tool_choice | pick | DECIDES (class role) | keep; the swap test guards it |
-| web_intent | sort | DECIDES | keep; its gate asks "explicit web ask" through the keywords first (`turn._web_off_reply`, 2026-11-22) |
+| web_intent | sort | DECIDES | keep; its gate asks "explicit web ask" through the keywords first (`turn._web_off_reply`, 2026-11-22); v4 rows re-earn the bar record (6.6) |
 | browser_next | pick | sampled | accurate (95%) but its few errors fail the minority/ECE clauses; a better model, not more rows |
 | click_safety | sort | refuse-only sample | keep refuse-only; PDFs are safe (owner, 2026-11-29) |
 | route_v2 | sort | sampled | 94.8% right on `outcome-v2`, AUROC 0.630; a better-ranking model, not more rows |

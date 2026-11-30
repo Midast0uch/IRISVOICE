@@ -95,6 +95,32 @@ _ERROR_REPLY_MARKERS = (
 
 _WEB_TOOL_HINTS = ("search", "crawl", "open_url", "browse", "fetch", "web")
 
+# web_intent/v4 (2026-11-29): what the TASK needs, sent with the verdict - the honest
+# label of the Oracle's "does this need the web?" answer. v3 labelled by what the agent
+# USED: 118 passed coding/calibration turns that ran a needless crawl on a local task
+# read "web needed", and d1's correct "no" scored wrong. None = no label (a trivia or
+# depth question that is answerable either way).
+_URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+_LOCAL_RE = re.compile(r"in the project|\{workdir\}|working directory", re.IGNORECASE)
+
+
+def _needs_web(task: dict) -> bool | None:
+    """Does this task need the web? The task's own `needs_web` wins; else by rule."""
+    if "needs_web" in task:
+        return task["needs_web"]
+    prompt = task.get("prompt")
+    prompt = prompt if isinstance(prompt, str) else json.dumps(prompt or "")
+    group, tid = str(task.get("group") or ""), str(task.get("id") or "")
+    if _URL_RE.search(prompt):
+        return True
+    if _LOCAL_RE.search(prompt) or group in ("coding", "memory", "context"):
+        return False
+    if group.startswith(("research", "browser")) or tid.endswith("_web"):
+        return True
+    if tid.endswith(("_one_shot", "_correction")):
+        return False  # explain-from-knowledge / correct-the-last-answer
+    return None
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 log = logging.getLogger("evals")
 
@@ -914,7 +940,8 @@ async def _run(tasks: list, keep: bool, done: list) -> list:
             if rec.get("turn_id"):
                 try:
                     _http("POST", "/api/eval/verdict",
-                          {"turn_id": rec["turn_id"], "passed": bool(passed)},
+                          {"turn_id": rec["turn_id"], "passed": bool(passed),
+                           "needs_web": _needs_web(task)},
                           timeout=10)
                 except Exception:
                     pass

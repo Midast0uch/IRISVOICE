@@ -25,7 +25,7 @@ A verdict for an unknown turn is a no-op (counted by stats, never an error).
 
 depth_met itself was RETIRED 2026-11-10 (decision_engine.CONSUMERS); the hold
 now serves the consumers that still defer to the turn verdict (route_v2,
-browser_next); done retired 2026-11-29.
+browser_next, web_intent from v4); done retired 2026-11-29.
 
 DELETION CONTRACT (keep this true): this module, the router in backend/api/eval_verdict.py,
 its include_router line in backend/main.py, the verdict POST in
@@ -50,6 +50,9 @@ _VERDICTS: "OrderedDict[str, bool]" = OrderedDict()
 # label reads it at verdict time - a planned turn that made no tool call did
 # not need the plan. Bounded like _VERDICTS.
 _TOOL_CALLS: "OrderedDict[str, int]" = OrderedDict()
+# What each eval turn's TASK needs from the web (2026-11-29, web_intent/v4): the
+# harness sends it with the verdict (None = the task does not say). Bounded.
+_NEEDS_WEB: "OrderedDict[str, bool]" = OrderedDict()
 _LATE = 0
 
 
@@ -86,6 +89,19 @@ def route_label(row: Dict[str, Any], passed: bool) -> Any:
     if ch == "direct":
         return ch if passed else "turn_fail"
     return None
+
+
+def web_need_label(row: Dict[str, Any], passed: bool) -> Any:
+    """web_intent's OWN label (v4): "yes" when the eval task needs the web, "no"
+    when it does not, whatever the turn did; None (unlabelled) when the task does
+    not say. v3 labelled by what the agent USED, so a passed coding turn that ran a
+    needless crawl read "web needed" and d1's correct "no" scored wrong (118 of 166
+    wrong v3 rows, 2026-11-29)."""
+    with _LOCK:
+        need = _NEEDS_WEB.get(str(row.get("turn_id") or ""))
+    if need is None:
+        return None
+    return "yes" if need else "no"
 
 
 def defer(row: Optional[Dict[str, Any]], write: Callable[[dict], None],
@@ -127,15 +143,21 @@ def defer(row: Optional[Dict[str, Any]], write: Callable[[dict], None],
         return False
 
 
-def report_verdict(turn_id: str, passed: bool) -> int:
+def report_verdict(turn_id: str, passed: bool,
+                   needs_web: Optional[bool] = None) -> int:
     """Stamp this turn's held rows with the verdict and write them. Returns
     the count labelled. A verdict for an unknown turn is a no-op. Never
-    raises."""
+    raises. ``needs_web``: what the turn's task needs from the web (eval only)."""
     tid = str(turn_id or "")
     if not tid:
         return 0
     try:
         with _LOCK:
+            if isinstance(needs_web, bool):
+                _NEEDS_WEB[tid] = needs_web
+                _NEEDS_WEB.move_to_end(tid)
+                while len(_NEEDS_WEB) > _CAP:
+                    _NEEDS_WEB.popitem(last=False)
             entries = _PENDING.pop(tid, None) or []
             _VERDICTS[tid] = bool(passed)
             _VERDICTS.move_to_end(tid)
@@ -215,5 +237,6 @@ def reset() -> None:
     with _LOCK:
         _PENDING.clear()
         _VERDICTS.clear()
+        _NEEDS_WEB.clear()
         _DROPPED = 0
         _LATE = 0

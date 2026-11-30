@@ -334,53 +334,8 @@ class DerReportMixin:
                     report_native_write_losses(getattr(self, "conversation_id", "") or "")
                 except Exception:  # noqa: BLE001 - a diagnostic never fails a turn
                     logger.debug("[db] native write loss report skipped")
-                # the held consult rows are stamped with what the turn NEEDED,
-                # not the keyword list's parity. truth = "yes" when the request
-                # named a URL (by rule), else "yes" when a web tool succeeded
-                # and the turn passed, "no" when it passed without the web; a
-                # failed turn leaves its rows on parity. try/except: a label
-                # never blocks a turn.
-                try:
-                    from backend.agent import explorer as _exp_wi
-
-                    _web_used = False
-                    for _wi_it in (completed_items or []):
-                        _wi_t = str(getattr(_wi_it, "tool", "") or "")
-                        if (
-                            _wi_t == "search"
-                            or _wi_t == "crawler_query"
-                            or _wi_t.startswith("browser")
-                        ):
-                            _wi_env = getattr(_wi_it, "envelope", None)
-                            if _wi_env is not None and str(
-                                getattr(_wi_env, "status", "")
-                            ) == "success":
-                                _web_used = True
-                                break
-                    # v3 (2026-10-18): the DER items miss the quick-tier /
-                    # crawler searches (they run OUTSIDE the DER), so research
-                    # turns that used the web were labelled "no web needed"
-                    # and d1's correct "yes" answers scored wrong (measured:
-                    # r01-r04 passed WITH search, every row outside=no). The
-                    # bridge's chokepoint flag covers every dispatch.
-                    if not _web_used:
-                        try:
-                            from backend.agent.tool_bridge import turn_used_web
-
-                            _web_used = turn_used_web(_turn_id or "")
-                        except Exception:  # noqa: BLE001
-                            pass
-                    _wi_n = _exp_wi.resolve_web_intent_turn(
-                        _turn_id or "", _grade == "pass", _web_used
-                    )
-                    if _wi_n:
-                        logger.info(
-                            "[Oracle] web intent label: turn=%s labelled=%d "
-                            "web_used=%s grade=%s",
-                            _turn_id or "?", _wi_n, _web_used, _grade,
-                        )
-                except Exception:  # noqa: BLE001
-                    pass
+                # web_intent/v4 (2026-11-29): its rows are labelled by the eval
+                # verdict's needs_web (turn_verdict_label.web_need_label), not here.
             except Exception:  # noqa: BLE001 - a label never blocks the turn
                 pass
             # REQ-7 AC7.2: log the counters the contract introduced, naming

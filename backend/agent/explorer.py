@@ -20,7 +20,6 @@ from __future__ import annotations
 import json
 import logging
 import re
-import threading
 from collections import OrderedDict
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -189,25 +188,14 @@ def _emit_row(row: Optional[dict]) -> None:
     )
 
 
-# ── web_intent/v2: the TURN-OUTCOME label (oracle.md 7.5, 2026-10-17) ──────
-# The v1 reference was the keyword list (parity) - a noisy rule that misses
-# requests with a URL; measured live at 266 distinct rows the consumer sat at
-# oof AUROC 0.4909 with 88% "no" references, and many Oracle "yes" answers
-# scored wrong were RIGHT. The honest label is WHAT THE TURN NEEDED, joined at
-# turn end by turn_id (the same shape as review_outcome_label's step join):
-#   truth = "yes" when the request names a URL (by rule - the keyword list's
-#           blind spot stops being label noise), else
-#   truth = "yes" when the turn ran a web tool that succeeded and passed,
-#   truth = "no"  when the turn answered without the web and passed,
-#   no label when the turn failed (the row keeps its parity reference; a
-#           failed turn says nothing about whether the web was needed).
-# The row is HELD from consult to turn grade, then written ONCE by the same
-# sink. Bounded: drop-oldest per turn, and the drop is counted.
-_WEB_PENDING: "OrderedDict[str, List[dict]]" = OrderedDict()
-_WEB_PENDING_CAP = 128
-_WEB_DROPPED = 0
-_WEB_PENDING_LOCK = threading.Lock()
-_URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
+# ── web_intent/v4: the TASK-NEED label (oracle.md 6, 2026-11-29) ───────────
+# v2/v3 labelled a row by what the TURN did ("yes" when a passed turn used a web
+# tool). Measured on 1255 v3 outcome rows: 118 of 166 "wrong" rows were passed
+# coding / calibration turns that ran a needless crawl on a local task - d1's
+# correct "no" scored wrong, and the bar fell (OOF AUROC 0.63, waiver lost). The
+# honest label is what the TASK needs: the eval harness sends `needs_web` with
+# its verdict and the row is held in turn_verdict_label until then
+# (web_need_label). Ordinary user turns stay unlabelled (no verdict arrives).
 
 
 def _web_intent_input_key(goal: str) -> str:
@@ -220,80 +208,19 @@ def _web_intent_input_key(goal: str) -> str:
         return ""
 
 
-def defer_web_intent_row(row: dict, goal: str) -> None:
-    """Hold one consult row until its turn grades. Never raises.
-
-    ``goal`` rides the PENDING ENTRY (not the row) for the URL-by-rule label;
-    the row itself never grows a goal field.
-    """
-    global _WEB_DROPPED
+def defer_web_intent_row(row: dict, goal: str = "") -> None:
+    """Hold one consult row until its turn's eval verdict (and its needs_web)
+    arrives; a row with no turn_id is written at once. Never raises."""
     try:
-        tid = str(row.get("turn_id") or "")
-        if not tid:
-            _emit_row(row)  # no join key -> parity is the only reference
-            return
-        _WEB_PENDING.setdefault(tid, []).append({"row": row, "goal": str(goal or "")})
-        _WEB_PENDING.move_to_end(tid)
-        while len(_WEB_PENDING) > _WEB_PENDING_CAP:
-            _, dropped = _WEB_PENDING.popitem(last=False)
-            _WEB_DROPPED += len(dropped)
+        from backend.agent import turn_verdict_label as _tvl
+
+        if not _tvl.defer(row, _emit_row, label=_tvl.web_need_label):
+            _emit_row(row)
     except Exception:  # noqa: BLE001 — a label never blocks a consult
         try:
             _emit_row(row)
         except Exception:  # noqa: BLE001 — not even a bad row may raise
             pass
-
-
-def resolve_web_intent_turn(turn_id: str, passed: bool, web_used: bool) -> int:
-    """Stamp this turn's held rows with the web-need truth and emit them.
-
-    Called by the kernel at turn grade, where the grade and the completed
-    steps' envelopes are in hand. Returns the count labelled; unlabelled rows
-    (failed turns) are still emitted on their parity reference. Never raises.
-    """
-    tid = str(turn_id or "")
-    if not tid:
-        return 0
-    try:
-        with _WEB_PENDING_LOCK:
-            entries = _WEB_PENDING.pop(tid, None) or []
-    except Exception:  # noqa: BLE001
-        entries = []
-    labelled = 0
-    for ent in entries:
-        row = ent.get("row") or {}
-        truth = None
-        if _URL_RE.search(ent.get("goal") or ""):
-            truth = "yes"
-        elif passed:
-            truth = "yes" if web_used else "no"
-        if truth is not None:
-            # chosen is the STRING "yes"/"no" (labels, not bools), so the
-            # outside label is the string truth - decision_label compares
-            # str(chosen) == str(outside_label).
-            row["outside_label"] = truth
-            row["label_source"] = "outcome"
-            labelled += 1
-        _emit_row(row)
-    return labelled
-
-
-def web_intent_pending_stats() -> dict:
-    """Counters for the report/log. Never raises."""
-    with _WEB_PENDING_LOCK:
-        return {
-            "turns_pending": len(_WEB_PENDING),
-            "rows_pending": sum(len(v) for v in _WEB_PENDING.values()),
-            "dropped_overflow": _WEB_DROPPED,
-        }
-
-
-def reset_web_intent_pending() -> None:
-    """Test seam."""
-    global _WEB_DROPPED
-    with _WEB_PENDING_LOCK:
-        _WEB_PENDING.clear()
-        _WEB_DROPPED = 0
 
 
 def register_web_intent_consumer() -> bool:
@@ -408,8 +335,10 @@ def _score_web_intent(
                 # items; the bridge's chokepoint flag now covers every
                 # dispatch) and the 256-char interpret budget cut the request
                 # behind a Windows path prefix. v3: the honest label + the
-                # interpret_web job (512 chars).
-                "criteria_version": "web_intent/v3",
+                # interpret_web job (512 chars). v4 (2026-11-29): labelled by
+                # what the TASK needs (the eval verdict's needs_web), not by what
+                # the agent used - same question, so the identity is unchanged.
+                "criteria_version": "web_intent/v4",
                 # The report's honest dedupe key (oracle.md 6.1 rule 1): one
                 # row per distinct INPUT. Without it the ledger key collapses
                 # DIFFERENT requests that the quantized engine answered with

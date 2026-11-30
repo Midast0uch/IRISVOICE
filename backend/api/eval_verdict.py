@@ -1,6 +1,6 @@
 """Turn verdict reporting - the OUTSIDE label for held shadow rows.
 
-  POST /api/eval/verdict   {"turn_id": str, "passed": bool}
+  POST /api/eval/verdict   {"turn_id": str, "passed": bool, "needs_web": bool | null}
 
 WHY (oracle.md 7.5, depth_met, 2026-10-17): depth_met's honest label is
 whether the TURN was actually right - the eval verdict (hidden tests) for
@@ -53,11 +53,14 @@ async def report_eval_verdict(request: Request) -> JSONResponse:
     passed = body.get("passed")
     if not isinstance(passed, bool):
         return JSONResponse({"error": "passed must be a bool"}, status_code=400)
+    # web_intent/v4: what the task needs from the web; anything but a bool = unknown
+    needs_web = body.get("needs_web")
+    needs_web = needs_web if isinstance(needs_web, bool) else None
     labelled = 0
     try:
         from backend.agent import turn_verdict_label as _tvl
 
-        labelled = _tvl.report_verdict(turn_id, passed)
+        labelled = _tvl.report_verdict(turn_id, passed, needs_web)
     except Exception as e:  # noqa: BLE001 — a report never 500s
         logger.warning("[eval_verdict] report failed: %r", e)
         return JSONResponse({"error": "report failed"}, status_code=200)

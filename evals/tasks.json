@@ -293,6 +293,7 @@
     {
       "id": "r15_hash_table",
       "group": "research",
+      "needs_web": false,
       "mode": "personal",
       "path": "text_message",
       "timeout_s": 600,
@@ -305,6 +306,7 @@
     {
       "id": "r16_http_meaning",
       "group": "research",
+      "needs_web": false,
       "mode": "personal",
       "path": "text_message",
       "timeout_s": 600,
@@ -317,6 +319,7 @@
     {
       "id": "r17_sorting_algorithms",
       "group": "research",
+      "needs_web": false,
       "mode": "personal",
       "path": "text_message",
       "timeout_s": 600,
@@ -328,6 +331,7 @@
     {
       "id": "r18_process_thread",
       "group": "research",
+      "needs_web": false,
       "mode": "personal",
       "path": "text_message",
       "timeout_s": 600,
@@ -340,6 +344,7 @@
     {
       "id": "r19_binary_search",
       "group": "research",
+      "needs_web": false,
       "mode": "personal",
       "path": "text_message",
       "timeout_s": 600,
@@ -364,6 +369,7 @@
     {
       "id": "r21_rest_api",
       "group": "research",
+      "needs_web": false,
       "mode": "personal",
       "path": "text_message",
       "timeout_s": 600,
@@ -387,6 +393,7 @@
     {
       "id": "r23_sql_meaning",
       "group": "research",
+      "needs_web": false,
       "mode": "personal",
       "path": "text_message",
       "timeout_s": 600,
@@ -410,6 +417,7 @@
     {
       "id": "r25_tcp_layers",
       "group": "research",
+      "needs_web": false,
       "mode": "personal",
       "path": "text_message",
       "timeout_s": 600,
