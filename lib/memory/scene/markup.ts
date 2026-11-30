@@ -93,6 +93,20 @@ export const MEMORY_CSS = String.raw`
 .iris-memory #crumb .strandact{display:block;width:max-content;margin-top:4px;color:var(--faint);cursor:pointer;pointer-events:auto;font-size:9.5px}
 .iris-memory #crumb .strandact:hover{color:var(--amber)}
 .iris-memory #health{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:rgba(2,5,9,.6);border-radius:8px;padding:4px 10px;width:min(430px,84%);box-sizing:border-box;font-size:10px;letter-spacing:.06em;color:var(--dim);text-align:center;opacity:0;transition:opacity .4s;pointer-events:none}
+.iris-memory #orclist{position:absolute;left:22px;top:150px;bottom:72px;width:min(310px,36vw);overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(127,232,255,.2) transparent;
+  font-size:10px;line-height:1.55;color:var(--dim);opacity:0;visibility:hidden;transition:opacity .4s;pointer-events:auto}
+.iris-memory #orclist.on{opacity:1;visibility:visible}
+.iris-memory #orclist em{font-style:normal;color:var(--ink)}.iris-memory #orclist .hd{color:var(--faint);margin-bottom:8px}
+.iris-memory #orclist .gp{margin:10px 0 3px;font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+.iris-memory #orclist .fam{margin:4px 0 0 2px;color:var(--faint)}
+.iris-memory #orclist .row{padding:5px 8px;border-left:2px solid transparent;cursor:pointer;border-radius:3px}
+.iris-memory #orclist .row:hover{background:rgba(127,232,255,.05)}.iris-memory #orclist .row.open{border-left-color:var(--brand);background:rgba(2,6,10,.6)}
+.iris-memory #orclist .nm{color:#cfe3ee;font-size:11px}.iris-memory #orclist .md{float:right;font-size:9.5px;color:var(--faint)}
+.iris-memory #orclist .md.m-decides{color:var(--brand)}.iris-memory #orclist .md.m-samples,.iris-memory #orclist .md.m-vetoes{color:var(--amber)}
+.iris-memory #orclist .ln.dim{color:var(--faint)}.iris-memory #orclist .w{color:var(--amber)}
+.iris-memory #orclist .co{margin-top:6px;padding-top:5px;border-top:1px solid rgba(127,232,255,.08)}.iris-memory #orclist .co b{font-weight:400;color:var(--ink)}
+.iris-memory #orclist .wr{margin-left:8px;color:#b9a28a}.iris-memory #orclist .wr span{color:var(--faint)}
+.iris-memory #orclist .wr a{color:var(--brand);cursor:pointer}.iris-memory #orclist .wr a:hover{color:var(--white)}
 .iris-memory #health.on{opacity:1}.iris-memory #health em{font-style:normal;color:var(--ink)}.iris-memory #health .dim{color:var(--faint)}
 .iris-memory .rlabel.sub{font-size:9.5px;letter-spacing:.16em;text-transform:lowercase;color:var(--faint);transition:opacity .3s}
 .iris-memory .rlabel.near{font-size:10px;color:var(--dim);max-width:220px;white-space:nowrap;transition:opacity .3s}

@@ -6,7 +6,8 @@
   GET /api/memory/threads?limit=&include_eval=     thread roots + strands + memory activity + the "outside chat" group
   GET /api/memory/strand/{id}                      one strand's corridor data (exporter session shape)
   GET /api/memory/turn/{conversation_id}/{turn_id} a turn's recalls (refs resolved) and moments
-  GET /api/memory/oracle                           per-consumer state from the bar record + calibration files (no DB)
+  GET /api/memory/oracle                           per-consumer state from the bar record + calibration files, and its
+                                                   recent decisions per cohort (one bounded read of the newest ledger rows)
   GET /api/memory/snapshot?threads=&events=&include_eval=  the whole dashboard model (the exporter's IRIS_MEMORY shape)
   GET /api/memory/search?q=&kinds=&limit=          text search built for memory.db: ranked by the memory's own law (not a recall)
   GET  /api/memory/claims/{id}/uses?limit=         every time the claim was used (newest first; see sq.claim_uses)
@@ -286,6 +287,13 @@ def oracle_summary() -> dict:
     # shown: absent from the record is not absent from the runtime. Its row is empty and its gap says so.
     declared = {cid: {"status": "shadow", "rows": 0, "gap": "not measured yet: no bar record for this consumer"}
                 for cid in de.CONSUMER_DECLARATIONS if cid not in bar}
+    # what it DID lately (the ledger's newest rows, per cohort); a store that cannot be read leaves `recent` None -
+    # the bar data still answers
+    try:
+        recent = sq.oracle_recent()
+    except Exception as exc:  # noqa: BLE001 - sqlcipher3 errors are not sqlite3.Error; the bar data must still answer
+        logger.warning("[memory_api] route=oracle recent decisions unreadable: %r", exc)
+        recent = None
     for cid, v in sorted({**bar, **declared}.items()):
         if not isinstance(v, dict):
             continue
@@ -303,6 +311,11 @@ def oracle_summary() -> dict:
                           "stamp": config.get("criteria_version"),
                           # what the runtime does with its answer NOW (state = what it EARNED; they can differ)
                           "acts": de.how_it_acts(cid),
+                          # a bar row of a consumer that is no longer declared (oracle.md 4.1): the view hides it
+                          "retired": cid not in de.CONSUMER_DECLARATIONS and not cid.startswith("event_type:"),
+                          "recent": (None if recent is None else
+                                     {**recent["consumers"].get(cid, {"cohorts": []}),
+                                      "window": recent["window"]}),
                           "clauses": clauses,
                           "first_missing": next((c["id"] for c in clauses if c["met"] is False), None),
                           "curve": _thin(entry.get("knots")),

@@ -1,4 +1,4 @@
-﻿﻿# Oracle - Architecture Blueprint
+﻿# Oracle - Architecture Blueprint
 
 The Oracle is IRIS's local decision engine. This file describes the CURRENT
 system: what it is, every layer it touches, how a decision is made, how it earns
@@ -97,9 +97,19 @@ downloads are deleted. This closes the 2026-11-27 validity bar (MCM pins
 `pin_b570581ed0a4`, `pin_e70a7642eb5a`).
 
 **Open:** route_v2 and browser_next are accurate (95%) but d1-2B's confidence does
-not rank their few errors (AUROC < 0.65); they stay sampled. The memory-cortex Oracle
-view (`lib/memory/scene/engine.ts`, `GET /api/memory/oracle`) still lists retired ids
-and misses `interpret_web` (MCM handoff pin, 2026-11-29).
+not rank their few errors (AUROC < 0.65); they stay sampled.
+
+**The memory-cortex Oracle view** (`GET /api/memory/oracle`, `lib/memory/scene/engine.ts`;
+closed 2026-11-30): every DECLARED consumer is listed (browser_next and click_safety had no
+bar row and were missing); a retired id is marked `retired` and not drawn; `interpret_web`
+has its place in the job order. Each consumer carries `acts` - what the runtime does with its
+answer now, from the gates themselves (`decision_engine.how_it_acts`) - beside `state`, what
+it EARNED; the two differ (route_v2 earned the bar on `binary-v1` parity rows and only
+samples; user_feedback earned it and has no site). `stamp` is the record's
+`criteria_version` (none = every stamp pooled). `recent` holds the newest ledger rows per
+COHORT (stamp, route, engine, label source), scored by `decision_label`, never pooled, each
+with its latest wrong answers. Known gap: web_intent writes its rows as `shadow` even when
+it decides, so the view cannot count its acted decisions.
 
 History before 2026-11-28 (the 2026-11-11 handoff, the 2026-11-27 update block,
 earlier blueprints): `oracle-history.md`.
@@ -298,8 +308,9 @@ an `enforced` bar pick or `IRIS_ORACLE_TOOL_CHOICE_ALWAYS=1`. Both are off.
 A consumer is one decision point: one question asked at one place in the app. Each
 has an id, a declared decision type and criteria, and one job.
 
-`CONSUMER_DECLARATIONS` declares every consumer below. `CONSUMERS` is the set of 10
-ids the owner can switch on with `IRIS_DECISION_ENFORCE`; `browser_next`,
+`CONSUMER_DECLARATIONS` declares every consumer below. `CONSUMERS` is the set of 5
+ids the owner can switch on with `IRIS_DECISION_ENFORCE` (tool_choice, route_v2,
+web_intent, tool_approval, call_closing - the last refused; checked 2026-11-30); `browser_next`,
 `click_safety`, `user_feedback` and the event consumers are declared but cannot be
 switched on.
 
@@ -1276,7 +1287,7 @@ Under `backend/tests/` (`contract/` unless a path is given).
 - `test_oracle_calibration_contract.py`, `test_consumer_bar_record.py`, `unit/test_consumer_enforcement_report.py` - confidence scale, distinct rows, the clauses.
 - `test_bar_grouped_folds_rule_contract.py` - grouped folds, the trivial-rule clause, the map-or-no-map choice (nested).
 - `test_replay_consumer_instrument_contract.py` - the replay asks the live question with the bar's label and verdict.
-- `test_memory_oracle_view_contract.py` - the Memory view's ten-clause ladder.
+- `test_memory_oracle_view_contract.py` - the Memory view's ten-clause ladder; every declared consumer listed; `stamp`; `acts` from the gates (earned is not acting); `recent` cohorts never pooled and scored by `decision_label`; the read bounded; retired ids marked.
 
 **Per consumer**
 

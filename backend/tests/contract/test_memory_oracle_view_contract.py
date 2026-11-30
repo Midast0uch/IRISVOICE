@@ -264,6 +264,96 @@ def test_acts_says_what_the_runtime_does_not_what_the_bar_earned(bench, client, 
     assert {acts[c]["mode"] for c in ("route_v2", "browser_next", "click_safety")} == {"watches"}
 
 
+# ── what it did lately: cohorts from the ledger (2026-11-30, oracle.md section 0) ──────────────────
+
+def _ledger(tmp_path, monkeypatch, rows):
+    """A plain store with the ledger's columns; rows = (created_at, outcome, session_id, decision dict), oldest first."""
+    import sqlite3
+    import backend.memory.surface_queries as sq
+    p = tmp_path / "memory.db"
+    con = sqlite3.connect(p)
+    con.execute("CREATE TABLE system_events (event_id TEXT, session_id TEXT, event_type TEXT, outcome TEXT, "
+                "interaction_payload TEXT, created_at TEXT)")
+    for i, (at, outcome, sid, d) in enumerate(rows):
+        con.execute("INSERT INTO system_events VALUES (?,?,?,?,?,?)",
+                    (f"e{i}", sid, "tool_execution", outcome, json.dumps({"tool": "no_tool", "decision": d}), at))
+    con.execute("INSERT INTO system_events VALUES ('x', 's', 'tool_execution', 'success', '{\"tool\": \"read_file\"}', '2026-11-30 23:00:00')")
+    con.commit()
+    con.close()
+    monkeypatch.setattr(sq, "memory_db_path", lambda: p)
+    return sq
+
+
+def _rv2(stamp, route, chosen, **ref):
+    return {"consumer_id": "route_v2", "criteria_version": stamp, "route": route, "chosen": chosen, "confidence": 0.9,
+            "engine": "d1", "engine_latency_ms": 100, "turn_id": "t" + chosen, **ref}
+
+
+def test_recent_cohorts_are_never_pooled_and_wrong_decisions_stay_in_their_cohort(bench, client, gates, tmp_path):
+    """A consumer writes parity rows and acted rows at once (route_v2/binary-v1 shadow beside route_v2/outcome-v2
+    sampled). They are different evidence: each is its own cohort with its own counts and its own wrong list."""
+    rows = [("2026-11-30 10:00:00", None, "conv-1", _rv2("route_v2/binary-v1", "shadow", "der", brain_choice="direct", shadow=True)),
+            ("2026-11-30 10:01:00", None, "conv-1", _rv2("route_v2/binary-v1", "shadow", "der", brain_choice="der", shadow=True)),
+            ("2026-11-30 10:02:00", None, "conv-2", {**_rv2("route_v2/outcome-v2", "sampled", "direct", outside_label="der",
+                                                         label_source="outcome"), "engine_latency_ms": 300}),
+            ("2026-11-30 10:03:00", None, "conv-2", _rv2("route_v2/outcome-v2", "sampled", "der", outside_label="der",
+                                                      label_source="outcome"))]
+    _ledger(tmp_path, gates, rows)
+    _write(bench, {"route_v2": _bar("enforced", 500, criteria_version="route_v2/binary-v1")}, {})
+    r = _get(client)["route_v2"]["recent"]
+    assert r["window"]["rows"] == 5 and r["window"]["decisions"] == 4
+    assert (r["window"]["from"], r["window"]["to"]) == ("2026-11-30 10:00:00", "2026-11-30 10:03:00")
+    acted, parity = r["cohorts"]                       # acted cohorts first
+    assert (acted["stamp"], acted["route"], acted["acted"], acted["label_source"]) == \
+           ("route_v2/outcome-v2", "sampled", True, "outcome")
+    assert (acted["rows"], acted["right"], acted["wrong"], acted["unlabelled"]) == (2, 1, 1, 0)
+    assert acted["latency_ms_p50"] == 300.0 and acted["last_at"] == "2026-11-30 10:03:00"
+    assert acted["wrong_recent"] == [{"at": "2026-11-30 10:02:00", "session": "conv-2", "turn": "tdirect",
+                                      "chosen": "direct", "reference": "der", "confidence": 0.9}]
+    assert (parity["stamp"], parity["acted"], parity["rows"], parity["right"], parity["wrong"]) == \
+           ("route_v2/binary-v1", False, 2, 1, 1)
+    assert [w["reference"] for w in parity["wrong_recent"]] == ["direct"]
+    # a consumer with no recent rows has an empty list, not a missing key
+    assert _get(client)["browser_next"]["recent"]["cohorts"] == []
+
+
+def test_recent_rows_use_the_reports_own_label_rule(bench, client, gates, tmp_path):
+    """A control-label answer against a parity reference is unscoreable in decision_label (oracle.md 7.4):
+    counted as unlabelled, never as wrong."""
+    d = {"consumer_id": "tool_choice", "criteria_version": "tc-frame-v10", "chosen": "NONE", "confidence": 0.5,
+         "brain_choice": "read_file", "shadow": True, "route": "shadow", "candidates": [{"name": "read_file"}]}
+    _ledger(tmp_path, gates, [("2026-11-30 10:00:00", None, "conv-1", d)])
+    _write(bench, {}, {})
+    (c,) = _get(client)["tool_choice"]["recent"]["cohorts"]
+    assert (c["rows"], c["right"], c["wrong"], c["unlabelled"], c["wrong_recent"]) == (1, 0, 0, 1, [])
+
+
+def test_the_recent_read_is_bounded(tmp_path, gates):
+    rows = [(f"2026-11-30 10:0{i}:00", None, "s", _rv2("v", "shadow", "der", brain_choice="der", shadow=True))
+            for i in range(6)]
+    sq = _ledger(tmp_path, gates, rows)
+    got = sq.oracle_recent(limit=3)
+    assert got["window"]["rows"] == 3 and got["window"]["from"] == "2026-11-30 10:04:00"
+    assert "LIMIT ?" in sq.ORACLE_RECENT_SQL and "ORDER BY rowid DESC" in sq.ORACLE_RECENT_SQL
+
+
+def test_an_unreadable_ledger_leaves_recent_empty_and_the_bar_still_answers(bench, client, gates, tmp_path):
+    import backend.memory.surface_queries as sq
+    gates.setattr(sq, "memory_db_path", lambda: tmp_path / "missing.db")
+    _write(bench, {"tool_choice": _bar("enforced", 1000)}, {"tool_choice": _entry()})
+    c = _get(client)["tool_choice"]
+    assert c["recent"] is None and c["state"] == "enforced" and c["rows"] == 1000
+
+
+def test_a_consumer_no_longer_declared_is_marked_retired(bench, client, gates):
+    """oracle.md 1 (open item): the view listed retired ids. A bar row of an undeclared consumer is marked
+    retired (the view hides it); an event_type:<family> inherits event_family's declaration."""
+    _write(bench, {c: _bar("shadow", 5) for c in ("done", "event_type:control", "tool_choice")}, {})
+    got = _get(client)
+    assert (got["done"]["retired"], got["event_type:control"]["retired"], got["tool_choice"]["retired"]) == \
+           (True, False, False)
+
+
 # ── the curve and the history ──────────────────────────────────────────────────────────────────────
 
 def test_the_curve_is_bounded_evenly_thinned_and_carries_its_classes(bench, client):

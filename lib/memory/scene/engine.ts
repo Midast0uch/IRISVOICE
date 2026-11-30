@@ -217,10 +217,9 @@ const CLUSTER_WORD={preference:'your preferences',implement:'building',research:
 const KIND_WORD={screen:'screenshots',web:'web captures',code:'code',doc:'documents',chart:'charts',audio:'audio',image:'images',terminal:'test runs',video:'videos'};
 const ORACLE_PLAIN={tool_choice:'picking the next tool',
   user_feedback:'reading what you meant',browser_next:'choosing where to click next',
-  tool_approval:'predicting if a tool call will work',web_intent:'knowing when to search the web',
+  tool_approval:'knowing if a tool is safe to run unasked',web_intent:'knowing when to search the web',
   click_safety:'knowing if a click is safe',call_closing:'knowing a call was the last one',
-  event_family:'sorting what happened',event_type:'naming what happened',
-  mode:'choosing how to work on a step (retired)'};
+  event_family:'sorting what happened',event_type:'naming what happened',route_v2:'choosing to answer or to plan'};
 // event_type:<family> is one consumer per family: name the family
 const oracleWord=c=>{const [b,f]=String(c).split(':');return (ORACLE_PLAIN[b]||b.replace(/_/g,' '))+(f?' · '+((FAM[FAMI[f]]||{}).word||f):'')};
 
@@ -634,9 +633,11 @@ const helixY=s=>lerp(-HELIX_H,HELIX_H,s);
 const STATE_RANK={enforced:2,sampled:1,shadow:0};
 // grouped by job (UX-PLAN 9.2), trusted first inside a job; up to MAXSEC sectors (16 hid 9 of 25 consumers)
 const MAXSEC=32;
-const JOB_ORDER=['route','approve','guard','interpret','classify_event','judge_call'];
+// interpret_web is web_intent's job (oracle.md 4.2; it was missing, so web_intent sorted last)
+const JOB_ORDER=['route','interpret_web','approve','guard','interpret','classify_event','judge_call'];
 const jobRank=o=>{const i=JOB_ORDER.indexOf(o.job);return i<0?JOB_ORDER.length:i};
-const ORC=M.oracle.slice().sort((a,b)=>(jobRank(a)-jobRank(b))||(STATE_RANK[b.state]-STATE_RANK[a.state])||(b.rows-a.rows)).slice(0,MAXSEC);
+// a bar row of a consumer no longer declared (the view marks it `retired`) is not drawn (oracle.md 1, open item)
+const ORC=M.oracle.filter(o=>!o.retired).sort((a,b)=>(jobRank(a)-jobRank(b))||(STATE_RANK[b.state]-STATE_RANK[a.state])||(b.rows-a.rows)).slice(0,MAXSEC);
 const NSEC=Math.max(1,ORC.length);
 function barProgress(o){ // share of the bar met (MEMORY-DASHBOARD-DESIGN §8.1): rows, AUROC, precision, ECE
   if(o.state==='enforced')return 1;
@@ -3688,6 +3689,52 @@ function oracleCard(o,deep){
     <div class="m">${doing}${why}<br>learned from <em>${fmt(o.rows)}</em> examples${stamp}</div>${measuring?'':ladderHTML(o)}${historyHTML(o)}${deep?curveSVG(o):'<span class="go">click · its ladder and its curve</span>'}`}
 function focusSector(sec){state.focusSec=sec;if(sec<0){clearAnno('focus');return}
   if(slots.focus)slots.focus.key=null;setAnno('focus','secf'+sec,()=>secAnchor(sec),oracleCard(ORC[sec],true),{hot:true});clearAnno('hover')}
+// THE ORACLE LIST (owner 2026-11-30: the data first, the ring second). One row per consumer, grouped by PURPOSE, each
+// saying what it does now (acts), what it earned (the bar, on which stamp) and what it did lately - per COHORT, never
+// pooled (oracle.md 0): an acted cohort's "right" is decisions that worked, a parity cohort's is agreement with the
+// incumbent in shadow. Click a row: its cohorts and their latest wrong answers, and its sector on the ring.
+const ORC_GROUPS=[['tools','picking tools and routes',['tool_choice','route_v2']],['browser','the web and the browser',['web_intent','browser_next','click_safety']],
+  ['house','reading and sorting',['user_feedback','event_family','event_type']],['measure','measurement only',['call_closing','tool_approval']]];
+const orcList=document.createElement('div');orcList.id='orclist';$('hud').appendChild(orcList);
+let orcOpen=null;
+const pct=(a,n)=>n?Math.round(a/n*100)+'%':'-';
+function cohortLine(c){const n=c.right+c.wrong,parity=!c.acted&&!c.label_source;
+  return `${c.acted?`<em>acted</em> (${esc(c.route)})`:parity?'shadow, beside the incumbent':'shadow'} · ${fmt(c.rows)} row${c.rows===1?'':'s'} · ${parity?'agrees':'right'} <em>${pct(c.right,n)}</em>${c.unlabelled?` · ${fmt(c.unlabelled)} unlabelled`:''}${c.latency_ms_p50!=null?` · ${Math.round(c.latency_ms_p50)} ms`:''}`}
+function orcRow(o,family){
+  const a=o.acts||{mode:'watches'},rc=o.recent;
+  const f=Math.round((a.fraction||0)*100);
+  const head=a.mode==='samples'?`decides ${f}% of the time`:a.mode==='vetoes'?`may refuse ${f}% of the time`:(ACT_WORD[a.mode]||'watches');
+  const bar=`the bar: ${STATE_WORD[o.state]||'watching'}${o.stamp?' on '+esc(o.stamp):o.rows?' · every label version pooled':''}`;
+  // every ACTED cohort gets its own line (tool_choice acts two ways: class and shortlist, 98% and 65% right - one line
+  // would show only the larger); a consumer that never acted shows its largest shadow cohort
+  const actedC=rc?rc.cohorts.filter(c=>c.acted):[];
+  const main=!rc?'':!rc.cohorts.length?'no decisions in this window':(actedC.length?actedC:[rc.cohorts[0]]).map(cohortLine).join('<br>')
+    +(a.mode==='decides'&&!actedC.length?'<br><span class="w">its rows do not record when it acted</span>':'');
+  // the bar's stamp, seen lately only as parity rows: the bar was earned by copying the incumbent (route_v2/binary-v1)
+  const own=rc&&o.stamp?rc.cohorts.filter(c=>c.stamp===o.stamp):[];
+  const warn=own.length&&own.every(c=>!c.acted&&!c.label_source)?`<div class="w">its bar was earned on shadow rows that copy the incumbent</div>`:'';
+  let more='';
+  if(orcOpen===o.consumer&&rc){more=`<div class="more">${rc.cohorts.map(c=>`<div class="co"><b>${esc(c.stamp||'no stamp')}</b> · ${esc(c.route||'no route')}${c.label_source?' · label '+esc(c.label_source):''}<br>${cohortLine(c)}
+    ${c.wrong_recent.map(w=>`<div class="wr">${esc(String(w.chosen))} ${typeof w.reference==='boolean'?'<span>did not work</span>':`<span>instead of</span> ${esc(String(w.reference))}`} ·${esc(String(w.at||'').slice(5,16))}${w.session&&w.turn?` · <a data-turn="${esc(w.session)}:${esc(w.turn)}">its turn</a>`:''}</div>`).join('')}</div>`).join('')}</div>`}
+  return `<div class="row${orcOpen===o.consumer?' open':''}" data-c="${esc(o.consumer)}"><div class="nm">${esc(family?o.consumer.split(':')[1]:oracleWord(o.consumer))} <span class="md m-${a.mode}">${head}</span></div>
+    <div class="ln">${main}</div><div class="ln dim">${bar}</div>${warn}${more}</div>`}
+function renderOrcList(){
+  const live=M.oracle.filter(o=>!o.retired),by=new Map(live.map(o=>[o.consumer,o]));const used=new Set();
+  const win=live.find(o=>o.recent)?.recent?.window;
+  let h=`<div class="hd">what the Oracle does · ${win?`last <em>${fmt(win.decisions)}</em> decisions, ${esc(String(win.from||'').slice(5,16))} to ${esc(String(win.to||'').slice(5,16))} (raw rows)`:live.length&&live.every(o=>o.recent===null)?'its recent decisions could not be read':''}</div>`;
+  for(const [,word,ids] of ORC_GROUPS){const rows=[];
+    for(const id of ids){if(id==='event_type'){const fam=live.filter(o=>o.consumer.startsWith('event_type:'));fam.forEach(o=>used.add(o.consumer));
+        if(fam.length)rows.push(`<div class="fam">naming what happened · ${fam.length} families</div>`+fam.map(o=>orcRow(o,true)).join(''));continue}
+      const o=by.get(id);if(o){used.add(id);rows.push(orcRow(o,false))}}
+    if(rows.length)h+=`<div class="gp">${word}</div>${rows.join('')}`}
+  const rest=live.filter(o=>!used.has(o.consumer));if(rest.length)h+=`<div class="gp">other</div>${rest.map(o=>orcRow(o,false)).join('')}`;
+  orcList.innerHTML=h}
+orcList.addEventListener('click',e=>{
+  // an evaluation turn is not in this view (the snapshot leaves eval strands out): say so, do not fail silently
+  const t=e.target.closest('a[data-turn]');if(t){e.stopPropagation();if(!focusRef('turn:'+t.dataset.turn))t.textContent='its turn is not in this view';return}
+  const r=e.target.closest('.row');if(!r)return;const c=r.dataset.c;orcOpen=orcOpen===c?null:c;renderOrcList();
+  const sec=ORC.findIndex(o=>o.consumer===c);if(state.lens==='oracle')focusSector(orcOpen&&sec>=0?sec:-1)});
+renderOrcList();
 // THE HEALTH VIEW (UX-PLAN 7.5, key k): each territory tinted by how well its claims hold - cyan where they are proven,
 // amber where they are still learning, red where they are contradicted - and one line of counts under the breadcrumb.
 // Off: the territories' own colours come back. It reads only; it changes nothing.
@@ -4100,6 +4147,7 @@ const _frame=()=>{
   else placeSpaceLabels(state.showSpaces&&state.lens==='cortex'&&cam.mode==='orbit'&&!cam.tween&&!state.diving);
   placeAnnos();
   placeJobLabels(state.lens==='oracle'&&cam.mode==='orbit'&&!cam.tween);
+  const orcOn=state.lens==='oracle'&&cam.mode==='orbit'&&!state.inside;if(orcList.classList.contains('on')!==orcOn)orcList.classList.toggle('on',orcOn);
   placeInsideLabels(state.inside&&!state.diving&&cam.mode==='fly');
   if(cam.mode==='tunnel')transcriptSync();   // W4: the transcript follows the corridor
   placeTimelineLabels(state.lens==='timeline'&&cam.mode==='orbit'&&!cam.tween&&!sync.sid);

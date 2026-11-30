@@ -67,7 +67,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -1407,6 +1407,106 @@ def _snap_oracle(warnings: list[str]) -> list[dict]:
     except (OSError, ValueError, AttributeError) as exc:
         warnings.append(f"consumer bar record unreadable: {exc}")
     return out
+
+
+# ── the Oracle's recent decisions (GET /api/memory/oracle `recent`) ─────────────────────────────────────────────────
+# What it DID lately, beside what it EARNED (the bar record). Numbers follow oracle.md section 0: every one names its
+# cohort (stamp, route, engine, label source) and no two cohorts are pooled - a consumer writes parity rows and acted
+# rows at the same time (route_v2/binary-v1 shadow beside route_v2/outcome-v2 sampled), and they are different evidence.
+# Rows are RAW ledger rows of the newest window, not the report's distinct rows; the window says so.
+ORACLE_RECENT_ROWS = 3000      # newest decision rows read (measured 2026-11-30: 0.02 s, ~20 h of eval traffic)
+ORACLE_WRONG_SHOWN = 5         # wrong decisions listed per consumer, newest first
+_label_rule: Any = None
+
+
+def _decision_label() -> Callable[..., Optional[bool]]:
+    """THE label of one decision row (scripts/calibrate_decision_threshold.decision_label - the rule the report and the
+    fit use), loaded once by path: the view never keeps a rule of its own (oracle.md 7.4)."""
+    global _label_rule
+    if _label_rule is None:
+        import importlib.util  # noqa: PLC0415
+        path = Path(__file__).resolve().parents[2] / "scripts" / "calibrate_decision_threshold.py"
+        spec = importlib.util.spec_from_file_location("_iris_calibrate_decision_threshold", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _label_rule = mod.decision_label
+    return _label_rule
+
+
+def _reference_of(d: dict) -> Any:
+    """What the row was scored against: the outside label first, else the incumbent's answer (decision_label's order)."""
+    for k in ("outside_label", "brain_choice", "brain_bool"):
+        if d.get(k) is not None:
+            return d[k]
+    return None
+
+
+# PLAN  SELECT rowid, created_at, outcome, interaction_payload, session_id FROM system_events
+#       WHERE event_type = 'tool_execution' ORDER BY rowid DESC LIMIT 3000
+#       -> SCAN system_events (backwards on rowid, stops at the LIMIT; every row is tool_execution - measured
+#          286,537 of 286,537 on 2026-11-30 - so no index on event_type would narrow it)
+ORACLE_RECENT_SQL = ("SELECT rowid, created_at, outcome, interaction_payload, session_id FROM system_events "
+                     "WHERE event_type = 'tool_execution' ORDER BY rowid DESC LIMIT ?")
+
+
+def oracle_recent(limit: int = ORACLE_RECENT_ROWS) -> dict:
+    """{"window": {rows, decisions, from, to, ledger}, "consumers": {cid: {"cohorts": [...]}}}.
+
+    cohort = {stamp, route, engine, label_source, acted, rows, right, wrong, unlabelled, latency_ms_p50, last_at,
+              wrong_recent: [{at, session, turn, chosen, reference, confidence}]}   newest first, <= ORACLE_WRONG_SHOWN
+      acted: the route says the Oracle's answer was used (anything but shadow / no route). A consumer that decides
+      but writes its rows as shadow (web_intent, 2026-11-30) shows acted false: the row does not record it.
+      The wrong list is PER COHORT: a parity row's "wrong" is a disagreement with the incumbent in shadow, an acted
+      row's is a decision that went wrong - one list would pool the two.
+    Raises StoreUnavailable when the store cannot be read (the caller decides what the view shows)."""
+    label = _decision_label()
+    with read_only(memory_db_path()) as con:
+        rows = con.execute(ORACLE_RECENT_SQL, (max(1, int(limit)),)).fetchall()
+    cohorts: dict[tuple, dict] = {}
+    lat: dict[tuple, list[float]] = {}
+    decisions, first, last = 0, None, None
+    for r in rows:     # newest first; read by position (the encrypted store returns plain tuples)
+        try:
+            payload = json.loads(r[3] or "{}")
+        except (TypeError, ValueError):
+            continue
+        d = payload.get("decision") if isinstance(payload, dict) else None
+        if not isinstance(d, dict) or not d.get("consumer_id"):
+            continue
+        decisions += 1
+        last = last or r[1]
+        first = r[1]
+        cid = str(d["consumer_id"])
+        route = d.get("route")
+        acted = route not in (None, "shadow") and not d.get("shadow")
+        key = (cid, d.get("criteria_version"), route, d.get("engine"), d.get("label_source"))
+        c = cohorts.get(key)
+        if c is None:
+            c = cohorts[key] = {"stamp": key[1], "route": route, "engine": key[3], "label_source": key[4],
+                                "acted": acted, "rows": 0, "right": 0, "wrong": 0, "unlabelled": 0, "last_at": r[1],
+                                "wrong_recent": []}
+        c["rows"] += 1
+        try:
+            ok = label(r[2], payload, d)
+        except Exception:  # noqa: BLE001 - one odd row is counted, never fatal
+            ok = None
+        c["right" if ok is True else "wrong" if ok is False else "unlabelled"] += 1
+        ms = d.get("engine_latency_ms")
+        if isinstance(ms, (int, float)):
+            lat.setdefault(key, []).append(float(ms))
+        if ok is False and len(c["wrong_recent"]) < ORACLE_WRONG_SHOWN:
+            c["wrong_recent"].append({"at": r[1], "session": r[4], "turn": d.get("turn_id"), "chosen": d.get("chosen"),
+                                      "reference": _reference_of(d), "confidence": d.get("confidence")})
+    out: dict[str, dict] = {}
+    for key, c in cohorts.items():
+        ms = sorted(lat.get(key) or [])
+        c["latency_ms_p50"] = ms[len(ms) // 2] if ms else None
+        out.setdefault(key[0], {"cohorts": []})["cohorts"].append(c)
+    for v in out.values():
+        v["cohorts"].sort(key=lambda c: (not c["acted"], -c["rows"]))
+    return {"window": {"rows": len(rows), "decisions": decisions, "from": first, "to": last,
+                       "ledger": f"app store system_events, newest {len(rows)} rows, raw (not distinct)"},
+            "consumers": out}
 
 
 def snapshot(threads: int = 48, events: int = 6000, include_eval: bool = False, *,
