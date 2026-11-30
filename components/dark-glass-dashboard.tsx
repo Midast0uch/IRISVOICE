@@ -1451,7 +1451,10 @@ export function DarkGlassDashboard({
     return () => clearTimeout(t)
   }, [crawler.active, crawler.error, crawler.pagesDone])
 
-  const memoryFlat = spotlightState === SpotlightState.DASHBOARD_SPOTLIGHT || isDetached;
+  // No spotlight controller = no tilted wing around this dashboard (the stand-alone /dashboard page): the surface is
+  // already flat. Without this, MemorySurface laid its full-size "open the memory" button over the scene and the click
+  // called nothing - the whole surface took no clicks (found 2026-11-30).
+  const memoryFlat = !onRequestSpotlight || spotlightState === SpotlightState.DASHBOARD_SPOTLIGHT || isDetached;
   useEffect(() => {
     if (activeSubApp === 'memory' && !memoryFlat) onRequestSpotlight?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only opening Memory asks for the spotlight
