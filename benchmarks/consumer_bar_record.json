@@ -230,15 +230,15 @@
       "calibrated_cap": 32,
       "candidate_cap": 32,
       "criteria_hash": "1b23aad8b988",
-      "criteria_version": "web_intent/v3",
+      "criteria_version": "web_intent/v4",
       "engine_id": "d1-2b-q4_k_m+systemone",
       "readout_mode": "systemone"
     },
     "consumer_id": "web_intent",
-    "ece": 0.0054,
-    "gap": "no-error-mass waiver: 11 wrong in 430 rows excludes a 5% error rate (p <= 0.01); minority+AUROC untestable, not failed",
-    "precision": 0.9827,
-    "rows": 753,
+    "ece": 0.0276,
+    "gap": "no-error-mass waiver: 2 wrong in 170 rows excludes a 5% error rate (p <= 0.01); minority+AUROC untestable, not failed",
+    "precision": 0.9941,
+    "rows": 170,
     "status": "enforced"
   }
 }

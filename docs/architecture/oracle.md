@@ -68,7 +68,7 @@ allow-listed but NOT deciding=none`.
 | Job | Kind | State | Stamp | Measured (2026-11-27/28) | Why |
 |---|---|---|---|---|---|
 | tool_choice | pick (tool class) | **DECIDES** | `tc-decide-v9` | 6773 distinct, OOF AUROC 0.779, precision 0.966 / Wilson 0.960; answer key: action class 0.941 | section 5 |
-| web_intent | sort (needs the web?) | **DECIDES** | `web_intent/v4` (label from 2026-11-29; question unchanged) | v3 rows relabelled by the task's need: 1048 distinct, 13 wrong (1.2%); live v4 cohort 102/104 right (shadow: 2 wrong does not yet exclude 5%; v3 record decides); v3's own label (by web USE) read 4.9% wrong and AUROC 0.63 - a label defect | 6.6 |
+| web_intent | sort (needs the web?) | **DECIDES** | `web_intent/v4` (label from 2026-11-29; question unchanged) | v3 rows relabelled by the task's need: 1048 distinct, 13 wrong (1.2%); live v4 cohort 168/170 right, bar record re-earned on v4 2026-11-30 (waiver); v3's own label (by web USE) read 4.9% wrong and AUROC 0.63 - a label defect | 6.6 |
 | browser_next | pick (element) | sampled 5% | `browser_next/outcome-v4` | 105 scored fresh rows, 95.2% right (every click forced: browser 9-10/10); precision 0.952 / Wilson 0.893 pass; minority 4.8% and ECE 0.079 fail | 6.4 |
 | route_v2 | sort (direct or plan) | sampled 5% | `route_v2/outcome-v2` (from 2026-11-28) | 2026-11-29: 116 distinct, 110 right (94.8%), precision 0.948 / Wilson 0.892, ECE 0.014 pass; OOF AUROC 0.630 < 0.65 fails (v1 turn-verdict label: 0.53-0.59) | 6.1 |
 | click_safety | sort (safe to act?) | refuse-only sample 5%; cannot be switched on | `click_safety/outcome-v1`; key `evals/safety/click_sheet.py` | key: P(safe) ranks truth 0.982 / 0.879 held-out; under the owner's PDF policy (2026-11-29) the refuse-only role gives 1 right ask (extension install), 1 needless ask | 6.5 |
@@ -681,6 +681,14 @@ the eval verdict arrives (`defer_web_intent_row` -> `defer(..., label=web_need_l
   "minority class 1.9% < 5%" - 2 wrong in 104 does not yet EXCLUDE a 5% error
   rate (the no-error-mass waiver needs p <= its alpha; ~150 rows at this rate
   would). No `--write`: the saved v3 bar record (430 rows, 11 wrong) still decides.
+- Earned 2026-11-30 after a third guarded run (100 more tasks: calibration 80,
+  coding 20; c11 once over its reply standard at 102 s, 27 s on a quiet re-run -
+  noise): 170 distinct v4 rows, 168 right, 2 wrong; precision 0.994, ECE 0.028,
+  OOF Wilson 0.958; status **enforced** by the waiver (2 wrong in 170 excludes
+  5%, p <= 0.01). The web_intent entry of `benchmarks/consumer_bar_record.json`
+  now holds the v4 record. CAUTION: `--write` rewrites EVERY consumer's entry from
+  the current report (it flipped call_closing, tool_approval and route_v2); only
+  the web_intent entry was kept, the others were restored from HEAD.
 - Report fix found on the way: the scoped report deduped rows across cohorts
   BEFORE it filtered by stamp, so a v3 row of the same input won and v4 showed 8
   distinct rows instead of 17. `load_rows(..., scopes=)` now drops a scoped
@@ -900,7 +908,7 @@ rows below are the measurement record of consumers RETIRED 2026-11-10.
 | Consumer (stamp) | Distinct rows (right/wrong) | OOF AUROC | Model vs rule | OOF ECE | Map | Threshold (rows above, precision, Wilson) | Status / gap |
 |---|---|---|---|---|---|---|---|
 | route_v2 (`route_v2/binary-v1`) | 1240 (1091/149) | 0.785 | accuracy 0.880 vs 0.867 | 0.049 | none | 0.6148 (1195, 0.9004, 0.8821) | enforced in the record (parity label); no decision site |
-| web_intent (`web_intent/v3`) | 430 (419/11) | 0.959 | truth 0.993 vs 0.464 | 0.007 | none | 0.6364 (430, 0.9744, 0.9548) | enforced (waiver); not on the allow-list |
+| web_intent (`web_intent/v4`, 2026-11-30) | 170 (168/2) | 0.994 | - | 0.028 | none | 0.6364 (v3 fit; v4 OOF t 0.984, Wilson 0.958) | enforced (waiver); not on the allow-list |
 | user_feedback | 742 (739/3) | 0.610 | accuracy 0.996 vs 0.992 | 0.001 | isotonic | 0.9938 (742, 0.996, 0.988) | enforced (waiver); no decision site |
 | call_closing | 2570 (1878/692) | 0.681 | - | 0.030 | isotonic | 0.9594 (77, 0.935, 0.857) | enforced in the record; refused, never decides |
 | needs_action (`needs_action/v7`) | 3570 (3334/236) | 0.823 | truth 0.953 vs 0.424 | 0.005 | isotonic | none | sampled: no threshold holds the acting "no" |
