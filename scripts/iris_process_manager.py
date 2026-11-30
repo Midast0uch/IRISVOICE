@@ -225,6 +225,14 @@ def _clear_pid(service: str):
             pass
 
 
+# The images this manager launches (the recorded PID is the python, the npm
+# cmd.exe shim, or node). Windows reuses PIDs: on 2026-11-30 a stale
+# frontend.pid named 17984, which had become an svchost.exe, so "alive" was
+# true and `stop-named frontend` would have run taskkill /F /T on a system
+# service. A recorded PID whose image is not one of ours is a stale record.
+_OWN_IMAGES = frozenset({"python.exe", "pythonw.exe", "cmd.exe", "node.exe"})
+
+
 def _is_alive(pid: int) -> bool:
     if sys.platform == "win32":
         # tasklist is reliable; ctypes is faster but a small wrapper around it
@@ -234,9 +242,16 @@ def _is_alive(pid: int) -> bool:
                 stderr=subprocess.DEVNULL,
                 text=True,
             )
-            return str(pid) in out
         except subprocess.CalledProcessError:
             return False
+        for line in out.splitlines():
+            cols = [c.strip('"') for c in line.split('","')]
+            if len(cols) > 1 and cols[1].strip('"') == str(pid):
+                if cols[0].lower() in _OWN_IMAGES:
+                    return True
+                print(f"[pid] {pid} is now {cols[0]}, not a process this manager started - stale record")
+                return False
+        return False
     else:
         try:
             os.kill(pid, 0)
