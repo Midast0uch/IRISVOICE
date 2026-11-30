@@ -2615,9 +2615,12 @@ class AgentToolBridge:
                 return await browser_tools.browser_explore(
                     conversation_id, params.get("goal") or "", params.get("max_pages") or 5, _emit,
                 )
+            # a click may name its target (live 2026-11-30: the model sent
+            # target= / link_text= with no element_id) - see _mark_by_name
+            _name = params.get("target") or params.get("link_text") or params.get("name")
             return await browser_tools.browser_act(
                 conversation_id, params.get("action") or "", params.get("element_id"),
-                params.get("text"), _emit,
+                params.get("text"), _emit, **({"name": _name} if _name else {}),
             )
         finally:
             click_safety.ACT_CONTEXT.reset(_act_tok)

@@ -544,14 +544,19 @@ async def browser_read(
 
 async def browser_act(
     conversation_id: str, action: str, element_id: Any = None, text: Optional[str] = None,
-    emit: Optional[Emit] = None,
+    emit: Optional[Emit] = None, name: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """click | type | select | scroll | back | press on the live page."""
+    """click | type | select | scroll | back | press on the live page.
+
+    ``name``: a click with no ``element_id`` may name its target by visible label.
+    """
     held = await _wait_for_hand_back(conversation_id)
     if held:
         return {**_fail(held), "waiting_for_user": True}
     try:
-        res = await _RT.run(_do_act(conversation_id, action, element_id, text, emit), _ACT_TIMEOUT_S)
+        named = {"name": name} if name else {}  # the plain call keeps its old shape
+        res = await _RT.run(
+            _do_act(conversation_id, action, element_id, text, emit, **named), _ACT_TIMEOUT_S)
         if isinstance(res, dict) and res.get("changed"):
             res = await _with_wall_takeover(conversation_id, res)
             res = await _with_observation(conversation_id, res, emit)
@@ -839,13 +844,53 @@ async def _gate_action(entry: _Entry, action: str, mark: dict, text: Optional[st
     return click_safety.refusal(f"the user did not approve: {what}", verdict)
 
 
+_MAX_LISTED_MARKS = 40
+
+
+async def _mark_by_name(session: Any, want: str, emit: Optional[Emit]) -> "tuple[Any, str]":
+    """(element id, "") for the ONE element whose visible name is ``want``, else
+    (None, why + the numbered elements). Exact name first, then a unique substring.
+
+    Live 2026-11-30 (eval b05, conv-11820): the model sent three clicks in one
+    answer, before any observe, naming the link as text= / target= / link_text=
+    "Library reference"; each failed "needs an element_id", the three failures
+    spent browser_act's failure budget, and the task failed. A named target is
+    resolved on a FRESH observe; an ambiguous or missing name is never guessed.
+    """
+    res = await session.observe(marked_screenshot=False, emit=emit)
+    if not res.get("ok"):
+        return None, str(res.get("error") or "could not observe the page")
+    marks = res.get("marks") or []
+    w = want.strip().lower()
+    exact = [m for m in marks if w and str(m.get("name") or "").strip().lower() == w]
+    hits = exact or [m for m in marks if w and w in str(m.get("name") or "").lower()]
+    if len(hits) == 1:
+        return hits[0].get("id"), ""
+    lines = [f'[{m["id"]}] {_label(m)}' for m in marks[:_MAX_LISTED_MARKS]]
+    why = ("no element was named" if not w
+           else f"{len(hits)} elements are named {want!r}" if hits
+           else f"no element is named {want!r}")
+    listing = "\n".join(lines) or "(none found)"
+    return None, (f"click needs an element_id: {why}. Elements (pass the number as "
+                  f"element_id to browser_act):\n{listing}")
+
+
 async def _do_act(
     conv: str, action: str, element_id: Any, text: Optional[str], emit: Optional[Emit],
+    name: Optional[str] = None,
 ) -> Dict[str, Any]:
     entry, problem = _need_session(conv, emit)
     if entry is None:
         return _fail(problem)
     session = entry.session
+    want = (name or (text if action == "click" else "") or "").strip()
+    # Any click without an element_id (a name, a CSS selector, nothing) gets the
+    # numbered elements back, so the next answer can pick one (live 2026-11-30:
+    # selector= "a:has-text('Downloads')" failed with no list to choose from).
+    if action == "click" and element_id is None:
+        element_id, why = await _mark_by_name(session, want, emit)
+        if element_id is None:
+            return _fail(why)
     mark = None
     try:
         mark = next((m for m in session.last_marks if m.get("id") == int(element_id)), None)
