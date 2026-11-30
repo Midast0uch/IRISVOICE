@@ -564,6 +564,13 @@ _ID_KEYS = ("path", "file_path", "command", "pattern", "query", "url", "handle")
 # same answer - the model looks at the effect first.
 _CHANGE_TOOLS = frozenset({"edit_file", "write_file", "create_directory"})
 
+
+def _page_changed(name: str, raw: Any) -> bool:
+    """A browser action that moved the page: its "done" was written before the model
+    saw the new page, so the step does not close in the same answer (2026-11-29 gate:
+    b01/b03 closed on the click and the reply had no page title / version)."""
+    return name == "browser_act" and isinstance(raw, dict) and raw.get("changed") is True
+
 # Two repeats show a model is stuck (eval C 2026-10-02: 8-14 repeats per
 # struggling task at 3, each repeat one more model call before the handover).
 _MAX_REPEATS = 2
@@ -1274,6 +1281,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             _manifest_only = False       # D5: a passing check closed this batch
             _escalated_now = False       # E2: an escalation was written in this batch
             batch_changed = False
+            batch_page_moved = False     # a browser_act moved the page (no same-answer close)
             batch_summaries: List[str] = []
             pending_shot = ""
             _batch_claimed = False
@@ -1400,6 +1408,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     last_key = None
                 batch_failed = batch_failed or failed
                 batch_changed = batch_changed or (name in _CHANGE_TOOLS and not failed)
+                batch_page_moved = batch_page_moved or (not failed and _page_changed(name, raw))
                 if failed and name == "edit_file":
                     # exact-quote edits are where a small model fails most
                     edit_failures += 1
@@ -1597,7 +1606,13 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 _ord, _nm, _tg, _ex = _batch_last
                 _probe.claimed(_ord, f"{_nm} {_tg}", _ex,
                                file_changed=batch_changed)
-            if not batch_failed and not batch_changed and (batch_done or _STATUS.search(text or "")):
+            # Not after a page move either (2026-11-29): the page the step asked about
+            # is only in the result, so the model reads it first - one more call.
+            if batch_page_moved and (batch_done or _STATUS.search(text or "")):
+                logger.info("[run_node] conv=%s no same-answer close: the page moved",
+                            ctx.conv_id)
+            if (not batch_failed and not batch_changed and not batch_page_moved
+                    and (batch_done or _STATUS.search(text or ""))):
                 ok, _reason, summary = _status(text or "")
                 if batch_done:
                     ok = True
