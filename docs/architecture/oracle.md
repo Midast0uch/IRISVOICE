@@ -689,6 +689,17 @@ the eval verdict arrives (`defer_web_intent_row` -> `defer(..., label=web_need_l
   now holds the v4 record. CAUTION: `--write` rewrites EVERY consumer's entry from
   the current report (it flipped call_closing, tool_approval and route_v2); only
   the web_intent entry was kept, the others were restored from HEAD.
+- Threshold (2026-11-30): `fit_oracle_calibration.py --scope web_intent=web_intent/v4`
+  (the fitter now scopes BEFORE its dedupe, like the report) gives ONE knot - a
+  constant 0.988 with threshold 0.9841, i.e. "always decide": 2 errors in 170
+  cannot shape a curve (OOF AUROC 0.08). It would remove the current floor (raw
+  confidence >= 0.6364 on the identity map) for no measured gain, so the map is
+  NOT replaced; the 0.6364 floor stays until the v4 cohort has enough errors to fit.
+- The other status changes `--write` produced were reviewed the same day, each on
+  its own current stamp: tool_choice `tc-decide-v9` enforced (7526 rows, OOF
+  precision 0.965 - the 0.639 was the pool of 9 stamps); call_closing is refused
+  everywhere (never decides); tool_approval `safety-v3` has no decision site and
+  fails its held-out answer sheet; route_v2 `outcome-v2` stays sampled. No action.
 - Report fix found on the way: the scoped report deduped rows across cohorts
   BEFORE it filtered by stamp, so a v3 row of the same input won and v4 showed 8
   distinct rows instead of 17. `load_rows(..., scopes=)` now drops a scoped

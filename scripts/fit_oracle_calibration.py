@@ -591,12 +591,15 @@ def main() -> int:
     if not backend_id or not engine_id:
         print("UNVERIFIED: active backend id unresolved; a map belongs to one backend")
         return 4
+    # FIXED 2026-11-30: the scope goes INTO the load - the dedupe runs there, and
+    # an older cohort's row of the same input otherwise wins it (the report's
+    # 2026-11-29 fix; web_intent/v4 lost half its inputs to v3 rows).
+    scopes = parse_scopes(args.scope)
     try:
-        rows, skipped = load_ledgers(str(db), engine_id)
+        rows, skipped = load_ledgers(str(db), engine_id, scopes)
     except sqlite3.Error as e:
         print(f"UNVERIFIED: cannot read ledger ({e})")
         return 4
-    scopes = parse_scopes(args.scope)
     rows = declared_only(scope_rows(rows, scopes), skipped)
 
     fitted = fit_all(rows)

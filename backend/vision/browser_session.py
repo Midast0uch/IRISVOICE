@@ -1781,6 +1781,16 @@ class BrowserSession:
                          kind=action, index=index)
 
             after_url = str(getattr(page, "url", "") or "")
+            # The navigation may COMMIT after the check above (live 2026-11-29,
+            # eval b01: the title came back "Exampl" - read from a document a
+            # network chunk had cut inside <title>). Wait on the URL this result
+            # reports; on an already-parsed page it returns at once.
+            if after_url != before_url:
+                try:
+                    await page.wait_for_load_state(
+                        "domcontentloaded", timeout=_ACTION_NAV_SETTLE_MS)
+                except Exception:  # noqa: BLE001 — a slow page is captured as-is
+                    pass
             try:
                 after_html = await page.content()
             except Exception:  # noqa: BLE001

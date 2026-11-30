@@ -247,3 +247,31 @@ def test_a_scoped_cohort_keeps_an_input_its_older_cohort_also_saw(tmp_path):
     assert rows[0]["correct"] is True
     unscoped, _ = load_rows(db)  # unscoped: one row per input, as before
     assert len(unscoped) == 1
+
+
+def test_the_fitter_scopes_before_its_dedupe_too(tmp_path, monkeypatch):
+    """2026-11-30: fit_oracle_calibration loaded every cohort and filtered by
+    --scope AFTER the dedupe, so a refit on web_intent/v4 fitted v3 rows of the
+    same input. The fitter must hand its scope to the load, like the report."""
+    import scripts.consumer_enforcement_report as cer
+    import scripts.fit_oracle_calibration as fit
+
+    _, config = cer.thresholds_by_consumer()
+    base = {"consumer_id": "web_intent", "chosen": "no", "brain_choice": "no",
+            "confidence": 0.99, "shadow": True, "input_key": "same-input",
+            "engine": config.get("engine_id")}
+    db = _ledger(tmp_path, [
+        {**base, "criteria_version": "web_intent/v3", "outside_label": "yes",
+         "label_source": "outcome"},
+        {**base, "criteria_version": "web_intent/v4", "outside_label": "no",
+         "label_source": "outcome"},
+    ])
+    seen = []
+    monkeypatch.setattr(fit, "fit_all", lambda rows: seen.extend(rows) or {})
+    monkeypatch.setattr(cer, "BENCH_LEDGERS", ())
+    monkeypatch.syspath_prepend(str(Path(cer.__file__).parent))  # main imports _app_store
+    monkeypatch.setattr(sys, "argv", ["fit", "--db", db, "--dry-run",
+                                      "--scope", "web_intent=web_intent/v4"])
+    assert fit.main() == 0
+    wi = [r for r in seen if r["consumer_id"] == "web_intent"]
+    assert [r["criteria_version"] for r in wi] == ["web_intent/v4"]
