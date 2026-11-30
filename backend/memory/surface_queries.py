@@ -1420,16 +1420,25 @@ _label_rule: Any = None
 
 
 def _decision_label() -> Callable[..., Optional[bool]]:
-    """THE label of one decision row (scripts/calibrate_decision_threshold.decision_label - the rule the report and the
-    fit use), loaded once by path: the view never keeps a rule of its own (oracle.md 7.4)."""
+    """THE label of one decision row, exactly as the report scores it (consumer_enforcement_report.load_rows): first
+    `decision_label`, then the report's scoreable test for the tool_choice class role - a pick of a tool with no class
+    (browser_open, search, crawler_query...) has no class margin and is UNSCOREABLE, never wrong (oracle.md 5). The
+    view never keeps a rule of its own (oracle.md 7.4). (2026-11-30: with decision_label alone the view counted ~950
+    unscoreable browser/web picks as wrong and read the shortlist route at 65%.)"""
     global _label_rule
     if _label_rule is None:
-        import importlib.util  # noqa: PLC0415
-        path = Path(__file__).resolve().parents[2] / "scripts" / "calibrate_decision_threshold.py"
-        spec = importlib.util.spec_from_file_location("_iris_calibrate_decision_threshold", path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        _label_rule = mod.decision_label
+        # the report's own names, imported the way the report imports them (the repo root is on the backend's path)
+        from scripts.calibrate_decision_threshold import decision_label  # noqa: PLC0415
+        from scripts.consumer_enforcement_report import class_margin_confidence  # noqa: PLC0415
+
+        def _label(outcome: Any, payload: dict, d: dict) -> Optional[bool]:
+            ok = decision_label(outcome, payload, d)
+            if (ok is not None and str(d.get("consumer_id")) == "tool_choice"
+                    and d.get("label_source") == "action_class" and class_margin_confidence(d) is None):
+                return None
+            return ok
+
+        _label_rule = _label
     return _label_rule
 
 

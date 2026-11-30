@@ -584,6 +584,17 @@ Measured:
 | c13 end to end | shortlist 77.6 s; class decision 59.7 s |
 | Rows clearing the 0.30 margin | 1342 of 1361 labelled rows |
 
+**Live, 2026-11-30** (raw ledger rows `tc-decide-v9`, app store, newest 3000-row
+window 11-30 02:17-22:19; not the scoped report): route `class` 255 rows, 250 right /
+5 wrong; route `shortlist` 257 rows, 124 right / 16 wrong (88.6% of scored), 117
+UNSCOREABLE - the top pick was a tool with no class (`browser_open`, `search`,
+`browser_observe`, `browser_act`, `crawler_query`; 953 of 1025 "wrong" shortlist rows in
+the 8-day window). Half the decisions now take the shortlist (certification: 19 of
+1361) because the eval traffic since 11-27 is mostly web and browser work, where the
+unmapped-tool mass keeps the class margin under 0.30 - the role hands over, as
+designed. A reader that scores these rows with `decision_label` alone reads the
+shortlist at 65%: use the report's scoreable test too (`class_margin_confidence`).
+
 The forced top-1 stays off: it picked `list_directory` where the tool model's own
 pick was better. Web and browser menus are not yet measured (almost every stored
 decided row offered coding tools only); the unmapped-tool rule keeps them safe until

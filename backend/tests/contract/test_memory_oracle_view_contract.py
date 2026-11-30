@@ -328,6 +328,21 @@ def test_recent_rows_use_the_reports_own_label_rule(bench, client, gates, tmp_pa
     assert (c["rows"], c["right"], c["wrong"], c["unlabelled"], c["wrong_recent"]) == (1, 0, 0, 1, [])
 
 
+def test_a_tool_choice_pick_with_no_class_is_unscoreable_as_in_the_report(bench, client, gates, tmp_path):
+    """oracle.md 5: the action-class label cannot judge a pick of a tool with no class (browser_open, search...);
+    the report skips it (unscoreable_unmapped). The view used decision_label alone and counted ~950 such live rows
+    wrong - the shortlist route read 65% right (2026-11-30)."""
+    base = {"consumer_id": "tool_choice", "criteria_version": "tc-decide-v9", "route": "shortlist",
+            "label_source": "action_class", "confidence": 0.3, "outside_label": False,
+            "candidates": [{"name": "browser_open", "prob": 0.4}, {"name": "read_file", "prob": 0.35}]}
+    _ledger(tmp_path, gates, [("2026-11-30 10:00:00", None, "conv-1", {**base, "chosen": "browser_open"}),
+                              ("2026-11-30 10:01:00", None, "conv-1", {**base, "chosen": "read_file"})])
+    _write(bench, {}, {})
+    (c,) = _get(client)["tool_choice"]["recent"]["cohorts"]
+    assert (c["rows"], c["right"], c["wrong"], c["unlabelled"]) == (2, 0, 1, 1)   # only the classed pick is scored
+    assert [w["chosen"] for w in c["wrong_recent"]] == ["read_file"]
+
+
 def test_a_row_that_acted_counts_as_acted_whatever_its_shadow_flag(bench, client, gates, tmp_path):
     """web_intent (2026-11-30) writes route "enforced" with shadow True when it acted: the ROUTE says the answer
     was used, the flag only names the row's label reference."""
