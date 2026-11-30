@@ -219,9 +219,8 @@ const ORACLE_PLAIN={tool_choice:'picking the next tool',
   user_feedback:'reading what you meant',browser_next:'choosing where to click next',
   tool_approval:'knowing if a tool is safe to run unasked',web_intent:'knowing when to search the web',
   click_safety:'knowing if a click is safe',call_closing:'knowing a call was the last one',
-  event_family:'sorting what happened',event_type:'naming what happened',route_v2:'choosing to answer or to plan'};
-// event_type:<family> is one consumer per family: name the family
-const oracleWord=c=>{const [b,f]=String(c).split(':');return (ORACLE_PLAIN[b]||b.replace(/_/g,' '))+(f?' · '+((FAM[FAMI[f]]||{}).word||f):'')};
+  route_v2:'choosing to answer or to plan'};
+const oracleWord=c=>ORACLE_PLAIN[c]||String(c).replace(/_/g,' ');
 
 // ── Kyudo trust channel (nodes.source_channel): 4 system · 3 you · 2 verified · 1 outside · 0 untrusted;
 // null = legacy internal. The membrane carries it as texture (porous + pale when weak), never as glare.
@@ -387,7 +386,6 @@ function synthMemory(){
     ['user_feedback','shadow',165,.91,.054,.88],
     ['browser_next','shadow',126,.66,.08,.7],['tool_approval','shadow',1880,.56,.07,.75],
     ['web_intent','shadow',199,.49,.11,.55],['click_safety','shadow',92,.6,.09,.7],['call_closing','shadow',657,.6,.06,.8],
-    ['event_family','shadow',24,.6,.1,.6],['event_type','shadow',18,.6,.1,.6],
   ].map(([c,state,rows,auroc,ece,precision])=>({consumer:c,state,rows,auroc,ece,precision}));
   const famCounts={intent:1450,control:3920,problem:2610,knowledge:4380,feedback:610,delivery:2950,memory:2260,safety:140,environment:481};
   const mind=['your exact request','plan · step 3 of 5','turn_store.py · lines 40–120','the failing test output','what "the wing" means to you',
@@ -634,7 +632,7 @@ const STATE_RANK={enforced:2,sampled:1,shadow:0};
 // grouped by job (UX-PLAN 9.2), trusted first inside a job; up to MAXSEC sectors (16 hid 9 of 25 consumers)
 const MAXSEC=32;
 // interpret_web is web_intent's job (oracle.md 4.2; it was missing, so web_intent sorted last)
-const JOB_ORDER=['route','interpret_web','approve','guard','interpret','classify_event','judge_call'];
+const JOB_ORDER=['route','interpret_web','approve','guard','interpret','judge_call'];
 const jobRank=o=>{const i=JOB_ORDER.indexOf(o.job);return i<0?JOB_ORDER.length:i};
 // a bar row of a consumer no longer declared (the view marks it `retired`) is not drawn (oracle.md 1, open item)
 const ORC=M.oracle.filter(o=>!o.retired).sort((a,b)=>(jobRank(a)-jobRank(b))||(STATE_RANK[b.state]-STATE_RANK[a.state])||(b.rows-a.rows)).slice(0,MAXSEC);
@@ -3694,13 +3692,13 @@ function focusSector(sec){state.focusSec=sec;if(sec<0){clearAnno('focus');return
 // pooled (oracle.md 0): an acted cohort's "right" is decisions that worked, a parity cohort's is agreement with the
 // incumbent in shadow. Click a row: its cohorts and their latest wrong answers, and its sector on the ring.
 const ORC_GROUPS=[['tools','picking tools and routes',['tool_choice','route_v2']],['browser','the web and the browser',['web_intent','browser_next','click_safety']],
-  ['house','reading and sorting',['user_feedback','event_family','event_type']],['measure','measurement only',['call_closing','tool_approval']]];
+  ['house','reading you',['user_feedback']],['measure','measurement only',['call_closing','tool_approval']]];
 const orcList=document.createElement('div');orcList.id='orclist';$('hud').appendChild(orcList);
 let orcOpen=null;
 const pct=(a,n)=>n?Math.round(a/n*100)+'%':'-';
 function cohortLine(c){const n=c.right+c.wrong,parity=!c.acted&&!c.label_source;
   return `${c.acted?`<em>acted</em> (${esc(c.route)})`:parity?'shadow, beside the incumbent':'shadow'} · ${fmt(c.rows)} row${c.rows===1?'':'s'} · ${parity?'agrees':'right'} <em>${pct(c.right,n)}</em>${c.unlabelled?` · ${fmt(c.unlabelled)} unlabelled`:''}${c.latency_ms_p50!=null?` · ${Math.round(c.latency_ms_p50)} ms`:''}`}
-function orcRow(o,family){
+function orcRow(o){
   const a=o.acts||{mode:'watches'},rc=o.recent;
   const f=Math.round((a.fraction||0)*100);
   const head=a.mode==='samples'?`decides ${f}% of the time`:a.mode==='vetoes'?`may refuse ${f}% of the time`:(ACT_WORD[a.mode]||'watches');
@@ -3716,18 +3714,16 @@ function orcRow(o,family){
   let more='';
   if(orcOpen===o.consumer&&rc){more=`<div class="more">${rc.cohorts.map(c=>`<div class="co"><b>${esc(c.stamp||'no stamp')}</b> · ${esc(c.route||'no route')}${c.label_source?' · label '+esc(c.label_source):''}<br>${cohortLine(c)}
     ${c.wrong_recent.map(w=>`<div class="wr">${esc(String(w.chosen))} ${typeof w.reference==='boolean'?'<span>did not work</span>':`<span>instead of</span> ${esc(String(w.reference))}`} ·${esc(String(w.at||'').slice(5,16))}${w.session&&w.turn?` · <a data-turn="${esc(w.session)}:${esc(w.turn)}">its turn</a>`:''}</div>`).join('')}</div>`).join('')}</div>`}
-  return `<div class="row${orcOpen===o.consumer?' open':''}" data-c="${esc(o.consumer)}"><div class="nm">${esc(family?o.consumer.split(':')[1]:oracleWord(o.consumer))} <span class="md m-${a.mode}">${head}</span></div>
+  return `<div class="row${orcOpen===o.consumer?' open':''}" data-c="${esc(o.consumer)}"><div class="nm">${esc(oracleWord(o.consumer))} <span class="md m-${a.mode}">${head}</span></div>
     <div class="ln">${main}</div><div class="ln dim">${bar}</div>${warn}${more}</div>`}
 function renderOrcList(){
   const live=M.oracle.filter(o=>!o.retired),by=new Map(live.map(o=>[o.consumer,o]));const used=new Set();
   const win=live.find(o=>o.recent)?.recent?.window;
   let h=`<div class="hd">what the Oracle does · ${win?`last <em>${fmt(win.decisions)}</em> decisions, ${esc(String(win.from||'').slice(5,16))} to ${esc(String(win.to||'').slice(5,16))} (raw rows)`:live.length&&live.every(o=>o.recent===null)?'its recent decisions could not be read':''}</div>`;
   for(const [,word,ids] of ORC_GROUPS){const rows=[];
-    for(const id of ids){if(id==='event_type'){const fam=live.filter(o=>o.consumer.startsWith('event_type:'));fam.forEach(o=>used.add(o.consumer));
-        if(fam.length)rows.push(`<div class="fam">naming what happened · ${fam.length} families</div>`+fam.map(o=>orcRow(o,true)).join(''));continue}
-      const o=by.get(id);if(o){used.add(id);rows.push(orcRow(o,false))}}
+    for(const id of ids){const o=by.get(id);if(o){used.add(id);rows.push(orcRow(o))}}
     if(rows.length)h+=`<div class="gp">${word}</div>${rows.join('')}`}
-  const rest=live.filter(o=>!used.has(o.consumer));if(rest.length)h+=`<div class="gp">other</div>${rest.map(o=>orcRow(o,false)).join('')}`;
+  const rest=live.filter(o=>!used.has(o.consumer));if(rest.length)h+=`<div class="gp">other</div>${rest.map(o=>orcRow(o)).join('')}`;
   orcList.innerHTML=h}
 orcList.addEventListener('click',e=>{
   // an evaluation turn is not in this view (the snapshot leaves eval strands out): say so, do not fail silently

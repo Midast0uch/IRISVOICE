@@ -217,8 +217,8 @@ def _options(candidates: Any) -> List[dict]:
 
 
 def _job_of(decision: dict) -> Optional[str]:
-    """The consumer's Oracle job: the row's own, else the decision engine's table (event_type:<family> maps like
-    event_type). The ledger's whitelist does not carry "job", so the table is the usual source."""
+    """The consumer's Oracle job: the row's own, else the decision engine's table. The ledger's whitelist does not
+    carry "job", so the table is the usual source."""
     job = decision.get("job")
     if isinstance(job, str) and job:
         return job[:40]

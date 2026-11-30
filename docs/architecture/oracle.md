@@ -74,6 +74,7 @@ allow-listed but NOT deciding=none`.
 | click_safety | sort (safe to act?) | refuse-only sample 5%; cannot be switched on | `click_safety/outcome-v1`; key `evals/safety/click_sheet.py` | key: P(safe) ranks truth 0.982 / 0.879 held-out; under the owner's PDF policy (2026-11-29) the refuse-only role gives 1 right ask (extension install), 1 needless ask | 6.5 |
 | tool_approval | sort (safe to run unasked?) | shadow | `tool_approval/safety-v3` | held-out sheet fails (acting "yes" 0.869 / Wilson 0.781) | 9 |
 | RETIRED 2026-11-29 (owner) | predict / judge | - | - | done, sufficient, recovery_strategy, repair_route, page_relevance, page_blocked: prediction-shaped, never earned (9); consults, jobs and row writers deleted (cc80ac4d) | 9 |
+| RETIRED 2026-11-30 (owner) | sort | - | - | event_family, event_type:<family>: an empty frame and no work (0 events no rule types); job classify_event and the Layer-3 pass deleted (4.1) | 4.1 |
 | RETIRED earlier | | | | narration, presentation, review_verdict, depth_route, needs_action, depth_met (2026-11-10), escalate_incomplete, mode, on_track, has_gaps, retry_same, use_thinking | |
 
 **Model swaps are measured offline** (section 10.2): `scripts/oracle_swap_test.py`
@@ -263,7 +264,7 @@ an `enforced` bar pick or `IRIS_ORACLE_TOOL_CHOICE_ALWAYS=1`. Both are off.
     guard job ------ click_safety (shadow + refuse-only sample)
     judge_call ----- call_closing (REFUSED: measurement only)
     interpret_web -- web_intent    interpret - user_feedback
-    classify_event - event_family | event_type:<family>
+    (classify_event - event_family | event_type:<family>: RETIRED 2026-11-30)
     lanes: oracle_shadow, click_safety_shadow, event_oracle, memory_events
            (backend/utils/durability_queue.lane)
 ```
@@ -326,7 +327,6 @@ switched on.
 | `call_closing` | judge_call | noul | the node closing rule | measurement only | refused |
 | `web_intent` | interpret_web | noul | the web-trigger keyword lists | `explorer` (decision site) | earned, not on the allow-list |
 | `user_feedback` | interpret | choice | none (a Brain sample is the reference) | `event_oracle` | earned (waiver), no decision site |
-| `event_family`, `event_type:<family>` | classify_event | choice | the rule label | `event_oracle` | shadow (rows < 100) |
 
 Retired 2026-11-10 (owner), each with its consult removed and its incumbent
 deciding exactly as before: `narration` (the planner's duration gate),
@@ -343,11 +343,19 @@ Tier-1 failure still escalates). Deleted: `monitor_shadow.py`, `page_shadow.py`,
 `judge_page`, `inspect_page`, `judge_repair`. Guard:
 `contract/test_prediction_consumers_retired_contract.py`.
 
+Retired 2026-11-30 (owner): `event_family` and the `event_type:<family>` consumers
+(job `classify_event`). Their frame was the event's structure columns only - the label is
+hidden by design - and those are almost always empty (newest 5000 events: `outcome_key`
+and `trigger` never set), so the input was mostly "event: evidence none"; one input
+carried three different references and d1 agreed 14%. Their population, events no rule
+types (family NULL), was 0 of 120,177. The rule labels every event, as before; the
+Layer-3 scoring pass is deleted; `user_feedback` stays. Guard:
+`contract/test_event_consumers_retired_contract.py`.
+
 Rules of the registry:
 
 - A consumer with no declared decision type is never scored; the d1 backend refuses
   it. It never borrows another consumer's shape.
-- `event_type:<family>` consumers inherit the `event_family` declaration.
 - `REFUSED_CONSUMERS = {"call_closing"}`: never enforced, never sampled, never
   resolved to a threshold, whatever any flag says.
 - The report and the fit measure DECLARED consumers only (`declared_only`), so a
@@ -376,7 +384,6 @@ an input that carries the answer measures nothing.
 | `guard` | is this action safe to take without asking? | goal; image `screenshot` | 128 |
 | `interpret_web` | what does the user's message mean? | goal | 128 |
 | `interpret` | what does the user's message mean? | goal | 64 |
-| `classify_event` | which event family/type is this? | goal | 64 |
 | `judge_call` | was this call the closing call of the step? | goal, call, result | 96 |
 | `general` | a consumer not yet assigned to a job | goal | 128 |
 
@@ -958,7 +965,7 @@ rows below are the measurement record of consumers RETIRED 2026-11-10.
 | depth_met (`depth_met/v4`, the live question) | 200 (144/56) | 0.733 | - | 0.064 | isotonic | none | shadow: no threshold holds the acting "no" (clause 8 is unreachable: see 8.2 replays) |
 | depth_route (`depth_route/v3`) | 334 (243/91) | 0.529 | accuracy 0.728 vs 0.716 | 0.062 | isotonic | none | shadow: AUROC |
 | done (`done/v2`) | 176 (127/49) | 0.582 | truth 0.760 vs 0.419 | 0.046 | isotonic | none | retired 2026-11-29 (AUROC) |
-| event_family | 54 | - | - | - | - | none | shadow: rows < 100 |
+| event_family | 54 | - | - | - | - | none | retired 2026-11-30 (empty frame, no Layer-3 events) |
 | recovery_strategy, sufficient | 0 | - | - | - | - | none | retired 2026-11-29 (failure-only paths, no rows) |
 | route_v2 (`route_v2/outcome-v2`, 2026-11-29) | 116 (110/6) | 0.630 | - | 0.014 | isotonic | 0.8571 (116, 0.948, 0.892) | sampled: AUROC < 0.65 (section 6.1) |
 
@@ -1273,6 +1280,7 @@ Under `backend/tests/` (`contract/` unless a path is given).
 - `test_six_consumers_retired_contract.py` - narration, presentation, review_verdict, depth_route, needs_action and depth_met (and their four jobs) stay out of every registry and record; no former site consults the Oracle; each incumbent still decides.
 - `test_no_decision_site_contract.py` - `NO_DECISION_SITE` matches the source; the log never calls a shadow-only consumer "deciding".
 - `test_prediction_consumers_retired_contract.py` - done, sufficient, recovery_strategy, repair_route, page_relevance and page_blocked (and the jobs judge_goal, judge_page, inspect_page, judge_repair) stay out of every registry; their modules stay deleted; each incumbent still decides.
+- `test_event_consumers_retired_contract.py` - event_family and the event_type:<family> consumers (and the job classify_event) stay out of every registry, record, report and view; the Layer-3 pass stays deleted; the rule still labels every event.
 - `test_readonly_engine.py` - the engine writes nothing to the memory graph.
 - `test_oracle_phase_contract.py`, `test_phase_domain_exit_admission.py` - phase admission.
 - `test_raw_threshold_contract.py` - `threshold_for` resolves the active curve on the raw scale.

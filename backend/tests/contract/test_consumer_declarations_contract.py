@@ -135,11 +135,9 @@ def test_a_pre_req4_spec_is_upgraded():
     ))
 
 
-# ── AC13.5: a dynamic consumer inherits its family ──────────────────────────
-
-def test_event_type_inherits_its_family_declaration():
-    assert de.declared_type("event_type:memory") == "choice"
-    assert de.declared_type("event_type:anything_at_all") == "choice"
+# ── AC13.5 (the event_type:<family> inheritance) left with event_family,
+# retired 2026-11-30: test_event_consumers_retired_contract.py pins that no
+# event_type:<family> id has a declaration any more.
 
 
 # ── the job-routing surface (T1.8, T1.9, AC10.7) ────────────────────────────
@@ -166,7 +164,8 @@ def test_dead_job_assignments_are_removed_and_the_new_ones_added():
     #   repair_route_shadow.py)
     # - 6 done, sufficient, recovery_strategy, repair_route, page_relevance,
     #   page_blocked (owner retirement, 2026-11-29)
-    assert len(de.CONSUMER_JOBS) == 9
+    # - 1 event_family (owner retirement, 2026-11-30)
+    assert len(de.CONSUMER_JOBS) == 8
     assert "escalate_incomplete" not in de.CONSUMER_JOBS
     for cid in ("presentation", "narration", "review_verdict", "depth_route",
                 "needs_action", "depth_met", "done", "sufficient",
@@ -222,7 +221,9 @@ def test_oracle_jobs_gained_only_the_call_closing_job():
     # 8, not 12 (2026-11-29): `judge_goal`, `judge_page`, `inspect_page` and
     # `judge_repair` removed with their only consumers (owner retirement of
     # done, sufficient, page_relevance, page_blocked, repair_route).
-    assert len(de.ORACLE_JOBS) == 8
+    # 7, not 8 (2026-11-30): `classify_event` removed with event_family and the
+    # event_type:<family> consumers (owner retirement).
+    assert len(de.ORACLE_JOBS) == 7
     assert "judge_step" not in de.ORACLE_JOBS
     for job in ("shape", "judge_review", "judge_depth", "interpret_step",
                 "judge_goal", "judge_page", "inspect_page", "judge_repair"):

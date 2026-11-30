@@ -312,7 +312,7 @@ def oracle_summary() -> dict:
                           # what the runtime does with its answer NOW (state = what it EARNED; they can differ)
                           "acts": de.how_it_acts(cid),
                           # a bar row of a consumer that is no longer declared (oracle.md 4.1): the view hides it
-                          "retired": cid not in de.CONSUMER_DECLARATIONS and not cid.startswith("event_type:"),
+                          "retired": cid not in de.CONSUMER_DECLARATIONS,
                           "recent": (None if recent is None else
                                      {**recent["consumers"].get(cid, {"cohorts": []}),
                                       "window": recent["window"]}),

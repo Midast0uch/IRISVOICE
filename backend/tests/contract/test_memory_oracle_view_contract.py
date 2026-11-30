@@ -116,14 +116,16 @@ def test_a_passing_consumer_shows_nine_clauses_in_order_job_and_the_owner_switch
     assert _get(client)["tool_choice"]["owner_switch"] is True
 
 
-def test_the_jobs_of_event_type_and_unassigned_consumers(bench, client):
+def test_the_jobs_of_assigned_and_unassigned_consumers(bench, client):
     # (2026-11-10: the assigned-job example was needs_action/interpret_step,
     # retired with its job; click_safety/guard is an assigned consumer too.)
-    bars = {c: _bar("shadow", 5) for c in ("event_type:control", "mystery", "click_safety")}
+    # (2026-11-30: event_type:control/classify_event retired with its job;
+    # user_feedback/interpret replaces it as the example.)
+    bars = {c: _bar("shadow", 5) for c in ("user_feedback", "mystery", "click_safety")}
     _write(bench, bars, {})
     got = _get(client)
-    assert (got["event_type:control"]["job"], got["mystery"]["job"], got["click_safety"]["job"]) == \
-           ("classify_event", "general", "guard")
+    assert (got["user_feedback"]["job"], got["mystery"]["job"], got["click_safety"]["job"]) == \
+           ("interpret", "general", "guard")
 
 
 def test_a_failing_consumer_names_the_first_missing_clause_in_words(bench, client):
@@ -374,11 +376,11 @@ def test_an_unreadable_ledger_leaves_recent_empty_and_the_bar_still_answers(benc
 
 def test_a_consumer_no_longer_declared_is_marked_retired(bench, client, gates):
     """oracle.md 1 (open item): the view listed retired ids. A bar row of an undeclared consumer is marked
-    retired (the view hides it); an event_type:<family> inherits event_family's declaration."""
+    retired (the view hides it); an event_type:<family> is retired too since 2026-11-30."""
     _write(bench, {c: _bar("shadow", 5) for c in ("done", "event_type:control", "tool_choice")}, {})
     got = _get(client)
     assert (got["done"]["retired"], got["event_type:control"]["retired"], got["tool_choice"]["retired"]) == \
-           (True, False, False)
+           (True, True, False)
 
 
 # ── the curve and the history ──────────────────────────────────────────────────────────────────────
@@ -478,12 +480,13 @@ def test_a_row_without_a_distribution_has_no_options_and_the_row_job_wins(live):
     # tool_choice's own row carries only the menu size (candidates = a count, candidate_names = names without p)
     memory_live.oracle_decision({"consumer_id": "tool_choice", "route": "engine", "chosen": "x", "confidence": 0.9,
                                  "candidates": 12, "candidate_names": ["a", "b"]})
-    memory_live.oracle_decision({"consumer_id": "event_type:control", "route": "shadow", "chosen": "y",
+    # (2026-11-30: the second example was event_type:control/classify_event, retired; now click_safety/guard)
+    memory_live.oracle_decision({"consumer_id": "click_safety", "route": "shadow", "chosen": "y",
                                  "confidence": 0.5, "candidates": [{"name": "y"}, {"prob": 0.2}, "z", {"name": "w", "prob": 0.4}]})
     memory_live.oracle_decision({"consumer_id": "mystery", "job": "row_job", "route": "shadow", "chosen": "y"})
     a, b, c = _decisions(live)
     assert a["options"] == [] and a["job"] == "route"
-    assert b["options"] == [{"name": "w", "p": 0.4}] and b["job"] == "classify_event"
+    assert b["options"] == [{"name": "w", "p": 0.4}] and b["job"] == "guard"
     assert c["job"] == "row_job"
 
 

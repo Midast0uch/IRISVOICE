@@ -195,14 +195,14 @@ def class_margin_confidence(d: Dict[str, Any]) -> Optional[float]:
 
 
 def declared_only(rows: List[Dict[str, Any]], skipped: Dict[str, int]) -> List[Dict[str, Any]]:
-    """Only a DECLARED consumer's rows (an event_type:<family> inherits
-    event_family). A RETIRED consumer's old rows stay in the ledger and must
-    never write a bar record or a calibration entry again (escalate_incomplete
-    reappeared on 2026-11-09). Dropped rows are counted under ``undeclared``."""
+    """Only a DECLARED consumer's rows. A RETIRED consumer's old rows stay in
+    the ledger and must never write a bar record or a calibration entry again
+    (escalate_incomplete reappeared on 2026-11-09; event_family and the
+    event_type:<family> consumers retired 2026-11-30). Dropped rows are counted
+    under ``undeclared``."""
     from backend.agent.decision_engine import CONSUMER_DECLARATIONS
 
-    kept = [r for r in rows if r["consumer_id"] in CONSUMER_DECLARATIONS
-            or str(r["consumer_id"]).startswith("event_type:")]
+    kept = [r for r in rows if r["consumer_id"] in CONSUMER_DECLARATIONS]
     skipped["undeclared"] = len(rows) - len(kept)
     return kept
 

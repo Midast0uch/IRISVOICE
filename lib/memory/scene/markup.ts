@@ -99,7 +99,6 @@ export const MEMORY_CSS = String.raw`
 .iris-memory #orclist.on{opacity:1;visibility:visible}
 .iris-memory #orclist em{font-style:normal;color:var(--ink)}.iris-memory #orclist .hd{color:var(--faint);margin-bottom:8px}
 .iris-memory #orclist .gp{margin:10px 0 3px;font-size:9px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
-.iris-memory #orclist .fam{margin:4px 0 0 2px;color:var(--faint)}
 .iris-memory #orclist .row{padding:5px 8px;border-left:2px solid transparent;cursor:pointer;border-radius:3px}
 .iris-memory #orclist .row:hover{background:rgba(127,232,255,.05)}.iris-memory #orclist .row.open{border-left-color:var(--brand);background:rgba(2,6,10,.6)}
 .iris-memory #orclist .nm{color:#cfe3ee;font-size:11px}.iris-memory #orclist .md{display:block;font-size:9.5px;color:var(--faint)}

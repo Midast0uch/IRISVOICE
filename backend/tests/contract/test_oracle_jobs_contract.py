@@ -20,8 +20,8 @@ def test_every_declared_consumer_has_a_job():
     unassigned = [c for c in de.CONSUMERS if de.oracle_job(c).name == "general"]
     assert not unassigned, f"consumers with no job (no input recipe): {unassigned}"
     # (depth_route left this list 2026-11-10: retired)
-    for c in ("click_safety", "user_feedback", "event_family", "event_type:memory",
-              "call_closing"):
+    # (event_family / event_type:memory left this list 2026-11-30: retired)
+    for c in ("click_safety", "user_feedback", "call_closing"):
         assert de.oracle_job(c).name != "general", c
 
 
@@ -88,7 +88,7 @@ def test_every_declared_field_is_on_the_state_no_reference_field_is():
     """AC3.2/AC3.3/AC3.5: per job, the state carries exactly the declared
     fields in the declared order, and NO job declares a reference field - a
     row whose input carries its own answer measures nothing (oracle.md S19)."""
-    for cid in (*de.CONSUMERS, "event_type:memory"):
+    for cid in de.CONSUMERS:   # (event_type:memory left 2026-11-30: retired)
         job = de.oracle_job(cid)
         state = de.job_input(cid, {})
         assert state.fields == tuple(job.fields), (cid, state.fields)

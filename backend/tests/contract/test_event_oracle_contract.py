@@ -1,4 +1,4 @@
-"""Contract: the Oracle shadow consumers for events rules cannot type
+"""Contract: the Oracle's `user_feedback` shadow consumer
 (docs/Design/EVENT_TAXONOMY.md section 6, build step 3).
 
   * every user message -> exactly ONE `user_feedback` shadow row and, unless the label
@@ -7,10 +7,10 @@
   * the answer path is not delayed by a blocked Oracle or Brain (the work is on lanes);
   * the Brain reference sample rate is honored, and a low-probability decision always
     gets the Brain;
-  * a Layer-3 event (family NULL) gets an `event_family` (+ `event_type:<family>`)
-    shadow row; a SAMPLED rule-labeled event gets rows whose reference is the rule's
-    family/label, and its frame never shows the label;
-  * the consumers are in the consumer registry and in the bar report.
+  * the consumer is in the consumer registry and in the bar report.
+
+`event_family` / `event_type:<family>` and their Layer-3 pass were RETIRED 2026-11-30
+(owner); their tests left with them. Guard: test_event_consumers_retired_contract.py.
 
 STUBS (said plainly): the decision ENGINE and the Brain are fakes - the engine is not
 under test. The lanes, the real emit_event writer, the real memory_events schema, the
@@ -69,8 +69,8 @@ class _Brain:
 
 
 def _settle():
-    """Drain both lanes in dependency order (event_oracle jobs hand writes and passes to
-    memory_events, which hands scoring back to event_oracle)."""
+    """Drain both lanes in dependency order (event_oracle jobs hand writes to
+    memory_events)."""
     for _ in range(2):
         assert lane("event_oracle").flush(10.0)
         assert lane("memory_events").flush(10.0)
@@ -80,9 +80,7 @@ def _settle():
 def _isolated(monkeypatch):
     saved = dict(CONSUMER_TASKS)
     monkeypatch.setenv(eo.BRAIN_RATE_ENV, "0")
-    monkeypatch.setenv(eo.RULE_SAMPLE_ENV, "0")
     monkeypatch.setattr(eo, "_GATES", {})
-    monkeypatch.setattr(eo, "_PASS_STATE", {"watermark": 0.0, "last_pass": 0.0})
     # The chain append (Immortus FFI) is not under test: a no-op keeps the run local.
     monkeypatch.setattr(me, "_append_event", lambda *a, **k: None)
     rows = []
@@ -318,117 +316,21 @@ def test_a_low_probability_decision_always_gets_the_brain(monkeypatch):
     assert len(brain.prompts) == 9
 
 
-# ── 4. Layer-3 events and calibration samples ──────────────────────────────
+# ── 4. registry and bar report ─────────────────────────────────────────────
 
-def _layer3(conn):
-    return me.emit_event(conn, label="MYSTERY_SIGNAL", evidence="none", thread_id="t",
-                         trigger="wall", action_signature="browser_open:https://x.test", chain=False)
-
-
-def test_a_layer3_event_gets_an_event_family_shadow_row(conn, _isolated, monkeypatch):
-    engine = _Engine({"event_family": ("environment", 0.8)})
-    monkeypatch.setattr(eo, "ENGINE", engine)
-    assert _layer3(conn)
-    assert ea.unknown_event_counts().get("MYSTERY_SIGNAL")
-    assert eo.schedule_pass(conn, None, force=True)
-    _settle()
-    fam = [r for r in _isolated if r["consumer_id"] == "event_family"]
-    assert len(fam) == 1 and fam[0]["chosen"] == "environment" and fam[0]["shadow"] is True
-    # the second stage runs on the family the Oracle picked, over that family's labels
-    (_c, options, _g), = engine.by("event_type:environment")
-    assert options == [n for n, s in ea.registered_labels().items() if s.family == "environment"]
-
-
-def test_a_layer3_brain_sample_is_the_reference(conn, _isolated, monkeypatch):
-    monkeypatch.setenv(eo.BRAIN_RATE_ENV, "1")
-    monkeypatch.setattr(eo, "ENGINE", _Engine({"event_family": ("environment", 0.8),
-                                               "event_type:safety": ("PERMISSION_DENIED", 0.7)}))
-    _layer3(conn)
-    eo.schedule_pass(conn, _Brain("safety"), force=True)
-    _settle()
-    by = {r["consumer_id"]: r for r in _isolated}
-    assert by["event_family"]["brain_choice"] == "safety"
-    assert "event_type:safety" in by  # the label stage follows the Brain's family
-
-
-def test_a_sampled_rule_event_is_a_free_exact_calibration_row(conn, _isolated, monkeypatch):
-    monkeypatch.setenv(eo.RULE_SAMPLE_ENV, "1")
-    engine = _Engine({"event_family": ("problem", 0.9), "event_type:problem": ("FIX", 0.6)})
-    monkeypatch.setattr(eo, "ENGINE", engine)
-    me.emit_event(conn, label="BUG", evidence="none", thread_id="t", trigger="wall", chain=False)
-    brain = _Brain("none")
-    eo.schedule_pass(conn, brain, force=True)
-    _settle()
-    by = {r["consumer_id"]: r for r in _isolated}
-    assert by["event_family"]["brain_choice"] == "problem"          # the rule's family
-    assert by["event_type:problem"]["brain_choice"] == "BUG"        # the rule's label
-    assert by["event_type:problem"]["chosen"] == "FIX"              # the Oracle can disagree
-    assert brain.prompts == []                                      # the rule is the reference
-    # calibration honesty: the label (and what the registry derives from it) is hidden
-    for _cid, _opts, goal in engine.calls:
-        assert "BUG" not in goal and "sets_back" not in goal
-
-
-def test_an_unsampled_rule_event_and_an_oracle_event_are_not_rescored(conn, _isolated, monkeypatch):
-    monkeypatch.setattr(eo, "ENGINE", _Engine())  # RULE_SAMPLE 0 from the fixture
-    me.emit_event(conn, label="BUG", evidence="none", thread_id="t", chain=False)
-    me.emit_event(conn, label="CORRECTION", evidence="user", thread_id="t",
-                  label_source="oracle", label_confidence=0.8, chain=False)
-    eo.schedule_pass(conn, None, force=True)
-    _settle()
-    assert [r for r in _isolated if r["consumer_id"].startswith("event_")] == []
-
-
-def test_a_pass_does_not_rescore_events_it_has_seen(conn, _isolated, monkeypatch):
-    monkeypatch.setattr(eo, "ENGINE", _Engine())
-    _layer3(conn)
-    eo.schedule_pass(conn, None, force=True)
-    _settle()
-    n = len(_isolated)
-    assert n >= 1
-    eo.schedule_pass(conn, None, force=True)
-    _settle()
-    assert len(_isolated) == n
-
-
-def test_the_pass_is_throttled(conn):
-    assert eo.schedule_pass(conn, None) is True
-    assert eo.schedule_pass(conn, None) is False
-    _settle()
-
-
-# ── 5. registry and bar report ─────────────────────────────────────────────
-
-def test_the_family_menu_is_the_closed_alphabet():
-    assert set(eo.FAMILY_ORDER) == set(ea.FAMILIES) and len(eo.FAMILY_ORDER) == len(ea.FAMILIES)
+def test_the_user_labels_are_registered_event_labels():
     assert set(eo.USER_LABELS.values()) <= set(ea.registered_labels())
 
 
-def test_the_consumers_are_in_the_consumer_registry():
-    ids = eo.register_consumers()
-    assert eo.USER_FEEDBACK in ids and eo.EVENT_FAMILY in ids
-    assert {f"event_type:{f}" for f in ea.FAMILIES} <= set(ids)
+def test_the_consumer_is_in_the_consumer_registry():
+    assert eo.register_consumers() == [eo.USER_FEEDBACK]
     assert get_consumer_spec("user_feedback").labels == eo.USER_OPTIONS
-    assert set(get_consumer_spec("event_family").labels) == set(ea.FAMILIES)
-    for fam in ea.FAMILIES:
-        assert list(get_consumer_spec(f"event_type:{fam}").labels) == eo.family_labels(fam)
     spec = get_consumer_spec("user_feedback")
     eo.register_consumers()
     assert get_consumer_spec("user_feedback") is spec  # idempotent
 
 
-def test_a_new_label_in_a_family_refreshes_that_families_menu():
-    eo.register_consumers()
-    before = get_consumer_spec("event_type:environment").labels
-    ea.register_event_label("TEST_ONLY_ENV_LABEL", "environment", "neutral", "world", "t")
-    try:
-        eo.register_consumers()
-        assert get_consumer_spec("event_type:environment").labels == before + ("TEST_ONLY_ENV_LABEL",)
-    finally:
-        ea._LABELS.pop("TEST_ONLY_ENV_LABEL", None)
-
-
-def test_the_bar_report_lists_all_three_consumers(conn, tmp_path, monkeypatch):
+def test_the_bar_report_lists_the_user_feedback_consumer(conn, tmp_path, monkeypatch):
     """Rows travel the real kernel sink (`_shadow_row_sink`) into a ledger shaped like
     system_events, then the real report loader and report builder read them."""
     from backend.agent.agent_kernel import AgentKernel
@@ -443,26 +345,9 @@ def test_the_bar_report_lists_all_three_consumers(conn, tmp_path, monkeypatch):
     eo.set_row_sink(kernel._shadow_row_sink)
 
     monkeypatch.setenv(eo.BRAIN_RATE_ENV, "1")
-    monkeypatch.setenv(eo.RULE_SAMPLE_ENV, "1")
-    monkeypatch.setattr(eo, "ENGINE", _Engine({"user_feedback": ("correction", 0.9),
-                                               "event_family": ("problem", 0.9),
-                                               "event_type:problem": ("BUG", 0.9)}))
+    monkeypatch.setattr(eo, "ENGINE", _Engine({"user_feedback": ("correction", 0.9)}))
     eo.observe_user_message(_owner(conn, brain=_Brain("correction")), "that is wrong", thread_id="t")
-    # One writer per connection: production writes every event from the
-    # memory_events lane. Writing from this thread while that lane still writes
-    # was concurrent use of ONE sqlite connection ("bad parameter or other API
-    # misuse" in combined runs) - settle first, then write.
     _settle()
-    me.emit_event(conn, label="BUG", evidence="none", thread_id="t", chain=False)
-    eo.schedule_pass(conn, None, force=True)
-    _settle()
-    # The pass hands scoring across two lanes; in a busy test process one more
-    # hop can still be in flight after _settle. Wait (bounded) for the rows the
-    # assertions below need - the contract is "eventually, on a lane".
-    for _ in range(20):
-        if {"event_family", "event_type:problem"} <= {m.get("consumer") for m in ledger}:
-            break
-        _settle()
 
     db = tmp_path / "ledger.db"
     c = sqlite3.connect(str(db))
@@ -477,6 +362,6 @@ def test_the_bar_report_lists_all_three_consumers(conn, tmp_path, monkeypatch):
     rows, skipped = load_rows(str(db))
     assert skipped["no_label"] == 0 and skipped["no_confidence"] == 0
     rep = build_report(measure(rows, {}), skipped, {"backend_id": "t", "candidate_cap": 6, "calibrated_cap": 6})
-    assert {"user_feedback", "event_family", "event_type:problem"} <= set(rep["consumers"])
+    assert "user_feedback" in set(rep["consumers"])
     assert rep["consumers"]["user_feedback"]["rows"] == 1
     assert rep["flipped"] == []  # shadow: nothing here is enforced

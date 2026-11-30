@@ -1,16 +1,16 @@
-"""Oracle shadow consumers for events rules cannot type (docs/Design/EVENT_TAXONOMY.md section 6).
+"""The Oracle's ``user_feedback`` consumer (docs/Design/EVENT_TAXONOMY.md section 6).
 
-Three consumers, all SHADOW (CLAUDE.md "THE ORACLE EARNS ITS JOBS": nothing here
-changes a decision; no enforced mode exists):
+SHADOW (CLAUDE.md "THE ORACLE EARNS ITS JOBS": nothing here changes a decision; no
+enforced mode exists):
 
   ``user_feedback``      every USER MESSAGE: confirmation | correction | preference |
                          refinement | new_request | none. The previous assistant turn
                          is part of the frame (a correction is relative to what the
                          agent said). The Oracle label becomes a ``memory_events`` row.
-  ``event_family``       the 9 alphabet families, for Layer-3 events (family NULL) and
-                         for a sample of rule-labeled events (the rule's family is the
-                         exact reference label - free).
-  ``event_type:<family>`` the registered labels of one family, same two populations.
+
+``event_family`` and ``event_type:<family>`` (events rules cannot type) were RETIRED
+2026-11-30 (owner): their frame was almost always empty and no such event ever
+occurred (0 of 120,177). Guard: contract/test_event_consumers_retired_contract.py.
 
 Every decision writes ONE shadow row through the installed sink (the kernel installs
 its ledger sink, like ``click_safety_shadow``). The Brain labels a bounded SAMPLE as the
@@ -19,23 +19,13 @@ on the light path (``infer``: the router chokepoint; a lane thread is BACKGROUND
 the call is gated, never privileged). Scoring runs on the ``event_oracle`` lane and the
 event write on the ``memory_events`` lane (one writer per resource): never on the answer
 path, so a stalled Oracle or Brain costs the reply nothing.
-
-Calibration honesty: the frame for an EVENT never carries the label or the fields the
-registry derives from it (actor, valence). A rule-labeled calibration row would
-otherwise be answered by reading the label, and precision measured that way would not
-transfer to the unlabeled Layer-3 events the consumer exists for.
-
-Layer-3 events are scored by a bounded pass over rows newer than a process-local
-watermark (events written since this process started; a restart never rescores).
 """
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import re
 import threading
-import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger("event_oracle")
@@ -64,25 +54,18 @@ USER_INSTRUCTION = (
     "'none' when it is standalone chatter that fits none of these."
 )
 
-EVENT_FAMILY = "event_family"
-# The alphabet's families in the taxonomy's order (a frozenset has none; the menu
-# needs a stable order). A test pins this tuple to event_alphabet.FAMILIES.
-FAMILY_ORDER = (
-    "intent", "control", "problem", "knowledge", "feedback",
-    "delivery", "memory", "safety", "environment",
-)
-FAMILY_INSTRUCTION = "Which family of events does this event belong to?"
-TYPE_INSTRUCTION = "Which label names this event within its family?"
+# event_family and event_type:<family> RETIRED 2026-11-30 (owner): their input was
+# structure columns that are almost always empty ("event: evidence none"; one input
+# carried three different references) and their population - events no rule types -
+# was 0 of 120,177 events. The rule labels every event; nothing replaces them.
+# Guard: contract/test_event_consumers_retired_contract.py.
 
 # Defaults; each is read from the environment on every use so it stays configurable.
 BRAIN_RATE_ENV, BRAIN_RATE_DEFAULT = "IRIS_EVENT_ORACLE_BRAIN_RATE", 1.0 / 3.0
 LOW_CONF_ENV, LOW_CONF_DEFAULT = "IRIS_EVENT_ORACLE_LOW_CONF", 0.5
-RULE_SAMPLE_ENV, RULE_SAMPLE_DEFAULT = "IRIS_EVENT_ORACLE_RULE_SAMPLE", 0.1
 
 _PREV_HALF = 200      # chars kept from each end of the previous assistant message
 _TEXT_MAX = 400       # chars of the user message the frame carries
-PASS_LIMIT = 50       # events one pass reads
-PASS_MIN_INTERVAL_S = 20.0
 
 # Sentinel: adopt the module-level engine singleton. ``ENGINE = None`` means NO ENGINE -
 # never "resolve the singleton", or a shadow scorer would silently load the model on
@@ -161,41 +144,10 @@ def _resolve_engine() -> Any:
 
 # ── consumer registration ───────────────────────────────────────────────────
 
-def type_consumer_id(family: str) -> str:
-    return f"event_type:{family}"
-
-
-def family_labels(family: str) -> List[str]:
-    """The registered labels of one family (Layer 2), in registration order."""
-    from backend.memory import event_alphabet as ea
-
-    return [name for name, spec in ea.registered_labels().items() if spec.family == family]
-
-
-def family_criteria(family: str) -> Dict[str, str]:
-    """``name -> description`` for one family's labels (REQ-4 AC4.2).
-
-    The criteria belong to the FAMILY's decision point, which is what an
-    ``event_type:<family>`` consumer inherits (AC13.5)."""
-    from backend.memory import event_alphabet as ea
-
-    return {
-        name: (getattr(spec, "description", "") or name)
-        for name, spec in ea.registered_labels().items()
-        if getattr(spec, "family", None) == family
-    }
-
-
-def _register(consumer_id: str, instruction: str, labels: Sequence[str],
-              criteria: Optional[Dict[str, str]] = None) -> None:
-    """Register fixed-label criteria; replace when the label set moved (a Layer-2 data
-    edit adds a label to a family), when the instruction moved, or when the spec
-    predates REQ-4 (AC13.4). Registering is not enforcing.
-
-    REQ-4: the DECISION TYPE comes from the declaration table
-    (`register_declared`). An ``event_type:<family>`` consumer INHERITS its
-    family's declaration and criteria (AC13.5), so it is never untyped; the
-    ``criteria`` argument carries that family's label descriptions."""
+def _register(consumer_id: str, instruction: str, labels: Sequence[str]) -> None:
+    """Register fixed-label criteria; replace when the label set or the instruction
+    moved, or when the spec predates REQ-4 (AC13.4). Registering is not enforcing.
+    REQ-4: the DECISION TYPE comes from the declaration table (`register_declared`)."""
     from backend.agent.decision_engine import (
         get_consumer_spec,
         needs_upgrade,
@@ -206,22 +158,13 @@ def _register(consumer_id: str, instruction: str, labels: Sequence[str],
     spec = get_consumer_spec(consumer_id)
     if (needs_upgrade(spec) or spec.labels != labels
             or spec.instruction != instruction):
-        register_declared(consumer_id, instruction, labels, criteria=criteria)
+        register_declared(consumer_id, instruction, labels)
 
 
 def register_consumers() -> List[str]:
-    """Register ``user_feedback``, ``event_family`` and one ``event_type:<family>`` per
-    family. Idempotent. Returns the consumer ids."""
+    """Register ``user_feedback``. Idempotent. Returns the consumer ids."""
     _register(USER_FEEDBACK, USER_INSTRUCTION, USER_OPTIONS)
-    _register(EVENT_FAMILY, FAMILY_INSTRUCTION, FAMILY_ORDER)
-    ids = [USER_FEEDBACK, EVENT_FAMILY]
-    for fam in FAMILY_ORDER:
-        # AC13.5: a dynamic consumer inherits its family's TYPE (from the
-        # declaration table via `event_family`) and this family's criteria.
-        _register(type_consumer_id(fam), TYPE_INSTRUCTION, family_labels(fam),
-                  criteria=family_criteria(fam))
-        ids.append(type_consumer_id(fam))
-    return ids
+    return [USER_FEEDBACK]
 
 
 # ── the Brain reference label ───────────────────────────────────────────────
@@ -441,8 +384,6 @@ def observe_user_message(
             "event_oracle:user_feedback", run_user_feedback, text, prev,
             brain=brain, write_event=_write_event, from_voice=from_voice,
         )
-        if conn is not None:
-            schedule_pass(conn, brain)
         return bool(queued)
     except Exception as e:  # noqa: BLE001
         logger.debug("[event_oracle] observe skipped: %r", e)
@@ -469,131 +410,3 @@ def _emit(conn: Any, mi: Any, thread_id: Optional[str], episode_id: Optional[str
         pass
     emit_event(conn, thread_id=thread_id, episode_id=episode_id,
                sigma_from=coords, sigma_to=coords, **kw)
-
-
-# ── 2. event_family / event_type:<family>: events rules cannot type ─────────
-
-_PASS_STATE: Dict[str, float] = {"watermark": time.time(), "last_pass": 0.0}
-_PASS_LOCK = threading.Lock()
-
-_EVENT_COLS = ("event_id, ts, family, label, label_source, evidence, cause_key, outcome_key, "
-               "trigger, exec_domain, topic_domain, action_signature")
-
-
-def _rule_sampled(event_id: str) -> bool:
-    """Stable per event (a hash, not a counter): the same event is in or out on every
-    pass and on every process."""
-    rate = _env_float(RULE_SAMPLE_ENV, RULE_SAMPLE_DEFAULT)
-    return int(hashlib.sha1(event_id.encode("utf-8")).hexdigest()[:8], 16) / 2**32 < rate
-
-
-def _event_frame(ev: Dict[str, Any]) -> str:
-    """Structure only: never the label, actor or valence (see the module docstring)."""
-    parts = [f"evidence {ev.get('evidence')}"]
-    for key in ("cause_key", "outcome_key", "trigger", "exec_domain", "topic_domain"):
-        if ev.get(key):
-            parts.append(f"{key.replace('_', ' ')} {ev[key]}")
-    if ev.get("action_signature"):
-        parts.append(f"action {str(ev['action_signature'])[:120]}")
-    return "event: " + "; ".join(parts)
-
-
-def _event_prompt(frame: str, options: Sequence[str], descriptions: Dict[str, str], what: str) -> str:
-    menu = "\n".join(f"{o} = {descriptions.get(o, '')}".rstrip(" =") for o in options)
-    return f"{frame}\n\nWhich {what} is this event?\n{menu}\n\nAnswer with exactly one word: " + ", ".join(options) + "."
-
-
-def score_event(ev: Dict[str, Any], brain: Optional[Callable[[str], str]] = None) -> int:
-    """Score ONE event with ``event_family`` and then ``event_type:<family>``; one
-    shadow row per decision. A rule-labeled event (family set) carries its rule family
-    and label as the free, exact reference. A Layer-3 event (family None) gets the Brain
-    reference on a sample or when the Oracle is unsure. Blocking: run on the
-    ``event_oracle`` lane. Returns the rows emitted. Never raises."""
-    rows = 0
-    try:
-        from backend.memory import event_alphabet as ea
-
-        register_consumers()
-        frame = _event_frame(ev)
-        rule_family = ev.get("family") if ev.get("family") in ea.FAMILIES else None
-
-        fam_ds = _decide(EVENT_FAMILY, FAMILY_ORDER, frame, FAMILY_INSTRUCTION)
-        fam_ref = rule_family
-        if fam_ds is not None:
-            if rule_family is None and (
-                    _brain_sampled(EVENT_FAMILY)
-                    or float(fam_ds.confidence) < _env_float(LOW_CONF_ENV, LOW_CONF_DEFAULT)):
-                fam_descr = {f: ", ".join(family_labels(f)[:4]) for f in FAMILY_ORDER}
-                fam_ref = _brain_label(
-                    brain, _event_prompt(frame, FAMILY_ORDER, fam_descr, "family"), FAMILY_ORDER)
-            emit_row(_row(EVENT_FAMILY, fam_ds, fam_ref, frame))
-            rows += 1
-
-        family = fam_ref or (fam_ds.chosen if fam_ds is not None else None)
-        labels = family_labels(family) if family in ea.FAMILIES else []
-        if labels:
-            type_id = type_consumer_id(family)
-            type_ds = _decide(type_id, labels, frame, TYPE_INSTRUCTION)
-            if type_ds is not None:
-                type_ref = None
-                if rule_family is not None:
-                    type_ref = ev.get("label") if ev.get("label") in labels else None
-                elif fam_ref is not None and (
-                        _brain_sampled(type_id)
-                        or float(type_ds.confidence) < _env_float(LOW_CONF_ENV, LOW_CONF_DEFAULT)):
-                    descr = {n: s.description for n, s in ea.registered_labels().items()}
-                    type_ref = _brain_label(
-                        brain, _event_prompt(frame, labels, descr, "label"), labels)
-                emit_row(_row(type_id, type_ds, type_ref, frame))
-                rows += 1
-    except Exception as e:  # noqa: BLE001 - a shadow never raises
-        logger.warning("[event_oracle] score_event failed: %r", e)
-    return rows
-
-
-def _collect_pending(conn: Any, brain: Optional[Callable[[str], str]]) -> int:
-    """The ``memory_events`` lane job (the connection's single writer reads too): pick
-    the events newer than the watermark that need scoring, queue one scoring job each.
-    Layer-3 events (family NULL) always; rule-labeled events only when sampled."""
-    from backend.utils.durability_queue import lane
-
-    with _PASS_LOCK:
-        watermark = _PASS_STATE["watermark"]
-    try:
-        fetched = conn.execute(
-            f"SELECT {_EVENT_COLS} FROM memory_events WHERE ts > ? ORDER BY ts LIMIT ?",
-            (watermark, PASS_LIMIT),
-        ).fetchall()
-    except Exception as e:  # noqa: BLE001 - no table / locked: next pass
-        logger.debug("[event_oracle] pending read skipped: %r", e)
-        return 0
-    if not fetched:
-        return 0
-    names = [c.strip() for c in _EVENT_COLS.split(",")]
-    queued = 0
-    for r in fetched:
-        ev = dict(zip(names, tuple(r)))
-        if ev["family"] is None or (ev["label_source"] == "rule" and _rule_sampled(ev["event_id"])):
-            if lane("event_oracle").submit("event_oracle:event", score_event, ev, brain):
-                queued += 1
-    with _PASS_LOCK:
-        _PASS_STATE["watermark"] = max(_PASS_STATE["watermark"], float(fetched[-1][1]))
-    return queued
-
-
-def schedule_pass(conn: Any, brain: Optional[Callable[[str], str]] = None, *,
-                  force: bool = False) -> bool:
-    """Queue one bounded pass over new events on the ``memory_events`` lane, at most
-    once per ``PASS_MIN_INTERVAL_S`` (``force`` skips the throttle). Never blocks."""
-    try:
-        from backend.utils.durability_queue import lane
-
-        now = time.monotonic()
-        with _PASS_LOCK:
-            if not force and now - _PASS_STATE["last_pass"] < PASS_MIN_INTERVAL_S:
-                return False
-            _PASS_STATE["last_pass"] = now
-        return bool(lane("memory_events").submit("event_oracle:pass", _collect_pending, conn, brain))
-    except Exception as e:  # noqa: BLE001
-        logger.debug("[event_oracle] pass submit skipped: %r", e)
-        return False

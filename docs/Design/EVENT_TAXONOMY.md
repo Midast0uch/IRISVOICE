@@ -101,9 +101,11 @@ Links on every event (the hyperedge view): episode, case (problem arc), claim (k
 - Rules label most events at existing chokepoints (DER finalize, verifier, envelope, click gate,
   ask_user/permission, research cross-check, dependency edits, recall/aperture paths). Rule labels
   carry `label_source=rule` and are exact calibration rows.
-- The Oracle, SHADOW first: `event_family` (9 options), `event_type:<family>`, and `user_feedback`
-  (confirmation | correction | preference | refinement | new_request | none) on every user message
-  - the events rules cannot type. The Brain labels a sample as reference until the bar.
+- The Oracle, SHADOW first: `user_feedback` (confirmation | correction | preference | refinement |
+  new_request | none) on every user message. The Brain labels a sample as reference until the bar.
+  `event_family` / `event_type:<family>` were RETIRED 2026-11-30 (owner): their frame (structure
+  columns, label hidden) was almost always empty and no event ever reached Layer 3 (0 of 120,177);
+  see docs/architecture/oracle.md 4.1.
 - Layer 3 collects the rest; repeated unknowns are proposed as labels (data edit after review).
 
 ## 7. The record
@@ -128,7 +130,7 @@ recall attribution coverage (delivered recalls with a known use/outcome).
 1. Alphabet as code (closed enums + size-pinning tests) + `memory_events` + registry + Layer 3;
    Wave E labels migrated into the `problem` family.
 2. Rule emitters per family at the existing chokepoints.
-3. Oracle shadow consumers (`event_family`, `event_type:*`, `user_feedback`).
+3. Oracle shadow consumers (`user_feedback`; `event_family` / `event_type:*` retired 2026-11-30).
 4. Trajectory exporter + curation report (section 8).
 Then the joint program in `.mcm/GOALS.md` 7a: Wormhole (Stage A) + Aperture (B) + NodeChains (C) +
 CLM live view, which all read this stream.

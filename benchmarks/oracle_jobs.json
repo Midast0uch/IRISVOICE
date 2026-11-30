@@ -22,13 +22,6 @@
       "labels": 3,
       "p50_ms": 267.1,
       "max_ms": 272.1
-    },
-    "classify_event": {
-      "consumer": "event_family",
-      "budget_ids": 64,
-      "labels": 4,
-      "p50_ms": 281.8,
-      "max_ms": 314.8
     }
   }
 }

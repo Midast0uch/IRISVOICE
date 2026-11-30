@@ -326,8 +326,11 @@ ORACLE_JOBS: Dict[str, OracleJob] = {j.name: j for j in (
     # `judge_goal` (done + sufficient), `judge_page` (page_relevance),
     # `inspect_page` (page_blocked) and `judge_repair` (repair_route) REMOVED
     # 2026-11-29 with their only consumers (retired; see CONSUMERS).
-    OracleJob("classify_event", "which event family/type is this?",
-              ("goal",), 64),
+    # `classify_event` (event_family + event_type:<family>) REMOVED 2026-11-30
+    # (owner): its input was structure columns that are almost always empty
+    # ("event: evidence none"; one input carried 3 different references) and
+    # its population - events no rule types - was 0 of 120,177 events.
+    # Guard: contract/test_event_consumers_retired_contract.py.
     # REQ-10 (AC10.3/AC10.7): `call_closing`'s own job. The state carries the
     # GOAL, the CALL and the CALL'S RESULT - the three things the closing
     # question is about. It is a new job rather than a reuse of `judge_step`
@@ -357,16 +360,12 @@ CONSUMER_JOBS: Dict[str, str] = {
     "click_safety": "guard",
     # REQ-10: the per-call closing question has its own job (AC10.7).
     "call_closing": "judge_call",
-    "event_family": "classify_event",
 }
 
 
 def oracle_job(consumer_id: str) -> OracleJob:
-    """The job of a consumer (``event_type:<family>`` -> classify_event)."""
-    name = CONSUMER_JOBS.get(consumer_id)
-    if name is None and str(consumer_id).startswith("event_type:"):
-        name = "classify_event"
-    return ORACLE_JOBS[name or "general"]
+    """The job of a consumer; ``general`` for one with no assigned job."""
+    return ORACLE_JOBS[CONSUMER_JOBS.get(consumer_id) or "general"]
 
 
 # ── Consumer criteria (REQ-19) ─────────────────────────────────────────────
@@ -482,21 +481,16 @@ CONSUMER_DECLARATIONS: Dict[str, ConsumerDeclaration] = {
     # The options are the page's element ids; their labels arrive per consult
     # as dynamic criteria (the menu changes with every page).
     "browser_next": ConsumerDeclaration("choice", {}),
-    "event_family": ConsumerDeclaration("choice", {}),
+    # event_family (and the event_type:<family> consumers that inherited it)
+    # RETIRED 2026-11-30 (owner) - see ORACLE_JOBS.
 }
 
 
 def _declaration(consumer_id: str) -> Optional[ConsumerDeclaration]:
-    """The declaration for *consumer_id*, with the family-inheritance rule.
-
-    AC13.5: a dynamically created `event_type:<family>` consumer INHERITS its
-    family's declaration (`event_family`), never a generic fallback. An unknown
-    family therefore has no declaration and creates no scorable consumer.
-    """
-    decl = CONSUMER_DECLARATIONS.get(consumer_id)
-    if decl is None and str(consumer_id).startswith("event_type:"):
-        decl = CONSUMER_DECLARATIONS.get("event_family")
-    return decl
+    """The declaration for *consumer_id*, or None: an undeclared consumer never
+    borrows another's shape (the event_type:<family> inheritance left with
+    event_family, 2026-11-30)."""
+    return CONSUMER_DECLARATIONS.get(consumer_id)
 
 
 def declared_type(consumer_id: str) -> str:
@@ -674,9 +668,8 @@ def register_declared(
     ``ConsumerSpec`` so the type can never drift from the declaration.
 
     ``criteria`` overrides the table's block only where the criteria are
-    DATA-driven rather than static - the one case today is an
-    ``event_type:<family>`` consumer, whose criteria describe its family's
-    labels (AC13.5).
+    DATA-driven rather than static (the event_type:<family> consumers were the
+    case until their retirement, 2026-11-30).
     """
     decl = _declaration(consumer_id)
     if criteria is None and decl is not None:

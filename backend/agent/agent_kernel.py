@@ -735,7 +735,8 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
             from backend.agent import click_safety_shadow as _cs_rows
 
             _cs_rows.set_row_sink(_shadow_sink)
-            # event taxonomy step 3: user_feedback / event_family / event_type:*.
+            # event taxonomy step 3: user_feedback (event_family / event_type:*
+            # retired 2026-11-30).
             from backend.agent import event_oracle as _eo_rows
 
             _eo_rows.set_row_sink(_shadow_sink)
