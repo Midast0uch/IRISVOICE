@@ -1587,18 +1587,15 @@ _SAMPLE_KILL = "IRIS_ORACLE_SAMPLE"        # "0" kills sampling outright
 _SAMPLE_FRACTION_ENV = "IRIS_ORACLE_SAMPLE_FRACTION"
 
 
-def sampled_consult_ok(consumer_id: str, scope_key: str) -> bool:
-    """AC6.2: may this consumer's answer substitute for the incumbent on THIS
-    consult? Bounded (a deterministic hash of the consult's scope against
-    SAMPLE_FRACTION), reversible-gated (the tier table), kill-switched, and
-    never available to a REFUSED or untiered consumer. Deterministic per
-    scope: the same consult re-asked answers the same way, so retries do not
-    double-sample."""
+def sample_fraction(consumer_id: str) -> float:
+    """The share of consults on which this consumer's answer may substitute
+    (0.0 = never): 0 for a REFUSED or untiered consumer and under the kill
+    switch, else the per-consumer override, else the shared fraction."""
     if consumer_id in REFUSED_CONSUMERS or consumer_id not in (
             TIER_SAMPLABLE | TIER_REFUSE_ONLY):
-        return False
+        return 0.0
     if os.environ.get(_SAMPLE_KILL, "1") == "0":
-        return False
+        return 0.0
     # Per-consumer override first (IRIS_ORACLE_SAMPLE_FRACTION_TOOL_CHOICE=1
     # runs the tool A/B at 100% while every other consumer keeps its share).
     _per = os.environ.get(f"{_SAMPLE_FRACTION_ENV}_{consumer_id.upper()}")
@@ -1607,7 +1604,55 @@ def sampled_consult_ok(consumer_id: str, scope_key: str) -> bool:
                      else os.environ.get(_SAMPLE_FRACTION_ENV, SAMPLE_FRACTION))
     except (TypeError, ValueError):
         frac = SAMPLE_FRACTION
-    frac = min(1.0, max(0.0, frac))
+    return min(1.0, max(0.0, frac))
+
+
+def how_it_acts(consumer_id: str) -> Dict[str, Any]:
+    """What the runtime does with this consumer's answer NOW, from the gates
+    themselves (never from the bar record alone, which says only what it
+    EARNED): ``{mode, why, fraction}``.
+
+    mode: ``measures`` (refused by design), ``decides`` (all four keys of
+    ``_enforcement`` hold), ``samples`` (substitutes on a share of consults),
+    ``vetoes`` (refuse-only, on a share), ``watches`` (shadow rows only).
+    Read-only and never raises: an unreadable gate is ``watches`` with why.
+    """
+    try:
+        if consumer_id in REFUSED_CONSUMERS:
+            return {"mode": "measures", "fraction": None,
+                    "why": "refused by design: it measures and never decides"}
+        frac = sample_fraction(consumer_id)
+        has_site = (consumer_id in CONSUMERS
+                    and consumer_id not in NO_DECISION_SITE)
+        if has_site:
+            t, why = _enforcement(consumer_id)
+            if t is not None:
+                return {"mode": "decides", "fraction": None,
+                        "why": f"it decides when its calibrated confidence is at least {t:.2f}"}
+        elif consumer_id in (TIER_SAMPLABLE | TIER_REFUSE_ONLY):
+            why = "it has no full decision path: only its sampled share acts"
+        else:
+            why = "no decision site: it writes shadow rows only"
+        if frac > 0.0 and consumer_id in TIER_SAMPLABLE:
+            return {"mode": "samples", "fraction": frac,
+                    "why": f"it decides on {frac:.0%} of consults while IRIS checks it ({why})"}
+        if frac > 0.0 and consumer_id in TIER_REFUSE_ONLY:
+            return {"mode": "vetoes", "fraction": frac,
+                    "why": f"on {frac:.0%} of consults it may only refuse what the rule allowed ({why})"}
+        return {"mode": "watches", "fraction": None, "why": why}
+    except Exception as e:  # noqa: BLE001 - a view question never breaks
+        logger.warning("decision_engine: how_it_acts(%s) unreadable (%r)", consumer_id, e)
+        return {"mode": "watches", "fraction": None, "why": "the gates could not be read"}
+
+
+def sampled_consult_ok(consumer_id: str, scope_key: str) -> bool:
+    """AC6.2: may this consumer's answer substitute for the incumbent on THIS
+    consult? Bounded (a deterministic hash of the consult's scope against
+    SAMPLE_FRACTION), reversible-gated (the tier table), kill-switched, and
+    never available to a REFUSED or untiered consumer. Deterministic per
+    scope: the same consult re-asked answers the same way, so retries do not
+    double-sample."""
+    frac = sample_fraction(consumer_id)
     if frac <= 0.0:
         return False
     import hashlib

@@ -512,7 +512,9 @@ const USE_REAL=!!opts.data;
 const GALAXY=(()=>{try{return new URLSearchParams(window.location.search).get('cortex')!=='tissue'}catch(_){return true}})();
 const M=normalizeMemory(USE_REAL?opts.data:synthMemory());
 // the Oracle view's richer record (GET /api/memory/oracle: job, the bar as a ladder, history, calibration curve)
-if(Array.isArray(opts.oracle)){const by=new Map(opts.oracle.map(o=>[o.consumer,o]));for(const o of M.oracle){const r=by.get(o.consumer);if(r)Object.assign(o,r)}}
+// a consumer the view lists and the snapshot does not (declared, never measured: browser_next, click_safety) joins too
+if(Array.isArray(opts.oracle)){const by=new Map(opts.oracle.map(o=>[o.consumer,o]));for(const o of M.oracle){const r=by.get(o.consumer);if(r){Object.assign(o,r);by.delete(o.consumer)}}
+  for(const r of by.values())M.oracle.push({...r})}
 rng=mulberry32(77);
 const T0=Math.min(...M.landmarks.map(l=>l.born),...M.sessions.map(s=>s.started),nowS()-86400);
 const bestEvidence=l=>{let b='none',bv=0;for(const e of l.evidence){const v=EVID[e.kind]||0;if(v>bv){bv=v;b=e.kind}}return b};
@@ -3670,12 +3672,20 @@ function historyHTML(o){const h=(o.history||[]).slice(-4);if(h.length<2&&!(h[0]&
   return `<div class="m">${h.map(x=>`${STATE_WORD[x.state]||x.state} ${new Date(x.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}`).join(' → ')}</div>`}
 function curveSVG(o){const k=o.curve;if(!k||k.length<2)return '';const W=150,H=64,X=v=>4+v*(W-8),Y=v=>H-4-v*(H-8);
   return `<svg class="curve" width="${W}" height="${H}"><path d="M${X(0)},${Y(0)}L${X(1)},${Y(1)}" class="diag"/><path d="${k.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join('')}" class="fit"/>${o.threshold!=null?`<path d="M${X(o.threshold)},${H-2}L${X(o.threshold)},${H-10}" class="notch"/>`:''}</svg><div class="m">how sure it says it is, against how often it is right${o.threshold!=null?` · it acts above ${Math.round(o.threshold*100)}%`:''}</div>`}
+// what the runtime does with its answer NOW (GET /api/memory/oracle `acts`, from the gates themselves): the bar state
+// says what it EARNED, and the two differ (a trusted consumer that nobody switched on, or with no decision site, only watches)
+const ACT_WORD={decides:'decides',samples:'decides sometimes',vetoes:'may refuse sometimes',watches:'watches',measures:'measurement only'};
+const ACT_DOING={decides:'it makes this decision itself now',measures:'it only measures; it never decides, by design',
+  samples:f=>`it decides on ${Math.round(f*100)}% of these, while IRIS checks it`,vetoes:f=>`on ${Math.round(f*100)}% of these it may only refuse what the rule allowed`,
+  watches:'it watches and learns; it does not act'};
 function oracleCard(o,deep){
-  const measuring=o.consumer==='call_closing';
-  const k=measuring?'measurement only':`${STATE_WORD[o.state]||'watching'}${o.job?' · '+esc(String(o.job).replace(/_/g,' ')):''}`;
-  const doing=measuring?'it only measures; it never decides, by design':o.state==='enforced'?'it makes this decision itself now':o.state==='sampled'?'it decides now and then, while IRIS checks it':'it watches and learns; it does not act yet';
+  const a=o.acts||{mode:o.consumer==='call_closing'?'measures':o.state==='enforced'?'decides':'watches'};   // an older backend: no `acts`
+  const measuring=a.mode==='measures', d=ACT_DOING[a.mode]||ACT_DOING.watches, doing=typeof d==='function'?d(a.fraction||0):d;
+  const k=`${ACT_WORD[a.mode]||'watches'}${o.job&&!measuring?' · '+esc(String(o.job).replace(/_/g,' ')):''}`;
+  const why=a.why&&a.mode!=='decides'?`<br><span style="color:var(--faint)">${esc(a.why)}</span>`:'';
+  const stamp=o.acts?`<br>the bar: <em>${STATE_WORD[o.state]||'watching'}</em> · ${o.stamp?`measured on ${esc(o.stamp)}`:'every label version pooled'}`:'';
   return `<div class="k">${k}${o.owner_switch?' · <span class="u">switched on by you</span>':''}</div><div class="t">${esc(oracleWord(o.consumer))}</div>
-    <div class="m">${doing}<br>learned from <em>${fmt(o.rows)}</em> examples</div>${measuring?'':ladderHTML(o)}${historyHTML(o)}${deep?curveSVG(o):'<span class="go">click · its ladder and its curve</span>'}`}
+    <div class="m">${doing}${why}<br>learned from <em>${fmt(o.rows)}</em> examples${stamp}</div>${measuring?'':ladderHTML(o)}${historyHTML(o)}${deep?curveSVG(o):'<span class="go">click · its ladder and its curve</span>'}`}
 function focusSector(sec){state.focusSec=sec;if(sec<0){clearAnno('focus');return}
   if(slots.focus)slots.focus.key=null;setAnno('focus','secf'+sec,()=>secAnchor(sec),oracleCard(ORC[sec],true),{hot:true});clearAnno('hover')}
 // THE HEALTH VIEW (UX-PLAN 7.5, key k): each territory tinted by how well its claims hold - cyan where they are proven,

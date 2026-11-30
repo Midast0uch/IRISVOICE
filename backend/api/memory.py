@@ -272,7 +272,9 @@ def oracle_summary() -> dict:
     """One row per consumer: the bar record (state, rows, precision, ECE on the active engine, the gap in words)
     joined to its calibration entry (oof AUROC, threshold) by the engine id the record names, plus what the Oracle view
     draws: the job, whether the owner switched it on (IRIS_DECISION_ENFORCE), the bar as nine clauses, the calibration
-    curve and the history of its state. Read-only: nothing here switches anything."""
+    curve and the history of its state, the stamp (criteria_version) its numbers belong to, and what the runtime does
+    with its answer now (decision_engine.how_it_acts). Every DECLARED consumer is listed, measured or not.
+    Read-only: nothing here switches anything."""
     from backend.agent import decision_engine as de
 
     bar = _read_json(_BENCH / "consumer_bar_record.json")
@@ -280,10 +282,15 @@ def oracle_summary() -> dict:
     history = _bar_history()
     owner = de._owner_allow_list()
     consumers = []
-    for cid, v in sorted(bar.items()):
+    # A DECLARED consumer with no bar row (never measured on this engine, e.g. browser_next, click_safety) is still
+    # shown: absent from the record is not absent from the runtime. Its row is empty and its gap says so.
+    declared = {cid: {"status": "shadow", "rows": 0, "gap": "not measured yet: no bar record for this consumer"}
+                for cid in de.CONSUMER_DECLARATIONS if cid not in bar}
+    for cid, v in sorted({**bar, **declared}.items()):
         if not isinstance(v, dict):
             continue
-        entry = ((cal.get((v.get("config") or {}).get("backend_id")) or {}).get(cid)) or {}
+        config = v.get("config") or {}
+        entry = ((cal.get(config.get("backend_id")) or {}).get(cid)) or {}
         oof = entry.get("oof") or {}
         clauses = _bar_clauses(cid, v, entry)
         cls = entry.get("classes")
@@ -292,6 +299,10 @@ def oracle_summary() -> dict:
                           "precision": v.get("precision"), "threshold": entry.get("threshold"),
                           "gap": v.get("gap") or "", "fitted_at": entry.get("fitted_at"),
                           "job": de.oracle_job(cid).name, "owner_switch": cid in owner,
+                          # the label version the numbers were measured on; None = every stamp pooled (unscoped)
+                          "stamp": config.get("criteria_version"),
+                          # what the runtime does with its answer NOW (state = what it EARNED; they can differ)
+                          "acts": de.how_it_acts(cid),
                           "clauses": clauses,
                           "first_missing": next((c["id"] for c in clauses if c["met"] is False), None),
                           "curve": _thin(entry.get("knots")),

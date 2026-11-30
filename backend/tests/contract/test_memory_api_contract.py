@@ -392,15 +392,21 @@ def test_oracle_joins_bar_record_to_calibration(env, tmp_path, monkeypatch):
         "eng|1": {"alpha": {"threshold": 0.8, "oof": {"auroc": 0.77, "ece": 0.02}, "fitted_at": "2026-10-21T00:00:00+00:00"}}}),
         encoding="utf-8")
     monkeypatch.setattr(env.api, "_BENCH", bench)
+    # 2026-11-30: every DECLARED consumer is listed too (a declared one with no bar row is shadow, rows 0)
+    from backend.agent.decision_engine import CONSUMER_DECLARATIONS
+    n_declared = len(CONSUMER_DECLARATIONS)
     d = env.client.get("/api/memory/oracle").json()
-    assert set(d) == {"consumers", "states"} and d["states"] == {"enforced": 1, "shadow": 1}
-    a, b = d["consumers"]
+    assert set(d) == {"consumers", "states"} and d["states"] == {"enforced": 1, "shadow": 1 + n_declared}
+    a, b = [c for c in d["consumers"] if c["consumer"] in ("alpha", "beta")]
     assert (a["consumer"], a["state"], a["rows"], a["auroc"], a["ece"], a["precision"], a["threshold"], a["gap"]) == \
            ("alpha", "enforced", 900, 0.77, 0.04, 0.93, 0.8, "")
     assert (b["consumer"], b["auroc"], b["threshold"], b["gap"]) == ("beta", None, None, "distinct rows 12 < 100")
-    # missing files: an empty answer, not an error
+    # missing files: no error, and nothing measured - only the declared consumers, each with an empty row
     monkeypatch.setattr(env.api, "_BENCH", tmp_path / "nowhere")
-    assert env.client.get("/api/memory/oracle").json() == {"consumers": [], "states": {}}
+    d = env.client.get("/api/memory/oracle").json()
+    assert d["states"] == {"shadow": n_declared}
+    assert sorted(c["consumer"] for c in d["consumers"]) == sorted(CONSUMER_DECLARATIONS)
+    assert all(c["rows"] == 0 and c["auroc"] is None and c["threshold"] is None for c in d["consumers"])
 
 
 # ── read-only, no writes ────────────────────────────────────────────────────────────────────────

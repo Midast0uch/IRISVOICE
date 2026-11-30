@@ -194,11 +194,74 @@ def test_the_acting_clause_applies_only_to_a_consumer_in_acting_enforced(bench, 
 def test_the_phase0_keys_are_unchanged(bench, client):
     _write(bench, {"tool_choice": _bar("enforced", 1000)}, {"tool_choice": _entry()})
     d = client.get("/api/memory/oracle").json()
-    assert set(d) == {"consumers", "states"} and d["states"] == {"enforced": 1}
-    c = d["consumers"][0]
+    # 2026-11-30: every declared consumer is listed; the others have no bar row and are shadow
+    from backend.agent.decision_engine import CONSUMER_DECLARATIONS
+    assert set(d) == {"consumers", "states"} and d["states"] == {"enforced": 1, "shadow": len(CONSUMER_DECLARATIONS) - 1}
+    (c,) = [x for x in d["consumers"] if x["consumer"] == "tool_choice"]
     assert {"consumer", "state", "rows", "auroc", "ece", "ece_oof", "precision", "threshold", "gap",
             "fitted_at"} <= set(c)
     assert (c["auroc"], c["ece_oof"], c["threshold"], c["fitted_at"]) == (0.72, 0.02, 0.81, FITTED)
+
+
+# ── what it earned vs what it does (2026-11-30) ───────────────────────────────────────────────────
+
+@pytest.fixture()
+def gates(monkeypatch):
+    for k in ("IRIS_ORACLE_SAMPLE", "IRIS_ORACLE_SAMPLE_FRACTION", "IRIS_ORACLE_SAMPLE_FRACTION_ROUTE_V2",
+              "IRIS_ORACLE_SAMPLE_FRACTION_BROWSER_NEXT", "IRIS_ORACLE_SAMPLE_FRACTION_CLICK_SAFETY",
+              "IRIS_ORACLE_SAMPLE_FRACTION_TOOL_CHOICE"):
+        monkeypatch.delenv(k, raising=False)
+    return monkeypatch
+
+
+def test_every_declared_consumer_is_listed_even_without_a_bar_row(bench, client, gates):
+    """browser_next and click_safety (the Oracle's browser jobs) have call sites but no bar row: the view
+    listed only bar rows, so they were missing. A declared consumer with no row is shown, empty, and says why."""
+    from backend.agent.decision_engine import CONSUMER_DECLARATIONS
+    _write(bench, {"tool_choice": _bar("enforced", 1000)}, {"tool_choice": _entry()})
+    got = _get(client)
+    assert set(CONSUMER_DECLARATIONS) <= set(got)
+    for cid in ("browser_next", "click_safety"):
+        c = got[cid]
+        assert (c["state"], c["rows"], c["stamp"], c["curve"], c["first_missing"]) == ("shadow", 0, None, [], "rows")
+        assert c["gap"] == "not measured yet: no bar record for this consumer"
+
+
+def test_the_stamp_is_the_label_version_the_numbers_belong_to(bench, client, gates):
+    _write(bench, {"web_intent": _bar("enforced", 170, criteria_version="web_intent/v4"),
+                   "user_feedback": _bar("enforced", 743)}, {})
+    got = _get(client)
+    assert got["web_intent"]["stamp"] == "web_intent/v4"
+    assert got["user_feedback"]["stamp"] is None          # unscoped: every stamp pooled, and the view must say so
+
+
+def test_acts_says_what_the_runtime_does_not_what_the_bar_earned(bench, client, gates):
+    """Every one of these bar rows says `enforced`; only tool_choice (switched on, all gates open) decides."""
+    import backend.agent.decision_engine as de
+    bars = {c: _bar("enforced", 500) for c in ("call_closing", "route_v2", "user_feedback", "tool_choice", "tool_approval")}
+    bars["click_safety"] = _bar("shadow", 50)
+    _write(bench, bars, {})
+    gates.setenv("IRIS_DECISION_ENFORCE", "tool_choice")
+    # the four keys for tool_choice (switch, bar on this engine, threshold, not stale) stand in as one: the real gate
+    real = de._enforcement
+    gates.setattr(de, "_enforcement", lambda cid: (0.81, "") if cid == "tool_choice" else real(cid))
+    acts = {cid: c["acts"] for cid, c in _get(client).items()}
+    assert acts["tool_choice"]["mode"] == "decides" and "0.81" in acts["tool_choice"]["why"]
+    assert acts["call_closing"] == {"mode": "measures", "fraction": None,
+                                    "why": "refused by design: it measures and never decides"}
+    # earned, not switched on: decides only on its sampled share
+    assert (acts["route_v2"]["mode"], acts["route_v2"]["fraction"]) == ("samples", de.SAMPLE_FRACTION)
+    assert "not switched on" in acts["route_v2"]["why"]
+    # earned, but no decision site: it only watches
+    for cid in ("user_feedback", "tool_approval"):
+        assert acts[cid] == {"mode": "watches", "fraction": None,
+                             "why": "no decision site: it writes shadow rows only"}, cid
+    assert acts["click_safety"]["mode"] == "vetoes" and acts["browser_next"]["mode"] == "samples"
+    assert all("no full decision path" in acts[c]["why"] for c in ("click_safety", "browser_next"))
+    # the kill switch: nothing samples
+    gates.setenv("IRIS_ORACLE_SAMPLE", "0")
+    acts = {cid: c["acts"] for cid, c in _get(client).items()}
+    assert {acts[c]["mode"] for c in ("route_v2", "browser_next", "click_safety")} == {"watches"}
 
 
 # ── the curve and the history ──────────────────────────────────────────────────────────────────────
