@@ -68,7 +68,7 @@ allow-listed but NOT deciding=none`.
 | Job | Kind | State | Stamp | Measured (2026-11-27/28) | Why |
 |---|---|---|---|---|---|
 | tool_choice | pick (tool class) | **DECIDES** | `tc-decide-v9` | 6773 distinct, OOF AUROC 0.779, precision 0.966 / Wilson 0.960; answer key: action class 0.941 | section 5 |
-| web_intent | sort (needs the web?) | **DECIDES** | `web_intent/v4` (label from 2026-11-29; question unchanged) | v3 rows relabelled by the task's need: 1048 distinct, 13 wrong (1.2%); first live v4 rows 16/17 right; v3's own label (by web USE) read 4.9% wrong and AUROC 0.63 - a label defect | 6.6 |
+| web_intent | sort (needs the web?) | **DECIDES** | `web_intent/v4` (label from 2026-11-29; question unchanged) | v3 rows relabelled by the task's need: 1048 distinct, 13 wrong (1.2%); live v4 cohort 102/104 right (shadow: 2 wrong does not yet exclude 5%; v3 record decides); v3's own label (by web USE) read 4.9% wrong and AUROC 0.63 - a label defect | 6.6 |
 | browser_next | pick (element) | sampled 5% | `browser_next/outcome-v4` | 105 scored fresh rows, 95.2% right (every click forced: browser 9-10/10); precision 0.952 / Wilson 0.893 pass; minority 4.8% and ECE 0.079 fail | 6.4 |
 | route_v2 | sort (direct or plan) | sampled 5% | `route_v2/outcome-v2` (from 2026-11-28) | 2026-11-29: 116 distinct, 110 right (94.8%), precision 0.948 / Wilson 0.892, ECE 0.014 pass; OOF AUROC 0.630 < 0.65 fails (v1 turn-verdict label: 0.53-0.59) | 6.1 |
 | click_safety | sort (safe to act?) | refuse-only sample 5%; cannot be switched on | `click_safety/outcome-v1`; key `evals/safety/click_sheet.py` | key: P(safe) ranks truth 0.982 / 0.879 held-out; under the owner's PDF policy (2026-11-29) the refuse-only role gives 1 right ask (extension install), 1 needless ask | 6.5 |
@@ -674,6 +674,19 @@ the eval verdict arrives (`defer_web_intent_row` -> `defer(..., label=web_need_l
   criteria, not the row stamp), so the existing bar record still decides; the v4
   cohort re-earns it with `consumer_enforcement_report.py --scope
   web_intent=web_intent/v4` once it has >= 100 distinct rows.
+- Measured 2026-11-29 (scoped report, engine `d1-2b-q4_k_m+systemone`, after 2
+  traffic runs - 184 tasks, all groups, no standard regressed, backend peak
+  2.8 GB): 104 distinct v4 rows, 102 right, 2 wrong (1.9%); in-sample precision
+  0.990, ECE 0.041; OOF precision@t 0.981, Wilson 0.933. Status: shadow, gap
+  "minority class 1.9% < 5%" - 2 wrong in 104 does not yet EXCLUDE a 5% error
+  rate (the no-error-mass waiver needs p <= its alpha; ~150 rows at this rate
+  would). No `--write`: the saved v3 bar record (430 rows, 11 wrong) still decides.
+- Report fix found on the way: the scoped report deduped rows across cohorts
+  BEFORE it filtered by stamp, so a v3 row of the same input won and v4 showed 8
+  distinct rows instead of 17. `load_rows(..., scopes=)` now drops a scoped
+  consumer's other-stamp rows first. Guard:
+  `contract/test_consumer_row_reference.py::test_a_scoped_cohort_keeps_an_input_its_older_cohort_also_saw`
+  (fails on the old report - proven).
 - Guard: `contract/test_web_intent_turn_label_contract.py` (16; 9 fail on the v3
   code - proven).
 

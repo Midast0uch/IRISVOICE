@@ -228,3 +228,22 @@ def test_web_intent_without_an_engine_emits_nothing():
     finally:
         set_row_sink(None)
     assert seen == []
+
+
+def test_a_scoped_cohort_keeps_an_input_its_older_cohort_also_saw(tmp_path):
+    """2026-11-29: the dedupe ran BEFORE the --scope filter, so the older cohort's
+    row of the same input won and the re-labelled cohort lost it (web_intent/v4:
+    17 raw rows -> 8 "distinct"). A scoped consumer dedupes inside its own cohort."""
+    base = {"consumer_id": "web_intent", "chosen": "no", "brain_choice": "no",
+            "confidence": 0.99, "shadow": True, "input_key": "same-input"}
+    db = _ledger(tmp_path, [
+        {**base, "criteria_version": "web_intent/v3", "outside_label": "yes",
+         "label_source": "outcome"},
+        {**base, "criteria_version": "web_intent/v4", "outside_label": "no",
+         "label_source": "outcome"},
+    ])
+    rows, _ = load_rows(db, scopes={"web_intent": "web_intent/v4"})
+    assert [r["criteria_version"] for r in rows] == ["web_intent/v4"]
+    assert rows[0]["correct"] is True
+    unscoped, _ = load_rows(db)  # unscoped: one row per input, as before
+    assert len(unscoped) == 1

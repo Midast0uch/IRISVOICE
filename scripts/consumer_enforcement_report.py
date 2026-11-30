@@ -210,6 +210,7 @@ def declared_only(rows: List[Dict[str, Any]], skipped: Dict[str, int]) -> List[D
 def load_rows(
     db: str, backend_id: Optional[str] = None,
     *, binary: Optional[frozenset] = None, dedupe: bool = True,
+    scopes: Optional[Dict[str, str]] = None,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
     """Every labelled DISTINCT decision row, plus the skip counters.
 
@@ -276,6 +277,12 @@ def load_rows(
             conf = d.get("confidence")
             if cid is None or conf is None:
                 skipped["no_confidence"] += 1
+                continue
+            # A SCOPED consumer keeps only its cohort's rows, BEFORE the dedupe
+            # (2026-11-29): deduping first let an older cohort's row of the same
+            # input win, so a re-labelled cohort (web_intent/v4) lost every input
+            # its predecessor had seen (17 raw v4 rows -> 8 "distinct").
+            if scopes and str(cid) in scopes and d.get("criteria_version") != scopes[str(cid)]:
                 continue
             # One engine's rows, when a backend was named (see load_rows).
             if backend_id and d.get("engine") and str(d["engine"]) != backend_id:
@@ -378,14 +385,15 @@ def load_rows(
     return rows, skipped
 
 
-def load_ledgers(db: str, backend_id: Optional[str] = None
+def load_ledgers(db: str, backend_id: Optional[str] = None,
+                 scopes: Optional[Dict[str, str]] = None,
                  ) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
     """load_rows over the app store AND every existing BENCH_LEDGERS file:
     rows concatenated, skip counters summed."""
-    rows, skipped = load_rows(db, backend_id)
+    rows, skipped = load_rows(db, backend_id, scopes=scopes)
     for extra in BENCH_LEDGERS:
         if Path(extra).is_file() and Path(extra).resolve() != Path(db).resolve():
-            more, sk = load_rows(str(extra), backend_id)
+            more, sk = load_rows(str(extra), backend_id, scopes=scopes)
             rows += more
             for k, v in sk.items():
                 skipped[k] = skipped.get(k, 0) + v
@@ -749,7 +757,7 @@ def main() -> int:
         # for the model actually deployed (AC25.8).
         # REQ-2: the row filter matches the row's `engine` field, which holds
         # the MODEL id - not the decision identity.
-        rows, skipped = load_ledgers(str(db), config.get("engine_id"))
+        rows, skipped = load_ledgers(str(db), config.get("engine_id"), scopes)
     except sqlite3.Error as e:
         print(f"UNVERIFIED: cannot read ledger ({e})")
         return 4
