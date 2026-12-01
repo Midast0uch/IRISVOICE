@@ -1223,6 +1223,9 @@ incumbent.
 ```
 # per-consumer status vs the bar (read-only); --write persists the bar record
 python scripts/consumer_enforcement_report.py [--json] [--write] --scope C=STAMP ...
+# the owner's own yes/no verdicts from the Oracle tab, as their own cohort
+# (label_source "user", labelled rows only); never pooled, --write refused
+python scripts/consumer_enforcement_report.py --labels user --scope C=STAMP ...
 
 # fit the calibration maps and thresholds; --dry-run writes nothing (same scopes)
 python scripts/fit_oracle_calibration.py [--dry-run] --scope C=STAMP ...
