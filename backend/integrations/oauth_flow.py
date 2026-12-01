@@ -51,14 +51,19 @@ def _oauth(config) -> Dict[str, Any]:
     return o or (config.to_dict().get("oauth") if hasattr(config, "to_dict") else {}) or {}
 
 
-def client(provider: str, env_name: Optional[str]) -> Dict[str, str]:
-    """{client_id, client_secret} from the keyring, else the registry's environment variable ("" when absent)."""
+def client(provider: str, env_name: Optional[str], o: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
+    """{client_id, client_secret}. The id: the keyring (an owner override), else the id IRIS ships in the registry
+    (`oauth.client_id` - public by design), else the registry's environment variable. The secret: the keyring, else
+    the build-time environment variable (`oauth.client_secret_env`) - never the registry or git. "" when absent."""
     import keyring
 
-    cid = keyring.get_password(KEYRING_SERVICE, f"oauth:{provider}:client_id") or ""
-    sec = keyring.get_password(KEYRING_SERVICE, f"oauth:{provider}:client_secret") or ""
+    o = o or {}
+    cid = keyring.get_password(KEYRING_SERVICE, f"oauth:{provider}:client_id") or str(o.get("client_id") or "")
     if not cid and env_name:
         cid = os.environ.get(env_name, "")
+    sec = keyring.get_password(KEYRING_SERVICE, f"oauth:{provider}:client_secret") or ""
+    if not sec and o.get("client_secret_env"):
+        sec = os.environ.get(str(o["client_secret_env"]), "")
     return {"client_id": cid.strip(), "client_secret": sec.strip()}
 
 
@@ -71,9 +76,12 @@ def info(integration_id: str) -> Dict[str, Any]:
         raise ValueError(f"no integration {integration_id}")
     o = _oauth(config)
     provider = str(o.get("provider") or "")
-    c = client(provider, o.get("client_id_env"))
+    c = client(provider, o.get("client_id_env"), o)
     return {"integration_id": integration_id, "provider": provider, "scopes": o.get("scopes") or [],
             "client_id_set": bool(c["client_id"]), "client_secret_set": bool(c["client_secret"]),
+            # Google's token exchange needs the secret even for a Desktop app client
+            "client_secret_needed": provider == "google",
+            "client_id_builtin": bool(o.get("client_id")),
             "redirect_uri": redirect_uri(integration_id), "running": integration_id in _running}
 
 
@@ -127,7 +135,9 @@ async def start(integration_id: str, client_id: str = "", client_secret: str = "
         keyring.set_password(KEYRING_SERVICE, f"oauth:{provider}:client_id", client_id.strip())
     if client_secret.strip():
         keyring.set_password(KEYRING_SERVICE, f"oauth:{provider}:client_secret", client_secret.strip())
-    c = client(provider, o.get("client_id_env"))
+    c = client(provider, o.get("client_id_env"), o)
+    if provider == "google" and not c["client_secret"]:
+        raise ValueError("Google needs the client secret too (enter it once; it stays in this computer's keyring)")
     if not c["client_id"]:
         raise ValueError(f"a {provider} OAuth client id is needed first")
     old = _running.pop(integration_id, None)

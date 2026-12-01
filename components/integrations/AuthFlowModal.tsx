@@ -74,7 +74,7 @@ export function AuthFlowModal({ isOpen, onClose, authData }: AuthFlowModalProps)
 }
 
 // OAuth2 Flow Content - a real start (backend/integrations/oauth_flow)
-type OAuthInfo = { provider: string; scopes: string[]; client_id_set: boolean; client_secret_set: boolean; redirect_uri: string }
+type OAuthInfo = { provider: string; scopes: string[]; client_id_set: boolean; client_secret_set: boolean; client_secret_needed?: boolean; client_id_builtin?: boolean; redirect_uri: string }
 const PROVIDER_HELP: Record<string, string> = {
   google: 'Google Cloud console > APIs & Services > Credentials > Create OAuth client ID > Desktop app (enable the Gmail API first)',
   microsoft: 'Azure portal > App registrations > New registration > Mobile and desktop applications redirect',
@@ -114,6 +114,8 @@ function OAuthFlowContent({ integrationId, config, onClose }: { integrationId: s
 
   const provider = info?.provider || config.provider || 'Service';
   const needClient = info !== null && !info.client_id_set;
+  // the id ships with IRIS: only the secret may still be missing (Google needs it for the token exchange)
+  const needSecret = info !== null && info.client_id_set && !!info.client_secret_needed && !info.client_secret_set;
 
   return (
     <div className="p-6">
@@ -137,6 +139,15 @@ function OAuthFlowContent({ integrationId, config, onClose }: { integrationId: s
         </ul>
       </div>
 
+      {needSecret && (
+        <div className="space-y-2 mb-4">
+          <p className="text-[10px] text-white/50 leading-relaxed">
+            IRIS has its {provider} sign-in app built in. Enter its client secret once; it stays in this computer&apos;s keyring.
+          </p>
+          <input value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Client secret" type="password" autoComplete="off"
+            className="w-full px-3 py-2 rounded-lg bg-white/[0.05] border border-white/[0.08] text-white text-[12px] placeholder:text-white/30 focus:outline-none" />
+        </div>
+      )}
       {needClient && (
         <div className="space-y-2 mb-4">
           <p className="text-[10px] text-white/50 leading-relaxed">
@@ -161,7 +172,7 @@ function OAuthFlowContent({ integrationId, config, onClose }: { integrationId: s
 
       <div className="flex gap-3">
         <button onClick={onClose} className="flex-1 py-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.08] text-white/70 text-[12px] font-medium transition-colors">Cancel</button>
-        <button onClick={handleConnect} disabled={isConnecting || info === null || (needClient && !clientId.trim())}
+        <button onClick={handleConnect} disabled={isConnecting || info === null || (needClient && !clientId.trim()) || (needSecret && !secret.trim())}
           className="flex-1 py-2.5 rounded-lg bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-400 hover:to-purple-400 text-white text-[12px] font-medium transition-all disabled:opacity-50 flex items-center justify-center gap-2">
           {isConnecting ? (<><Loader2 className="w-3.5 h-3.5 animate-spin" /> Waiting for the browser...</>) : (<><ExternalLink className="w-3.5 h-3.5" /> Connect</>)}
         </button>

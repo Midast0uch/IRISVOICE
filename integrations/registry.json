@@ -8,13 +8,15 @@
       "auth_type": "oauth2",
       "oauth": {
         "provider": "google",
+        "client_id": "890775154669-t4g9pctb7ikrnttupns870mtm84jug7e.apps.googleusercontent.com",
         "scopes": [
           "https://www.googleapis.com/auth/gmail.readonly",
           "https://www.googleapis.com/auth/gmail.send",
           "https://www.googleapis.com/auth/gmail.modify"
         ],
         "client_id_env": "GOOGLE_CLIENT_ID",
-        "redirect_uri": "iris://oauth/callback/gmail"
+        "redirect_uri": "iris://oauth/callback/gmail",
+        "client_secret_env": "GOOGLE_CLIENT_SECRET"
       },
       "mcp_server": {
         "module": "integrations/servers/gmail/index.js",

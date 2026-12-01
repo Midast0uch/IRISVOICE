@@ -32,6 +32,10 @@ class OAuthConfig:
     redirect_uri: str  # e.g., "iris://oauth/callback/gmail"
     authorization_url: Optional[str] = None
     token_url: Optional[str] = None
+    # The OAuth client IRIS ships (public by design - it is in every sign-in address); the SECRET never lives here,
+    # only the name of the build-time environment variable that holds it (backend/integrations/oauth_flow.client).
+    client_id: Optional[str] = None
+    client_secret_env: Optional[str] = None
 
     def to_dict(self) -> dict:
         """Convert to dictionary"""
