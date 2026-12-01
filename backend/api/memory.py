@@ -335,6 +335,17 @@ def oracle_summary() -> dict:
 
     tab = oracle_owner_switch.state()
     job_order = {name: i for i, name in enumerate(de.ORACLE_JOBS)}
+    from backend.agent import oracle_watch  # noqa: PLC0415
+
+    fresh = oracle_watch.new_since()
+    try:   # a list file (_read_json keeps dicts only); absent = nothing measured
+        savings = json.loads((_BENCH / "oracle_savings.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        savings = []
+    except (OSError, ValueError) as exc:
+        logger.warning("[memory_api] oracle_savings.json unreadable: %s", exc)
+        savings = []
+    savings = savings if isinstance(savings, list) else []
     consumers = []
     # A DECLARED consumer with no bar row (never measured on this engine, e.g. browser_next, click_safety) is still
     # shown: absent from the record is not absent from the runtime. Its row is empty and its gap says so.
@@ -367,6 +378,10 @@ def oracle_summary() -> dict:
                           "switch": {"on": cid in owner, "by": ("env" if cid in env_on else "tab" if cid in owner else None),
                                      "at": (tab.get(cid) or {}).get("at")},
                           "eta": _oracle_eta(clauses, recent_c, config.get("criteria_version")),
+                          # announced in the last 7 days (oracle_watch): the tab's "new" mark
+                          "new_since": fresh.get(cid),
+                          # measured same-conditions with/without runs only (benchmarks/oracle_savings.json)
+                          "savings": [s for s in savings if isinstance(s, dict) and s.get("consumer") == cid],
                           "auroc": oof.get("auroc"), "ece": v.get("ece"), "ece_oof": oof.get("ece"),
                           "precision": v.get("precision"), "threshold": entry.get("threshold"),
                           "gap": v.get("gap") or "", "fitted_at": entry.get("fitted_at"),

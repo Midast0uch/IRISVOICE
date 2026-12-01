@@ -34,6 +34,9 @@ def store(tmp_path, monkeypatch):
     sent = []
     monkeypatch.setattr(memory_live, "ws_broadcast", lambda msg: sent.append(msg) or True)
     yield path, sent
+    # drain the writer while STORE_PATH still points at tmp: an undrained write lands in the REAL store after the
+    # patch is undone (found 2026-11-30 - a test row reached data/notifications.json)
+    assert lane("notifications").flush(10.0)
 
 
 def _flush():

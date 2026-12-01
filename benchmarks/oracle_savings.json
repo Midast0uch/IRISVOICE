@@ -1,0 +1,11 @@
+[
+  {
+    "consumer": "tool_choice",
+    "task": "c14",
+    "with_s": 73,
+    "without_s": 126,
+    "run": "docs/architecture/oracle.md section 8.1 / section 5 (end to end, same backend)",
+    "date": "2026-11",
+    "note": "the class decision against no Oracle; same-conditions A/B. Add a row only for a same-conditions with/without run (oracle.md section 0 rule 4)."
+  }
+]

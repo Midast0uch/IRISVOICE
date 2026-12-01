@@ -78,12 +78,26 @@ def check(summary: Optional[Callable[[], dict]] = None) -> list:
                     "alert", f"{c.get('word') or cid} is ready to decide",
                     c.get("ready_why") or "It earned every part of the bar.",
                     link=f"memory:oracle:{cid}", key=f"oracle:ready:{cid}:{c.get('stamp')}"))
+        first_seen = dict(prev.get("first_seen") or {})
+        for cid in declared:
+            if cid not in prev.get("known", []):
+                first_seen[cid] = time.time()
         _save({"known": sorted(set(prev.get("known", [])) | set(declared)), "ready": ready,
-               "seeded_at": prev.get("seeded_at")})
+               "seeded_at": prev.get("seeded_at"), "first_seen": first_seen})
         return [m for m in made if m]
     except Exception as exc:  # noqa: BLE001 - a watcher never breaks anything
         logger.warning("[oracle_watch] check failed: %r", exc)
         return []
+
+
+NEW_FOR_S = 7 * 86400
+
+
+def new_since() -> dict:
+    """{consumer: first_seen} for the jobs announced in the last 7 days (the tab's "new" mark). Seeded jobs never."""
+    d = _load() or {}
+    now = time.time()
+    return {c: t for c, t in (d.get("first_seen") or {}).items() if isinstance(t, (int, float)) and now - t < NEW_FOR_S}
 
 
 def _loop(delay_s: float, interval_s: float, turn_running: Callable[[], bool]) -> None:

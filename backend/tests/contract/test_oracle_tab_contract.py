@@ -61,6 +61,10 @@ def env(tmp_path, monkeypatch):
                     (eid, sid, "tool_execution", outcome, json.dumps({"tool": "no_tool", "decision": d}), at))
         con.commit()
     yield TestClient(app), con, add
+    # the notification store writes on a lane: drain it while STORE_PATH still points at tmp (2026-11-30: an undrained
+    # write landed after the patch was undone and put a test row in the real data/notifications.json)
+    from backend.utils.durability_queue import lane
+    assert lane("notifications").flush(10.0)
     con.close()
 
 
@@ -225,6 +229,16 @@ def test_the_watcher_seeds_silently_then_notifies_a_new_job_and_a_ready_job_once
     assert [m["title"] for m in ow.check(summary)] == ["picking the next tool is ready to decide"]
     assert ow.check(summary) == []                               # nothing changed: nothing new
     assert len(nt.list_rows()) == 2
+    assert set(ow.new_since()) == {"new_pick"}                   # the tab's "new" mark: announced jobs, never seeded ones
+
+
+def test_savings_are_only_measured_rows_with_their_source(env):
+    client, *_ = env
+    (api._BENCH / "oracle_savings.json").write_text(json.dumps(
+        [{"consumer": "tool_choice", "task": "c14", "with_s": 73, "without_s": 126, "run": "oracle.md 8.1", "date": "2026-11"}]),
+        encoding="utf-8")
+    got = {c["consumer"]: c for c in client.get("/api/memory/oracle").json()["consumers"]}
+    assert got["tool_choice"]["savings"][0]["run"] == "oracle.md 8.1" and got["web_intent"]["savings"] == []
 
 
 def test_every_declared_consumer_has_the_tabs_word_and_job_order(env):

@@ -18,7 +18,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react"
 import type { MemoryEngine } from "@/lib/memory/scene/engine"
-import { claimUses, correctMemory, correctTarget, fetchMemorySnapshot, fetchOracleView, fetchClaimSource, fetchClaimStory, fetchStrand, fetchThreadModel, fetchToolResult, fetchTranscript, listCorrections, MemoryResting, searchMemory, takeMemoryFocus, undoCorrection, type MemoryModel } from "@/lib/memory/api"
+import { claimUses, correctMemory, correctTarget, fetchMemorySnapshot, fetchOracleView, fetchOracleDecisions, labelOracleDecision, undoOracleLabel, switchOracleJob, fetchClaimSource, fetchClaimStory, fetchStrand, fetchThreadModel, fetchToolResult, fetchTranscript, listCorrections, MemoryResting, searchMemory, takeMemoryFocus, undoCorrection, type MemoryModel } from "@/lib/memory/api"
 
 export interface MemorySurfaceProps {
   /** Memory is the surface on screen (and the dashboard is open). */
@@ -97,6 +97,11 @@ export function MemorySurface({ isActive, isFlat, onRequestSpotlight }: MemorySu
           claimSource: model ? fetchClaimSource : undefined, // W4: where a claim was learned and what it found
           claimStory: model ? fetchClaimStory : undefined,   // W4: the card: found, how, track record, its conversations
           threadModel: model ? fetchThreadModel : undefined, // W4: open any conversation a claim names
+          // the Oracle tab (design 2026-11-30): an hour's decisions, the user's verdict, the owner's switch - real memory only
+          oracleDecisions: model ? fetchOracleDecisions : undefined,
+          oracleLabel: model ? labelOracleDecision : undefined,
+          oracleUndo: model ? undoOracleLabel : undefined,
+          oracleSwitch: model ? switchOracleJob : undefined,
           transcript: model ? fetchTranscript : undefined,   // W4: the corridor's readable transcript (full messages)
           onError: (e) => {
             console.warn("[MemorySurface] the scene stopped:", e)

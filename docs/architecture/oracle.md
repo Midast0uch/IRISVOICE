@@ -486,7 +486,12 @@ identity = model_id | readout_mode | criteria_hash
 only when all four keys hold, else `None`:
 
 1. the owner switched the consumer on: `IRIS_DECISION_ENFORCE` (comma list, members
-   of `CONSUMERS` only);
+   of `CONSUMERS` only, read at start) OR the Oracle tab's switch file
+   `data/oracle_owner_switch.json` (`backend/agent/oracle_owner_switch.py`, re-read when it
+   changes - no restart; written by `POST /api/memory/oracle/switch` only after the server's
+   READY check: in `CONSUMERS`, not refused, a decision site, keys 2-4 below, and a scoped
+   stamp labelled by an outside label, never parity. The file never switches OFF an env entry.
+   2026-11-30);
 2. the bar record says `enforced`, measured on the identity now running;
 3. a threshold was fitted for that identity in `benchmarks/oracle_calibration.json`;
 4. the configuration is not stale (`candidate_cap == calibrated_cap`, both 32).
@@ -1190,7 +1195,8 @@ outcome) does not transfer: count those rows separately.
 
 | Flag | Default (`.env`) | Effect |
 |---|---|---|
-| `IRIS_DECISION_ENFORCE` | empty (owner's local `.env`, 2026-11-10: `tool_choice,web_intent`) | consumers the owner lets decide; each also needs an earned bar on the running identity AND a decision site; a retired consumer in the list is ignored (only `CONSUMERS` members parse) |
+| `IRIS_DECISION_ENFORCE` | empty (owner's local `.env`, 2026-11-10: `tool_choice,web_intent`) | consumers the owner lets decide; each also needs an earned bar on the running identity AND a decision site; a retired consumer in the list is ignored (only `CONSUMERS` members parse); the Oracle tab's switch file adds to it (4.6) |
+| `IRIS_ORACLE_WATCH` | unset (1) | `0` stops the Oracle watcher (`backend/agent/oracle_watch.py`: a new job or a job ready to decide becomes an app notification; every 10 min, never during a turn) |
 | `IRIS_ORACLE_TOOL_CHOICE_CLASS_DECISION` | unset (1) | the class decision of section 5 |
 | `IRIS_ORACLE_TOOL_CHOICE_SHORTLIST_K` | unset (5) | shortlist depth; also the class-mode fallback; `0` = off |
 | `IRIS_ORACLE_TOOL_CHOICE_ALWAYS` | unset (0) | `1` = forced top-1; keep OFF |
@@ -1309,6 +1315,8 @@ Under `backend/tests/` (`contract/` unless a path is given).
 - `test_bar_grouped_folds_rule_contract.py` - grouped folds, the trivial-rule clause, the map-or-no-map choice (nested).
 - `test_replay_consumer_instrument_contract.py` - the replay asks the live question with the bar's label and verdict.
 - `test_memory_oracle_view_contract.py` - the Memory view's ten-clause ladder; every declared consumer listed; `stamp`; `acts` from the gates (earned is not acting); `recent` cohorts never pooled and scored by `decision_label`; the read bounded; retired ids marked.
+- `test_oracle_tab_contract.py` - the Oracle tab's backend: 24 h bins (anchored at the newest row, parity apart, paged by rowid, capped), one hour's decisions, the user's label (own table, undo once), the owner switch (refused unless READY, incl. the parity-stamp case; no restart; never off for an env entry), the watcher (seeds silently; a new and a ready job notify once), the API's word and job order for every declared consumer.
+- `test_notifications_contract.py` - app notifications: store, dedupe by key, cap, coalesced writer, push shape, never raises, REST.
 
 **Per consumer**
 

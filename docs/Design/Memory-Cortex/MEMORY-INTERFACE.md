@@ -218,7 +218,18 @@ and the pupil's rim shows the probability over the offered options (the chosen o
 ray returns bright, shadow → it fades. Sectors are grouped by job; each consumer's fibres climb **the bar as a ladder**
 (the clauses of `docs/architecture/oracle.md`), the first missing clause amber and named in words; three states kept
 apart from the owner's switch (Watching · Trying out · Trusted); honest history (demotions shown); a reliability curve
-on focus. The view never toggles anything.
+on focus.
+
+**Redesign 2026-11-30** (`docs/plans/2026-11-30-oracle-tab-design.md`, owner-approved; replaces the side list):
+the fibre colour is what the job DOES now (decides / trying out / watching, from the gates), not what it earned; the
+ladder lives in the fibres as **ten rungs**, one per bar clause, the first missing one amber; a ring of **24 hourly
+ticks** outside the rim (length = decisions, faint = only beside the incumbent, red tip = a wrong one); click a tick
+for that hour's decisions, click one to **replay** it into the pupil and give **your verdict** (right / wrong - its
+own cohort, never pooled); the day's totals sit in the stats corner, not on the pupil; the pupil's card carries the
+measured time saved with its source. **The view may now switch a job ON** (owner, 2026-11-30, reversing "the view
+never toggles anything"): only when the server confirms it is READY (earned on an outside label, a decision site, the
+running model), and off again in one click. A new job gets its sector by itself (words and order come from the API)
+and is announced as a notification.
 
 ## 4. Interaction grammar
 

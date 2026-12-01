@@ -142,6 +142,27 @@ export function undoCorrection(correctionId: string): Promise<{ undone: boolean;
   return postJson("/api/memory/correct/undo", { correction_id: correctionId })
 }
 
+/** The Oracle tab (docs/plans/2026-11-30-oracle-tab-design.md): one hour of one job's decisions (epoch seconds). */
+export async function fetchOracleDecisions(consumer: string, frm: number, to: number): Promise<any> {
+  const q = `consumer=${encodeURIComponent(consumer)}&frm=${frm}&to=${to}`
+  const res = await fetch(`/api/memory/oracle/decisions?${q}`, { signal: AbortSignal.timeout(15_000) })
+  if (!res.ok) throw new MemoryResting(res.status, "that hour's decisions could not be read")
+  return res.json()
+}
+
+/** The user's verdict on one Oracle decision: its own cohort, never pooled with eval labels. Undo within 10 minutes. */
+export function labelOracleDecision(eventId: string, verdict: "right" | "wrong"): Promise<any> {
+  return postJson("/api/memory/oracle/label", { event_id: eventId, verdict })
+}
+export function undoOracleLabel(eventId: string): Promise<any> {
+  return postJson("/api/memory/oracle/label/undo", { event_id: eventId })
+}
+
+/** The owner's switch for one job (the server re-checks that it is ready); returns the job's new row. */
+export function switchOracleJob(consumer: string, on: boolean): Promise<any> {
+  return postJson("/api/memory/oracle/switch", { consumer, on })
+}
+
 /** Every turn a claim was given to IRIS (GET /api/memory/claims/<id>/uses): {uses: [{ts, thread, turn, episode, outcome}], total}. */
 export async function claimUses(landmarkId: string): Promise<{ uses: Array<{ ts: number; thread: string; turn?: string; episode?: string; outcome?: string | null }>; total: number }> {
   const res = await fetch(`/api/memory/claims/${encodeURIComponent(landmarkId)}/uses?limit=50`, { signal: AbortSignal.timeout(15_000) })
