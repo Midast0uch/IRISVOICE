@@ -159,6 +159,43 @@ restart (oracle.md §11.1).
   tool_approval has no site; call_closing is refused. The switch matters for jobs that earn the
   bar later.
 
+## 5b. New jobs and new sectors
+
+**How a job is born today (checked 2026-11-30): code only.** Nothing in IRIS suggests or
+creates an Oracle job. A new one needs, in code: a declaration (`CONSUMER_DECLARATIONS`), a
+job (`ORACLE_JOBS` / `CONSUMER_JOBS`), a call site that asks it (`register_declared` +
+`decide` / `shadow`), a row writer with a `criteria_version` stamp and a reference or outside
+label, and - to be switchable - membership of `CONSUMERS` and a decision site (or a sampling
+tier). oracle.md §9 decides whether a job fits at all: the answer must be IN the input (sort
+or pick, never predict), it must save work on the answer path, and an incumbent plus an
+outside label must exist.
+
+**What the tab does with a new job - automatically, no frontend edit:**
+
+- The view lists every DECLARED consumer (done 2026-11-30), so a new consumer gets a sector the
+  moment it is declared, even before its first row or bar record.
+- The purpose groups, their order and the plain words come from the BACKEND, not from
+  `engine.ts`: `GET /api/memory/oracle` adds `jobs: [{name, question, order}]` (from
+  `ORACLE_JOBS`) and a `word` per consumer (a new short `plain` field on the declaration). The
+  hard-coded `JOB_ORDER` / `ORACLE_PLAIN` go. (Failure this prevents: web_intent's job
+  `interpret_web` was missing from `JOB_ORDER` and sorted last.) A consumer with no `plain` word
+  shows its id; a job with no order goes last - both visible, never hidden.
+- **Birth state:** a new sector draws grey (watching), all rungs faint, the first rung ("enough
+  examples") amber, and a small "new" mark on its label for its first 7 days (from the first
+  row's time). Its tick ring fills as rows arrive. It needs nothing else from the owner.
+- **Growth:** as the bar is met the rungs light; when all are lit and the READY rules hold
+  (section 5) the amber outline appears and the owner can switch it on.
+- **Retirement:** an undeclared bar row is marked `retired` and not drawn (done 2026-11-30);
+  its sector leaves the ring at the next load.
+- **Capacity:** `MAXSEC = 32` sectors (shader arrays). 8 are in use. Past 32 the lens draws
+  the first 32 by job order and the stats corner says how many are not shown.
+
+**Suggesting new jobs - not in this design.** Detecting candidate decision points (a repeated
+incumbent choice over a fixed option set, with an outside label available) is a separate,
+offline analysis and an owner decision. The tab shows jobs; it does not propose them. If such
+an analysis is built later, its candidates belong in a report, never as sectors, until code
+declares them.
+
 ## 6. Removed
 
 The list panel (`#orclist`, `renderOrcList`, its CSS in `markup.ts`) and the continuous
@@ -184,6 +221,7 @@ The list panel (`#orclist`, `renderOrcList`, its CSS in `markup.ts`) and the con
   parity-stamp case); applies without restart (`decides()` sees it after the file write);
   off always allowed; the env entry cannot be switched off from the file.
 - view: no store write outside the two endpoints.
+- new job: a consumer added only to `CONSUMER_DECLARATIONS` (+ a job in `ORACLE_JOBS`) appears in the view with its group, order and word from the API, birth state, no `engine.ts` edit; `engine.ts` holds no consumer or job id list (a source test).
 - Live check: backend + a short web/browser eval; the ticks, a replay and a label on a real
   row; a switch on/off cycle on a test consumer with the gate log line
   (`Oracle enforcement: deciding=[...]`).
