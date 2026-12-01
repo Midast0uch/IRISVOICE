@@ -17,7 +17,7 @@ import { setPanelMin, type AlertLevel } from "@/lib/notifications/store"
 
 type Dest = { id: string; label: string; via: "telegram_bot" | "mcp"; server: string; tool: string; to: string;
   min_level: AlertLevel; on: boolean; last_ok?: number | null; last_error?: string | null }
-type Settings = { enabled: boolean; panel_min: AlertLevel; destinations: Dest[]; incoming: Record<string, boolean>; replies_to_telegram?: boolean }
+type Settings = { enabled: boolean; panel_min: AlertLevel; destinations: Dest[]; incoming: Record<string, boolean>; replies_to_telegram?: boolean; telegram_two_way?: boolean }
 type Offer = { server: string; tool: string; to_field: string; shape: string }
 type Payload = { settings: Settings; available: { telegram_bot: boolean; mcp: Offer[]; mcp_servers: string[] }; asked: string[] }
 
@@ -168,6 +168,11 @@ export function NotificationSettingsCard() {
 
       {head("Telegram bot")}
       <TelegramSetup glow={glow} onChange={load} />
+      <div className="flex items-center justify-between py-1 px-1 gap-2">
+        <span className="text-[11px] text-white/70">Answer my messages to the bot
+          <small className="block text-[9px] text-white/35">only your chat is answered; a stranger raises a security alert</small></span>
+        {toggle(s.telegram_two_way !== false, () => set({ telegram_two_way: s.telegram_two_way === false }), "Answer my messages to the bot")}
+      </div>
       <div className="flex items-center justify-between py-1 px-1 gap-2">
         <span className="text-[11px] text-white/70">Also send IRIS&rsquo;s spoken replies to Telegram</span>
         {toggle(s.replies_to_telegram === true, () => set({ replies_to_telegram: !(s.replies_to_telegram === true) }), "Send spoken replies to Telegram")}

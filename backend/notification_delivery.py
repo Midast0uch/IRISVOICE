@@ -46,7 +46,7 @@ SEND_TOOLS: Dict[str, Tuple[str, str]] = {
 # replies_to_telegram: also forward IRIS's spoken replies to the Telegram bot (agent/tools/speak_broadcaster). OFF by
 # default: that path was dormant while no bot was set up, and setting the bot up for ALERTS must not switch it on.
 DEFAULTS: Dict[str, Any] = {"enabled": True, "panel_min": "info", "destinations": [], "incoming": {},
-                            "replies_to_telegram": False}
+                            "replies_to_telegram": False, "telegram_two_way": True, "telegram_thread_id": ""}
 
 _lock = threading.Lock()
 _cache: Optional[Dict[str, Any]] = None
@@ -60,6 +60,9 @@ def _clean(raw: Any) -> Dict[str, Any]:
         return s
     s["enabled"] = bool(raw.get("enabled", True))
     s["replies_to_telegram"] = raw.get("replies_to_telegram") is True
+    # the two-way bot (channels/telegram_inbox): answer the owner's messages to the bot; on unless switched off
+    s["telegram_two_way"] = raw.get("telegram_two_way") is not False
+    s["telegram_thread_id"] = str(raw.get("telegram_thread_id") or "")[:80]
     s["panel_min"] = raw.get("panel_min") if raw.get("panel_min") in RANK else "info"
     dests = []
     for d in (raw.get("destinations") or [])[:MAX_DESTINATIONS]:

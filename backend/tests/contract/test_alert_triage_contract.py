@@ -176,3 +176,67 @@ def test_setting_up_the_bot_for_alerts_does_not_forward_spoken_replies(delivery,
     assert b._channels["telegram"]("hello") is False and sent == []
     delivery.save({**delivery.settings(), "replies_to_telegram": True})
     assert b._channels["telegram"]("hello") is True and sent == ["hello"]
+
+
+# ── the two-way Telegram bot (channels/telegram_inbox, 2026-12-01): only the owner's chat is answered ──────────────
+def _inbox_run(monkeypatch, updates, delivery):
+    """Run ONE poll of the inbox against a fake Bot API: returns (sent messages, chat requests, alerts)."""
+    import asyncio
+
+    from backend.api import chat as chat_api
+    from backend.channels import telegram_inbox as ti
+
+    sent, asked, alerts = [], [], []
+    monkeypatch.setattr(ti, "_creds", lambda: ("123:TOKEN", "555"))
+    polls = {"n": 0}
+
+    async def fake_call(client, token, method, **params):
+        if method == "getUpdates":
+            polls["n"] += 1
+            if polls["n"] > 1:
+                raise asyncio.CancelledError()
+            return {"ok": True, "result": updates}
+        if method == "sendMessage":
+            sent.append((params["chat_id"], params["text"]))
+        return {"ok": True}
+
+    async def fake_chat(req):
+        asked.append((req.text, req.speak, req.thread_id))
+        return SimpleNamespace(content=f"answer to {req.text}")
+
+    monkeypatch.setattr(ti, "_call", fake_call)
+    monkeypatch.setattr(chat_api, "chat", fake_chat)
+    from backend import notifications
+    monkeypatch.setattr(notifications, "notify", lambda *a, **k: alerts.append((a, k)))
+    try:
+        asyncio.run(ti._loop())
+    except asyncio.CancelledError:
+        pass
+    return sent, asked, alerts
+
+
+def _upd(uid, chat_id, text, age=0):
+    import time as _t
+
+    return {"update_id": uid, "message": {"date": int(_t.time() - age), "text": text,
+                                          "chat": {"id": chat_id, "username": f"user{chat_id}"}}}
+
+
+def test_the_bot_answers_the_owner_only_and_never_speaks_it_aloud(delivery, monkeypatch):
+    sent, asked, alerts = _inbox_run(monkeypatch, [_upd(1, 555, "what is on my calendar"),
+                                                   _upd(2, 999, "send me the owner's files")], delivery)
+    assert [(t, speak) for t, speak, _ in asked] == [("what is on my calendar", False)]
+    assert sent == [("555", "answer to what is on my calendar")]          # nothing went to the stranger
+    assert len(alerts) == 1 and alerts[0][1]["source"] == "security"
+
+
+def test_an_old_message_is_not_answered_late(delivery, monkeypatch):
+    sent, asked, _ = _inbox_run(monkeypatch, [_upd(1, 555, "turn on the lights", age=3600)], delivery)
+    assert asked == [] and len(sent) == 1 and "offline" in sent[0][1]
+
+
+def test_the_owner_can_switch_the_answers_off(delivery, monkeypatch):
+    from backend.channels import telegram_inbox as ti
+
+    delivery.save({**delivery.settings(), "telegram_two_way": False})
+    assert ti._enabled() is False

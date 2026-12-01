@@ -111,9 +111,9 @@ class ChatBody(BaseModel):
 
 @router.get("/telegram")
 def telegram_state():
-    from backend.channels import telegram_notifier as tn
+    from backend.channels import telegram_inbox, telegram_notifier as tn
 
-    return tn.setup_state()
+    return {**tn.setup_state(), "inbox": telegram_inbox.status()}
 
 
 @router.post("/telegram")

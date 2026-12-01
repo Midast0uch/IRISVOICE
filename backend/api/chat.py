@@ -35,6 +35,8 @@ class ChatRequest(BaseModel):
     thread_id: Optional[str] = None
     turn_id: Optional[str] = None
     from_voice: bool = False
+    # False: do not speak the reply on this computer (a request from another channel, e.g. the Telegram bot)
+    speak: bool = True
 
     @field_validator("text")
     @classmethod
@@ -480,7 +482,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
     _record_to_immortus(thread_id, request.text, content, turn_id)
 
     # ── 8. Fire TTS in background (non-blocking) ────────────────────────
-    if content:
+    if content and request.speak:
         _ = asyncio.create_task(_fire_tts_background(content, thread_id))
 
     # ── 9. Notify frontend task is done via WS (if connected) ────────────

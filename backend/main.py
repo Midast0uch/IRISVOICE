@@ -1117,6 +1117,14 @@ async def lifespan(app: FastAPI):
         except Exception as _mw_err:  # noqa: BLE001 - a warm-up never fails startup
             logger.warning(f"  - [WARM] memory snapshot warm-up not started: {_mw_err}")
 
+        # The two-way Telegram bot (backend/channels/telegram_inbox): one long-poll task; it idles until the bot is set up.
+        try:
+            from backend.channels import telegram_inbox as _tg_inbox
+
+            _tg_inbox.start()
+        except Exception as _tg_err:  # noqa: BLE001 - the bot never fails startup
+            logger.warning(f"  - [WARM] Telegram inbox not started: {_tg_err}")
+
         # Custom MCP servers (backend/mcp/custom_servers): connect the enabled ones in the BACKGROUND - a slow or broken
         # server never holds the start or /health. One task, servers one after another.
         try:
