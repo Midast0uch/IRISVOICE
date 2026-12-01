@@ -87,6 +87,32 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
   // without a search: the newest models of the main labs + the ones that fit this computer (/api/models/hf/discover)
   const [discover, setDiscover] = useState<Discover | null>(null)
   const [discoverError, setDiscoverError] = useState<string | null>(null)
+  // The models folder (owner 2026-12-01: change it here at any time, not only in Agent) and the .gguf files in it:
+  // a Hub file already in the folder shows "on disk" instead of a download button.
+  const [folder, setFolder] = useState<{ path: string; source: string; exists: boolean; default: string; files: string[] } | null>(null)
+  const [folderEdit, setFolderEdit] = useState<string | null>(null)
+  const [folderMsg, setFolderMsg] = useState<string | null>(null)
+  const [scanKey, setScanKey] = useState(0)      // remounts the local list after a folder change
+  const loadFolder = useCallback(async () => {
+    try {
+      const r = await fetch('/api/models/folder')
+      if (r.ok) setFolder(await r.json())
+    } catch { /* the lists still work; nothing is marked on disk */ }
+  }, [])
+  useEffect(() => { loadFolder() }, [loadFolder])
+  const saveFolder = async (path: string) => {
+    setFolderMsg(null)
+    try {
+      const r = await fetch('/api/models/folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path }) })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) { setFolderMsg(d.detail || `not changed (${r.status})`); return }
+      setFolder(d); setFolderEdit(null); setScanKey((k) => k + 1)
+      setFolderMsg(`${d.files.length} model file${d.files.length === 1 ? '' : 's'} found`)
+    } catch (e) { setFolderMsg(e instanceof Error ? e.message : 'not changed') }
+  }
+  const onDisk = new Set(folder?.files || [])
+  const fileOnDisk = (name: string) => onDisk.has(name.split('/').pop()!.toLowerCase())
+
   const [filters, setFiltersState] = useState<Filters>(() => {
     try {
       const raw = typeof window !== 'undefined' ? window.localStorage.getItem(FILTER_KEY) : null
@@ -121,6 +147,9 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
     window.addEventListener('iris:model_download_progress', handler as EventListener)
     return () => window.removeEventListener('iris:model_download_progress', handler as EventListener)
   }, [])
+  // a download that finished is a new file in the folder: refresh the "on disk" marks and the local list
+  const doneCount = Object.values(downloads).filter((d) => d.status === 'done').length
+  useEffect(() => { if (doneCount) { loadFolder(); setScanKey((k) => k + 1) } }, [doneCount, loadFolder])
 
   // more = true: append the next page of the same search (the Hub's own cursor link)
   const doSearch = useCallback(async (more = false) => {
@@ -207,6 +236,9 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
             <span className="text-[8px] px-1 rounded bg-yellow-500/10 text-yellow-400/80 border border-yellow-500/20">gated</span>
           )}
           {extra && <span className="text-[9px] text-white/40 flex-shrink-0">{extra}</span>}
+          {r.gguf_files.some((f) => fileOnDisk(f.filename)) && (
+            <span className="text-[8px] px-1 rounded" style={{ color: '#4ade80', border: '1px solid rgba(74,222,128,0.35)' }}>downloaded</span>
+          )}
           <span className="ml-auto text-[9px] text-white/35 flex-shrink-0">
             ♥ {r.likes.toLocaleString()} · ↓ {r.downloads.toLocaleString()}
           </span>
@@ -217,6 +249,15 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
           )}
           {(expanded[r.repo_id] ? files : files.slice(0, FILES_SHOWN)).map((f) => {
             const picked = f.filename === pick
+            if (fileOnDisk(f.filename)) {
+              return (
+                <span key={f.filename} title={`${f.filename} is already in the models folder`}
+                  className="text-[9px] font-mono px-1.5 py-0.5 rounded flex items-center gap-1"
+                  style={{ color: '#4ade80', background: 'rgba(74,222,128,0.08)', border: '1px solid rgba(74,222,128,0.3)' }}>
+                  ✓ {quantLabel(f.filename)} · on disk
+                </span>
+              )
+            }
             return (
               <button
                 key={f.filename}
@@ -292,7 +333,31 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
   return (
     <div className="flex flex-col gap-3 p-3 min-h-0">
       {/* Local models — scan / VRAM fit / 1-click load (existing panel) */}
-      <ModelBrowserPanel glowColor={glowColor} fontColor="white" sendMessage={sendMessage} />
+      <div className="flex flex-wrap items-center gap-2 px-1 text-[10px]">
+        <span className="text-white/40 uppercase tracking-wider text-[9px]">Models folder</span>
+        {folderEdit === null ? (
+          <>
+            <span className="font-mono text-white/75 truncate max-w-[60%]" title={folder?.path}>{folder?.path || '…'}</span>
+            {folder && <span className="text-white/35">{folder.source === 'app' ? 'chosen' : folder.source === 'env' ? 'from IRIS_MODELS_DIR' : 'default'} · {folder.files.length} files</span>}
+            <button onClick={() => setFolderEdit(folder?.path || '')} className="px-1.5 py-0.5 rounded border border-white/10 text-white/60 hover:text-white">change</button>
+            {folder?.source === 'app' && (
+              <button onClick={() => saveFolder('')} className="px-1.5 py-0.5 rounded border border-white/10 text-white/45 hover:text-white">use the default</button>
+            )}
+          </>
+        ) : (
+          <>
+            <input value={folderEdit} onChange={(e) => setFolderEdit(e.target.value)} autoFocus
+              onKeyDown={(e) => { if (e.key === 'Enter') saveFolder(folderEdit); if (e.key === 'Escape') setFolderEdit(null) }}
+              placeholder={'C:\\path\\to\\models'} aria-label="Models folder"
+              className="flex-1 min-w-[240px] h-6 rounded px-2 bg-white/5 border border-white/10 outline-none font-mono text-white" />
+            <button onClick={() => saveFolder(folderEdit)} className="px-1.5 py-0.5 rounded" style={{ color: glowColor, border: `1px solid ${glowColor}35` }}>save</button>
+            <button onClick={() => setFolderEdit(null)} className="px-1.5 py-0.5 rounded border border-white/10 text-white/45">cancel</button>
+          </>
+        )}
+        {folderMsg && <span className="text-white/50">{folderMsg}</span>}
+        <span className="basis-full text-white/30 text-[9px]">IRIS finds models in this folder and its sub-folders; downloads from the Hub go here too.</span>
+      </div>
+      <ModelBrowserPanel key={scanKey} glowColor={glowColor} fontColor="white" sendMessage={sendMessage} />
 
       {/* REQ-9 AC5-AC8: HF Hub index search + streamed 1-click downloads */}
       <div

@@ -189,6 +189,7 @@ class OAuth2Handler(BaseAuthHandler):
         client_id: str,
         client_secret: Optional[str] = None,
         additional_scopes: Optional[list] = None,
+        redirect_uri: Optional[str] = None,
     ) -> bool:
         """
         Start OAuth2 authentication flow.
@@ -218,7 +219,9 @@ class OAuth2Handler(BaseAuthHandler):
         if additional_scopes:
             scopes = list(set(scopes + additional_scopes))
         
-        redirect_uri = oauth_config.get("redirect_uri", f"iris://oauth/callback/{integration_id}")
+        # redirect_uri given = the app's loopback address (backend/integrations/oauth_flow, 2026-12-01): the iris://
+        # deep link only reaches the packaged desktop shell
+        redirect_uri = redirect_uri or oauth_config.get("redirect_uri", f"iris://oauth/callback/{integration_id}")
         
         auth_params = {
             "client_id": client_id,

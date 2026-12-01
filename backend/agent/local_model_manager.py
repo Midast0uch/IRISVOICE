@@ -4849,4 +4849,14 @@ def get_local_model_manager() -> LocalModelManager:
         with _manager_lock:
             if _local_model_manager is None:
                 _local_model_manager = LocalModelManager()
+                # The owner's saved models folder (Settings > Agent > Local model, or Surfaces > Models) - it was
+                # applied only at the moment it was saved, so a restart fell back to the default (2026-12-01).
+                try:
+                    from backend.iris_config import load_config
+
+                    _md = (load_config().inference.models_directory or "").strip()
+                    if _md:
+                        _local_model_manager.set_models_directory(_md)
+                except Exception as _e:  # noqa: BLE001 - the default folder still works
+                    logger.warning("[LocalModelManager] saved models folder not applied: %r", _e)
     return _local_model_manager

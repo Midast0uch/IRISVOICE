@@ -16,6 +16,7 @@ import { Integration } from '@/contexts/IntegrationsContext';
 import { useIntegrationsContext } from '@/contexts/IntegrationsContext';
 import { useDashboardTheme, dashboardThemes } from '@/contexts/DashboardThemeContext';
 import { IntegrationCompactCard } from './IntegrationCompactCard';
+import { AuthFlowModal } from './AuthFlowModal';
 
 type IntegrationCategory = 'email' | 'messaging' | 'productivity' | 'other';
 
@@ -40,8 +41,20 @@ export function IntegrationListPanel(_props: IntegrationListPanelProps = {}) {
     isLoading, 
     error, 
     enableIntegration, 
-    disableIntegration 
+    disableIntegration,
+    pendingAuth,
+    clearPendingAuth,
+    refreshIntegrations,
   } = useIntegrationsContext();
+
+  // The sign-in form (AuthFlowModal) opens when enabling an integration answers "auth_required" (pendingAuth);
+  // when it closes after a sign-in, the list reloads so the new state shows (2026-12-01: it was never mounted).
+  const hadAuth = React.useRef(false);
+  React.useEffect(() => {
+    if (pendingAuth) hadAuth.current = true;
+    else if (hadAuth.current) { hadAuth.current = false; refreshIntegrations(); }
+  }, [pendingAuth, refreshIntegrations]);
+  const authModal = <AuthFlowModal isOpen={pendingAuth !== null} onClose={clearPendingAuth} authData={pendingAuth} />;
 
   // Group integrations by category
   const groupedIntegrations = useMemo(() => {
@@ -92,7 +105,8 @@ export function IntegrationListPanel(_props: IntegrationListPanelProps = {}) {
     );
   }
 
-  if (error) {
+  // a sign-in error also lands in `error`: the "failed to load" screen is only for a list that did not load
+  if (error && integrations.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-40 px-4 text-center">
         <span className="text-xs text-rose-400 mb-2">Failed to load integrations</span>
@@ -112,6 +126,7 @@ export function IntegrationListPanel(_props: IntegrationListPanelProps = {}) {
 
   return (
     <div className="flex flex-col h-full">
+      {authModal}
       {/* Integration list */}
       <div className="flex-1 overflow-y-auto px-2 py-2 space-y-4 scrollbar-thin">
         {categoryOrder.map(category => {

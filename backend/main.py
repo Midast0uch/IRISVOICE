@@ -1529,6 +1529,8 @@ from backend.api.memory import router as memory_surface_router
 from backend.api.notifications import router as notifications_router
 # MCP servers, custom ones included (/api/mcp; Automate > Integrations, 2026-12-01).
 from backend.api.mcp_servers import router as mcp_servers_router
+# Integration sign-in (OAuth from the app, loopback redirect; 2026-12-01).
+from backend.api.integrations_auth import router as integrations_auth_router
 
 app.include_router(status_snapshot_router)
 app.include_router(chat_router)
@@ -1541,6 +1543,7 @@ app.include_router(eval_verdict_router)
 app.include_router(memory_surface_router)
 app.include_router(notifications_router)
 app.include_router(mcp_servers_router)
+app.include_router(integrations_auth_router)
 
 
 # ── Idle tracker middleware ────────────────────────────────────────────────
@@ -2825,6 +2828,85 @@ async def api_hf_discover(refresh: bool = False):
     }
     _hf_discover_cache["v"] = (_time.time(), out)
     return out
+
+
+# ── The models folder, from the Models surface (owner, 2026-12-01: "available in models surfaces not just in Agent;
+# the user should be able to change the folder at any time") ────────────────────────────────────────────────────
+_GGUF_LIST_MAX = 5000
+_GGUF_LIST_DEPTH = 4
+
+
+def _gguf_files(root) -> list:
+    """Every .gguf file name under the folder (the LM Studio layout is author/repo/file; downloads land at the top),
+    depth- and count-bounded. Lower-case names: the Hub panel marks a file "on disk" by its name."""
+    import os as _os
+
+    out = []
+    root = str(root)
+    base_depth = root.rstrip("\\/").count(_os.sep)
+    for dirpath, dirnames, filenames in _os.walk(root):
+        if dirpath.count(_os.sep) - base_depth >= _GGUF_LIST_DEPTH:
+            dirnames[:] = []
+        for f in filenames:
+            if f.lower().endswith(".gguf"):
+                out.append(f.lower())
+                if len(out) >= _GGUF_LIST_MAX:
+                    return out
+    return out
+
+
+def _models_folder_state() -> dict:
+    import os as _os
+
+    from backend.agent.local_model_manager import get_local_model_manager
+
+    mgr = get_local_model_manager()
+    path = mgr.effective_models_dir
+    source = ("app" if getattr(mgr, "_models_dir_override", None)
+              else "env" if _os.environ.get("IRIS_MODELS_DIR") else "default")
+    return {"path": str(path), "source": source, "exists": path.exists(), "default": str(mgr.MODELS_DIR)}
+
+
+@app.get("/api/models/folder")
+async def api_models_folder():
+    """The models folder (where the scan looks and where Hugging Face downloads go) and the .gguf files in it."""
+    import asyncio as _aio
+
+    st = _models_folder_state()
+    st["files"] = await _aio.to_thread(_gguf_files, st["path"]) if st["exists"] else []
+    return st
+
+
+@app.post("/api/models/folder")
+async def api_models_folder_set(body: dict):
+    """Change the models folder now and keep it (the same config field the Agent card writes). {"path": ""} = the
+    default. A folder that does not exist is refused."""
+    import asyncio as _aio
+    from pathlib import Path as _Path
+
+    from backend.iris_config import load_config, save_config
+
+    from backend.agent.local_model_manager import get_local_model_manager
+
+    raw = str((body or {}).get("path") or "").strip().strip('"')
+    if raw:
+        p = _Path(raw).expanduser()
+        if not p.is_dir():
+            raise HTTPException(status_code=400, detail=f"no such folder: {raw}")
+        raw = str(p.resolve())
+    mgr = get_local_model_manager()
+    mgr.set_models_directory(raw)
+
+    def _persist():
+        cfg = load_config()
+        cfg.inference.models_directory = raw
+        save_config(cfg)
+
+    await _aio.to_thread(_persist)
+    logger.info(f"[models_folder] set to {raw or '(default)'}")
+    st = _models_folder_state()
+    st["files"] = await _aio.to_thread(_gguf_files, st["path"]) if st["exists"] else []
+    return st
 
 
 @app.get("/api/models/hf/search")

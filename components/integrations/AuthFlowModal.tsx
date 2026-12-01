@@ -5,11 +5,18 @@
  * - OAuth2 (opens browser, waits for callback)
  * - Telegram MTProto (phone + code)
  * - Credentials (form-based)
+ *
+ * 2026-12-01 (owner: "connect it"): every flow only waited a second on a timer and closed - nothing reached the
+ * backend. Now: OAuth -> /api/integrations/{id}/oauth/start (client id kept in the keyring, loopback redirect,
+ * backend/integrations/oauth_flow); credentials -> WS integration_credentials_auth (CredentialsHandler, then the
+ * integration starts). The result comes back through IntegrationsContext (pendingAuth cleared = done, error = why).
+ * The Telegram ACCOUNT login (MTProto) is not built on the backend: the modal says so instead of pretending.
  */
 
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
+import { useIntegrationsContext } from '@/contexts/IntegrationsContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ExternalLink, Lock, Shield, CheckCircle2, Loader2 } from 'lucide-react';
 import { AuthType, AuthConfig, AuthField } from '@/hooks/useIntegrations';
@@ -51,13 +58,13 @@ export function AuthFlowModal({ isOpen, onClose, authData }: AuthFlowModalProps)
             
             {/* Content based on auth type */}
             {authType === 'oauth2' && (
-              <OAuthFlowContent config={authConfig} onClose={onClose} />
+              <OAuthFlowContent integrationId={authData.integrationId} config={authConfig} onClose={onClose} />
             )}
             {authType === 'telegram_mtproto' && (
               <TelegramFlowContent config={authConfig} onClose={onClose} />
             )}
             {authType === 'credentials' && (
-              <CredentialsFlowContent config={authConfig} onClose={onClose} />
+              <CredentialsFlowContent integrationId={authData.integrationId} config={authConfig} onClose={onClose} />
             )}
           </motion.div>
         </motion.div>
@@ -66,217 +73,152 @@ export function AuthFlowModal({ isOpen, onClose, authData }: AuthFlowModalProps)
   );
 }
 
-// OAuth2 Flow Content
-function OAuthFlowContent({ config, onClose }: { config: AuthConfig; onClose: () => void }) {
-  const [isConnecting, setIsConnecting] = useState(false);
+// OAuth2 Flow Content - a real start (backend/integrations/oauth_flow)
+type OAuthInfo = { provider: string; scopes: string[]; client_id_set: boolean; client_secret_set: boolean; redirect_uri: string }
+const PROVIDER_HELP: Record<string, string> = {
+  google: 'Google Cloud console > APIs & Services > Credentials > Create OAuth client ID > Desktop app (enable the Gmail API first)',
+  microsoft: 'Azure portal > App registrations > New registration > Mobile and desktop applications redirect',
+  discord: 'Discord Developer Portal > Applications > New Application > OAuth2 > Redirects',
+};
 
-  const handleConnect = useCallback(() => {
+function OAuthFlowContent({ integrationId, config, onClose }: { integrationId: string; config: AuthConfig; onClose: () => void }) {
+  const { error } = useIntegrationsContext();
+  const [info, setInfo] = useState<OAuthInfo | null>(null);
+  const [clientId, setClientId] = useState('');
+  const [secret, setSecret] = useState('');
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/integrations/${integrationId}/oauth`).then((r) => r.json()).then(setInfo).catch(() => setMsg('the sign-in details did not load'));
+  }, [integrationId]);
+  useEffect(() => { if (error && isConnecting) { setIsConnecting(false); setMsg(error); } }, [error, isConnecting]);
+
+  const handleConnect = useCallback(async () => {
     setIsConnecting(true);
-    // The OAuth flow is handled by opening the browser
-    // Backend will send the URL to open
-    // For now, we just show a loading state
-  }, []);
+    setMsg(null);
+    try {
+      const r = await fetch(`/api/integrations/${integrationId}/oauth/start`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: clientId, client_secret: secret }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setIsConnecting(false); setMsg(d.detail || `could not start (${r.status})`); return; }
+      setInfo(d); setClientId(''); setSecret('');
+      setMsg('Finish the sign-in in the browser window that opened. This closes by itself when it is done.');
+    } catch (e) {
+      setIsConnecting(false);
+      setMsg(e instanceof Error ? e.message : 'could not start');
+    }
+  }, [integrationId, clientId, secret]);
+
+  const provider = info?.provider || config.provider || 'Service';
+  const needClient = info !== null && !info.client_id_set;
 
   return (
     <div className="p-6">
-      {/* Close button */}
-      <button
-        onClick={onClose}
-        className="absolute top-4 right-4 p-2 rounded-lg hover:bg-white/[0.05] transition-colors"
-      >
+      <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-lg hover:bg-white/[0.05] transition-colors">
         <X className="w-4 h-4 text-white/50" />
       </button>
-
-      {/* Icon */}
       <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-blue-500/20 to-purple-500/20 flex items-center justify-center border border-white/[0.08]">
         <Shield className="w-6 h-6 text-blue-400" />
       </div>
+      <h2 className="text-[16px] font-semibold text-white/90 text-center mb-2 capitalize">Connect {integrationId} ({provider})</h2>
 
-      {/* Title */}
-      <h2 className="text-[16px] font-semibold text-white/90 text-center mb-2">
-        Connect {config.provider || 'Service'}
-      </h2>
-
-      {/* Permissions */}
-      <div className="mb-6">
-        <p className="text-[11px] text-white/50 uppercase tracking-wider mb-3 text-center">
-          This will allow IRIS to:
-        </p>
-        <ul className="space-y-2">
-          {(config.scopes || []).map((scope, idx) => (
+      <div className="mb-4">
+        <p className="text-[11px] text-white/50 uppercase tracking-wider mb-2 text-center">This will allow IRIS to:</p>
+        <ul className="space-y-1.5">
+          {(info?.scopes || config.scopes || []).map((scope, idx) => (
             <li key={idx} className="flex items-center gap-2 text-[12px] text-white/70">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-              <span className="capitalize">{scope.replace(/https?:\/\//, '').replace(/\/auth\//, ' ').replace(/\./g, ' ')}</span>
+              <span>{scope.replace(/https?:\/\//, '').replace(/www\.googleapis\.com\/auth\//, '').replace(/\./g, ' ')}</span>
             </li>
           ))}
-          {(!config.scopes || config.scopes.length === 0) && (
-            <li className="flex items-center gap-2 text-[12px] text-white/70">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0" />
-              <span>Access your account</span>
-            </li>
-          )}
         </ul>
       </div>
 
-      {/* Security note */}
-      <div className="flex items-start gap-2 p-3 rounded-lg bg-white/[0.03] border border-white/[0.05] mb-6">
+      {needClient && (
+        <div className="space-y-2 mb-4">
+          <p className="text-[10px] text-white/50 leading-relaxed">
+            IRIS needs your own {provider} sign-in app (once). Create it in: {PROVIDER_HELP[provider] || 'the provider\'s developer console'}.
+            Add this redirect address to it:
+          </p>
+          <code className="block text-[10px] break-all px-2 py-1.5 rounded bg-white/[0.05] border border-white/[0.08] text-white/80 select-all">{info?.redirect_uri}</code>
+          <input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Client ID" autoComplete="off"
+            className="w-full px-3 py-2 rounded-lg bg-white/[0.05] border border-white/[0.08] text-white text-[12px] placeholder:text-white/30 focus:outline-none" />
+          <input value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="Client secret (if the provider gives one)" type="password" autoComplete="off"
+            className="w-full px-3 py-2 rounded-lg bg-white/[0.05] border border-white/[0.08] text-white text-[12px] placeholder:text-white/30 focus:outline-none" />
+        </div>
+      )}
+
+      <div className="flex items-start gap-2 p-3 rounded-lg bg-white/[0.03] border border-white/[0.05] mb-4">
         <Lock className="w-3.5 h-3.5 text-white/40 mt-0.5 flex-shrink-0" />
         <p className="text-[10px] text-white/40 leading-relaxed">
-          Your credentials are encrypted and stored locally. IRIS never stores your passwords on our servers.
+          The client and your sign-in tokens stay on this computer: the client in the keyring, the tokens encrypted.
         </p>
       </div>
+      {msg && <p className="text-[11px] mb-3" style={{ color: isConnecting ? 'rgba(255,255,255,0.65)' : '#f87171' }}>{msg}</p>}
 
-      {/* Actions */}
       <div className="flex gap-3">
-        <button
-          onClick={onClose}
-          className="flex-1 py-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.08] text-white/70 text-[12px] font-medium transition-colors"
-        >
-          Cancel
-        </button>
-        <button
-          onClick={handleConnect}
-          disabled={isConnecting}
-          className="flex-1 py-2.5 rounded-lg bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-400 hover:to-purple-400 text-white text-[12px] font-medium transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-        >
-          {isConnecting ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Opening browser...
-            </>
-          ) : (
-            <>
-              <ExternalLink className="w-3.5 h-3.5" />
-              Connect
-            </>
-          )}
+        <button onClick={onClose} className="flex-1 py-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.08] text-white/70 text-[12px] font-medium transition-colors">Cancel</button>
+        <button onClick={handleConnect} disabled={isConnecting || info === null || (needClient && !clientId.trim())}
+          className="flex-1 py-2.5 rounded-lg bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-400 hover:to-purple-400 text-white text-[12px] font-medium transition-all disabled:opacity-50 flex items-center justify-center gap-2">
+          {isConnecting ? (<><Loader2 className="w-3.5 h-3.5 animate-spin" /> Waiting for the browser...</>) : (<><ExternalLink className="w-3.5 h-3.5" /> Connect</>)}
         </button>
       </div>
     </div>
   );
 }
 
-// Telegram Flow Content
+// Telegram Flow Content - the ACCOUNT login (MTProto) is not built on the backend (ws_handlers._handle_telegram_auth
+// answers "code_sent" without sending anything); say so instead of a pretend phone + code form.
 function TelegramFlowContent({ config, onClose }: { config: AuthConfig; onClose: () => void }) {
-  const [step, setStep] = useState<'phone' | 'code'>('phone');
-  const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-
-  const handleSendCode = useCallback(() => {
-    if (!phone) return;
-    setIsLoading(true);
-    // Simulate API call
-    setTimeout(() => {
-      setIsLoading(false);
-      setStep('code');
-    }, 1000);
-  }, [phone]);
-
-  const handleVerify = useCallback(() => {
-    if (!code) return;
-    setIsLoading(true);
-    // Submit code to backend
-    setTimeout(() => {
-      setIsLoading(false);
-      onClose();
-    }, 1000);
-  }, [code, onClose]);
-
+  void config;
   return (
     <div className="p-6">
-      <button
-        onClick={onClose}
-        className="absolute top-4 right-4 p-2 rounded-lg hover:bg-white/[0.05] transition-colors"
-      >
+      <button onClick={onClose} className="absolute top-4 right-4 p-2 rounded-lg hover:bg-white/[0.05] transition-colors">
         <X className="w-4 h-4 text-white/50" />
       </button>
-
-      <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-blue-400/20 to-cyan-400/20 flex items-center justify-center border border-white/[0.08]">
-        <svg className="w-6 h-6 text-blue-400" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 0 0-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/>
-        </svg>
-      </div>
-
-      <h2 className="text-[16px] font-semibold text-white/90 text-center mb-1">
-        Connect Telegram
-      </h2>
-      <p className="text-[11px] text-white/50 text-center mb-6">
-        Enter your phone number to receive a verification code
+      <h2 className="text-[16px] font-semibold text-white/90 text-center mb-2">Telegram account</h2>
+      <p className="text-[12px] text-white/60 leading-relaxed mb-3">
+        Signing IRIS in as your own Telegram account is not built yet: it needs a Telegram API id from my.telegram.org
+        and a login library on this computer.
       </p>
-
-      {step === 'phone' ? (
-        <div className="space-y-4">
-          <div>
-            <label className="block text-[10px] text-white/50 uppercase tracking-wider mb-2">
-              Phone Number
-            </label>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+1 234 567 8900"
-              className="w-full px-3 py-2.5 rounded-lg bg-white/[0.05] border border-white/[0.08] text-white text-[13px] placeholder:text-white/30 focus:outline-none focus:border-white/20 transition-colors"
-            />
-          </div>
-          <button
-            onClick={handleSendCode}
-            disabled={!phone || isLoading}
-            className="w-full py-2.5 rounded-lg bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-400 hover:to-cyan-400 text-white text-[12px] font-medium transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-          >
-            {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Send Code'}
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <div>
-            <label className="block text-[10px] text-white/50 uppercase tracking-wider mb-2">
-              Verification Code
-            </label>
-            <input
-              type="text"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="12345"
-              maxLength={5}
-              className="w-full px-3 py-2.5 rounded-lg bg-white/[0.05] border border-white/[0.08] text-white text-[13px] placeholder:text-white/30 focus:outline-none focus:border-white/20 transition-colors text-center tracking-widest"
-            />
-          </div>
-          <div className="flex gap-3">
-            <button
-              onClick={() => setStep('phone')}
-              className="flex-1 py-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.08] text-white/70 text-[12px] font-medium transition-colors"
-            >
-              Back
-            </button>
-            <button
-              onClick={handleVerify}
-              disabled={!code || isLoading}
-              className="flex-1 py-2.5 rounded-lg bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-400 hover:to-cyan-400 text-white text-[12px] font-medium transition-all disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Verify'}
-            </button>
-          </div>
-        </div>
-      )}
+      <p className="text-[12px] text-white/60 leading-relaxed mb-5">
+        To get alerts and messages from IRIS in Telegram now, use the Telegram <b>bot</b>: Settings &rsaquo; Customize &rsaquo;
+        Notifications &rsaquo; Telegram bot.
+      </p>
+      <button onClick={onClose} className="w-full py-2.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.08] text-white/70 text-[12px] font-medium">Close</button>
     </div>
   );
 }
 
 // Credentials Flow Content
-function CredentialsFlowContent({ config, onClose }: { config: AuthConfig; onClose: () => void }) {
+function CredentialsFlowContent({ integrationId, config, onClose }: { integrationId: string; config: AuthConfig; onClose: () => void }) {
+  const { submitCredentials, error } = useIntegrationsContext();
   const [values, setValues] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  void onClose;  // success closes the modal through the context (pendingAuth cleared)
 
-  const handleSubmit = useCallback((e: React.FormEvent) => {
+  useEffect(() => { if (error && isLoading) { setIsLoading(false); setMsg(error); } }, [error, isLoading]);
+
+  const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
-    // Submit credentials to backend
-    setTimeout(() => {
+    setMsg(null);
+    const filled: Record<string, string> = {};
+    for (const f of (config.fields || [])) {
+      const v = values[f.key] ?? (f.default != null ? String(f.default) : '');
+      if (v !== '') filled[f.key] = v;
+    }
+    try {
+      await submitCredentials(integrationId, filled);
+    } catch (err) {
       setIsLoading(false);
-      onClose();
-    }, 1000);
-  }, [onClose]);
+      setMsg(err instanceof Error ? err.message : 'not sent');
+    }
+  }, [integrationId, values, config.fields, submitCredentials]);
 
   const handleChange = (key: string, value: string) => {
     setValues(prev => ({ ...prev, [key]: value }));
@@ -304,6 +246,7 @@ function CredentialsFlowContent({ config, onClose }: { config: AuthConfig; onClo
         Enter your email server credentials
       </p>
 
+      {msg && <p className="text-[11px] mb-3" style={{ color: '#f87171' }}>{msg}</p>}
       <form onSubmit={handleSubmit} className="space-y-4">
         {fields.map((field: AuthField) => (
           <div key={field.key}>
