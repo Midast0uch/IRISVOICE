@@ -1,0 +1,239 @@
+"use client"
+
+import React, { useCallback, useEffect, useState } from "react"
+import { ChevronDown, ChevronRight, Loader, Plug, RefreshCw, Trash2 } from "lucide-react"
+import { useBrandColor } from "@/contexts/BrandColorContext"
+import { IntegrationListPanel } from "@/components/integrations/IntegrationListPanel"
+
+/**
+ * IntegrationsSettingsCard - Settings > Automate > Integrations (owner, 2026-12-01: "removing marketplace as a surface
+ * and put it into integrations as mcp servers, make sure custom ones can be built as well and the agent access to
+ * create those").
+ *
+ *   - Services: the integrations (Gmail, Telegram, Discord, ...) - IntegrationListPanel, the same list as the wheel view
+ *   - MCP servers: the custom servers (/api/mcp/servers; backend/mcp/custom_servers) - connected or the last error,
+ *     their tools, reconnect, remove - and IRIS's own built-in servers
+ *   - Add a custom server, like Claude Code: paste the {"mcpServers": {...}} block from a server's README (the
+ *     .mcp.json format; /api/mcp/import) or fill in a command / an address; plain settings, and secrets that go to
+ *     the OS keyring (never shown again). The agent can add one too (tool mcp_add_server): it always asks first.
+ *   - The list reads like Claude Code's /mcp: a status mark per server, Reconnect, Enable/Disable, its tools.
+ */
+
+type Tool = { name: string; description?: string }
+type Server = { name: string; type: string; command?: string; args?: string[]; url?: string; env?: Record<string, string>;
+  secret_env?: string[]; enabled?: boolean; added_by?: string; connected: boolean; tools: Tool[]; error?: string | null }
+type Payload = { custom: Server[]; builtin: { name: string; tools: number | null }[] }
+
+const parsePairs = (text: string): Record<string, string> => {
+  const out: Record<string, string> = {}
+  for (const line of text.split("\n")) {
+    const i = line.indexOf("=")
+    if (i > 0) out[line.slice(0, i).trim()] = line.slice(i + 1).trim()
+  }
+  return out
+}
+// "a b 'c d'" -> ["a", "b", "c d"]: arguments with spaces stay together inside quotes
+const splitArgs = (text: string): string[] =>
+  (text.match(/"[^"]*"|'[^']*'|\S+/g) || []).map((a) => a.replace(/^["']|["']$/g, ""))
+
+export function IntegrationsSettingsCard() {
+  const { getThemeConfig } = useBrandColor()
+  const glow = getThemeConfig().glow.color || "#00d4ff"
+  const [data, setData] = useState<Payload | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [form, setForm] = useState({ name: "", type: "stdio", command: "", args: "", url: "", env: "", secrets: "" })
+  const [formMsg, setFormMsg] = useState<string | null>(null)
+  const [mode, setMode] = useState<"json" | "manual">("json")
+  const [json, setJson] = useState("")
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch("/api/mcp/servers")
+      if (!r.ok) throw new Error(`the server list did not load (${r.status})`)
+      setData(await r.json())
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "the server list did not load")
+    }
+  }, [])
+  useEffect(() => { load() }, [load])
+
+  const act = async (key: string, path: string, method: string, body?: object) => {
+    setBusy(key)
+    try {
+      const r = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) throw new Error(d.detail || `failed (${r.status})`)
+      await load()
+      return d
+    } catch (e) {
+      const m = e instanceof Error ? e.message : "failed"
+      if (key === "add") setFormMsg(m)
+      else setError(m)
+      return null
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const add = async () => {
+    setFormMsg(null)
+    const body = {
+      name: form.name.trim(), type: form.type,
+      ...(form.type === "stdio" ? { command: form.command.trim(), args: splitArgs(form.args) } : { url: form.url.trim() }),
+      env: parsePairs(form.env), secrets: parsePairs(form.secrets),
+    }
+    const d = await act("add", "/api/mcp/servers", "POST", body)
+    if (d) {
+      setFormMsg(d.connected ? `${d.name} is connected: ${d.tools?.length ?? 0} tools` : `${d.name} is saved but did not connect: ${d.error || "no answer"}`)
+      if (d.connected) setForm({ name: "", type: "stdio", command: "", args: "", url: "", env: "", secrets: "" })
+    }
+  }
+
+  const importJson = async () => {
+    setFormMsg(null)
+    const d = await act("add", "/api/mcp/import", "POST", { json })
+    if (d) {
+      const parts = (d.added || []).map((a: { name: string; connected: boolean; secrets: string[] }) =>
+        `${a.name} ${a.connected ? "✔" : "✘"}${a.secrets.length ? ` (keyring: ${a.secrets.join(", ")})` : ""}`)
+      setFormMsg(`added: ${parts.join(" · ")}`)
+      if ((d.added || []).every((a: { connected: boolean }) => a.connected)) setJson("")
+    }
+  }
+  const mark = (s: Server) => s.enabled === false
+    ? { ch: "○", color: "rgba(255,255,255,0.35)", word: "disabled" }
+    : s.connected
+      ? { ch: "✔", color: "#22c55e", word: `connected · ${s.tools.length} tool${s.tools.length === 1 ? "" : "s"}` }
+      : { ch: "✘", color: "rgba(239,68,68,0.9)", word: "failed" }
+
+  const head = (t: string) => <span className="text-[10px] uppercase tracking-wide px-1 pt-2 pb-0.5 text-white/35">{t}</span>
+  const btn = "text-[9px] px-1.5 py-0.5 rounded border border-white/10 text-white/60 hover:text-white disabled:opacity-40"
+  const input = "text-[10px] rounded px-1.5 py-0.5 bg-black/40 border border-white/10 text-white/80 w-full"
+
+  return (
+    <div className="flex flex-col">
+      {head("Services")}
+      <div className="max-h-[320px] overflow-y-auto">
+        <IntegrationListPanel />
+      </div>
+
+      {head("MCP servers")}
+      {!data && !error && <div className="flex items-center gap-2 px-1 text-[11px] text-white/50"><Loader size={12} className="animate-spin" /> Loading…</div>}
+      {error && (
+        <div className="flex items-center gap-2 px-1">
+          <span className="text-[10px]" style={{ color: "rgba(239,68,68,0.9)" }}>{error}</span>
+          <button type="button" onClick={load} className="flex items-center gap-1 text-[10px]" style={{ color: glow }}><RefreshCw size={10} /> retry</button>
+        </div>
+      )}
+      {data && data.custom.length === 0 && (
+        <span className="text-[10px] px-1 text-white/40">No custom server yet. Add one below, or ask IRIS to build one (it asks you first).</span>
+      )}
+      {data?.custom.map((s) => (
+        <div key={s.name} className="flex flex-col gap-0.5 py-1.5 px-1 border-t border-white/5">
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setOpen((o) => ({ ...o, [s.name]: !o[s.name] }))} className="text-white/40" aria-label={`Show the tools of ${s.name}`}>
+              {open[s.name] ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+            </button>
+            <span className="text-[11px] w-3 text-center" style={{ color: mark(s).color }}>{mark(s).ch}</span>
+            <span className="text-[11px] text-white/85 font-mono">{s.name}</span>
+            <span className="text-[9px] truncate flex-1" style={{ color: mark(s).color }}>
+              {mark(s).word}{s.added_by === "agent" ? <span className="text-white/35"> · added by IRIS</span> : null}
+            </span>
+            {s.enabled !== false && (
+              <button type="button" disabled={!!busy} onClick={() => act(s.name, `/api/mcp/servers/${s.name}/connect`, "POST")} className={`${btn} flex items-center gap-1`} title="Stop and start the server again">
+                {busy === s.name ? <Loader size={9} className="animate-spin" /> : <RefreshCw size={9} />} reconnect
+              </button>
+            )}
+            <button type="button" disabled={!!busy} onClick={() => act(s.name, `/api/mcp/servers/${s.name}/enabled`, "POST", { enabled: s.enabled === false })} className={btn}>
+              {s.enabled === false ? "enable" : "disable"}
+            </button>
+            <button type="button" disabled={!!busy} aria-label={`Remove ${s.name}`}
+              onClick={() => { if (window.confirm(`Remove the MCP server ${s.name} and its secrets?`)) act(s.name, `/api/mcp/servers/${s.name}`, "DELETE") }}
+              className={`${btn} hover:text-red-400`}><Trash2 size={9} /></button>
+          </div>
+          <span className="text-[9px] font-mono text-white/35 truncate pl-5">
+            {s.type === "stdio" ? [s.command, ...(s.args || [])].join(" ") : s.url}
+            {s.secret_env?.length ? ` · secrets: ${s.secret_env.join(", ")}` : ""}
+          </span>
+          {s.enabled !== false && !s.connected && s.error && <span className="text-[9px] pl-5" style={{ color: "rgba(239,68,68,0.85)" }}>{s.error}</span>}
+          {open[s.name] && (
+            <div className="pl-5 flex flex-col gap-0.5">
+              {s.tools.length === 0 && <span className="text-[9px] text-white/35">no tools listed</span>}
+              {s.tools.map((t) => (
+                <span key={t.name} className="text-[9px] text-white/55"><b className="font-mono text-white/75">{t.name}</b>{t.description ? ` - ${t.description}` : ""}</span>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+      {data && data.builtin.length > 0 && (
+        <span className="text-[9px] px-1 pt-1 text-white/35">
+          Built into IRIS (always on): {data.builtin.map((b) => `${b.name}${b.tools != null ? ` (${b.tools})` : ""}`).join(", ")}
+        </span>
+      )}
+
+      {head("Add a custom MCP server")}
+      <div className="flex gap-1 px-1 pb-1">
+        {(["json", "manual"] as const).map((m) => (
+          <button key={m} type="button" onClick={() => setMode(m)} className={btn}
+            style={mode === m ? { color: glow, borderColor: `${glow}55` } : undefined}>
+            {m === "json" ? "paste JSON" : "fill in"}
+          </button>
+        ))}
+      </div>
+      {mode === "json" && (
+        <div className="flex flex-col gap-1 px-1">
+          <textarea value={json} onChange={(e) => setJson(e.target.value)} rows={6} spellCheck={false} aria-label="MCP servers JSON"
+            placeholder={'{\n  "mcpServers": {\n    "filesystem": {\n      "command": "npx",\n      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:/Users/me/Documents"]\n    }\n  }\n}'}
+            className={`${input} font-mono`} />
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={!!busy || !json.trim()} onClick={importJson} className={`${btn} flex items-center gap-1`} style={{ color: glow }}>
+              {busy === "add" ? <Loader size={9} className="animate-spin" /> : <Plug size={9} />} add and connect
+            </button>
+            {formMsg && <span className="text-[9px] text-white/60">{formMsg}</span>}
+          </div>
+          <span className="text-[9px] text-white/35 leading-snug">
+            The same block a server&rsquo;s README gives for Claude Code or Claude Desktop. Values named like a key, token,
+            secret or password go to this computer&rsquo;s keyring.
+          </span>
+        </div>
+      )}
+      {mode === "manual" && <div className="flex flex-col gap-1 px-1">
+        <div className="flex gap-1">
+          <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="name (e.g. weather)" aria-label="Server name" className={input} />
+          <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} aria-label="Connection type"
+            className="text-[10px] rounded px-1 py-0.5 bg-black/40 border border-white/10 text-white/80">
+            <option value="stdio">a program (stdio)</option>
+            <option value="http">an address (http)</option>
+            <option value="websocket">an address (websocket)</option>
+          </select>
+        </div>
+        {form.type === "stdio" ? (
+          <>
+            <input value={form.command} onChange={(e) => setForm({ ...form, command: e.target.value })} placeholder="command: npx, node, python, or a full path" aria-label="Command" className={input} />
+            <input value={form.args} onChange={(e) => setForm({ ...form, args: e.target.value })} placeholder='arguments, e.g. -y @modelcontextprotocol/server-filesystem "C:\Users\me\Documents"' aria-label="Arguments" className={input} />
+          </>
+        ) : (
+          <input value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder={form.type === "http" ? "https://..." : "wss://..."} aria-label="Address" className={input} />
+        )}
+        <textarea value={form.env} onChange={(e) => setForm({ ...form, env: e.target.value })} rows={2} placeholder={"settings, one per line: KEY=value"} aria-label="Settings" className={input} />
+        <textarea value={form.secrets} onChange={(e) => setForm({ ...form, secrets: e.target.value })} rows={2} placeholder={"secrets, one per line: API_KEY=... (kept in this computer's keyring)"} aria-label="Secrets" className={input} />
+        <div className="flex items-center gap-2">
+          <button type="button" disabled={!!busy || !form.name.trim() || (form.type === "stdio" ? !form.command.trim() : !form.url.trim())}
+            onClick={add} className={`${btn} flex items-center gap-1`} style={{ color: glow }}>
+            {busy === "add" ? <Loader size={9} className="animate-spin" /> : <Plug size={9} />} add and connect
+          </button>
+          {formMsg && <span className="text-[9px] text-white/60">{formMsg}</span>}
+        </div>
+        <span className="text-[9px] text-white/35 leading-snug">
+          A server starts with only the basic system settings and the values above - never IRIS&rsquo;s own keys.
+          IRIS can also build and add a server for you: it always asks you first and shows the command.
+        </span>
+      </div>}
+    </div>
+  )
+}
+
+export default IntegrationsSettingsCard

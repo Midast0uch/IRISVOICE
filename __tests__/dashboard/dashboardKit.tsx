@@ -55,8 +55,9 @@ jest.mock("@/components/dashboard/LogsPanel", () => ({ LogsPanel: () => null }))
 jest.mock("@/components/dashboard/ModelBrowserPanel", () => ({ ModelBrowserPanel: () => <div data-testid="models-surface" /> }))
 jest.mock("@/components/dashboard/MonitorPage", () => ({ MonitorPage: () => <div data-testid="monitor-page" /> }))
 jest.mock("@/components/iris/browser/BrowserNavigationOverlay", () => ({ BrowserNavigationOverlay: () => null }))
-jest.mock("@/components/integrations/MarketplaceScreen", () => ({ MarketplaceScreen: () => null }))
-jest.mock("@/components/integrations/UnifiedMarketplaceModelsSurface", () => ({ UnifiedMarketplaceModelsSurface: () => <div data-testid="marketplace-surface" /> }))
+// 2026-12-01: the Marketplace surface is gone (owner); Models renders ModelsSurface, Integrations its own card
+jest.mock("@/components/dashboard/ModelsSurface", () => ({ ModelsSurface: () => <div data-testid="models-surface" /> }))
+jest.mock("@/components/integrations/IntegrationsSettingsCard", () => ({ IntegrationsSettingsCard: () => null }))
 jest.mock("@/components/workspace/DeveloperWorkspace", () => ({ __esModule: true, default: () => <div data-testid="hub-surface" /> }))
 
 // eslint-disable-next-line import/first

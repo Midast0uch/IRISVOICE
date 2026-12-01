@@ -121,7 +121,7 @@ export function changedKeys(
 
 // Custom panels that are lists or tables of their own (the approved-tools list, the
 // learned skills). A section holding one is not a group of plain fields.
-const PANEL_CUSTOM_IDS = new Set(['skills_list', 'permissions_settings'])
+const PANEL_CUSTOM_IDS = new Set(['skills_list', 'permissions_settings', 'integrations_panel'])
 
 /**
  * The row pattern (orb, name, summary, lit hairline) is only for a group of plain

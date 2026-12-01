@@ -3639,6 +3639,19 @@ class AgentToolBridge:
                 self._record_tool_event(session_id, tool_name, "success" if result.get("success") else "failure", params, result, plan_title=plan_title)
                 return result
 
+            # ── Custom MCP servers (backend/mcp/custom_servers, 2026-12-01) ────
+            # The permission gate above already ran: mcp_add_server is destructive (always asks).
+            from backend.mcp import custom_servers as _mcp_custom
+
+            if tool_name in _mcp_custom.AGENT_TOOLS:
+                result = await _mcp_custom.run_agent_tool(tool_name, params or {})
+                self._record_tool_event(
+                    session_id, tool_name,
+                    "success" if result.get("success") else "failure", params, result,
+                    plan_title=plan_title,
+                )
+                return result
+
             # ── Multimedia tools (Phase 5.2 / research D2) ────────────────────
             media_tools = {"transcribe_media", "analyze_video_frames", "clip_video"}
             if tool_name in media_tools:

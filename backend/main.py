@@ -1117,6 +1117,15 @@ async def lifespan(app: FastAPI):
         except Exception as _mw_err:  # noqa: BLE001 - a warm-up never fails startup
             logger.warning(f"  - [WARM] memory snapshot warm-up not started: {_mw_err}")
 
+        # Custom MCP servers (backend/mcp/custom_servers): connect the enabled ones in the BACKGROUND - a slow or broken
+        # server never holds the start or /health. One task, servers one after another.
+        try:
+            from backend.mcp import custom_servers as _mcp_custom
+
+            asyncio.get_running_loop().create_task(_mcp_custom.connect_all_enabled())
+        except Exception as _mcp_err:  # noqa: BLE001 - a server never fails startup
+            logger.warning(f"  - [WARM] custom MCP servers not started: {_mcp_err}")
+
         # The last run crashed -> one "error" notification (logs/crash_traceback.log tail; never fails start).
         try:
             from backend import notifications as _notif
@@ -1518,6 +1527,8 @@ from backend.api.eval_verdict import router as eval_verdict_router
 from backend.api.memory import router as memory_surface_router
 # The notification panel's rows (/api/notifications; backend/notifications.py).
 from backend.api.notifications import router as notifications_router
+# MCP servers, custom ones included (/api/mcp; Automate > Integrations, 2026-12-01).
+from backend.api.mcp_servers import router as mcp_servers_router
 
 app.include_router(status_snapshot_router)
 app.include_router(chat_router)
@@ -1529,6 +1540,7 @@ app.include_router(frontend_logs_router)
 app.include_router(eval_verdict_router)
 app.include_router(memory_surface_router)
 app.include_router(notifications_router)
+app.include_router(mcp_servers_router)
 
 
 # ── Idle tracker middleware ────────────────────────────────────────────────
@@ -2681,24 +2693,173 @@ def _sanitize_hf_filename(name: str) -> str:
     return name
 
 
+# ── Hugging Face discovery without a search (owner, 2026-12-01: "show a list of newest models by the popular labs
+# without a search and also recommended ones based on the device scan") ──────────────────────────────────────────
+# Labs and the quantizers that publish their models as GGUF (the only weights IRIS runs locally).
+# (bartowski converts nearly every community fine-tune: popular in "recommended", noise in "newest", so not listed)
+_HF_LABS = ("Qwen", "google", "microsoft", "mistralai", "ggml-org", "unsloth", "lmstudio-community")
+# Below this a quant answers badly however well it fits (IQ1/IQ2/Q3 of a big model); IQ4_XS is the floor we recommend.
+_HF_MIN_BITS = 4.25
+# Chat models only (text, or text + images): IRIS cannot chat with speech, TTS or embedding weights.
+_HF_CHAT_TAGS = {"text-generation", "image-text-to-text", "", None}
+_HF_EXPAND = ("siblings", "downloads", "likes", "gated", "createdAt", "pipeline_tag")
+_HF_SORTS = {"downloads": "downloads", "newest": "createdAt", "likes": "likes"}
+# Bits per weight of the common GGUF quants (llama.cpp's own table, rounded): size ~ params(B) * bits / 8 GB.
+_HF_QUANT_BITS = (
+    ("IQ1_S", 1.6), ("IQ1_M", 1.8), ("IQ2_XXS", 2.1), ("IQ2_XS", 2.3), ("IQ2_S", 2.5), ("IQ2_M", 2.7), ("Q2_K", 2.6),
+    ("IQ3_XXS", 3.1), ("IQ3_XS", 3.3), ("IQ3_S", 3.4), ("IQ3_M", 3.7), ("Q3_K_S", 3.5), ("Q3_K_M", 3.9),
+    ("Q3_K_L", 4.3), ("IQ4_XS", 4.25), ("IQ4_NL", 4.5), ("Q4_0", 4.5), ("Q4_1", 5.0), ("Q4_K_S", 4.6),
+    ("Q4_K_M", 4.85), ("Q5_0", 5.5), ("Q5_1", 6.0), ("Q5_K_S", 5.5), ("Q5_K_M", 5.7), ("Q6_K", 6.6),
+    ("Q8_0", 8.5), ("BF16", 16.0), ("F16", 16.0), ("F32", 32.0),
+    # unsloth's dynamic quants (UD-*_XL) and OpenAI's MXFP4 (gpt-oss): approximate averages
+    ("Q2_K_XL", 3.2), ("Q3_K_XL", 4.5), ("Q4_K_XL", 5.0), ("Q5_K_XL", 6.0), ("Q6_K_XL", 7.0), ("Q8_K_XL", 9.0),
+    ("MXFP4", 4.25),
+)
+_HF_CONTEXT_GB = 1.0          # room for the context (KV cache) and buffers beside the weights
+_HF_DISCOVER_TTL_S = 3600.0   # one Hub read per hour at most (the panel opens often)
+_hf_discover_cache: dict = {}
+
+
+def _hf_params_b(repo_id: str) -> float | None:
+    """Parameter count in billions from the repo name ("Llama-3.2-3B-Instruct" -> 3.0, "Qwen3-30B-A3B" -> 30.0:
+    the TOTAL count, which is what the file holds). None when the name does not say."""
+    import re as _re
+
+    m = _re.search(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s*[Bb](?![A-Za-z])", repo_id.split("/")[-1].replace("_", "-"))
+    if not m:
+        return None
+    v = float(m.group(1))
+    return v if 0.05 <= v <= 1000 else None
+
+
+def _hf_quant_bits(filename: str) -> float | None:
+    up = filename.upper()
+    for tok, bits in sorted(_HF_QUANT_BITS, key=lambda t: -len(t[0])):   # longest token first (Q4_K_M before Q4_K)
+        if tok in up:
+            return bits
+    return None
+
+
+def _hf_rows(repos: list) -> list:
+    """The panel's row: repo facts + params_b (from the name) + per .gguf file its bits and ESTIMATED size (params x
+    bits / 8 GB; the Hub's list sends no sizes). The panel filters and picks the fitting quant from these itself."""
+    rows = []
+    for repo in repos or []:
+        rid = repo.get("id", "")
+        params = _hf_params_b(rid)
+        rows.append({
+            "repo_id": rid,
+            "author": rid.split("/")[0] if "/" in rid else "",
+            "likes": repo.get("likes", 0),
+            "downloads": repo.get("downloads", 0),
+            "gated": bool(repo.get("gated")),
+            "created_at": repo.get("createdAt") or "",
+            "pipeline_tag": repo.get("pipeline_tag"),
+            "params_b": params,
+            "gguf_files": [_hf_file(x.get("rfilename", ""), x.get("size"), params)
+                           for x in (repo.get("siblings") or [])
+                           if str(x.get("rfilename", "")).lower().endswith(".gguf")],
+        })
+    return rows
+
+
+def _hf_file(name: str, size, params) -> dict:
+    """One .gguf file: bits per weight and the estimated size; `single` = one file you can load (not a split part,
+    a vision projector or a file in a sub-folder)."""
+    bits = _hf_quant_bits(name)
+    low = name.lower()
+    return {"filename": name, "size": size, "bits": bits,
+            "est_gb": round(params * bits / 8.0, 1) if (params and bits) else None,
+            "single": not ("-of-0" in low or "mmproj" in low or "/" in name)}
+
+
+@app.get("/api/models/hf/discover")
+async def api_hf_discover(refresh: bool = False):
+    """No search needed: {newest: the newest GGUF repos of the main labs and GGUF publishers (one row per model),
+    popular: the most downloaded GGUF chat models, device: {gpu, vram_gb, ram_gb} from the device scan}. The panel
+    filters both (fits the GPU / GPU + RAM / any, chat / vision, sort, hide gated) from each file's ESTIMATED size
+    (params x bits: the Hub's list sends no sizes). Cached one hour."""
+    import asyncio as _aio
+    import time as _time
+
+    import httpx
+    from fastapi.responses import JSONResponse
+
+    hit = _hf_discover_cache.get("v")
+    if hit and not refresh and _time.time() - hit[0] < _HF_DISCOVER_TTL_S:
+        return hit[1]
+    try:
+        from backend.agent.local_model_manager import get_local_model_manager
+
+        hw = await _aio.to_thread(get_local_model_manager().get_hardware_info)
+    except Exception as e:  # noqa: BLE001 - no scan: the lists still come, without a fit
+        logger.warning(f"[hf_discover] device scan failed: {e!r}")
+        hw = {}
+    vram = float(hw.get("vram_total_gb") or 0.0)
+    expand = list(_HF_EXPAND)
+    try:
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+            async def _get(params):
+                r = await client.get(_HF_API_BASE, params={**params, "filter": "gguf", "expand[]": expand},
+                                     headers=_hf_headers())
+                r.raise_for_status()
+                return r.json()
+            lab_lists = await _aio.gather(*[_get({"author": a, "sort": "createdAt", "direction": -1, "limit": 8})
+                                            for a in _HF_LABS], return_exceptions=True)
+            popular = await _get({"sort": "downloads", "direction": -1, "limit": 80})
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse(status_code=502, content={"error": f"Hugging Face API unreachable: {e}"})
+    newest = [r for lst in lab_lists if isinstance(lst, list) for r in _hf_rows(lst) if r["pipeline_tag"] in _HF_CHAT_TAGS]
+    # one row per MODEL: the same release comes from several publishers (ggml-org, unsloth, lmstudio-community)
+    def _model_key(rid: str) -> str:
+        n = rid.split("/")[-1].lower()
+        return n[:-5] if n.endswith("-gguf") else n
+    seen = set()
+    newest = [r for r in sorted(newest, key=lambda r: r["created_at"], reverse=True)
+              if not (_model_key(r["repo_id"]) in seen or seen.add(_model_key(r["repo_id"])))][:24]
+    out = {
+        "newest": newest,
+        "popular": [r for r in _hf_rows(popular) if r["pipeline_tag"] in _HF_CHAT_TAGS],
+        "device": {"gpu": hw.get("gpu_name"), "vram_gb": vram or None, "ram_gb": hw.get("ram_total_gb")},
+        "labs": list(_HF_LABS),
+    }
+    _hf_discover_cache["v"] = (_time.time(), out)
+    return out
+
+
 @app.get("/api/models/hf/search")
-async def api_hf_search(q: str = "", limit: int = 20):
-    """Search the Hugging Face Hub index for GGUF/text-generation models.
-    Returns repo title, author, likes, downloads and available .gguf quant
-    files with sizes. Upstream failure -> surfaced error, no fabricated rows."""
+async def api_hf_search(q: str = "", limit: int = 20, next: str = "", sort: str = "downloads"):
+    """Search the WHOLE Hugging Face Hub for models IRIS can run locally (GGUF repos), most downloaded first.
+    Returns repo title, author, likes, downloads and available .gguf quant files with sizes, plus `next`: Hugging
+    Face's own next-page link (pass it back as ?next= to load more). Upstream failure -> surfaced error, no
+    fabricated rows. No token is needed to search; a token only unlocks gated downloads.
+
+    2026-12-01 (owner: "search through all the local models on hugging face"): the search was a TEXT search over every
+    repo, then dropped repos without a .gguf file - a search for "llama" was mostly safetensors repos, shown as
+    "no .gguf files listed". `filter=gguf` asks the Hub for GGUF repos only, and the Link header pages through all."""
     import httpx
     from fastapi.responses import JSONResponse
 
     try:
-        params = {
-            "search": q or "gguf",
-            "limit": max(1, min(int(limit), 50)),
-            "sort": "downloads",
-            "direction": -1,
-            "blobs": "true",
-        }
+        if next:
+            # only the Hub's own pagination link (no open proxy to any URL)
+            if not next.startswith(_HF_API_BASE + "?"):
+                return JSONResponse(status_code=400, content={"error": "next must be a Hugging Face models page link"})
+            url, params = next, None
+        else:
+            url = _HF_API_BASE
+            params = {
+                "filter": "gguf",
+                "limit": max(1, min(int(limit), 50)),
+                "sort": _HF_SORTS.get(sort, "downloads"),
+                "direction": -1,
+                # the file list (the quant buttons) only comes back with expand; the list endpoint never sends sizes
+                "expand[]": list(_HF_EXPAND),
+            }
+            if q.strip():
+                params["search"] = q.strip()
         async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
-            resp = await client.get(_HF_API_BASE, params=params, headers=_hf_headers())
+            resp = await client.get(url, params=params, headers=_hf_headers())
         if resp.status_code != 200:
             return JSONResponse(
                 status_code=502,
@@ -2708,27 +2869,10 @@ async def api_hf_search(q: str = "", limit: int = 20):
     except Exception as e:
         return JSONResponse(status_code=502, content={"error": f"Hugging Face API unreachable: {e}"})
 
-    results = []
-    for repo in repos or []:
-        siblings = [
-            {
-                "filename": s.get("rfilename", ""),
-                "size": s.get("size"),
-            }
-            for s in (repo.get("siblings") or [])
-            if str(s.get("rfilename", "")).lower().endswith(".gguf")
-        ]
-        results.append(
-            {
-                "repo_id": repo.get("id", ""),
-                "author": (repo.get("id", "").split("/")[0] if "/" in repo.get("id", "") else ""),
-                "likes": repo.get("likes", 0),
-                "downloads": repo.get("downloads", 0),
-                "gated": bool(repo.get("gated")),
-                "gguf_files": siblings,
-            }
-        )
-    return {"results": results}
+    results = _hf_rows(repos)
+    # the Hub pages with a Link header: <https://huggingface.co/api/models?...&cursor=...>; rel="next"
+    nxt = (resp.links.get("next") or {}).get("url") or ""
+    return {"results": results, "next": nxt if nxt.startswith(_HF_API_BASE + "?") else ""}
 
 
 async def _hf_download_job(job_id: str, repo_id: str, filename: str, dest, job: dict):

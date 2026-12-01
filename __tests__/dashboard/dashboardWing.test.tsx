@@ -96,10 +96,11 @@ describe("the rail: a spine with two views", () => {
   })
 
   // Memory joined the Surfaces in 907c81bb (MEMORY-SURFACE-BUILD phase 1); this list predated it (changed 2026-10-25).
-  it("Surfaces lists the hub, memory, browser, models and marketplace and opens the hub", async () => {
+  it("Surfaces lists the hub, memory, browser and models and opens the hub", async () => {
     mountDashboard()
     fireEvent.click(screen.getByRole("button", { name: "Surfaces" }))
-    expect(settledPlaces()).toEqual(["hub", "memory", "browser", "models", "marketplace"])
+    // 2026-12-01 (owner): the Marketplace surface is removed (MCP servers live in Automate > Integrations)
+    expect(settledPlaces()).toEqual(["hub", "memory", "browser", "models"])
     expect(await screen.findByTestId("hub-surface")).toBeInTheDocument()
     expect(screen.getByTestId("dash-sub").textContent).toBe("surface")
     fireEvent.click(document.querySelector('[data-place="models"]') as HTMLElement)

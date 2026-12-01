@@ -25,6 +25,9 @@ class ServerConfig:
     health_check_interval: int = 60  # seconds
     max_restart_attempts: int = 3
     restart_delay: int = 5  # seconds
+    # stdio only: the WHOLE environment of the process (None = inherit the app's). A custom server gets an allowlist
+    # (backend/mcp/custom_servers.process_env) - the app's environment holds every API key it has (2026-12-01).
+    env: Optional[Dict[str, str]] = None
 
 
 @dataclass
@@ -111,7 +114,7 @@ class ServerManager:
         try:
             if config.type == "stdio" and config.command:
                 connect_start_stdio = time.time()
-                success = await client.connect_stdio(config.command, config.args)
+                success = await client.connect_stdio(config.command, config.args, env=config.env)
                 logger.debug(f"[ServerManager] connect_stdio completed in {time.time() - connect_start_stdio:.3f}s")
             elif config.type == "websocket" and config.url:
                 connect_start_websocket = time.time()
@@ -166,6 +169,16 @@ class ServerManager:
             self._connected[name] = False
             logger.info(f"[ServerManager] Disconnected from {name}")
     
+    async def unregister_server(self, name: str) -> None:
+        """Stop a server for good: cancel its health monitor (it would restart it), disconnect, forget it."""
+        task = self._health_check_tasks.pop(name, None)
+        if task:
+            task.cancel()
+        await self.disconnect_server(name)
+        for d in (self._servers, self._clients, self._connected, self._health_status, self._channels):
+            d.pop(name, None)
+        logger.info(f"[ServerManager] Unregistered {name}")
+
     async def disconnect_all(self) -> None:
         """Disconnect from all servers"""
         for name in list(self._clients.keys()):

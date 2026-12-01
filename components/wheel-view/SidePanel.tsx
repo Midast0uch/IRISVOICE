@@ -27,7 +27,6 @@ interface SidePanelProps {
   onConfirm: () => void
   lineRetracted: boolean
   orbSize: number
-  onBrowseMarketplace?: () => void
 }
 
 /**
@@ -53,7 +52,6 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   onConfirm,
   lineRetracted,
   orbSize,
-  onBrowseMarketplace,
 }) => {
   const { sendMessage } = useNavigation()
   const [availableModels, setAvailableModels] = useState<(string | {label: string, value: string})[]>([])
@@ -798,7 +796,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
               >
                {/* Integration List Panel for integrations-card */}
                 {card.id === 'integrations-card' ? (
-                  <IntegrationListPanel onBrowseMarketplace={onBrowseMarketplace} />
+                  <IntegrationListPanel />
                 ) : card.id === 'theme-card' ? (
                   <ThemePanel />
                 ) : card.id === 'model-inference-card' ? (

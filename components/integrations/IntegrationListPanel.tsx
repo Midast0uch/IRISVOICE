@@ -20,7 +20,6 @@ import { IntegrationCompactCard } from './IntegrationCompactCard';
 type IntegrationCategory = 'email' | 'messaging' | 'productivity' | 'other';
 
 interface IntegrationListPanelProps {
-  onBrowseMarketplace?: () => void;
 }
 
 const categoryLabels: Record<IntegrationCategory, string> = {
@@ -32,7 +31,7 @@ const categoryLabels: Record<IntegrationCategory, string> = {
 
 const categoryOrder: IntegrationCategory[] = ['email', 'messaging', 'productivity', 'other'];
 
-export function IntegrationListPanel({ onBrowseMarketplace }: IntegrationListPanelProps) {
+export function IntegrationListPanel(_props: IntegrationListPanelProps = {}) {
   const themeName = useDashboardTheme();
   const theme = dashboardThemes[themeName];
   const glowColor = theme?.glow || 'cyan-400/30';
@@ -107,19 +106,6 @@ export function IntegrationListPanel({ onBrowseMarketplace }: IntegrationListPan
       <div className="flex flex-col items-center justify-center h-40 px-4 text-center">
         <Store className="w-8 h-8 text-white/20 mb-2" />
         <span className="text-xs text-white/50 mb-3">No integrations configured</span>
-        {onBrowseMarketplace && (
-          <button
-            onClick={onBrowseMarketplace}
-            className="px-3 py-1.5 text-[11px] font-medium rounded-md
-              bg-white/10 hover:bg-white/20
-              text-white/80 hover:text-white
-              transition-colors duration-200
-              border border-white/10"
-            style={{ boxShadow: `0 0 10px ${glowColor}30` }}
-          >
-            Browse Marketplace
-          </button>
-        )}
       </div>
     );
   }
@@ -142,29 +128,6 @@ export function IntegrationListPanel({ onBrowseMarketplace }: IntegrationListPan
           );
         })}
       </div>
-
-      {/* Browse Marketplace button */}
-      {onBrowseMarketplace && (
-        <div className="px-3 py-3 border-t border-white/10">
-          <motion.button
-            onClick={onBrowseMarketplace}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2
-              text-[11px] font-medium rounded-lg
-              bg-white/10 hover:bg-white/20
-              text-white/90 hover:text-white
-              transition-all duration-200
-              border border-white/10 hover:border-white/20"
-            style={{ 
-              boxShadow: `0 0 12px ${glowColor}20`,
-            }}
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-          >
-            <Store className="w-3.5 h-3.5" />
-            Browse Marketplace
-          </motion.button>
-        </div>
-      )}
     </div>
   );
 }

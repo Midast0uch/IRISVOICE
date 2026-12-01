@@ -19,7 +19,6 @@ interface WheelViewProps {
   initialValues?: Record<string, Record<string, FieldValue>>
   onConfirm: (values: Record<string, Record<string, FieldValue>>) => void
   onBackToCategories: () => void
-  onBrowseMarketplace?: () => void
 }
 
 function validateGlowColor(color: string): string {
@@ -38,7 +37,6 @@ export const WheelView: React.FC<WheelViewProps> = ({
   initialValues = {},
   onConfirm,
   onBackToCategories,
-  onBrowseMarketplace,
 }) => {
   const { state, updateCardValue, voiceState, audioLevel, startVoiceCommand, endVoiceCommand, sendMessage, fieldErrors, selectSectionWs } = useNavigation()
   const {
@@ -715,7 +713,6 @@ export const WheelView: React.FC<WheelViewProps> = ({
               onConfirm={handleConfirm}
               lineRetracted={lineRetracted}
               orbSize={210}
-              onBrowseMarketplace={onBrowseMarketplace}
             />
           )}
         </AnimatePresence>

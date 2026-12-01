@@ -195,10 +195,6 @@ jest.mock("@/components/iris/browser/BrowserNavigationOverlay", () => ({
 jest.mock("@/components/wheel-view/LearnedSkillsPanel", () => ({
   LearnedSkillsPanel: () => null,
 }));
-jest.mock("@/components/integrations/MarketplaceScreen", () => ({
-  MarketplaceScreen: () => null,
-}));
-
 // NOTE: @/data/cards and @/data/navigation-constants are DELIBERATELY left
 // unmocked — the badge's field id, defaultValue, and section resolution all
 // come from the real data, which is exactly what this test pins.

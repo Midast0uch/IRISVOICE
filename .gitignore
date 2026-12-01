@@ -234,3 +234,6 @@ data/oracle_known_consumers.json
 # the owner's alert settings (2026-12-01): destinations hold email addresses / chat ids
 data/notification_settings.json
 data/notification_settings.json.tmp
+# custom MCP servers (2026-12-01): the owner's own commands and plain env values (secrets are in the keyring)
+data/mcp_servers.json
+data/mcp_servers.json.tmp

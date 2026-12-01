@@ -6,7 +6,7 @@ import { useWindowResize } from "@/hooks/useWindowResize"
 
 // Dashboard tab type — defined here so useUILayoutState owns the source of truth.
 // DashboardWing reads the active tab via this type (passed in as a prop or via context).
-export type DashboardTab = 'dashboard' | 'activity' | 'logs' | 'marketplace' | 'browser'
+export type DashboardTab = 'dashboard' | 'activity' | 'logs' | 'browser'
 
 /**
  * UI Layout State enum
@@ -325,22 +325,6 @@ export function useUILayoutState() {
   }, [uiState, transitionTo])
 
   /**
-   * Cross-interface navigation: Browse Marketplace
-   * Opens dashboard and switches to marketplace tab
-   */
-  const browseMarketplace = useCallback(() => {
-    setActiveDashboardTab('marketplace')
-    // Open dashboard if not already open
-    if (uiState === UILayoutState.UI_STATE_IDLE) {
-      transitionTo(UILayoutState.UI_STATE_DASHBOARD_OPEN, 'forward')
-    } else if (uiState === UILayoutState.UI_STATE_CHAT_OPEN) {
-      // If only chat is open, open both
-      transitionTo(UILayoutState.UI_STATE_BOTH_OPEN, 'forward')
-    }
-    // If dashboard is already open (solo or both), just switch tab
-  }, [uiState, transitionTo])
-
-  /**
    * Cross-interface navigation: View Activity
    * Opens dashboard and switches to activity tab
    */
@@ -464,7 +448,6 @@ export function useUILayoutState() {
     setActiveDashboardTab,
     
     // Cross-interface navigation (NEW)
-    browseMarketplace,
     viewActivity,
     viewLogs,
     browseTo,

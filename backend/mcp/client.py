@@ -41,15 +41,20 @@ class MCPClient:
         # Pending requests
         self._pending_requests: Dict[str, asyncio.Future] = {}
     
-    async def connect_stdio(self, command: str, args: List[str] = None) -> bool:
-        """Connect to MCP server via stdio"""
+    async def connect_stdio(self, command: str, args: List[str] = None, env: Optional[Dict[str, str]] = None) -> bool:
+        """Connect to MCP server via stdio. ``env``: the process's whole environment (None = inherit the app's)."""
         try:
             args = args or []
+            import shutil
+
+            # "npx" / "node" are .cmd/.exe files on Windows: resolve on the process's own PATH
+            exe = shutil.which(command, path=(env or {}).get("PATH") if env else None) or command
             self._process = await asyncio.create_subprocess_exec(
-                command, *args,
+                exe, *args,
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE
+                stderr=asyncio.subprocess.PIPE,
+                env=env,
             )
             
             logger.info(f"[MCPClient] Started {self.server_name} via stdio")

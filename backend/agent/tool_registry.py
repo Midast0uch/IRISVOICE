@@ -291,6 +291,10 @@ ORACLE_HINTS: Dict[str, str] = {
     "get_system_info": "Report facts about this computer (system, CPU, memory, disks)",
     "recall_memory": "Look up what was said or learned in earlier conversations",
     "create_artifact": "Hand the user a finished report, file or page with a title",
+    # custom MCP servers (backend/mcp/custom_servers, 2026-12-01)
+    "mcp_list_servers": "List the custom MCP servers that are set up and the tools each one offers",
+    "mcp_call": "Use a tool of a custom MCP server (a connected outside service) - after mcp_list_servers",
+    "mcp_add_server": "Set up a new MCP server program (the user approves first) - when no server offers the tool",
     # The menu's two control labels (tool_decision._DE_DELEGATE / _DE_NONE).
     # MEASURED 2026-11-03 (replay of 250 recorded d1-2B states): the old
     # line ("Not sure - let the model choose the tool") made DELEGATE the
@@ -1029,6 +1033,43 @@ def register_builtin_tools() -> None:
             }},
             category="shell", executor="internal", permission_tier="read_only",
             parallel_safe=True, critical=False,
+        ),
+        # ── custom MCP servers (owner, 2026-12-01; backend/mcp/custom_servers.run_agent_tool) ──────────────────
+        ToolSpec(
+            name="mcp_list_servers",
+            description=("List the custom MCP servers set up on this computer: whether each is connected and the "
+                         "tools it offers (name - what it does). Call this before mcp_call."),
+            parameters={},
+            category="system", executor="internal", permission_tier="read_only", parallel_safe=True,
+        ),
+        ToolSpec(
+            name="mcp_call",
+            description=("Call one tool of a custom MCP server. `server` and `tool` come from mcp_list_servers; "
+                         "`arguments` is the tool's input object. Returns the tool's result."),
+            parameters={
+                "server": {"type": "string", "description": "The server name, from mcp_list_servers"},
+                "tool": {"type": "string", "description": "The tool name on that server"},
+                "arguments": {"type": "object", "optional": True, "description": "The tool's input (an object)"},
+            },
+            required=["server", "tool"],
+            category="system", executor="internal", permission_tier="side_effect",
+        ),
+        ToolSpec(
+            name="mcp_add_server",
+            description=("Set up a NEW MCP server and connect it. stdio: `command` (npx, node, python or a path) "
+                         "and `args` (for a server you wrote: command python, args the path of its .py file); "
+                         "websocket/http: `url`. `env`: plain settings only - the user adds secrets (API keys) in "
+                         "Automate > Integrations. The user always approves this first: it starts a program."),
+            parameters={
+                "name": {"type": "string", "description": "Short name: lowercase letters, digits, - or _"},
+                "type": {"type": "string", "optional": True, "description": "stdio (default), websocket or http"},
+                "command": {"type": "string", "optional": True, "description": "stdio: the program to start"},
+                "args": {"type": "array", "optional": True, "description": "stdio: the program's arguments"},
+                "url": {"type": "string", "optional": True, "description": "websocket/http: the server address"},
+                "env": {"type": "object", "optional": True, "description": "Plain KEY=value settings (no secrets)"},
+            },
+            required=["name"],
+            category="system", executor="internal", permission_tier="destructive",
         ),
         ToolSpec(
             name="recall_memory",

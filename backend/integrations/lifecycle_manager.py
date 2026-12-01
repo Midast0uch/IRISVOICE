@@ -294,8 +294,13 @@ class IntegrationLifecycleManager:
         credential: Dict[str, Any],
     ) -> subprocess.Popen:
         """Spawn an MCP server process with credentials in environment."""
+        # config.mcp_server is an MCPServerConfig DATACLASS (models.py): `.get` on it raised AttributeError, so every
+        # integration "enable" ended in ERROR (found 2026-12-01). Read it as a dict either way.
         mcp_config = config.mcp_server
-        
+        if hasattr(mcp_config, "to_dict"):
+            mcp_config = mcp_config.to_dict()
+        mcp_config = mcp_config or {}
+
         # Prepare environment
         env = os.environ.copy()
         env["IRIS_CREDENTIAL"] = json.dumps(credential)

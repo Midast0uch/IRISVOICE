@@ -615,14 +615,21 @@ export const CARDS_BY_SECTION: Record<string, Card[]> = {
     }
   ],
 
-  // integrations section - integrations-card
-  // Fields array is empty — content is rendered by IntegrationListPanel in SidePanel
+  // integrations section - integrations-card (Automate > Integrations, 2026-12-01: the Marketplace surface moved here)
+  // The dashboard renders IntegrationsSettingsCard (integrations + MCP servers, custom ones too); the wheel view's
+  // SidePanel still renders IntegrationListPanel for this card.
   integrations: [
     {
       id: 'integrations-card',
       label: 'Integrations',
       icon: 'Puzzle',
-      fields: []
+      fields: [
+        {
+          id: 'integrations_panel',
+          type: 'custom',
+          label: 'Integrations and MCP servers'
+        }
+      ]
     }
   ],
 

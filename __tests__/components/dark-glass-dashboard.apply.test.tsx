@@ -139,7 +139,6 @@ jest.mock("@/components/dashboard/ModelBrowserPanel", () => () => null);
 jest.mock("@/components/dashboard/MonitorPage", () => ({ MonitorPage: () => null }));
 jest.mock("@/components/iris/browser/BrowserNavigationOverlay", () => () => null);
 jest.mock("@/components/wheel-view/LearnedSkillsPanel", () => () => null);
-jest.mock("@/components/integrations/MarketplaceScreen", () => () => null);
 
 // Data modules: empty so no sections render (APPLY iterates localFieldValues,
 // not rendered sections).

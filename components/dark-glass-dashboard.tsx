@@ -19,8 +19,10 @@ import { PermissionsSettingsCard } from './chat/PermissionsSettingsCard';
 import { MemoryKeyUnlockCard } from './dashboard/MemoryKeyUnlockCard';
 import { NotificationSettingsCard } from './dashboard/NotificationSettingsCard';
 import { ModelBrowserPanel } from './dashboard/ModelBrowserPanel';
-import { MarketplaceScreen } from './integrations/MarketplaceScreen';
-import { UnifiedMarketplaceModelsSurface } from './integrations/UnifiedMarketplaceModelsSurface';
+// 2026-12-01 (owner): the Marketplace surface is gone - integrations and MCP servers live in Automate > Integrations,
+// the Hugging Face search in Surfaces > Models.
+import { ModelsSurface } from './dashboard/ModelsSurface';
+import { IntegrationsSettingsCard } from './integrations/IntegrationsSettingsCard';
 import { useLauncherMode } from '@/hooks/useLauncherMode';
 import { useInferenceState } from '@/hooks/useInferenceState';
 import { useCrawlContext } from '@/hooks/CrawlProvider';
@@ -110,7 +112,7 @@ const MAIN_NODES_DATA = [
 
 // The surfaces the rail's Surfaces view lists, in order. (The Inference console is not one
 // any more: it moves into Monitor. `inference_console` still routes there.)
-const SURFACE_IDS = ['hub', 'memory', 'browser', 'models', 'marketplace'];
+const SURFACE_IDS = ['hub', 'memory', 'browser', 'models'];
 
 const CATEGORY_LABELS: Record<string, string> = {
   input: 'Input',
@@ -121,7 +123,6 @@ const CATEGORY_LABELS: Record<string, string> = {
   browser: 'Browser',
   activity: 'Activity',
   logs: 'Logs',
-  marketplace: 'Marketplace',
   models: 'Models',
   inference_console: 'Inference Console',
   terminal: 'Terminal',
@@ -223,9 +224,8 @@ function useSectionsData() {
       browser: ['sessions'],
       activity: ['logs'],
       logs: ['analytics'],
-      marketplace: ['updates'],
       agent: ['model_inference', 'local_model', 'swarm_setup', 'identity', 'memory', 'search'],
-      automate: ['tools', 'vision', 'desktop_control', 'skills', 'profile'],
+      automate: ['tools', 'vision', 'desktop_control', 'skills', 'integrations', 'profile'],
       system: ['power', 'display', 'storage', 'network'],
       customize: ['theme', 'startup', 'behavior', 'notifications'],
       monitor: ['analytics', 'logs', 'diagnostics', 'updates'],
@@ -329,6 +329,14 @@ const FieldRow = memo(function FieldRow({ field, glowColor, fieldValues, section
       return (
         <div className="col-span-full mt-1 mb-2">
           <PermissionsSettingsCard />
+        </div>
+      );
+    }
+    // Automate > Integrations: the real integrations (sign in, on/off) and the MCP servers, custom ones included
+    if (field.id === 'integrations_panel') {
+      return (
+        <div className="col-span-full mt-1 mb-2">
+          <IntegrationsSettingsCard />
         </div>
       );
     }
@@ -657,26 +665,6 @@ export function DarkGlassDashboard({
   const runningAgentTasks = useWorkspaceStore(
     (s) => s.agentTasks.filter((t) => t.status === 'in_progress').length
   );
-  // [● N Tools] ← existing dev CLI tools endpoint (the tool registry the
-  // HelpPanel already reads). Fetched once; null = unavailable → dimmed.
-  const [mcpToolCount, setMcpToolCount] = useState<number | null>(null);
-  useEffect(() => {
-    // Guard: jsdom/test environments may not provide global fetch — the badge
-    // then renders dimmed ("source unavailable"), never a fabricated count.
-    if (typeof globalThis.fetch !== 'function') return;
-    let cancelled = false;
-    fetch('/api/dev/cli-tools')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => {
-        if (!cancelled) setMcpToolCount(Array.isArray(d?.tools) ? d.tools.length : null);
-      })
-      .catch(() => {
-        if (!cancelled) setMcpToolCount(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['input', 'model_inference', 'tools', 'power', 'theme', 'analytics']));
   const [isApplying, setIsApplying] = useState(false);
   const [applyStatus, setApplyStatus] = useState<"idle" | "applying" | "applied">("idle");
@@ -1358,7 +1346,7 @@ export function DarkGlassDashboard({
     }
   }, [selectSectionWs]);
 
-  const VIRTUAL_SUB_APPS = new Set(['browser', 'marketplace', 'models', 'hub', 'memory']);
+  const VIRTUAL_SUB_APPS = new Set(['browser', 'models', 'hub', 'memory']);
 
   const handleSubAppChange = useCallback((appId: string) => {
     // The Inference console is part of Monitor now; the old route (the
@@ -1707,11 +1695,7 @@ export function DarkGlassDashboard({
       badge: crawlState.active ? 'live' : undefined,
       title: crawlState.active ? 'Browser — live web' : 'Browser — web idle',
     },
-    { id: 'models', label: 'Models', title: 'Browse and manage models' },
-    {
-      id: 'marketplace', label: 'Marketplace',
-      title: mcpToolCount != null ? `Marketplace — ${mcpToolCount} tools` : 'Marketplace',
-    },
+    { id: 'models', label: 'Models', title: 'Local models and the Hugging Face Hub' },
   ];
   const currentPlace = activeSubApp ?? activeTab;
   const placeLabel =
@@ -2373,12 +2357,10 @@ export function DarkGlassDashboard({
          <ActivityPanel key="activity" glowColor={glowColor} fontColor="white" />
        ) : activeSubApp === 'logs' ? (
          <LogsPanel key="logs" glowColor={glowColor} fontColor="white" />
-        ) : activeSubApp === 'marketplace' ? (
-          /* T10 (REQ-9): unified Marketplace & Models surface — MCP tools and
-             Local Models + HF Hub combined behind one segmented pill. */
-          <UnifiedMarketplaceModelsSurface key="marketplace" glowColor={glowColor} fontColor="white" sendMessage={sendMessage} />
          ) : activeSubApp === 'models' ? (
-           <ModelBrowserPanel key="model_browser" glowColor={glowColor} fontColor="white" sendMessage={sendMessage} />
+           <div key="models" className="w-full h-full overflow-y-auto">
+             <ModelsSurface glowColor={glowColor} fontColor="white" sendMessage={sendMessage} />
+           </div>
         ) : activeSubApp === 'memory' ? (
           <div className="w-full h-full">
             <Suspense fallback={<div className="h-full" style={{ background: '#020306' }} />}>

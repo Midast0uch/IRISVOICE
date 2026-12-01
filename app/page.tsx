@@ -59,7 +59,6 @@ export default function Home() {
     isBalanced,
     activeDashboardTab,
     setActiveDashboardTab,
-    browseMarketplace,
     browseTo,
     browserUrl,
   } = useUILayoutState()
@@ -450,7 +449,6 @@ export default function Home() {
               initialValues={state.cardValues}
               onConfirm={handleWheelViewConfirm}
               onBackToCategories={handleWheelViewBack}
-              onBrowseMarketplace={browseMarketplace}
             />
           </WheelViewErrorBoundary>
         </Suspense>
