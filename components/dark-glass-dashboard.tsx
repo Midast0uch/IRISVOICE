@@ -17,6 +17,7 @@ import { LogsPanel } from './dashboard/LogsPanel';
 import { LearnedSkillsPanel } from './wheel-view/LearnedSkillsPanel';
 import { PermissionsSettingsCard } from './chat/PermissionsSettingsCard';
 import { MemoryKeyUnlockCard } from './dashboard/MemoryKeyUnlockCard';
+import { NotificationSettingsCard } from './dashboard/NotificationSettingsCard';
 import { ModelBrowserPanel } from './dashboard/ModelBrowserPanel';
 import { MarketplaceScreen } from './integrations/MarketplaceScreen';
 import { UnifiedMarketplaceModelsSurface } from './integrations/UnifiedMarketplaceModelsSurface';
@@ -328,6 +329,14 @@ const FieldRow = memo(function FieldRow({ field, glowColor, fieldValues, section
       return (
         <div className="col-span-full mt-1 mb-2">
           <PermissionsSettingsCard />
+        </div>
+      );
+    }
+    // Alerts: on/off, levels, destinations, incoming senders (backend/notification_delivery.py)
+    if (field.id === 'notification_settings') {
+      return (
+        <div className="col-span-full mt-1 mb-2">
+          <NotificationSettingsCard />
         </div>
       );
     }

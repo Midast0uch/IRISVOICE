@@ -2715,7 +2715,7 @@ function placeSpaceLabels(show){
 // THE SLICES (owner 2026-11-30: "what is the distinction of the different jobs"): every slice carries its name and
 // what it does now, outside the rim, in its status colour - hover lights the slice, click opens it. The job groups
 // (what kind of question) head the overview list; a job the table does not know shows its own name.
-const JOB_GROUP={interpret:'understanding you',interpret_web:'understanding you',route:'choosing what to do',approve:'keeping you safe',guard:'keeping you safe',judge_call:'checking the work'};
+const JOB_GROUP={interpret:'understanding you',interpret_web:'understanding you',route:'choosing what to do',approve:'keeping you safe',guard:'keeping you safe',triage:'keeping you safe',judge_call:'checking the work'};
 const groupOf=o=>JOB_GROUP[o.job]||(o.job?String(o.job).replace(/_/g,' '):'other jobs');
 const STATUS_SHORT={decides:'decides',samples:'trying out',vetoes:'trying out',watches:'watching',measures:'measures only'};
 const actMode=o=>o.acts?.mode||(o.consumer==='call_closing'?'measures':o.state==='enforced'?'decides':'watches');

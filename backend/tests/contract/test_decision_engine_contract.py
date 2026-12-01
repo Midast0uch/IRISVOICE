@@ -170,6 +170,8 @@ class TestCtDe1Shapes:
             "call_closing",
             "tool_approval",
             "route_v2",
+            # + alert_triage (owner, 2026-12-01: "give it a job where it decides how critical the alert is")
+            "alert_triage",
         )
 
     def test_meta_channel_keys_on_engine_decision(self):

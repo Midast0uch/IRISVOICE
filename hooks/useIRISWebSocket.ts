@@ -1695,6 +1695,7 @@ export function useIRISWebSocket(
       // "notification:new" carries a stored row; the older "notification" frame carries
       // {text} only (the audio tests) and becomes a local row. Both were dropped before 2026-11-30.
       case "notification:new":
+      case "notification:update":   // the triage set the alert's level (backend/notifications._triage)
       case "notification": {
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('iris:notification', { detail: payload }))

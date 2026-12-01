@@ -1,5 +1,56 @@
 {
   "d1-2b-q4_k_m+systemone|systemone": {
+    "alert_triage": {
+      "baseline": null,
+      "classes": {
+        "correct": 196,
+        "wrong": 59
+      },
+      "criteria_version": "alert_triage/v3",
+      "fitted_at": "2026-12-01T13:12:28+00:00",
+      "folds": {
+        "grouped": true,
+        "groups": 34,
+        "split_rows": 0
+      },
+      "knots": [
+        [
+          0.48342,
+          0.563218
+        ],
+        [
+          0.641027,
+          0.733333
+        ],
+        [
+          0.731929,
+          0.843137
+        ],
+        [
+          0.811916,
+          0.972973
+        ],
+        [
+          0.89236,
+          1.0
+        ]
+      ],
+      "label_source": "step outcome (verified_label)",
+      "method": "isotonic",
+      "mixed_dropped": 0,
+      "oof": {
+        "auroc": 0.7337,
+        "brier": 0.1578,
+        "ece": 0.0347,
+        "precision_at_t": 0.9231,
+        "wilson_lb": 0.8555
+      },
+      "reference": "outcome",
+      "rows_above": 104,
+      "rows_distinct": 255,
+      "rows_raw": 255,
+      "threshold": 0.8331
+    },
     "call_closing": {
       "baseline": null,
       "classes": {
@@ -647,6 +698,59 @@
       "rows_distinct": 743,
       "rows_raw": 825,
       "threshold": 0.9936
+    }
+  },
+  "d1-2b-q4_k_m+systemone|systemone|924708d03325": {
+    "alert_triage": {
+      "baseline": null,
+      "classes": {
+        "correct": 196,
+        "wrong": 59
+      },
+      "criteria_version": "alert_triage/v3",
+      "fitted_at": "2026-12-01T13:12:28+00:00",
+      "folds": {
+        "grouped": true,
+        "groups": 34,
+        "split_rows": 0
+      },
+      "knots": [
+        [
+          0.48342,
+          0.563218
+        ],
+        [
+          0.641027,
+          0.733333
+        ],
+        [
+          0.731929,
+          0.843137
+        ],
+        [
+          0.811916,
+          0.972973
+        ],
+        [
+          0.89236,
+          1.0
+        ]
+      ],
+      "label_source": "step outcome (verified_label)",
+      "method": "isotonic",
+      "mixed_dropped": 0,
+      "oof": {
+        "auroc": 0.7337,
+        "brier": 0.1578,
+        "ece": 0.0347,
+        "precision_at_t": 0.9231,
+        "wilson_lb": 0.8555
+      },
+      "reference": "outcome",
+      "rows_above": 104,
+      "rows_distinct": 255,
+      "rows_raw": 255,
+      "threshold": 0.8331
     }
   },
   "d1-2b-q4_k_m+systemone|systemone|e941571f9081": {

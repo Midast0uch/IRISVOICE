@@ -294,11 +294,36 @@ def _oracle_ready(de: Any, cid: str, bar_row: dict, recent_c: Optional[dict], sw
     if not stamp:
         return False, "its bar pools every label version - measure it on one stamp first"
     own = [c for c in ((recent_c or {}).get("cohorts") or []) if c.get("stamp") == stamp]
-    if not own:
+    # The bar may be earned on an answer key in a bench ledger (BENCH_LEDGERS: tool_approval, alert_triage), which
+    # the app store's recent decisions never show: read how THOSE rows were labelled too (2026-12-01).
+    bench = _bench_label_sources(cid, stamp)
+    if not own and not bench:
         return False, f"no recent decisions on its bar's stamp ({stamp}) to check how it was labelled"
-    if not any(c.get("acted") or c.get("label_source") for c in own):
+    if not (any(c.get("acted") or c.get("label_source") for c in own) or bench - {"incumbent"}):
         return False, "its bar was earned on rows that copy the incumbent, not on an outside label"
     return True, "it earned every part of the bar on an outside label: you can let it decide"
+
+
+def _bench_label_sources(cid: str, stamp: str) -> set:
+    """The label sources of ``cid``'s rows on ``stamp`` in the bench ledgers (scripts/consumer_enforcement_report
+    BENCH_LEDGERS: plain sqlite, a few hundred rows). Empty when none exist or a ledger is unreadable (logged)."""
+    import sqlite3  # noqa: PLC0415
+
+    out: set = set()
+    for path in (_REPO_ROOT / "data" / "oracle_bench").glob("*.db"):
+        try:
+            con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+            try:
+                for (payload,) in con.execute("SELECT interaction_payload FROM system_events"):
+                    d = (json.loads(payload or "{}").get("decision") or {})
+                    if d.get("consumer_id") == cid and d.get("criteria_version") == stamp:
+                        out.add(str(d.get("label_source") or ("outside" if d.get("outside_label") is not None
+                                                              else "incumbent")))
+            finally:
+                con.close()
+        except (sqlite3.Error, ValueError) as exc:
+            logger.warning("[memory_api] bench ledger %s unreadable: %r", path.name, exc)
+    return out
 
 
 def _oracle_eta(clauses: list, recent_c: Optional[dict], stamp: Optional[str]) -> Optional[dict]:
@@ -581,7 +606,7 @@ def oracle_switch(consumer: Any, on: Any) -> dict:
     word = row.get("word") or consumer
     notifications.notify("completion", f"{word}: {'it decides now' if on else 'it watches again'}",
                          f"You switched the Oracle job {'on' if on else 'off'} from the Oracle tab.",
-                         link=f"memory:oracle:{consumer}")
+                         link=f"memory:oracle:{consumer}", source="oracle")
     return next(c for c in oracle_summary()["consumers"] if c["consumer"] == consumer)
 
 

@@ -559,6 +559,8 @@ def main() -> int:
     ap.add_argument("--db", default=app_store_path())
     ap.add_argument("--out", default=str(CALIBRATION_PATH))
     ap.add_argument("--dry-run", action="store_true", help="print, write nothing")
+    ap.add_argument("--only", action="append", default=[], metavar="CONSUMER",
+                    help="fit and write ONLY these consumers; every other consumer's map stays as it is")
     ap.add_argument("--scope", action="append", default=[], metavar="CONSUMER=STAMP",
                     help="fit CONSUMER on its rows of ONE criteria_version only "
                          "(the same scope the bar record is written with)")
@@ -603,6 +605,11 @@ def main() -> int:
     rows = declared_only(scope_rows(rows, scopes), skipped)
 
     fitted = fit_all(rows)
+    if args.only:
+        fitted = {cid: e for cid, e in fitted.items() if cid in set(args.only)}
+        if set(args.only) - set(fitted):
+            print(f"REFUSED: nothing fitted for {sorted(set(args.only) - set(fitted))}")
+            return 2
     for cid, e in fitted.items():
         if cid in scopes:
             e["criteria_version"] = scopes[cid]
@@ -625,7 +632,8 @@ def main() -> int:
             doc = {}
     except Exception:  # noqa: BLE001 - absent/unreadable = start fresh
         doc = {}
-    doc[backend_id] = fitted
+    # --only keeps the other consumers' maps under this backend; a full run replaces them all
+    doc[backend_id] = {**(doc.get(backend_id) or {}), **fitted} if args.only else fitted
     # the runtime key: each consumer under ITS decision identity
     from backend.agent.decision_engine import CURRENT_READOUT_MODE, decision_identity
 

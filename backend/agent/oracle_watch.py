@@ -70,14 +70,14 @@ def check(summary: Optional[Callable[[], dict]] = None) -> list:
                 made.append(notifications.notify(
                     "alert", f"New Oracle job: {c.get('word') or cid}",
                     f"{(c.get('job_question') or '').rstrip('?')}? It starts by watching, and learns from your use.",
-                    link=f"memory:oracle:{cid}", key=f"oracle:new:{cid}"))
+                    link=f"memory:oracle:{cid}", key=f"oracle:new:{cid}", source="oracle"))
         for cid in ready:
             if cid not in prev.get("ready", []):
                 c = by[cid]
                 made.append(notifications.notify(
                     "alert", f"{c.get('word') or cid} is ready to decide",
                     c.get("ready_why") or "It earned every part of the bar.",
-                    link=f"memory:oracle:{cid}", key=f"oracle:ready:{cid}:{c.get('stamp')}"))
+                    link=f"memory:oracle:{cid}", key=f"oracle:ready:{cid}:{c.get('stamp')}", source="oracle"))
         first_seen = dict(prev.get("first_seen") or {})
         for cid in declared:
             if cid not in prev.get("known", []):

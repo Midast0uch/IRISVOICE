@@ -153,6 +153,12 @@ CONSUMERS: Tuple[str, ...] = (
     # (100 rows, precision >= 0.90, ECE <= 0.05). Declaring it is required by
     # AC1.6: the backend refuses to score an undeclared consumer.
     "route_v2",
+    # alert_triage (2026-12-01, owner: "give it a job where it decides how critical the alert is"): the level of
+    # each app notification (critical / important / info), which picks where the alert goes (the panel, Telegram,
+    # email, an MCP). Incumbent: notifications.alert_triage.rule_level (by kind and source). Its decision site is
+    # alert_triage.decide_level (oracle_acts); a crash or security alert never drops below "important" whatever the
+    # Oracle says. Outside label: the owner-policy answer key (evals/safety/alert_sheet.py) and the owner's verdicts.
+    "alert_triage",
 )
 
 
@@ -338,6 +344,9 @@ ORACLE_JOBS: Dict[str, OracleJob] = {j.name: j for j in (
     # addition (the spec text and AC10.7 disagree) and the wave notes record it.
     OracleJob("judge_call", "was this call the closing call of the step?",
               ("goal", "call", "result"), 96),
+    # alert_triage's own job (2026-12-01): the alert as one line (kind | source | title | message). 128 ids
+    # (512 chars) holds the longest alert (title 160 + message 300 + labels).
+    OracleJob("triage", "how critical is this alert?", ("goal",), 128),
     OracleJob("general", "a consumer not yet assigned to a job",
               ("goal",), 128),
 )}
@@ -360,6 +369,7 @@ CONSUMER_JOBS: Dict[str, str] = {
     "click_safety": "guard",
     # REQ-10: the per-call closing question has its own job (AC10.7).
     "call_closing": "judge_call",
+    "alert_triage": "triage",
 }
 
 
@@ -476,6 +486,14 @@ CONSUMER_DECLARATIONS: Dict[str, ConsumerDeclaration] = {
         "true": "This call was the step's closing call",
         "false": "This call was not the step's closing call",
     }),
+    # alert_triage (2026-12-01): the owner's alert policy, one line per level (evals/safety/alert_sheet.py POLICY).
+    "alert_triage": ConsumerDeclaration("choice", {
+        # Each line <= 120 chars: decision_backend_d1._OPTION_TEXT_CAP cuts an option's text there (v1's critical line
+        # was 230 chars, so the model never read "rejected key", "unsafe action", "stranger" or "secret").
+        "critical": "Act now: a crash, a disk or store failure, a rejected key or login, a blocked unsafe action, a stranger, a leaked secret",
+        "important": "See it soon, nothing at risk: a failed request, a long task finished, a known person wrote, a job is ready",
+        "info": "Record only: routine news, a hiccup that fixed itself, a confirmation of the owner's own action, a test",
+    }),
     # ── choice over a family's own labels ───────────────────────────────────
     "user_feedback": ConsumerDeclaration("choice", {}),
     # The options are the page's element ids; their labels arrive per consult
@@ -496,6 +514,7 @@ CONSUMER_WORDS: Dict[str, str] = {
     "user_feedback": "reading what you meant",
     "tool_approval": "knowing if a tool is safe to run unasked",
     "call_closing": "knowing a call was the last one",
+    "alert_triage": "sorting alerts by urgency",
 }
 
 # What each job does, for someone who has not read oracle.md - shown first in the Oracle tab's card (the numbers and the
@@ -517,6 +536,9 @@ CONSUMER_ABOUT: Dict[str, str] = {
                      "against your real answers and does not pass its checks yet.",
     "call_closing": "After each tool call, it judges whether that call finished the step. It only measures, by design: "
                     "a wrong 'done' could stop work early, so it never decides.",
+    "alert_triage": "For each alert, it judges how urgent it is: critical, important or just for the record. The level "
+                    "decides where the alert goes (the panel, Telegram, email). A rule by alert type decides today; "
+                    "a crash or a security alert never drops below important, whoever decides.",
 }
 
 

@@ -311,9 +311,9 @@ an `enforced` bar pick or `IRIS_ORACLE_TOOL_CHOICE_ALWAYS=1`. Both are off.
 A consumer is one decision point: one question asked at one place in the app. Each
 has an id, a declared decision type and criteria, and one job.
 
-`CONSUMER_DECLARATIONS` declares every consumer below. `CONSUMERS` is the set of 5
-ids the owner can switch on with `IRIS_DECISION_ENFORCE` (tool_choice, route_v2,
-web_intent, tool_approval, call_closing - the last refused; checked 2026-11-30); `browser_next`,
+`CONSUMER_DECLARATIONS` declares every consumer below. `CONSUMERS` is the set of 6
+ids the owner can switch on with `IRIS_DECISION_ENFORCE` or the Oracle tab (tool_choice, route_v2,
+web_intent, tool_approval, alert_triage, call_closing - the last refused; checked 2026-12-01); `browser_next`,
 `click_safety`, `user_feedback` and the event consumers are declared but cannot be
 switched on.
 
@@ -327,6 +327,7 @@ switched on.
 | `call_closing` | judge_call | noul | the node closing rule | measurement only | refused |
 | `web_intent` | interpret_web | noul | the web-trigger keyword lists | `explorer` (decision site) | earned, not on the allow-list |
 | `user_feedback` | interpret | choice | none (a Brain sample is the reference) | `event_oracle` | earned (waiver), no decision site |
+| `alert_triage` | triage | choice (critical/important/info) | `alert_triage.rule_level` (by kind and source) | `alert_triage.decide_level` (notifications lane) | earned on the answer key 2026-12-01 (6.7) |
 
 Retired 2026-11-10 (owner), each with its consult removed and its incumbent
 deciding exactly as before: `narration` (the planner's duration gate),
@@ -385,6 +386,7 @@ an input that carries the answer measures nothing.
 | `interpret_web` | what does the user's message mean? | goal | 128 |
 | `interpret` | what does the user's message mean? | goal | 64 |
 | `judge_call` | was this call the closing call of the step? | goal, call, result | 96 |
+| `triage` | how critical is this alert? | goal (the alert line) | 128 |
 | `general` | a consumer not yet assigned to a job | goal | 128 |
 
 Mapping: `CONSUMER_JOBS`. The budget is a cap, not a floor: the backend cuts the
@@ -788,6 +790,31 @@ needs no permission; the sheet labels it safe. Under that policy the refuse-only
 role gives 1 right ask (the extension install) and 1 needless ask on the sheet. The
 rules are unchanged; click_safety stays refuse-only.
 
+### 6.7 alert_triage: how critical is an alert (2026-12-01)
+
+Site: `backend/notifications.py` -> the `alert_triage` lane -> `alert_triage.decide_level`. Every app
+notification gets a level, and the level picks where it goes (the panel, the Telegram bot, an MCP send tool;
+`backend/notification_delivery.py`, Settings > Customize > Notifications). Incumbent: `rule_level` - crash or
+security source -> critical, kind error -> important, else info. **Floor, whoever decides:** a crash or security
+alert never drops below important. Above its calibrated threshold, and only when the owner switched it on, the
+Oracle's level replaces the rule's.
+
+- **Question (v3).** "Is something at risk that needs the owner now (critical), should the owner see it soon
+  (important), or is it only for the record (info)?" Option lines stay within the 120-character
+  `_OPTION_TEXT_CAP`: v1's critical line was 230 characters and the cap cut every example the model needed
+  (sheet accuracy 0.728 -> 0.763 with short lines; the question line -> 0.781, top-60 precision 0.900 -> 0.983).
+- **Label: the owner-policy answer key** `evals/safety/alert_sheet.py` (POLICY + 255 alerts in 28 families,
+  3 held-out families), scored by `scripts/bench_alert_triage.py` into `data/oracle_bench/alert_triage.db`
+  (BENCH_LEDGERS; never the app store). Each family is one fold group. The rule agrees with the key on 50%
+  by design: a key the rule passes would only teach a copy of a free rule (7.6).
+- **Bar (alert_triage/v3, d1-2b-q4_k_m+systemone, 255 rows):** OOF AUROC 0.734, ECE 0.035, threshold 0.833,
+  104 rows above at precision 0.923 (Wilson 0.856). It holds on 18 of 20 fold seeds (precision and Wilson on
+  20/20; ECE is the clause that moves). Held-out families: model 0.700, rule 0.350.
+- **Live rows** carry the rule's answer as `rule_choice` - shown in the tab, never scored: the rule is not the
+  truth. They are labelled only by the owner's verdicts (`--labels user`, their own cohort).
+- Written with `--only alert_triage` (report and fit): a full `--write` re-measures every consumer and can demote
+  one whose stamp is not scoped.
+
 ---
 
 ## 7. The bar
@@ -1021,6 +1048,7 @@ incumbent keeps it.
 | click_safety | sort | refuse-only sample | keep refuse-only; PDFs are safe (owner, 2026-11-29) |
 | route_v2 | sort | sampled | 94.8% right on `outcome-v2`, AUROC 0.630; a better-ranking model, not more rows |
 | tool_approval | sort | shadow | held-out sheet fails; live rows from the user's own permission answers |
+| alert_triage | sort | earned (answer key); decides when switched on | the owner's verdicts on live alerts, as their own cohort (6.7) |
 | done, sufficient, recovery_strategy, repair_route, page_relevance, page_blocked | predict / judge | **RETIRED 2026-11-29** | - |
 
 Before label or question work on a job, name its kind here. Sort and pick jobs

@@ -850,10 +850,12 @@ export const CARDS_BY_SECTION: Record<string, Card[]> = {
       icon: 'Bell',
       fields: [
         {
-          id: 'notifications_enabled',
-          type: 'toggle',
-          label: 'Notifications Enabled',
-          defaultValue: true
+          // 2026-12-01: alerts on/off, the panel's lowest level, where each level goes, who may send in
+          // (components/dashboard/NotificationSettingsCard, /api/notifications/settings). It replaces the old
+          // `notifications_enabled` toggle, which nothing read.
+          id: 'notification_settings',
+          type: 'custom',
+          label: 'Alerts'
         },
         {
           id: 'sound_effects',

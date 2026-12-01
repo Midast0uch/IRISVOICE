@@ -165,7 +165,8 @@ def test_dead_job_assignments_are_removed_and_the_new_ones_added():
     # - 6 done, sufficient, recovery_strategy, repair_route, page_relevance,
     #   page_blocked (owner retirement, 2026-11-29)
     # - 1 event_family (owner retirement, 2026-11-30)
-    assert len(de.CONSUMER_JOBS) == 8
+    # + 1 alert_triage (owner, 2026-12-01: the alert level; job `triage`)
+    assert len(de.CONSUMER_JOBS) == 9
     assert "escalate_incomplete" not in de.CONSUMER_JOBS
     for cid in ("presentation", "narration", "review_verdict", "depth_route",
                 "needs_action", "depth_met", "done", "sufficient",
@@ -223,7 +224,8 @@ def test_oracle_jobs_gained_only_the_call_closing_job():
     # done, sufficient, page_relevance, page_blocked, repair_route).
     # 7, not 8 (2026-11-30): `classify_event` removed with event_family and the
     # event_type:<family> consumers (owner retirement).
-    assert len(de.ORACLE_JOBS) == 7
+    # 8, not 7 (2026-12-01): + `triage` (alert_triage: the alert line, 128 ids; owner).
+    assert len(de.ORACLE_JOBS) == 8
     assert "judge_step" not in de.ORACLE_JOBS
     for job in ("shape", "judge_review", "judge_depth", "interpret_step",
                 "judge_goal", "judge_page", "inspect_page", "judge_repair"):
@@ -263,8 +265,9 @@ def test_consumers_grew_by_exactly_two():
     its correction budget bounds it."""
     # (page_relevance / page_blocked / repair_route joined 2026-11-10 / 2026-11-16
     # and were retired 2026-11-29: they leave this line again.)
+    # + alert_triage (owner, 2026-12-01): a new decision with its own site (alert_triage.decide_level)
     assert set(de.CONSUMERS) - _PRIOR_CONSUMERS == {
-        "call_closing", "tool_approval", "route_v2"}
+        "call_closing", "tool_approval", "route_v2", "alert_triage"}
     # owner-directed removals: `mode` (2026-10-10), `use_thinking` (2026-10-13),
     # `escalate_incomplete` (2026-11-09), and presentation, narration,
     # review_verdict, needs_action, depth_met (2026-11-10; depth_route, also

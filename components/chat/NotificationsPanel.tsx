@@ -41,6 +41,9 @@ const getNotificationIcon = (type: string, glowColor: string) => {
   }
 };
 
+// The alert's level (backend/agent/alert_triage): a small chip; "by the Oracle" when the Oracle decided it.
+const LEVEL_COLOR: Record<string, string> = { critical: '#ef4444', important: '#fbbf24', info: 'rgba(255,255,255,0.35)' };
+
 export interface NotificationsPanelProps {
   showNotifications: boolean
   glowColor: string
@@ -134,6 +137,15 @@ export function NotificationsPanel({
                           >
                             {notif.type}
                           </span>
+                          {notif.level && notif.level !== 'info' && (
+                            <span
+                              className="text-[8px] font-semibold uppercase tracking-wide px-1 rounded"
+                              style={{ color: LEVEL_COLOR[notif.level], border: `1px solid ${LEVEL_COLOR[notif.level]}55` }}
+                              title={notif.levelBy === 'oracle' ? 'The Oracle judged this level' : 'The alert rule set this level'}
+                            >
+                              {notif.level}{notif.levelBy === 'oracle' ? ' · oracle' : ''}
+                            </span>
+                          )}
                           <span className="text-[8px] text-white/30 tabular-nums ml-auto">
                             {notif.timestamp.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
                           </span>

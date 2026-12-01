@@ -1442,8 +1442,9 @@ def _decision_label() -> Callable[..., Optional[bool]]:
 
 
 def _reference_of(d: dict) -> Any:
-    """What the row was scored against: the outside label first, else the incumbent's answer (decision_label's order)."""
-    for k in ("outside_label", "brain_choice", "brain_bool"):
+    """What the row was scored against: the outside label first, else the incumbent's answer (decision_label's order).
+    `rule_choice` (alert_triage's live rows) is the rule's answer SHOWN, never scored: the row waits for a verdict."""
+    for k in ("outside_label", "brain_choice", "brain_bool", "rule_choice"):
         if d.get(k) is not None:
             return d[k]
     return None

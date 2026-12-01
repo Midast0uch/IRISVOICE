@@ -267,6 +267,29 @@ def _search_provider_isolation(monkeypatch):
     monkeypatch.setattr(_sp_mod, "_provider_instance", None)
 
 
+# ── Alerts never leave a test (2026-12-01) ───────────────────────────────────
+#
+# notify() queues the alert TRIAGE on its own lane (backend/notifications._triage: an Oracle call, a ledger row,
+# a store update) and then DELIVERY (backend/notification_delivery: Telegram / MCP sends). Both outlive the test that
+# raised the alert: measured 2026-12-01, test_oracle_tab_contract's alerts were scored by the LIVE d1 server and
+# their update was written into the real data/notifications.json after the test's fixture had restored the path.
+# So for every test: no Oracle engine for the triage (the rule's level stands, nothing is updated or written), and
+# the alert settings in a temp file (no destination configured: nothing can be sent). A test that wants the engine
+# or a destination sets it itself.
+@_pytest.fixture(autouse=True)
+def _alerts_stay_in_the_test(monkeypatch, tmp_path):
+    try:
+        from backend import notification_delivery as _nd
+        from backend.agent import alert_triage as _at
+    except Exception:
+        yield
+        return
+    monkeypatch.setattr(_at, "ENGINE", None)
+    monkeypatch.setattr(_nd, "PATH", tmp_path / "notification_settings.json")
+    monkeypatch.setattr(_nd, "_cache", None)
+    yield
+
+
 # ── Approval-UI precondition for permission tests (goal-contract T15) ────────
 #
 # REQ-9 AC9.5 (specs/goal-contract-coverage): when NO approval UI is attached

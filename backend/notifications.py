@@ -97,15 +97,28 @@ def _persist_locked() -> None:
 
 
 def notify(kind: str, title: str, message: str = "", *, link: Optional[str] = None,
-           key: Optional[str] = None) -> Optional[Dict[str, Any]]:
+           key: Optional[str] = None, source: str = "system") -> Optional[Dict[str, Any]]:
     """Make one notification row, store it and push it. Returns the row, or None when nothing was made
-    (an unknown kind, an empty title, or a key already stored). Never raises, never blocks."""
+    (alerts switched off, an unknown kind, an empty title, or a key already stored). Never raises, never blocks.
+
+    ``source`` names who raised it (turn, crash, system, security, oracle, client, mcp:<server>). The row starts at
+    the RULE's level (alert_triage.rule_level); the triage lane then asks the Oracle, may change the level (when the
+    Oracle decides), pushes "notification:update" and hands the row to delivery (notification_delivery)."""
     try:
         if kind not in KINDS or not str(title or "").strip():
             logger.warning("[notifications] refused kind=%r title=%r", kind, title)
             return None
+        from backend import notification_delivery  # noqa: PLC0415 - lazy: no import cycle, light module
+        from backend.agent import alert_triage  # noqa: PLC0415
+
+        if not notification_delivery.enabled():
+            logger.info("[notifications] alerts are switched off: %r not made", title)
+            return None
+        source = str(source or "system")[:60]
         row = {"id": uuid.uuid4().hex[:12], "type": kind, "title": str(title)[:160],
-               "message": str(message or "")[:600], "timestamp": time.time(), "read": False}
+               "message": str(message or "")[:600], "timestamp": time.time(), "read": False,
+               "source": source, "level": alert_triage.apply_floor(alert_triage.rule_level(kind, source), source),
+               "level_by": "rule"}
         if link:
             row["link"] = str(link)[:200]
         if key:
@@ -123,11 +136,67 @@ def notify(kind: str, title: str, message: str = "", *, link: Optional[str] = No
             ws_broadcast({"type": "notification:new", "payload": dict(row)})
         except Exception as exc:  # noqa: BLE001 - the row is stored; the panel loads it on the next start
             logger.warning("[notifications] push failed id=%s: %r", row["id"], exc)
-        logger.info("[notifications] id=%s kind=%s key=%s title=%r", row["id"], kind, key, row["title"])
+        logger.info("[notifications] id=%s kind=%s source=%s level=%s key=%s title=%r",
+                    row["id"], kind, source, row["level"], key, row["title"])
+        _submit_triage(row)
         return row
     except Exception as exc:  # noqa: BLE001
         logger.warning("[notifications] notify failed: %r", exc)
         return None
+
+
+def _submit_triage(row: Dict[str, Any]) -> None:
+    """Queue the Oracle's look at this alert on the ``alert_triage`` lane (a model call: never the caller's path).
+    Lane full -> the rule's level stands and delivery runs at once (logged)."""
+    try:
+        from backend.utils.durability_queue import lane
+
+        if lane("alert_triage").submit(f"triage:{row['id']}", _triage, dict(row)):
+            return
+        logger.warning("[notifications] id=%s triage lane full: the rule's level stands", row["id"])
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[notifications] id=%s triage not queued (%r): the rule's level stands", row["id"], exc)
+    from backend import notification_delivery  # noqa: PLC0415
+
+    notification_delivery.deliver(row)
+
+
+def _triage(row: Dict[str, Any]) -> None:
+    """The lane job: decide the level (alert_triage.decide_level), store the ledger row, update + push the
+    notification when the level changed, then deliver. Never raises."""
+    from backend import notification_delivery  # noqa: PLC0415
+    from backend.agent import alert_triage  # noqa: PLC0415
+
+    try:
+        res = alert_triage.decide_level(row["type"], row.get("source", "system"), row["title"], row.get("message", ""))
+        alert_triage.write_row(res.get("row"))
+        upd = {"level": res["level"], "level_by": res["by"], "oracle_level": res.get("oracle"),
+               "oracle_confidence": res.get("confidence")}
+        if res.get("oracle") is None and res["level"] == row.get("level") and res["by"] == row.get("level_by"):
+            # no Oracle answer (no engine / no score) and nothing changed: no store write, no push
+            logger.info("[notifications] id=%s triage: no Oracle answer, the rule's level %s stands", row["id"], row.get("level"))
+            notification_delivery.deliver(row)
+            return
+        with _lock:
+            for r in _load():
+                if r.get("id") == row["id"]:
+                    r.update(upd)
+                    row = dict(r)
+                    _persist_locked()
+                    break
+            else:
+                row = {**row, **upd}       # cleared meanwhile: deliver what it was
+        try:
+            from backend.utils.memory_live import ws_broadcast
+
+            ws_broadcast({"type": "notification:update", "payload": dict(row)})
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[notifications] update push failed id=%s: %r", row["id"], exc)
+        logger.info("[notifications] id=%s triage level=%s by=%s rule=%s oracle=%s conf=%s",
+                    row["id"], res["level"], res["by"], res["rule"], res.get("oracle"), res.get("confidence"))
+    except Exception as exc:  # noqa: BLE001 - the rule's level stands
+        logger.warning("[notifications] id=%s triage failed (%r): the rule's level stands", row.get("id"), exc)
+    notification_delivery.deliver(row)
 
 
 def list_rows(limit: int = 50) -> List[Dict[str, Any]]:
@@ -185,7 +254,7 @@ def notify_last_crash(log_path: Path = CRASH_LOG, tail_bytes: int = 262_144) -> 
             return None
         header = block.splitlines()[0].strip("= ").strip()        # "backend start <date> <time> pid <n>"
         mark = next(ln.strip() for ln in block.splitlines() if any(m in ln for m in _CRASH_MARKS))
-        return notify("error", "IRIS stopped unexpectedly",
+        return notify("error", "IRIS stopped unexpectedly", source="crash", message=
                       f"The run from {header.replace('backend start ', '')} crashed: {mark[:120]}. "
                       f"Details: logs/crash_traceback.log", key=f"crash:{header}")
     except Exception as exc:  # noqa: BLE001 - a crash check never fails startup

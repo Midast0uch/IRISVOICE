@@ -151,7 +151,7 @@ def _notify_turn_end(em: "TurnEmitter", status: str, error: Optional[str]) -> No
             return
         from backend import notifications  # noqa: PLC0415 - lazy: the protocol module stays light
 
-        notifications.notify(kind, title, msg, link=f"chat:{em.conversation_id}:{em.turn_id}",
+        notifications.notify(kind, title, msg, link=f"chat:{em.conversation_id}:{em.turn_id}", source="turn",
                              key=f"turn:{em.turn_id}")
     except Exception as exc:  # noqa: BLE001 - a notification never breaks the turn
         logger.warning("[Turn %s] end notification failed: %r", em.turn_id, exc)

@@ -146,7 +146,9 @@ def scope_rows(rows: List[Dict[str, Any]], scopes: Dict[str, str]) -> List[Dict[
 # Ledgers of SIMULATED traffic, read beside the app store when present. Their
 # rows carry an owner-policy label and are kept out of IRIS's own memory
 # (scripts/bench_tool_safety.py writes the first: tool_approval/safety-v1).
-BENCH_LEDGERS = (_REPO / "data" / "oracle_bench" / "tool_safety.db",)
+# alert_triage (2026-12-01): its owner-policy answer key (evals/safety/alert_sheet.py, scripts/bench_alert_triage.py)
+BENCH_LEDGERS = (_REPO / "data" / "oracle_bench" / "tool_safety.db",
+                 _REPO / "data" / "oracle_bench" / "alert_triage.db")
 
 
 _EVAL_RUN = re.compile(r"^(eval-.+)-[0-9a-f]{6}$")
@@ -764,6 +766,9 @@ def main() -> int:
                     help="user: measure on the user's own right/wrong verdicts from the Oracle tab only (their own cohort; never --write)")
     ap.add_argument("--scope", action="append", default=[], metavar="CONSUMER=STAMP",
                     help="measure CONSUMER on its rows of ONE criteria_version only")
+    ap.add_argument("--only", action="append", default=[], metavar="CONSUMER",
+                    help="with --write: write ONLY these consumers' bar records; every other entry stays as it is "
+                         "(a full --write re-measures and can demote a consumer whose stamp you did not scope)")
     args = ap.parse_args()
     scopes = parse_scopes(args.scope)
     if args.labels == "user" and args.write:
@@ -820,7 +825,19 @@ def main() -> int:
                 out["criteria_version"] = scopes[cid]
             return out
 
-        record_bars(bar_rows(measured), config=config, config_of=_bar_config)
+        if args.only:
+            from backend.agent.consumer_bar import build_bar, load_bar_record, save_bar_record
+
+            keep = load_bar_record()
+            new = {cid: build_bar(cid, m, config={**dict(config or {}), **_bar_config(cid)})
+                   for cid, m in bar_rows(measured).items() if cid in set(args.only)}
+            missing = sorted(set(args.only) - set(new))
+            if missing:
+                print(f"REFUSED: nothing measured for {missing}; the record is unchanged")
+                return 2
+            save_bar_record({**keep, **new})
+        else:
+            record_bars(bar_rows(measured), config=config, config_of=_bar_config)
         rep["written"] = True
 
     if args.json:

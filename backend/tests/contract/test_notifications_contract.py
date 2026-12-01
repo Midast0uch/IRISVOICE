@@ -31,6 +31,14 @@ def store(tmp_path, monkeypatch):
     monkeypatch.setattr(nt, "STORE_PATH", path)
     monkeypatch.setattr(nt, "_rows", None)
     monkeypatch.setattr(nt, "_write_pending", False)
+    # 2026-12-01: notify() now reads the alert settings and queues the triage (a model call + a ledger row). Both are
+    # isolated here like the store file: the settings in tmp, no engine (the rule's level, no row in the app store).
+    from backend import notification_delivery
+    from backend.agent import alert_triage
+
+    monkeypatch.setattr(notification_delivery, "PATH", tmp_path / "notification_settings.json")
+    monkeypatch.setattr(notification_delivery, "_cache", None)
+    monkeypatch.setattr(alert_triage, "ENGINE", None)
     sent = []
     monkeypatch.setattr(memory_live, "ws_broadcast", lambda msg: sent.append(msg) or True)
     yield path, sent
@@ -47,7 +55,8 @@ def test_notify_makes_stores_and_pushes_one_row(store):
     path, sent = store
     row = nt.notify("alert", "New Oracle job: knowing when to search", "It starts watching.",
                     link="memory:oracle:web_intent", key="oracle:new:web_intent")
-    assert set(row) == {"id", "type", "title", "message", "timestamp", "read", "link", "key"}
+    # 2026-12-01 (owner: alert levels): + source, level, level_by (the rule's level until the triage decides)
+    assert set(row) == {"id", "type", "title", "message", "timestamp", "read", "link", "key", "source", "level", "level_by"}
     assert (row["type"], row["read"], row["link"]) == ("alert", False, "memory:oracle:web_intent")
     assert sent == [{"type": "notification:new", "payload": row}]
     _flush()

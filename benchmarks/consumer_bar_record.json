@@ -1,4 +1,22 @@
 {
+  "alert_triage": {
+    "config": {
+      "backend_id": "d1-2b-q4_k_m+systemone|systemone|924708d03325",
+      "backend_identity_source": "declared d1 variant",
+      "calibrated_cap": 32,
+      "candidate_cap": 32,
+      "criteria_hash": "924708d03325",
+      "criteria_version": "alert_triage/v3",
+      "engine_id": "d1-2b-q4_k_m+systemone",
+      "readout_mode": "systemone"
+    },
+    "consumer_id": "alert_triage",
+    "ece": null,
+    "gap": "",
+    "precision": 0.0,
+    "rows": 255,
+    "status": "enforced"
+  },
   "call_closing": {
     "config": {
       "backend_id": "d1-2b-q4_k_m+systemone|systemone|e941571f9081",
