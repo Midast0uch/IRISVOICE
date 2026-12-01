@@ -93,19 +93,12 @@ export const MEMORY_CSS = String.raw`
 .iris-memory #crumb .strandact{display:block;width:max-content;margin-top:4px;color:var(--faint);cursor:pointer;pointer-events:auto;font-size:9.5px}
 .iris-memory #crumb .strandact:hover{color:var(--amber)}
 .iris-memory #health{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:rgba(2,5,9,.6);border-radius:8px;padding:4px 10px;width:min(430px,84%);box-sizing:border-box;font-size:10px;letter-spacing:.06em;color:var(--dim);text-align:center;opacity:0;transition:opacity .4s;pointer-events:none}
-/* the Oracle tab's tick ring (design 2026-11-30): 24 hourly ticks outside the rim; only the wide invisible hit lines take the pointer */
-.iris-memory svg#orcticks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-.iris-memory #orcticks .tk{stroke:rgba(212,236,246,.62);stroke-width:2;stroke-linecap:round}
-.iris-memory #orcticks .tk.sh{stroke:rgba(212,236,246,.2)}
-.iris-memory #orcticks .tk.bad{stroke:#ff4a3d;stroke-width:2.6}
-.iris-memory #orcticks .hit{stroke:transparent;stroke-width:9;pointer-events:stroke;cursor:pointer}
-.iris-memory #orcticks .nw{fill:#ffb547;font-size:9px;letter-spacing:.14em;text-anchor:middle;text-transform:uppercase}
-.iris-memory .anno .acts.orcrows a{display:inline-block;margin:1px 0}.iris-memory .anno .acts a.w{color:#ff8a7a}
+/* the Oracle tab's cards (design 2026-11-30): a job, one decision and the first-visit card dock on the right; the iris stays clear */
+.iris-memory .anno .acts a.w,.iris-memory .anno .m .w{color:#ff8a7a}
 .iris-memory .anno .acts.ready{color:#ffb547}
-/* the hour and the decision cards are long: a panel of their own so the iris behind never fights the text (seen live 2026-11-30) */
 .iris-memory .anno .orccard{background:rgba(2,5,9,.9);border:1px solid rgba(127,232,255,.14);border-radius:8px;padding:10px 12px;pointer-events:auto}
 .iris-memory .anno.dock .orccard{background:none;border:0;padding:0}
-.iris-memory .anno .orccard .orcrows{max-height:min(34vh,260px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(127,232,255,.25) transparent}
+.iris-memory .anno .orccard .m{line-height:1.55}.iris-memory .anno .orccard .m b{font-weight:500;color:var(--ink)}
 .iris-memory #health.on{opacity:1}.iris-memory #health em{font-style:normal;color:var(--ink)}.iris-memory #health .dim{color:var(--faint)}
 .iris-memory .rlabel.sub{font-size:9.5px;letter-spacing:.16em;text-transform:lowercase;color:var(--faint);transition:opacity .3s}
 .iris-memory .rlabel.near{font-size:10px;color:var(--dim);max-width:220px;white-space:nowrap;transition:opacity .3s}

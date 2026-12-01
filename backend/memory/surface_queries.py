@@ -1461,6 +1461,7 @@ ORACLE_PAGE = 3000             # rows per page (0.02 s measured)
 ORACLE_READ_CAP = 20000        # never more rows than this, whatever the window
 ORACLE_WINDOW_H = 24           # the tick ring's hours
 ORACLE_DECISIONS_MAX = 20      # decisions listed for one hour of one consumer
+ORACLE_LATEST = 40             # the newest decisions of each consumer: the corona around the iris (design 2026-11-30)
 
 
 def _decision_rows(con: Any, hours: float, cap: int, stats: Optional[dict] = None):
@@ -1520,6 +1521,7 @@ def oracle_recent(limit: int = ORACLE_READ_CAP, hours: float = ORACLE_WINDOW_H) 
     cohorts: dict[tuple, dict] = {}
     lat: dict[tuple, list[float]] = {}
     bins: dict[str, list[dict]] = {}
+    latest: dict[str, list[dict]] = {}
     decisions = acted_n = 0
     first = last = None
     anchor = None
@@ -1554,6 +1556,12 @@ def oracle_recent(limit: int = ORACLE_READ_CAP, hours: float = ORACLE_WINDOW_H) 
             if ok is False and len(c["wrong_recent"]) < ORACLE_WRONG_SHOWN:
                 c["wrong_recent"].append({"at": r[1], "session": r[4], "turn": d.get("turn_id"), "chosen": d.get("chosen"),
                                           "reference": _reference_of(d), "confidence": d.get("confidence")})
+            lt = latest.setdefault(cid, [])
+            if len(lt) < ORACLE_LATEST:   # newest first: the corona's dots, each one decision (hover reads it, click replays it)
+                lt.append({"event_id": r[5], "at": r[1], "t": t, "session": r[4], "turn": d.get("turn_id"),
+                           "chosen": d.get("chosen"), "reference": _reference_of(d), "confidence": d.get("confidence"),
+                           "route": route, "stamp": d.get("criteria_version"), "label_source": d.get("label_source"),
+                           "acted": acted, "outside": _outside(d), "label": ok, "options": _top_options(d)})
             hb = bins.setdefault(cid, [{"h": i, "n": 0, "acted": 0, "right": 0, "wrong": 0, "unlabelled": 0, "shadow": 0}
                                        for i in range(nh)])
             # clamped both ways: a row written with a time NEWER than the anchor (rowid order is not time order for a
@@ -1569,7 +1577,7 @@ def oracle_recent(limit: int = ORACLE_READ_CAP, hours: float = ORACLE_WINDOW_H) 
     for key, c in cohorts.items():
         ms = sorted(lat.get(key) or [])
         c["latency_ms_p50"] = ms[len(ms) // 2] if ms else None
-        out.setdefault(key[0], {"cohorts": [], "hours": bins.get(key[0], [])})["cohorts"].append(c)
+        out.setdefault(key[0], {"cohorts": [], "hours": bins.get(key[0], []), "latest": latest.get(key[0], [])})["cohorts"].append(c)
     for v in out.values():
         v["cohorts"].sort(key=lambda c: (not c["acted"], -c["rows"]))
     return {"window": {"rows": stats.get("read", 0), "decisions": decisions, "acted": acted_n, "from": first, "to": last,

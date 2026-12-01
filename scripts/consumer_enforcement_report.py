@@ -210,9 +210,13 @@ def declared_only(rows: List[Dict[str, Any]], skipped: Dict[str, int]) -> List[D
 def load_rows(
     db: str, backend_id: Optional[str] = None,
     *, binary: Optional[frozenset] = None, dedupe: bool = True,
-    scopes: Optional[Dict[str, str]] = None,
+    scopes: Optional[Dict[str, str]] = None, user_labels: bool = False,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
     """Every labelled DISTINCT decision row, plus the skip counters.
+
+    ``user_labels`` (2026-11-30, the Oracle tab): ONLY the rows the user labelled in the Oracle tab
+    (oracle_user_labels), each scored by that verdict (right = correct) with label_source "user" - their
+    own cohort, never pooled with eval / outcome / parity labels (oracle.md section 0). Read-only.
 
     Two corrections to what the ledger holds (Oracle Stage A, 2026-10-05):
 
@@ -252,11 +256,18 @@ def load_rows(
     c = open_store_read_only(db)
     try:
         # an older or minimal ledger may lack session_id: its rows have no group
-        has_sid = any(col[1] == "session_id"
-                      for col in c.execute("PRAGMA table_info(system_events)"))
+        cols = {col[1] for col in c.execute("PRAGMA table_info(system_events)")}
+        has_sid = "session_id" in cols
+        verdicts: Dict[str, str] = {}
+        if user_labels:
+            try:
+                verdicts = {str(e): str(v) for e, v in c.execute("SELECT event_id, verdict FROM oracle_user_labels")}
+            except sqlite3.Error:
+                verdicts = {}   # no table yet: the user labelled nothing
         cur = c.execute(
             "SELECT outcome, interaction_payload, "
             + ("session_id" if has_sid else "NULL")
+            + (", event_id" if "event_id" in cols else ", NULL")
             + " FROM system_events WHERE event_type='tool_execution'"
         )
         for r in cur:
@@ -293,7 +304,14 @@ def load_rows(
             # rows by parity with the Brain (name vs name, bool vs bool),
             # dispatched rows by outcome. One rule, so the two instruments
             # cannot disagree again (they did: web_intent 1.0 vs 0.377).
-            correct = decision_label(outcome, payload, d)
+            if user_labels:   # the user's verdict IS the label; a row the user did not label is not in this cohort
+                verdict = verdicts.get(str(r[3]))
+                if verdict is None:
+                    continue
+                d = {**d, "label_source": "user"}
+                correct = verdict == "right"
+            else:
+                correct = decision_label(outcome, payload, d)
             if correct is None:
                 skipped["no_label"] += 1
                 # Measured live 2026-10-09 (d1, 225 tool_choice rows): 10%
@@ -386,14 +404,14 @@ def load_rows(
 
 
 def load_ledgers(db: str, backend_id: Optional[str] = None,
-                 scopes: Optional[Dict[str, str]] = None,
+                 scopes: Optional[Dict[str, str]] = None, user_labels: bool = False,
                  ) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
     """load_rows over the app store AND every existing BENCH_LEDGERS file:
     rows concatenated, skip counters summed."""
-    rows, skipped = load_rows(db, backend_id, scopes=scopes)
+    rows, skipped = load_rows(db, backend_id, scopes=scopes, user_labels=user_labels)
     for extra in BENCH_LEDGERS:
         if Path(extra).is_file() and Path(extra).resolve() != Path(db).resolve():
-            more, sk = load_rows(str(extra), backend_id, scopes=scopes)
+            more, sk = load_rows(str(extra), backend_id, scopes=scopes, user_labels=user_labels)
             rows += more
             for k, v in sk.items():
                 skipped[k] = skipped.get(k, 0) + v
@@ -742,10 +760,15 @@ def main() -> int:
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--write", action="store_true",
                     help="persist the bar record (benchmarks/consumer_bar_record.json)")
+    ap.add_argument("--labels", choices=("default", "user"), default="default",
+                    help="user: measure on the user's own right/wrong verdicts from the Oracle tab only (their own cohort; never --write)")
     ap.add_argument("--scope", action="append", default=[], metavar="CONSUMER=STAMP",
                     help="measure CONSUMER on its rows of ONE criteria_version only")
     args = ap.parse_args()
     scopes = parse_scopes(args.scope)
+    if args.labels == "user" and args.write:
+        print("REFUSED: --labels user never writes the bar record (whether user verdicts feed the bar is an owner decision)")
+        return 2
 
     db = Path(args.db)
     if not db.is_file():
@@ -757,7 +780,7 @@ def main() -> int:
         # for the model actually deployed (AC25.8).
         # REQ-2: the row filter matches the row's `engine` field, which holds
         # the MODEL id - not the decision identity.
-        rows, skipped = load_ledgers(str(db), config.get("engine_id"), scopes)
+        rows, skipped = load_ledgers(str(db), config.get("engine_id"), scopes, user_labels=args.labels == "user")
     except sqlite3.Error as e:
         print(f"UNVERIFIED: cannot read ledger ({e})")
         return 4

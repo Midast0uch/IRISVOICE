@@ -678,9 +678,9 @@ const skinMat=new THREE.ShaderMaterial({
     uRegC:{value:regSlots(regC,subC,()=>new V3(0,1,0))},uRegCol:{value:regSlots(REG.map(d=>new THREE.Color(domCol(d))),subCol,()=>new THREE.Color())},uRegRad:{value:regSlots(regRad,subRad,0)},uRegAct:{value:regSlots(regAct,SUB.map(s=>regAct[s.ri]),0)},
     uHoverReg:{value:-1},uOpenReg:{value:-1},uOpen:{value:0},uBrand:{value:BRAND},uR:{value:R},
     uSecProg:{value:new Array(MAXSEC).fill(0)},uSecGap:{value:new Array(MAXSEC).fill(-1)},uSecState:{value:new Array(MAXSEC).fill(0)},uSecPulse:{value:new Array(MAXSEC).fill(0)},uHoverSec:{value:-1},
-    uScrollY:{value:0},uSkin:{value:1}},
+    uScrollY:{value:0},uSkin:{value:1},uShell:{value:1}},
   vertexShader:`
-    uniform float uTime,uPix,uMH,uMI,uMC,uBounce,uWarn,uShock,uOpen,uR,uSkin;
+    uniform float uTime,uPix,uMH,uMI,uMC,uBounce,uWarn,uShock,uOpen,uR,uSkin,uShell;
     uniform int uHoverReg,uOpenReg,uHoverSec;
     uniform vec3 uRegC[${MAXREG}]; uniform vec3 uRegCol[${MAXREG}]; uniform float uRegRad[${MAXREG}]; uniform float uRegAct[${MAXREG}];
     uniform float uSecProg[32]; uniform float uSecGap[32]; uniform float uSecState[32]; uniform float uSecPulse[32];
@@ -691,7 +691,10 @@ const skinMat=new THREE.ShaderMaterial({
     void main(){
       vec3 n=normalize(position);
       float mh=stag(uMH,aRand.x), mi=stag(uMI,aRand.y), mc=stag(uMC,aRand.z);
-      vec3 p=position*uBounce;
+      // uShell 0 (the galaxy is the cortex): the sphere state is a slow VORTEX at the core, not the old shell
+      float va=aRand.w*6.2831853+uTime*(.5+aRand.x*.9)+aRand.y*3.;float vr=uR*(.03+.26*aRand.x*aRand.x);
+      vec3 vortex=vec3(cos(va)*vr,sin(va)*vr,(aRand.z-.5)*uR*.14*(1.-aRand.x));
+      vec3 p=mix(vortex,position,uShell)*uBounce;
       p=mix(p,aHelix,mh); p=mix(p,aIris,mi); p=mix(p,aCloud,mc);
       float tr=mh*(1.-mh)+mi*(1.-mi)+mc*(1.-mc);
       p+=vec3(sin(aRand.w*40.+uTime*.7),cos(aRand.x*37.+uTime*.6),sin(aRand.y*33.+uTime*.8))*tr*uR*.55;
@@ -718,6 +721,7 @@ const skinMat=new THREE.ShaderMaterial({
       col=mix(col,vec3(1.,.27,.22),uWarn*.5*fres);
       col=mix(col,vec3(1.),uShock*.6);
       float aS=(.016+.26*fres+reg*.5+uShock*.5)*hole*uSkin;
+      aS=mix((.1+.3*(1.-aRand.x))*uSkin,aS,uShell);   // the vortex glows from its centre
       float zS=1.+reg*1.3;
       // ── caduceus
       vec3 hc=aInfo.z<.5?uBrand:(aInfo.z<1.5?vec3(.82,.5,1.):vec3(.85,.9,.95));
@@ -921,6 +925,72 @@ const pupilMat=new THREE.ShaderMaterial({uniforms:{...U,...PU,uBrand:{value:BRAN
     gl_FragColor=vec4(mix(mix(uBrand,vec3(1.),.25),vec3(1.),vHot),smoothstep(.5,0.,d)*vA);}`,
   transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
 const pupil=new THREE.Points(pupilGeo,pupilMat);pupil.frustumCulled=false;cortex.add(pupil);
+// THE LIVING RIM (owner 2026-11-30: "one living entity", not dots and not ticks): a band of light around the iris made of
+// the same kind of points as its fibres. Each recent decision is a SWELL in the band at its job's angle - the newest where
+// the job's slice ends - and the swells flow along the rim as new ones arrive: a live decision pulses out of the pupil
+// along its job's fibres (uSecPulse) and becomes the newest swell, pushing the older ones along. A wrong decision is a
+// red BRUISE that heals as it ages; the whole band breathes faster while the Oracle is busy. The GPU reads one 512-bin
+// texture (r = swell, g = bruise, b = acted, a = the hovered decision); the CPU fills it from rim.dec each frame.
+const RIM_N=9000,RIM_BINS=512,RIM_SLOTS=40,TAU=Math.PI*2;
+const rimGeo=new THREE.BufferGeometry();
+{const pos=new Float32Array(RIM_N*3),at=new Float32Array(RIM_N*3);
+  for(let i=0;i<RIM_N;i++)at.set([Math.random()*TAU,gauss()*.5,Math.random()],i*3);
+  rimGeo.setAttribute('position',new THREE.BufferAttribute(pos,3));rimGeo.setAttribute('aRim',new THREE.BufferAttribute(at,3))}
+const rimData=new Uint8Array(RIM_BINS*4);
+const rimTex=new THREE.DataTexture(rimData,RIM_BINS,1,THREE.RGBAFormat);
+rimTex.wrapS=THREE.RepeatWrapping;rimTex.magFilter=THREE.LinearFilter;rimTex.minFilter=THREE.LinearFilter;rimTex.needsUpdate=true;
+const rimMat=new THREE.ShaderMaterial({uniforms:{...U,uRimTex:{value:rimTex},uRimVis:{value:0},uRimLife:{value:0},uR:{value:R}},
+  vertexShader:`
+    uniform float uTime,uPix,uR,uRimVis,uRimLife; uniform sampler2D uRimTex;
+    attribute vec3 aRim; varying vec3 vC; varying float vA;
+    void main(){
+      float th=aRim.x; vec4 s=texture2D(uRimTex,vec2(th/6.2831853,.5));
+      float h=s.r, bad=s.g, act=s.b, hov=s.a;
+      float breath=sin(uTime*(1.1+1.8*uRimLife)+th*3.+aRim.z*6.)*.5+.5;
+      float r=uR*(1.085+.06*h)+aRim.y*uR*(.007+.032*h)+uR*.004*breath*(1.+uRimLife);
+      r*=1.+(1.-uRimVis)*(.45+.35*aRim.z);   // leaving the lens the rim EXHALES outward and dissolves; arriving, it gathers in
+      vec3 p=vec3(cos(th)*r,sin(th)*r,aRim.y*uR*.012);
+      vec4 mv=modelViewMatrix*vec4(p,1.);
+      vec3 c=mix(vec3(.4,.54,.64),vec3(.5,.91,1.),clamp(h*1.5,0.,1.));
+      c=mix(c,vec3(1.,.29,.24),clamp(bad*1.6,0.,1.)); c=mix(c,vec3(1.),hov);
+      vC=c; vA=(.03+.4*h*(.5+.5*act)+.3*bad+.4*hov)*(.7+.3*breath)*uRimVis;
+      gl_PointSize=min((.9+1.3*h+1.2*hov)*uPix*(95./-mv.z),6.*uPix);
+      gl_Position=projectionMatrix*mv;
+    }`,
+  fragmentShader:`varying vec3 vC;varying float vA;
+    void main(){vec2 c=gl_PointCoord-.5;float d=length(c);if(d>.5)discard;gl_FragColor=vec4(vC,smoothstep(.5,0.,d)*vA);}`,
+  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+const rimPts=new THREE.Points(rimGeo,rimMat);rimPts.frustumCulled=false;rimPts.visible=false;cortex.add(rimPts);
+// rim.dec: {sec, d (the decision), k (slot, 0 = newest), frac (where it sits in its slice, eased toward its slot), appear}
+const rim={dec:[],life:0,recent:[],hover:null};
+const rimSlot=k=>.97-k*(.94/(RIM_SLOTS-1));
+const rimTh=(sec,frac)=>(sec+frac)/NSEC*TAU+Math.PI/2;
+function rimLoad(){rim.dec=[];ORC.forEach((o,sec)=>{(o.recent?.latest||[]).slice(0,RIM_SLOTS).forEach((d,k)=>rim.dec.push({sec,d,k,frac:rimSlot(k),appear:1}))})}
+rimLoad();
+function rimArrive(sec,d){for(const x of rim.dec)if(x.sec===sec)x.k++;
+  rim.dec=rim.dec.filter(x=>x.sec!==sec||x.k<RIM_SLOTS);
+  rim.dec.push({sec,d,k:0,frac:Math.min(.999,rimSlot(0)+.02),appear:0});rim.recent.push(clock.elapsedTime)}
+const decWrongRaw=d=>d.user_label?d.user_label==='wrong':!!(d.outside&&d.label===false);
+const rimH=new Float32Array(RIM_BINS),rimG=new Float32Array(RIM_BINS),rimB=new Float32Array(RIM_BINS);
+function rimUpdate(dt){const mi=state.morph.i||0,vis=mi*mi*(cam.mode==='orbit'?1:0);rimMat.uniforms.uRimVis.value=vis;rimPts.visible=vis>.01;if(vis<.01)return;
+  const now=clock.elapsedTime;rim.recent=rim.recent.filter(t=>now-t<60);
+  rim.life=lerp(rim.life,Math.min(1,rim.recent.length/10),1-Math.pow(.25,dt));rimMat.uniforms.uRimLife.value=rim.life;
+  rimH.fill(0);rimG.fill(0);rimB.fill(0);const wall=Date.now()/1000,ease=1-Math.pow(.03,dt);let hovC=-1;
+  for(const x of rim.dec){x.frac+=(rimSlot(x.k)-x.frac)*ease;x.appear=Math.min(1,x.appear+dt*1.1);
+    const ageH=x.d.t?Math.max(0,(wall-x.d.t)/3600):0,fade=.4+.6*Math.exp(-ageH/10),amp=x.appear*fade*(x.d.acted?1:.62);
+    const c=Math.floor((((rimTh(x.sec,x.frac)/TAU)%1)+1)%1*RIM_BINS),bad=decWrongRaw(x.d)?Math.exp(-ageH/18):0;
+    if(rim.hover===x)hovC=c;
+    for(let b=-4;b<=4;b++){const w=Math.exp(-(b*b)/9.7),i=(c+b+RIM_BINS)%RIM_BINS;rimH[i]+=amp*w*.6;rimG[i]+=bad*amp*w;if(x.d.acted)rimB[i]+=w*.5}}
+  for(let i=0;i<RIM_BINS;i++){const o=i*4,hv=hovC<0?0:Math.max(0,1-Math.abs(((i-hovC+RIM_BINS+RIM_BINS/2)%RIM_BINS)-RIM_BINS/2)/3);
+    rimData[o]=Math.min(255,rimH[i]*255);rimData[o+1]=Math.min(255,rimG[i]*255);rimData[o+2]=Math.min(255,rimB[i]*255);rimData[o+3]=hv*255}
+  rimTex.needsUpdate=true}
+function rimNearest(a){let best=null,bd=1e9;const lim=(TAU/NSEC)*(.94/(RIM_SLOTS-1))*1.6;
+  for(const x of rim.dec){const dd=Math.abs(((rimTh(x.sec,x.frac)-a)%TAU+TAU*1.5)%TAU-Math.PI);if(dd<bd){bd=dd;best=x}}
+  return bd<=Math.max(lim,.012)?best:null}
+const rimPoint=x=>{const th=rimTh(x.sec,x.frac);return project(new V3(Math.cos(th)*R*1.13,Math.sin(th)*R*1.13,0))};
+// the tab's navigation state: the ring, one job (its card docked), one decision (replayed)
+const orc={level:null,sec:-1,x:null,msg:'',details:false};
+
 // the pupil's live state: when the last decision came, its arcs, and the recent decisions (for its hover line)
 const pupilLive={t:-9,recent:[]};
 function pupilDecision(d){const ops=(d.options&&d.options.length?d.options:[{name:String(d.chosen??''),p:d.conf}]).slice(0,8);
@@ -2655,7 +2725,7 @@ const liveLine=document.createElement('div');liveLine.id='orcline';$('hud').appe
 function drawLiveDecision(){const d=state.lastDecision,age=d?clock.elapsedTime-d.t:9;
   if(state.lens!=='oracle'||cam.mode!=='orbit'||!d||d.t==null||age>4){if(liveSvg.childNodes.length)liveSvg.innerHTML='';liveLine.style.opacity=0;return}
   const c=project(new V3()),rim=Math.hypot(project(new V3(R*.4,0,0)).x-c.x,project(new V3(R*.4,0,0)).y-c.y);   // outside the opened pupil
-  const th=(d.sec+.5)/NSEC*Math.PI*2+Math.PI/2,s0=project(new V3(Math.cos(th)*R,Math.sin(th)*R,0)),fade=Math.max(0,1-age/1.6);
+  const th=d.th??((d.sec+.5)/NSEC*Math.PI*2+Math.PI/2),rr=d.rimR??R,s0=project(new V3(Math.cos(th)*rr,Math.sin(th)*rr,0)),fade=Math.max(0,1-age/1.6);
   const ex=c.x+(s0.x-c.x)*rim/Math.max(1,Math.hypot(s0.x-c.x,s0.y-c.y)),ey=c.y+(s0.y-c.y)*rim/Math.max(1,Math.hypot(s0.x-c.x,s0.y-c.y));
   const k=Math.min(1,age/.25);   // the ray travels in, then (acted) the light comes back out
   let h=`<path d="M${s0.x.toFixed(1)},${s0.y.toFixed(1)}L${(s0.x+(ex-s0.x)*k).toFixed(1)},${(s0.y+(ey-s0.y)*k).toFixed(1)}" class="ray${d.acted?' acted':''}" style="opacity:${(d.acted?1:.55)*fade}"/>`;
@@ -2787,7 +2857,7 @@ const HELP={
   corridor:[['↑ ↓ · wheel','walk along the strand'],['← →','claim to claim'],['Shift + ← →','turn to turn'],['Tab','walk to the far doorway'],
     ['click a claim','the thread it belongs to'],['Enter','that claim in the cortex'],['the far door','walk into the next strand'],['Esc','back to the helix']],
   artifacts:[['click','open a folder · a thing'],['Esc','up one folder']],
-  oracle:[['hover a sector','a consumer and its job'],['click','its ladder, history and curve'],['Esc','back to the ring']]};
+  oracle:[['hover the rim','one recent decision'],['click it','replay it, say if it was right'],['click a slice','what the job does and what it still needs'],['← →','the next job'],['Esc','one step back']]};
 const HELP_ALL=[['1 – 4','cortex · timeline · artifacts · oracle'],['/','search what IRIS remembers'],['f','follow IRIS live'],['r','replay the last turn'],['?','this sheet']];
 const help={on:false,view:''};
 const helpView=()=>cam.mode==='tunnel'?'corridor':state.lens;
@@ -2855,6 +2925,7 @@ function updateCrumb(){if(help.on&&help.view!==helpView())renderHelp();   // the
   if(cam.mode==='tunnel'&&tunnel){const root=threadRoot(tunnel.session);parts.push('timeline');if(root!==tunnel.session.id)parts.push('thread · '+titleOf(root));
     parts.push('strand · '+tunnel.session.objective);if(tunnel.sel>=0&&LM[tunnel.sel])parts.push('claim · '+LM[tunnel.sel].claim)}
   else{const lw={cortex:'cortex',timeline:'timeline',artifacts:'artifacts',oracle:'oracle'}[state.lens];if(lw)parts.push(lw);
+    if(state.lens==='oracle'&&orc.sec>=0&&ORC[orc.sec]){parts.push(oracleWord(ORC[orc.sec].consumer));if(orc.level==='decision'&&orc.x)parts.push('a decision · '+decAt(orc.x))}
     if(state.inside&&state.diveReg>=0&&!galaxy)parts.push('territory · '+domWord(REG[state.diveReg]));   // the galaxy's nav bar names it, in the same place
     if(state.inside&&!galaxy&&state.focusSoma>=0&&LM[state.focusSoma])parts.push('claim · '+LM[state.focusSoma].claim);
     if(state.lens==='timeline'&&sync.sid)parts.push('strand · '+titleOf(sync.sid))}
@@ -2949,7 +3020,7 @@ function setLens(l){
   if(state.diving)return;
   if(cam.mode==='tunnel'){exitTunnel(()=>setLens(l));return}
   if(state.inside){exitInterior(()=>setLens(l));return}
-  state.lens=l;state.focusSec=-1;orc.level=null;orc.sec=-1;statsLens=l;updateStats();if(l!=='cortex'&&state.health)setHealth(false);if(l!=='cortex'&&keyFocus)setKindFocus(null);clearAnno('focus');clearAnno('hover');state.focusSoma=-1;setFocusSoma(-1);tissue.focus=-1;
+  state.lens=l;state.focusSec=-1;orc.level=null;orc.sec=-1;orc.x=null;rim.hover=null;statsLens=l;updateStats();if(l==='oracle')maybeIntro();if(l!=='cortex'&&state.health)setHealth(false);if(l!=='cortex'&&keyFocus)setKindFocus(null);clearAnno('focus');clearAnno('hover');state.focusSoma=-1;setFocusSoma(-1);tissue.focus=-1;
   document.querySelectorAll('#lenses a').forEach(a=>{a.classList.toggle('on',a.dataset.l===l)});
   const m=state.morphT,v=state.visT;
   const hx=l==='timeline';m.h=hx?1:0;m.i=l==='oracle'?1:0;m.c=l==='artifacts'?1:0;
@@ -2967,7 +3038,7 @@ function setLens(l){
   hint({cortex:'drag · turn the mind &nbsp; click a region · go inside<br>/ · search &nbsp; g · watch it grow &nbsp; s · coordinate layers &nbsp; t · theme',
     timeline:'scroll · move through time &nbsp; ctrl + scroll · zoom into the turns &nbsp; hover a strand · what the memory gave it<br>hover its strands · read a recall &nbsp; click · step inside',
     artifacts:'hover · a cell swells &nbsp; click · open it',
-    oracle:'hover a sector · what IRIS is learning to decide'}[l]);
+    oracle:'hover the rim · its recent decisions &nbsp; click a slice · what the job does &nbsp; ← → · the next job'}[l]);
 }
 function regionWorld(i,s=R){return regC[i].clone().multiplyScalar(s)}
 // W4 (owner, 2026-11-23: inside, the camera seemed stuck): in the galaxy you ORBIT a pivot - the sector's centre, then
@@ -3512,6 +3583,16 @@ function liveMsg(msg){
   if(msg.type==='context_gauge'){for(const g of p.gauges||[])mindGauge(g)}
   if(msg.type==='memory_event')for(const r of p.events||[]){if(r&&r.label==='OFFLOADED')mindEdit(-1);else if(r&&r.label==='RESTRETCHED')mindEdit(1)}
   if(p.dropped>0){follow.missed+=p.dropped;drawFollow()}
+  // the Oracle is alive WITHOUT Follow (owner 2026-11-30): each decision pulses out of the pupil along its job's
+  // fibres into the rim, where it becomes the newest swell; in the Oracle lens the pupil also opens on its options
+  if(msg.type==='oracle_decision'){for(const d of p.decisions||[]){const i=ORC.findIndex(o=>o.consumer===d.consumer);if(i<0)continue;
+    const conf=clamp(+d.confidence||0,0,1),acted=d.acted==='enforced'||d.acted==='sampled';state.secPulse[i]=1;
+    rimArrive(i,{chosen:d.chosen,confidence:d.confidence,options:Array.isArray(d.options)?d.options:[],acted,outside:acted,label:null,live:true,t:Date.now()/1000,ts:d.ts});
+    if(state.lens==='oracle'){state.pupilT=.75+conf*.6;
+      state.lastDecision={o:ORC[i],sec:i,conf,acted,chosen:d.chosen,options:Array.isArray(d.options)?d.options:[],t:clock.elapsedTime,th:rimTh(i,rimSlot(0)),rimR:R*1.12};
+      pupilDecision(state.lastDecision);if(orc.level==='sector'&&orc.sec===i)renderOrc()}
+    else if(follow.on)tickOracle(d)}
+    return}
   if(!follow.on)return;
   if(msg.type==='memory_event'){for(const r of p.events||[]){
     if(!cursorNow()){follow.unseen++;continue}
@@ -3527,11 +3608,7 @@ function liveMsg(msg){
     if(u.kind==='activated'){l.last_activated=u.ts;somaData[k*8]=Math.min(1,somaData[k*8]+.35);somaTex.needsUpdate=true}
     if(u.kind==='promoted'&&cursorNow()&&cortexShown()&&fxTake(2))pulseRing(somaWorld(k),THEMES[themeIdx][1],R*.3,2);   // graduation
     if(u.kind==='dissolved'||u.kind==='merged'){somaData[k*8+3]=0;somaTex.needsUpdate=true}}}                             // dissolution
-  else if(msg.type==='oracle_decision'){for(const d of p.decisions||[]){const i=ORC.findIndex(o=>o.consumer===d.consumer);if(i<0)continue;
-    if(state.lens!=='oracle')tickOracle(d);
-    const conf=clamp(+d.confidence||0,0,1);state.secPulse[i]=1;state.pupilT=.75+conf*.6;
-    state.lastDecision={o:ORC[i],sec:i,conf,acted:d.acted==='enforced',chosen:d.chosen,options:Array.isArray(d.options)?d.options:[],t:clock.elapsedTime};
-    pupilDecision(state.lastDecision)}}}
+}
 function simulate(dt){
   const t=clock.elapsedTime;
   for(let i=queue.length-1;i>=0;i--)if(queue[i].at<=t){const q=queue.splice(i,1)[0];q.fn()}
@@ -3661,6 +3738,12 @@ function hover(x,y){
   if(state.lens==='oracle'){
     ray.setFromCamera(new THREE.Vector2(x/innerWidth*2-1,-(y/innerHeight)*2+1),camera);const p=new V3();
     if(ray.ray.intersectPlane(new THREE.Plane(new V3(0,0,1),0),p)){const r=p.length();
+      // the rim: the nearest decision under the pointer, in one plain line (click replays it)
+      if(r>R*1.04&&r<R*1.32){const x=rimNearest(Math.atan2(p.y,p.x));rim.hover=x;
+        if(x&&orc.level==='decision'&&orc.x===x){canvas.style.cursor='default';lingerClear('hover');return}   // already open on the right
+        if(x){state.hoverSec=x.sec;skinMat.uniforms.uHoverSec.value=x.sec;canvas.style.cursor='pointer';
+          setAnno('hover','rim'+(x.d.event_id||x.d.ts||'')+x.k,()=>rimPoint(x),`<div class="k">${W_(oracleWord(ORC[x.sec].consumer))}</div><div class="m">${decLine(x)}</div><span class="go">click · replay it</span>`);return}}
+      else rim.hover=null;
       if(r<=R*.28){state.hoverSec=-1;skinMat.uniforms.uHoverSec.value=-1;canvas.style.cursor='help';
         const n=pupilLive.recent.filter(t=>nowS()-t<60).length;
         setAnno('hover','pupil'+n,()=>{const c=project(new V3());return {x:c.x,y:c.y,front:true}},`<div class="k">the Oracle</div><div class="t">one small model, on this machine</div>
@@ -3691,107 +3774,105 @@ const ACT_WORD={decides:'decides',samples:'decides sometimes',vetoes:'may refuse
 const ACT_DOING={decides:'it makes this decision itself now',measures:'it only measures; it never decides, by design',
   samples:f=>`it decides on ${Math.round(f*100)}% of these, while IRIS checks it`,vetoes:f=>`on ${Math.round(f*100)}% of these it may only refuse what the rule allowed`,
   watches:'it watches and learns; it does not act'};
+const pct=(a,n)=>n?Math.round(a/n*100)+'%':'-';
+// THE JOB CARD (owner 2026-11-30: plain language, not oversimplified; the numbers stay, under "details"). It leads with
+// what the job DOES and what it is doing NOW, then what it did in the last day, what it still needs, and the switch.
+const STATUS_PLAIN={decides:()=>'decides on its own',samples:f=>`decides ${f}% of the time, while IRIS checks it`,
+  vetoes:f=>`can make IRIS ask you first - on ${f}% of clicks`,watches:()=>'watches and learns; it does not act',
+  measures:()=>'measures only - by design it never decides'};
+const CHECK_PLAIN={rows:'enough examples to judge it (100)',classes:'it has been both right and wrong at least once',
+  minority:'enough of its own mistakes to learn from (5%)',auroc:'it is less sure when it is wrong (its confidence means something)',
+  rule:'it does better than a simple rule would',precision:'when it is sure, it is right at least 90% of the time',
+  wilson:'that holds even in the worst case (85%)',rows_above:'50 examples where it was sure',
+  ece:'its confidence matches how often it is right',acting:'it is right when it acts'};
+const W_=s=>esc(String(s??'').replace(/_/g,' '));
+function checksLine(o){if(!Array.isArray(o.clauses))return '';const cl=o.clauses.filter(c=>c.met!==null),met=cl.filter(c=>c.met===true).length;
+  const gap=o.clauses.find(c=>c.id===o.first_missing);
+  return `<div class="m">passed <em>${fmt(met)} of ${fmt(cl.length)}</em> checks${gap?` · still needs: <span class="gapw">${esc(CHECK_PLAIN[gap.id]||gap.id)}</span>`:' · it has passed them all'}</div>`}
+function dayLine(o){const hs=o.recent?.hours||[];if(!hs.length)return o.recent===null?'':'<div class="m">no decisions in the last day of activity</div>';
+  const n=hs.reduce((s,b)=>s+b.n,0),r=hs.reduce((s,b)=>s+b.right,0),w=hs.reduce((s,b)=>s+b.wrong,0),sh=hs.reduce((s,b)=>s+b.shadow,0);
+  return `<div class="m">last day: <em>${fmt(n)}</em> decisions${r+w?` · <em>${pct(r,r+w)}</em> of the checked ones right${w?` · <span class="w">${fmt(w)} wrong</span>`:''}`:''}${sh?`<br><span style="color:var(--faint)">${fmt(sh)} only compared with the rule IRIS used (not right or wrong)</span>`:''}</div>`}
 function oracleCard(o,deep){
   const a=o.acts||{mode:o.consumer==='call_closing'?'measures':o.state==='enforced'?'decides':'watches'};   // an older backend: no `acts`
-  const measuring=a.mode==='measures', d=ACT_DOING[a.mode]||ACT_DOING.watches, doing=typeof d==='function'?d(a.fraction||0):d;
-  const k=`${ACT_WORD[a.mode]||'watches'}${o.job&&!measuring?' · '+esc(String(o.job).replace(/_/g,' ')):''}`;
-  const why=a.why&&a.mode!=='decides'?`<br><span style="color:var(--faint)">${esc(a.why)}</span>`:'';
-  const stamp=o.acts?`<br>the bar: <em>${STATE_WORD[o.state]||'watching'}</em> · ${o.stamp?`measured on ${esc(o.stamp)}`:'every label version pooled'}`:'';
-  const msg=deep&&orc.msg&&orc.level==='sector'&&ORC[orc.sec]===o?`<div class="m"><span class="w">${esc(orc.msg)}</span></div>`:'';
-  return `<div class="k">${k}${o.new_since?' · <span class="u">new</span>':''}${o.owner_switch?' · <span class="u">switched on</span>':''}</div><div class="t">${esc(oracleWord(o.consumer))}</div>
-    <div class="m">${doing}${why}<br>learned from <em>${fmt(o.rows)}</em> examples${stamp}</div>${measuring?'':ladderHTML(o)}${deep?etaHTML(o)+switchHTML(o)+msg:''}${historyHTML(o)}${deep?curveSVG(o)+'<div class="m" style="color:var(--faint)">click a tick outside the rim · that hour\'s decisions</div>':'<span class="go">click · its ladder, its switch and its curve</span>'}`}
-function focusSector(sec){state.focusSec=sec;if(sec<0){orc.level=null;orc.sec=-1;clearAnno('focus');return}
-  Object.assign(orc,{level:'sector',sec,h:-1,i:-1,msg:''});renderOrc();clearAnno('hover')}
-// THE ORACLE TAB (docs/plans/2026-11-30-oracle-tab-design.md): everything lives IN the iris. Each sector = one job.
-// Its fibres hold ten RUNGS, one per clause of the bar (lit = met, amber = the first missing, faint = not reached:
-// the shader reads uSecProg as a bitmask and uSecGap). Outside the rim, a ring of 24 HOURLY TICKS: length = decisions
-// that hour (log scale, shared by all sectors), solid when the Oracle acted or was scored against an outside truth,
-// faint when it only sat beside the incumbent, a red tip when one of its decisions that hour was wrong. Click a tick:
-// that hour's decisions; click one: it is REPLAYED into the pupil (its options as arcs) and its card takes the user's
-// verdict (right / wrong, its own cohort). The sector card carries what holds the job back, how long until it may be
-// ready, and - once READY (checked again by the server) - the owner's switch.
-const pct=(a,n)=>n?Math.round(a/n*100)+'%':'-';
-const svgNS='http://www.w3.org/2000/svg';
-const tickSvg=document.createElementNS(svgNS,'svg');tickSvg.id='orcticks';$('hud').appendChild(tickSvg);
-let tickKey='',tickVer=0;
-const orcWin=()=>(ORC.find(o=>o.recent&&o.recent.window)?.recent?.window)||null;
-const hourBounds=h=>{const w=orcWin();if(!w||w.anchor==null)return null;const to=w.anchor-h*3600;return {frm:to-3600,to}};
+  const st=(STATUS_PLAIN[a.mode]||STATUS_PLAIN.watches)(Math.round((a.fraction||0)*100));
+  const head=`<div class="k">${st}${o.new_since?' · <span class="u">new job</span>':''}</div><div class="t">${W_(oracleWord(o.consumer))}</div>`;
+  if(!deep)return `${head}${checksLine(o)}<span class="go">click · what it does, what it needs</span>`;
+  const msg=orc.msg&&orc.level==='sector'&&ORC[orc.sec]===o?`<div class="m"><span class="w">${esc(orc.msg)}</span></div>`:'';
+  const det=orc.details&&orc.level==='sector'?`<div class="m" style="color:var(--faint)">${a.why?esc(a.why)+'<br>':''}the bar: ${STATE_WORD[o.state]||'watching'} · ${o.stamp?`measured on ${esc(o.stamp)}`:'every label version pooled'} · ${fmt(o.rows)} examples${o.auroc!=null?` · AUROC ${o.auroc}`:''}${o.threshold!=null?` · acts above ${Math.round(o.threshold*100)}%`:''}</div>${ladderHTML(o)}${historyHTML(o)}${curveSVG(o)}`:'';
+  return `<div class="orccard">${head}${o.about?`<div class="m">${esc(o.about)}</div>`:''}${dayLine(o)}${a.mode==='measures'?'':checksLine(o)}${etaHTML(o)}${switchHTML(o)}${msg}
+    <div class="acts"><a data-orcdet>${orc.details?'fewer details ▴':'details ▾'}</a></div>${det}
+    <div class="m" style="color:var(--faint)">hover the rim of this slice · its recent decisions</div></div>`}
+function focusSector(sec){state.focusSec=sec;if(sec<0){orc.level=null;orc.sec=-1;orc.x=null;clearAnno('focus');updateCrumb();return}
+  Object.assign(orc,{level:'sector',sec,x:null,msg:'',details:false});renderOrc();clearAnno('hover')}
+// ONE DECISION: what it chose, against what, how sure, what it weighed, your verdict - replayed into the pupil
 const hm=t=>new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-const hourWord=h=>{const b=hourBounds(h);return b?`${hm(b.frm)} - ${hm(b.to)}`:`hour ${h}`};
-function tickAt(sec,h,r){const th=(sec+(23-h+.5)/24)/NSEC*Math.PI*2+Math.PI/2;return project(new V3(Math.cos(th)*r,Math.sin(th)*r,0))}
-function drawTicks(show){
-  if(!show){if(tickSvg.childNodes.length){tickSvg.innerHTML='';tickKey=''}return}
-  const c=project(new V3()),e=project(new V3(R,0,0)),key=`${Math.round(c.x)},${Math.round(c.y)},${Math.round(e.x)},${tickVer}`;
-  if(key===tickKey)return;tickKey=key;
-  let maxN=1;for(const o of ORC)for(const b of (o.recent?.hours||[]))if(b&&b.n>maxN)maxN=b.n;
-  const lg=Math.log1p(maxN),r0=R*1.13;let h='';
-  // a hit line as wide as the gap between two ticks on screen: wider, and a click opened the NEIGHBOUR's hour (seen live)
-  const a0=tickAt(0,0,r0),a1=tickAt(0,1,r0),hitW=Math.max(2,Math.min(9,Math.hypot(a1.x-a0.x,a1.y-a0.y)*.9)).toFixed(1);
-  ORC.forEach((o,sec)=>{const hours=o.recent?.hours||[];
-    for(let k=0;k<hours.length&&k<24;k++){const b=hours[k];if(!b||!b.n)continue;
-      const len=R*(.03+.17*Math.log1p(b.n)/lg),p0=tickAt(sec,k,r0),p1=tickAt(sec,k,r0+len);
-      const scored=b.acted||b.right||b.wrong||b.unlabelled;
-      h+=`<line x1="${p0.x.toFixed(1)}" y1="${p0.y.toFixed(1)}" x2="${p1.x.toFixed(1)}" y2="${p1.y.toFixed(1)}" class="${scored?'tk':'tk sh'}"/>`;
-      if(b.wrong){const pw=tickAt(sec,k,r0+len*.68);h+=`<line x1="${pw.x.toFixed(1)}" y1="${pw.y.toFixed(1)}" x2="${p1.x.toFixed(1)}" y2="${p1.y.toFixed(1)}" class="tk bad"/>`}
-      const q=tickAt(sec,k,r0+R*.24);h+=`<line x1="${p0.x.toFixed(1)}" y1="${p0.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}" class="hit" style="stroke-width:${hitW}px" data-sec="${sec}" data-h="${k}"/>`}
-    if(o.new_since){const p=tickAt(sec,11.5,R*1.46);h+=`<text x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" class="nw">new</text>`}});
-  tickSvg.innerHTML=h}
-function tickCard(sec,k){const o=ORC[sec],b=(o.recent?.hours||[])[k]||{};
-  return `<div class="k">${esc(oracleWord(o.consumer))} · ${esc(hourWord(k))}</div><div class="t">${fmt(b.n||0)} decision${b.n===1?'':'s'}</div>
-    <div class="m">${b.acted?`<em>${fmt(b.acted)}</em> acted · `:''}${fmt(b.right||0)} right · ${b.wrong?`<span class="w">${fmt(b.wrong)} wrong</span>`:'0 wrong'}${b.unlabelled?` · ${fmt(b.unlabelled)} not labelled yet`:''}${b.shadow?`<br>${fmt(b.shadow)} beside the incumbent, in shadow (agreement, not right or wrong)`:''}</div>
-    ${opts.oracleDecisions?'<span class="go">click · the decisions of that hour</span>':''}`}
-tickSvg.addEventListener('mouseover',e=>{const t=e.target.closest('.hit');if(!t||orc.level==='hour'||orc.level==='decision')return;const sec=+t.dataset.sec,k=+t.dataset.h;
-  setAnno('hover','tick'+sec+'-'+k,()=>tickAt(sec,k,R*1.2),tickCard(sec,k))});
-tickSvg.addEventListener('mouseout',e=>{if(e.target.closest('.hit'))lingerClear('hover')});
-tickSvg.addEventListener('click',e=>{const t=e.target.closest('.hit');if(!t)return;e.stopPropagation();openHour(+t.dataset.sec,+t.dataset.h)});
-// the hour and the decision - one focus card, three levels: sector -> hour -> decision (Esc steps back)
-const orc={level:null,sec:-1,h:-1,rows:[],i:-1,msg:''};
-function openHour(sec,k){if(!opts.oracleDecisions)return;const o=ORC[sec],b=hourBounds(k);if(!o||!b)return;
-  Object.assign(orc,{level:'hour',sec,h:k,rows:[],i:-1,msg:'reading that hour…'});state.focusSec=sec;renderOrc();clearAnno('hover');
-  opts.oracleDecisions(o.consumer,b.frm,b.to).then(r=>{if(orc.sec!==sec||orc.h!==k)return;orc.rows=r.decisions||[];orc.msg=orc.rows.length?'':'no decisions in that hour';renderOrc()})
-    .catch(err=>{orc.msg=err?.message||'that hour could not be read';renderOrc()})}
-const verdictWord=r=>!r.outside?'beside the incumbent':r.label===true?'right':r.label===false?'wrong':'not labelled yet';
-function needWord(r){const ref=r.reference;if(ref==null)return '';
-  if(typeof ref==='boolean')return r.label===false?'it did not work':'it worked';
-  return `${r.outside?'needed':'the incumbent chose'}: ${esc(String(ref).replace(/_/g,' '))}`}
-function hourHTML(){const o=ORC[orc.sec];
-  return `<div class="orccard"><div class="k">${esc(oracleWord(o.consumer))} · ${esc(hourWord(orc.h))}</div><div class="t">${orc.rows.length?`${fmt(orc.rows.length)} decision${orc.rows.length===1?'':'s'}${orc.rows.length>=20?' (the newest 20)':''}`:esc(orc.msg)}</div>
-    <div class="acts orcrows">${orc.rows.map((r,i)=>`<a data-orcdec="${i}"${r.label===false&&r.outside?' class="w"':''}>${esc(String(r.chosen).replace(/_/g,' '))} · ${Math.round((+r.confidence||0)*100)}% · ${verdictWord(r)}${r.user_label?` · you: ${r.user_label}`:''}</a>`).join('<br>')}</div>
-    <div class="acts"><a data-orcback="sector">‹ the job</a></div></div>`}
-function decisionHTML(){const o=ORC[orc.sec],r=orc.rows[orc.i];
-  const turn=r.session&&r.turn?`<span class="go" data-orcturn="${esc(r.session)}:${esc(r.turn)}">→ open its turn</span>`:'';
-  const lab=!opts.oracleLabel?'':r.user_label?`<div class="acts">you said: <span class="u">${esc(r.user_label)}</span>${r._undo&&r._undo>nowS()?` · <a data-orcundo>undo (${Math.max(1,Math.ceil((r._undo-nowS())/60))} min)</a>`:''}</div>`
-    :`<div class="acts">was it right? <a data-orclabel="right">right</a> · <a data-orclabel="wrong">wrong</a></div>`;
-  const at=ts=>{const t=Date.parse(String(ts||'').replace(' ','T')+'Z');return isNaN(t)?String(ts||'').slice(11,16):hm(t/1000)};   // the ledger's UTC text, shown in local time like the hour
-  return `<div class="orccard"><div class="k">${esc(oracleWord(o.consumer))} · ${esc(at(r.at))}</div><div class="t">${esc(String(r.chosen).replace(/_/g,' '))}</div>
-    <div class="m">${needWord(r)}${needWord(r)?' · ':''}${Math.round((+r.confidence||0)*100)}% sure · ${verdictWord(r)}<br>${esc(r.route||'no route')} · ${esc(r.stamp||'no stamp')}</div>
-    ${orc.msg?`<div class="m"><span class="w">${esc(orc.msg)}</span></div>`:''}${lab}${turn}<div class="acts"><a data-orcback="hour">‹ the hour</a></div></div>`}
-function replay(r){const sec=orc.sec,conf=Math.max(0,Math.min(1,+r.confidence||0));
-  state.secPulse[sec]=1;state.pupilT=.75+conf*.6;
-  state.lastDecision={o:ORC[sec],sec,conf,acted:!!(r.route&&r.route!=='shadow'),chosen:r.chosen,options:Array.isArray(r.options)?r.options:[],t:clock.elapsedTime};
+const orcWin=()=>(ORC.find(o=>o.recent&&o.recent.window)?.recent?.window)||null;
+function decAt(x){const d=x.d;if(d.t)return hm(d.t);const t=Date.parse(String(d.at||'').replace(' ','T')+'Z');return isNaN(t)?'':hm(t/1000)}
+function decVerdict(d){
+  if(d.user_label)return `you said it was <b>${esc(d.user_label)}</b>`;
+  if(d.live&&d.label==null)return 'just now - it is checked when its turn ends';
+  if(!d.outside)return d.reference!=null?`it only watched; the rule IRIS used chose <b>${W_(d.reference)}</b>${String(d.reference)===String(d.chosen)?' too':''}`:'it only watched';
+  const bool=typeof d.reference==='boolean'||d.reference==null;
+  if(d.label===true)return bool?'<b>it worked</b>':'<b>right</b>';
+  if(d.label===false)return bool?'<span class="w">it did not work</span>':`<span class="w">wrong</span> - the right answer was ${W_(d.reference)}`;
+  return 'not checked yet'}
+function decLine(x){const d=x.d;return `<b>${W_(d.chosen)}</b> · ${Math.round((+d.confidence||0)*100)}% sure · ${decVerdict(d)} <span style="color:var(--faint)">· ${decAt(x)}</span>`}
+function decisionHTML(){const x=orc.x,d=x.d,o=ORC[x.sec];
+  const weighed=(d.options||[]).slice(0,4).map(p=>`${W_(p.name)} ${Math.round((+p.p||0)*100)}%`).join(' · ');
+  const turn=d.session&&d.turn?`<span class="go" data-orcturn="${esc(d.session)}:${esc(d.turn)}">→ open that moment of the conversation</span>`:'';
+  const lab=!opts.oracleLabel?'':d.user_label?`<div class="acts">your verdict: <span class="u">${esc(d.user_label)}</span>${d._undo&&d._undo>nowS()?` · <a data-orcundo>undo (${Math.max(1,Math.ceil((d._undo-nowS())/60))} min)</a>`:''}</div>`
+    :`<div class="acts">was it the right choice? <a data-orclabel="right">yes</a> · <a data-orclabel="wrong">no</a></div><div class="m" style="color:var(--faint)">your answer is kept as its own evidence, never mixed with the test runs</div>`;
+  const det=orc.details?`<div class="m" style="color:var(--faint)">route ${W_(d.route||'shadow')} · stamp ${esc(d.stamp||'none')}${d.label_source?' · labelled by '+esc(d.label_source):''}${d.event_id?' · row '+esc(String(d.event_id).slice(0,8)):''}</div>`:'';
+  return `<div class="orccard"><div class="k">${W_(oracleWord(o.consumer))} · ${decAt(x)}</div>
+    <div class="t">${d.acted?'It chose':'It would have chosen'} ${W_(d.chosen)}</div>
+    <div class="m">${decVerdict(d)}<br>${Math.round((+d.confidence||0)*100)}% sure${weighed?`<br><span style="color:var(--faint)">it weighed: ${weighed}</span>`:''}</div>
+    ${orc.msg?`<div class="m"><span class="w">${esc(orc.msg)}</span></div>`:''}${lab}${turn}
+    <div class="acts"><a data-orcdet>${orc.details?'fewer details ▴':'details ▾'}</a></div>${det}
+    <div class="acts"><a data-orcback>‹ ${W_(oracleWord(o.consumer))}</a></div></div>`}
+function replay(x){const d=x.d,conf=clamp(+d.confidence||0,0,1);state.secPulse[x.sec]=1;state.pupilT=.75+conf*.6;
+  state.lastDecision={o:ORC[x.sec],sec:x.sec,conf,acted:!!d.acted,chosen:d.chosen,options:Array.isArray(d.options)?d.options:[],t:clock.elapsedTime,th:rimTh(x.sec,x.frac),rimR:R*1.12};
   pupilDecision(state.lastDecision)}
-function renderOrc(){const sec=orc.sec;if(sec<0)return;
-  const anchor=orc.level==='sector'||orc.h<0?()=>secAnchor(sec):()=>tickAt(sec,orc.h,R*1.2);
-  const html=orc.level==='decision'?decisionHTML():orc.level==='hour'?hourHTML():oracleCard(ORC[sec],true);
-  // the hour and the decision DOCK on the right (the app's panel for long cards): next to the tick they covered the pupil,
-  // and the pupil is where the replay draws (seen live 2026-11-30)
-  if(slots.focus)slots.focus.key=null;setAnno('focus','orc'+orc.level+sec+'-'+orc.h+'-'+orc.i,anchor,html,{hot:true,dock:orc.level==='hour'||orc.level==='decision'})}
+function openDecision(x){Object.assign(orc,{level:'decision',sec:x.sec,x,msg:'',details:false});state.focusSec=x.sec;replay(x);renderOrc();clearAnno('hover')}
+function renderOrc(){
+  if(orc.level==='intro'){setAnno('focus','orcintro',()=>{const c=project(new V3());return {x:c.x,y:c.y,front:true}},oracleIntroHTML(),{dock:true});updateCrumb();return}
+  const sec=orc.sec;if(sec<0)return;
+  const html=orc.level==='decision'&&orc.x?decisionHTML():oracleCard(ORC[sec],true);
+  if(slots.focus)slots.focus.key=null;
+  setAnno('focus','orc'+orc.level+sec+(orc.x?'-'+(orc.x.d.event_id||orc.x.d.ts||''):'')+(orc.details?'d':''),()=>secAnchor(sec),html,{hot:true,dock:true});updateCrumb()}
 function orcSwitch(on,el){const o=ORC[orc.sec];if(!o||!opts.oracleSwitch)return;el.textContent='working…';
   opts.oracleSwitch(o.consumer,on).then(row=>{Object.assign(o,row);setSecUniforms();orc.msg='';renderOrc()})
     .catch(err=>{orc.msg=err?.message||'the switch did not take';renderOrc()})}
+// a decision that arrived LIVE has no row id yet (the store makes it at ingest): find its row when the user labels it
+async function decEventId(x){const d=x.d;if(d.event_id||!opts.oracleDecisions)return d.event_id;
+  const ts=d.t||Date.now()/1000,r=await opts.oracleDecisions(ORC[x.sec].consumer,ts-240,ts+240);
+  const m=(r.decisions||[]).find(z=>String(z.chosen)===String(d.chosen)&&Math.abs((+z.confidence||0)-(+d.confidence||0))<.002);
+  if(m)Object.assign(d,{event_id:m.event_id,label:m.label,outside:m.outside,reference:m.reference,route:m.route,stamp:m.stamp,session:m.session,turn:m.turn,live:false});
+  return d.event_id}
 annosEl.addEventListener('click',e=>{
-  const dc=e.target.closest('[data-orcdec]');if(dc){e.stopPropagation();orc.level='decision';orc.i=+dc.dataset.orcdec;orc.msg='';replay(orc.rows[orc.i]);renderOrc();return}
-  const bk=e.target.closest('[data-orcback]');if(bk){e.stopPropagation();orc.level=bk.dataset.orcback;orc.msg='';if(orc.level==='sector')orc.h=-1;renderOrc();return}
-  const tn=e.target.closest('[data-orcturn]');if(tn){e.stopPropagation();if(!focusRef('turn:'+tn.dataset.orcturn))tn.textContent='its turn is not in this view (an evaluation turn)';return}
-  const lb=e.target.closest('[data-orclabel]');if(lb){e.stopPropagation();const r=orc.rows[orc.i];if(!r||!opts.oracleLabel)return;lb.textContent='saving…';
-    opts.oracleLabel(r.event_id,lb.dataset.orclabel).then(res=>{r.user_label=res.verdict;r._undo=res.undo_until;orc.msg='';renderOrc()})
-      .catch(err=>{orc.msg=err?.message||'the label did not save';renderOrc()});return}
-  const un=e.target.closest('[data-orcundo]');if(un){e.stopPropagation();const r=orc.rows[orc.i];if(!r||!opts.oracleUndo)return;
-    opts.oracleUndo(r.event_id).then(res=>{r.user_label=res.verdict||null;r._undo=0;renderOrc()}).catch(err=>{orc.msg=err?.message||'the undo did not take';renderOrc()});return}
-  const sw=e.target.closest('[data-orcswitch]');if(sw){e.stopPropagation();const v=sw.dataset.orcswitch;
+  const io=e.target.closest('[data-orcintro]');if(io){e.stopImmediatePropagation();try{localStorage.setItem(ORC_INTRO_KEY,'1')}catch(_){}orc.level=null;clearAnno('focus');updateCrumb();return}
+  const det=e.target.closest('[data-orcdet]');if(det){e.stopImmediatePropagation();orc.details=!orc.details;renderOrc();return}
+  const bk=e.target.closest('[data-orcback]');if(bk){e.stopImmediatePropagation();orc.level='sector';orc.x=null;orc.msg='';orc.details=false;renderOrc();return}
+  const tn=e.target.closest('[data-orcturn]');if(tn){e.stopImmediatePropagation();if(!focusRef('turn:'+tn.dataset.orcturn))tn.textContent='that moment is not in this view (an evaluation turn)';return}
+  const lb=e.target.closest('[data-orclabel]');if(lb){e.stopImmediatePropagation();const x=orc.x;if(!x||!opts.oracleLabel)return;lb.textContent='saving…';
+    decEventId(x).then(id=>{if(!id)throw new Error('its row is not saved yet - try again in a moment');return opts.oracleLabel(id,lb.dataset.orclabel)})
+      .then(res=>{x.d.user_label=res.verdict;x.d._undo=res.undo_until;orc.msg='';renderOrc()})
+      .catch(err=>{orc.msg=err?.message||'the answer did not save';renderOrc()});return}
+  const un=e.target.closest('[data-orcundo]');if(un){e.stopImmediatePropagation();const x=orc.x;if(!x||!opts.oracleUndo)return;
+    opts.oracleUndo(x.d.event_id).then(res=>{x.d.user_label=res.verdict||null;x.d._undo=0;renderOrc()}).catch(err=>{orc.msg=err?.message||'the undo did not take';renderOrc()});return}
+  const sw=e.target.closest('[data-orcswitch]');if(sw){e.stopImmediatePropagation();const v=sw.dataset.orcswitch;
     if(v==='on'){sw.dataset.orcswitch='confirm';sw.textContent='yes, let it decide';return}
     orcSwitch(v==='confirm',sw);return}
 },true);
+// THE FIRST VISIT: what the Oracle is and how to read the eye, once (the ? sheet keeps the keys)
+const ORC_INTRO_KEY='iris.memory.oracleIntro.v1';
+function oracleIntroHTML(){return `<div class="orccard"><div class="k">the Oracle</div><div class="t">IRIS's quick-decision model</div>
+  <div class="m">A small decision model (d1) runs on this computer. It never writes text: it reads one situation and picks one answer from a short list, in about a fifth of a second - which kind of tool to use, whether a request needs the web, which element to click. Each slice of the eye is one of those jobs.</div>
+  <div class="m"><b>colour</b> - cyan: it decides now · amber: it decides a small share while IRIS checks it · grey: it watches and learns<br>
+  <b>inside a slice</b> - ten bands, one per check a job must pass before it may decide on its own; lit = passed, the pulsing white band = what it still needs<br>
+  <b>the rim</b> - its recent decisions, swelling where the job is busy; red = one that turned out wrong. A live decision flows out of the pupil into the rim.</div>
+  <div class="acts">hover the rim · read a decision · click · replay it, and tell IRIS if it was right<br><a data-orcintro>got it</a></div></div>`}
+function maybeIntro(){let seen=false;try{seen=localStorage.getItem(ORC_INTRO_KEY)==='1'}catch(_){}if(seen)return;
+  setTimeout(()=>{if(state.lens==='oracle'&&!orc.level){orc.level='intro';renderOrc()}},1100)}
 // the sector card's own lines (design 3): what holds it back, how long until it may be ready, and the owner's switch
 function savingsHTML(){const rows=ORC.flatMap(o=>(o.savings||[]).map(s=>({...s,word:oracleWord(o.consumer)})));
   if(!rows.length)return '<div class="m" style="color:var(--faint)">time saved: not measured yet</div>';
@@ -3889,14 +3970,14 @@ function click(x,y){
       const d=new V3(x/innerWidth*2-1,-(y/innerHeight*2-1),.5).unproject(camera).sub(camera.position).normalize();
       cam.vel.addScaledVector(d,R*.9*(cam.f||1)/innerK());cam.yawT=cam.yaw+angWrap(Math.atan2(d.x,d.z)-cam.yaw)*.6;cam.pitchT=lerp(cam.pitchT,Math.asin(clamp(d.y,-1,1)),.6);cam.idle=0}return}
   if(state.lens==='cortex'&&state.hoverReg>=0)dive(state.hoverReg);
-  if(state.lens==='oracle'){focusSector(state.hoverSec>=0&&state.hoverSec!==state.focusSec?state.hoverSec:-1);return}
+  if(state.lens==='oracle'){if(rim.hover){openDecision(rim.hover);return}focusSector(state.hoverSec>=0&&state.hoverSec!==state.focusSec?state.hoverSec:-1);return}
   if(state.lens==='timeline'){if(state.hoverTurn>=0){const t=TURNS[state.hoverTurn];enterTunnel(t.s);
       const w=setInterval(()=>{if(cam.mode!=='tunnel'||!tunnel||tunnel.session!==t.s)return;clearInterval(w);   // to the turn's own message
         const it=tunnel.items.find(n=>n.type==='msg'&&n.m.ts===t.user.ts);if(it){cam.tpT=Math.max(0,it.u-.02);cam.idle=-9}},150);setTimeout(()=>clearInterval(w),8000);return}
     if(state.hoverBead>=0)enterTunnel(sess[state.hoverBead]);else if(state.hoverNew&&liveNew){window.dispatchEvent(new CustomEvent('iris:open_conversation',{detail:{conversationId:liveNew.tid}}))}else if(state.hoverBraid){setFan(fan.root===state.hoverBraid?null:state.hoverBraid);clearAnno('hover')}else syncClick()}
 }
 canvas.addEventListener('contextmenu',e=>{if(galaxy&&state.inside)e.preventDefault()});
-canvas.addEventListener('wheel',e=>{e.preventDefault();cam.idle=0;landFlight();
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(state.lens==='oracle'&&cam.mode==='orbit')return;cam.idle=0;landFlight();
   if(cam.mode==='orbit'&&galaxy&&state.inside){const nd=cam.distT*(1+clamp(e.deltaY,-120,120)*.0014);
     if(nd>R*1.7&&e.deltaY>0){stepOut();return}cam.distT=clamp(nd,R*.025,R*1.7);return}
   if(cam.mode==='orbit'){if(state.lens==='timeline'&&e.ctrlKey){cam.distT=clamp(cam.distT*(1+e.deltaY*.0015),R*1.1,R*9)}   // turn zoom
@@ -3923,6 +4004,8 @@ addEventListener('keydown',e=>{
   // Escape (and Alt+Left, and the mouse's back button) steps out ONE level; only at the top level does it pass through
   // (the dashboard then closes as before). Enter goes in, to what the pointer is on.
   if(k==='escape'||(k==='arrowleft'&&e.altKey)){if(stepOut()){e.preventDefault();e.stopPropagation()}return}
+  if(state.lens==='oracle'&&cam.mode==='orbit'&&(k==='arrowright'||k==='arrowleft')){e.preventDefault();
+    focusSector(((orc.sec<0?(k==='arrowright'?-1:0):orc.sec)+(k==='arrowright'?1:-1)+NSEC)%NSEC);return}
   if(k==='enter'&&goIn()){e.preventDefault();return}
   if(['1','2','3','4'].includes(k)&&!e.ctrlKey)setLens(LENSES[+k-1][0]);
   if(k==='/'){e.preventDefault();openSearch()}
@@ -3946,8 +4029,8 @@ function stepOut(){
   if(keyFocus){setKindFocus(null);return true}
   if(state.lens==='timeline'&&fan.root){setFan(null);return true}
   if(state.lens==='timeline'&&sync.sid){disposeSync();clearAnno('hover');return true}
-  if(state.lens==='oracle'&&orc.level==='decision'){orc.level='hour';orc.msg='';renderOrc();return true}
-  if(state.lens==='oracle'&&orc.level==='hour'){orc.level='sector';orc.h=-1;orc.msg='';renderOrc();return true}
+  if(state.lens==='oracle'&&orc.level==='decision'){orc.level='sector';orc.x=null;orc.msg='';orc.details=false;renderOrc();return true}
+  if(state.lens==='oracle'&&orc.level==='intro'){orc.level=null;clearAnno('focus');updateCrumb();return true}
   if(state.lens==='oracle'&&state.focusSec>=0){focusSector(-1);return true}
   if(clearUses()){hint('');return true}
   return false}
@@ -4071,7 +4154,7 @@ function setSecUniforms(){const U=skinMat.uniforms;ORC.forEach((o,i)=>{
   if(Array.isArray(o.clauses)&&o.clauses.length){let m=0;o.clauses.slice(0,10).forEach((c,k)=>{if(c.met===true)m+=2**k});U.uSecProg.value[i]=m;
     U.uSecGap.value[i]=o.first_missing?o.clauses.findIndex(c=>c.id===o.first_missing):-1}
   else{const n=Math.round(barProgress(o)*10);U.uSecProg.value[i]=2**n-1;U.uSecGap.value[i]=n<10?n:-1}
-  U.uSecState.value[i]=Math.max(0,ACT_RANK[o.acts?.mode]??(STATE_RANK[o.state]??0))});tickVer++}
+  U.uSecState.value[i]=Math.max(0,ACT_RANK[o.acts?.mode]??(STATE_RANK[o.state]??0))})}
 setSecUniforms();
 {const d=new Date(T0*1000);$('scrub').querySelector('.lbl0').textContent=d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}
 // the ticker's first lines: on a real memory the two newest REAL moments, each saying when it happened; the demo opens on a sample
@@ -4094,6 +4177,7 @@ const _frame=()=>{
     for(const o of [wire,cells,xur,mist,arbors])o.visible=false;
     rings.forEach(r=>{r.visible=false});   // the old rings were circles for a sphere; the galaxy draws the aurora of its own shell
     galaxy.auroraStep(dt,state.busyK||0,clamp(state.vis.rings,0,1)*(1-clamp((state.galIn||0)*2,0,1)));
+    SU.uShell.value=galaxy?0:1;
     skin.visible=!on||_mm>.02||(state.morph.i||0)>.02;forest.visible=false;somaCells.visible=false;   // the skin's 42,000 points ARE the helix / the artifact tissue / the oracle's map; in the cortex the galaxy replaces it
     KIND_OBJ.node.forEach(o=>{if(o.isMesh)o.visible=false;else if(o.userData.tracts)o.visible=false;else o.visible=on&&((state.galIn||0)>.02||(state.layK||0)>.001)})   // the coordinate-space shells: in the galaxy the spaces live in each sector (§9.2)   // overview: the galaxy's clusters; inside a sector: the glyphs
     {const _camR=camera.position.length()/R,_cross=clamp((.98-_camR)/.35,0,1);   // crossing the shell
@@ -4226,7 +4310,7 @@ const _frame=()=>{
   else placeSpaceLabels(state.showSpaces&&state.lens==='cortex'&&cam.mode==='orbit'&&!cam.tween&&!state.diving);
   placeAnnos();
   placeJobLabels(state.lens==='oracle'&&cam.mode==='orbit'&&!cam.tween);
-  drawTicks(state.lens==='oracle'&&cam.mode==='orbit'&&!state.inside&&!cam.tween);
+  rimUpdate(dt);
   placeInsideLabels(state.inside&&!state.diving&&cam.mode==='fly');
   if(cam.mode==='tunnel')transcriptSync();   // W4: the transcript follows the corridor
   placeTimelineLabels(state.lens==='timeline'&&cam.mode==='orbit'&&!cam.tween&&!sync.sid);

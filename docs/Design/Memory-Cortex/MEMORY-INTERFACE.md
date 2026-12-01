@@ -222,9 +222,9 @@ on focus.
 
 **Redesign 2026-11-30** (`docs/plans/2026-11-30-oracle-tab-design.md`, owner-approved; replaces the side list):
 the fibre colour is what the job DOES now (decides / trying out / watching, from the gates), not what it earned; the
-ladder lives in the fibres as **ten rungs**, one per bar clause, the first missing one amber; a ring of **24 hourly
-ticks** outside the rim (length = decisions, faint = only beside the incumbent, red tip = a wrong one); click a tick
-for that hour's decisions, click one to **replay** it into the pupil and give **your verdict** (right / wrong - its
+ladder lives in the fibres as **ten rungs**, one per bar clause, the first missing one a pulsing white band; around it the **living rim** - one breathing band of light where each
+recent decision is a swell (a live one pulses out of the pupil into it; a wrong one bruises red and heals); hover the
+rim to read a decision, click to **replay** it into the pupil and give **your verdict** (right / wrong - its
 own cohort, never pooled); the day's totals sit in the stats corner, not on the pupil; the pupil's card carries the
 measured time saved with its source. **The view may now switch a job ON** (owner, 2026-11-30, reversing "the view
 never toggles anything"): only when the server confirms it is READY (earned on an outside label, a decision site, the

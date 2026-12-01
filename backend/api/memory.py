@@ -358,6 +358,11 @@ def oracle_summary() -> dict:
     except Exception as exc:  # noqa: BLE001 - sqlcipher3 errors are not sqlite3.Error; the bar data must still answer
         logger.warning("[memory_api] route=oracle recent decisions unreadable: %r", exc)
         recent = None
+    if recent is not None:   # the user's own verdict on each corona dot (one query for all of them)
+        latest = [x for v in recent["consumers"].values() for x in v.get("latest", [])]
+        mine = oracle_labels.labels_for(x["event_id"] for x in latest)
+        for x in latest:
+            x["user_label"] = mine.get(x["event_id"])
     for cid, v in sorted({**bar, **declared}.items()):
         if not isinstance(v, dict):
             continue
@@ -373,6 +378,7 @@ def oracle_summary() -> dict:
                           # what the tab draws without a list of its own (design 5b): the plain word, the job's
                           # question and its place in the ring - a new job needs no frontend edit
                           "word": de.CONSUMER_WORDS.get(cid), "job_question": job.question,
+                          "about": de.CONSUMER_ABOUT.get(cid),
                           "job_order": job_order.get(job.name, len(job_order)),
                           "ready": ready, "ready_why": ready_why,
                           "switch": {"on": cid in owner, "by": ("env" if cid in env_on else "tab" if cid in owner else None),

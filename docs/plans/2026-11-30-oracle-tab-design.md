@@ -5,6 +5,27 @@ Surface: the memory cortex's Oracle lens (`lib/memory/scene/engine.ts`, `GET /ap
 Read first: `docs/architecture/oracle.md` (section 0 above all: never mix results),
 `docs/Design/Memory-Cortex/MEMORY-INTERFACE.md` §3.6 (the Oracle view this replaces).
 
+## 0. Owner revision, 2026-11-30 (after the first build) - read first
+
+- **The hourly tick ring is gone.** The owner did not like it; separate dots felt disconnected too. In its place: the
+  **living rim** - one band of light around the iris, made of the same kind of points as its fibres. Each recent
+  decision is a swell in the band at its job's angle (newest where the slice ends); a live decision pulses out of the
+  pupil along its job's fibres and becomes the newest swell, pushing the older ones along; a wrong one is a red bruise
+  that heals as it ages; the band breathes faster while the Oracle is busy. Hover the rim: the nearest decision in one
+  line; click: the light goes back into the pupil (a replay of its options) and its card docks on the right with
+  "was it the right choice? yes / no". The hour level is gone (API `recent.latest`: each job's newest 40 decisions).
+- **Alive without Follow:** live Oracle decisions always reach the lens (they were dropped unless Follow was on).
+- **Plain language, not dumbed down:** each job card leads with what the job does (`about`), what it is doing now,
+  its last day, the checks it passed and what it still needs; the technical lines sit under "details". A first-visit
+  card explains the eye. Breadcrumb names the job and the decision; ← → move between jobs; no wheel zoom here.
+- **The first missing rung is pulsing white** (amber already means "trying out").
+- **Lens changes:** with the galaxy on, the skin's points never pass through the old sphere: they swirl out of a vortex
+  at the core; the rim exhales outward and dissolves when the lens is left.
+- **Your verdicts in the report:** `consumer_enforcement_report.py --labels user` measures them as their own cohort
+  (label_source "user"); it never writes the bar record.
+
+Sections 2-3 below describe the first build; where they mention ticks and hours, section 0 replaces them.
+
 ## 1. Why
 
 The tab showed what each consumer EARNED (the bar) and nothing it DID. Measured on

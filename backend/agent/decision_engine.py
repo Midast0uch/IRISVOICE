@@ -498,6 +498,27 @@ CONSUMER_WORDS: Dict[str, str] = {
     "call_closing": "knowing a call was the last one",
 }
 
+# What each job does, for someone who has not read oracle.md - shown first in the Oracle tab's card (the numbers and the
+# technical names follow under "details"). Precise, not dumbed down: what it reads, what it picks, who decides instead.
+CONSUMER_ABOUT: Dict[str, str] = {
+    "tool_choice": "Before each step's tool call, it reads the step and picks the KIND of tool (read, write, run). The "
+                   "main model then writes the exact call from that short list - fewer tools to weigh, a faster step.",
+    "route_v2": "For each message, it decides whether IRIS answers directly or makes a plan with steps first. A rule "
+                "makes this choice today; the Oracle takes over a small share while it proves itself.",
+    "browser_next": "On a web page, it picks which element to click next from the elements on the page. The main model "
+                    "picks today; the Oracle picks a small share while it proves itself.",
+    "click_safety": "Before a browser click, it judges whether the click is safe to make without asking you. It may only "
+                    "make IRIS MORE careful (ask where the rules would not), never less.",
+    "web_intent": "For each request, it decides whether the answer needs the web or can come from this computer. It "
+                  "decides on its own when it is sure enough; keyword rules decide otherwise.",
+    "user_feedback": "For each of your messages, it reads how it relates to IRIS's last answer: a confirmation, a "
+                     "correction, a preference, a new request. It only watches: nothing in IRIS acts on its answer yet.",
+    "tool_approval": "When a tool asks for your permission, it predicts your answer. It only watches; it is measured "
+                     "against your real answers and does not pass its checks yet.",
+    "call_closing": "After each tool call, it judges whether that call finished the step. It only measures, by design: "
+                    "a wrong 'done' could stop work early, so it never decides.",
+}
+
 
 def _declaration(consumer_id: str) -> Optional[ConsumerDeclaration]:
     """The declaration for *consumer_id*, or None: an undeclared consumer never

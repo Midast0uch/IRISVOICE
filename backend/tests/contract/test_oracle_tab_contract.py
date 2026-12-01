@@ -232,6 +232,51 @@ def test_the_watcher_seeds_silently_then_notifies_a_new_job_and_a_ready_job_once
     assert set(ow.new_since()) == {"new_pick"}                   # the tab's "new" mark: announced jobs, never seeded ones
 
 
+def test_the_rim_gets_each_jobs_newest_decisions_with_the_users_verdict(env, monkeypatch):
+    """The living rim (owner 2026-11-30): the newest decisions of each job, newest first, at most ORACLE_LATEST, each
+    with what it chose, against what, how sure, its options and - once given - the user's own verdict."""
+    client, _con, add = env
+    monkeypatch.setattr(sq, "ORACLE_LATEST", 3)
+    for i in range(5):
+        add(f"w{i}", _ts(9, i), {"consumer_id": "web_intent", "chosen": "yes", "route": "enforced", "shadow": True,
+                                  "outside_label": "no" if i == 4 else "yes", "label_source": "outcome", "confidence": .8,
+                                  "criteria_version": "web_intent/v4", "turn_id": f"t{i}"})
+    client.post("/api/memory/oracle/label", json={"event_id": "w3", "verdict": "wrong"})
+    got = next(c for c in client.get("/api/memory/oracle").json()["consumers"] if c["consumer"] == "web_intent")
+    latest = got["recent"]["latest"]
+    assert [x["event_id"] for x in latest] == ["w4", "w3", "w2"]
+    assert (latest[0]["label"], latest[0]["reference"], latest[0]["acted"], latest[0]["turn"]) == (False, "no", True, "t4")
+    assert latest[1]["user_label"] == "wrong" and latest[2]["user_label"] is None
+    assert isinstance(latest[0]["t"], float) and latest[0]["options"] == []
+
+
+def test_every_declared_consumer_says_what_it_does_in_plain_words(env):
+    client, *_ = env
+    got = {c["consumer"]: c for c in client.get("/api/memory/oracle").json()["consumers"]}
+    for cid in de.CONSUMER_DECLARATIONS:
+        assert got[cid]["about"] and len(got[cid]["about"]) > 60, f"{cid}: decision_engine.CONSUMER_ABOUT"
+
+
+def test_the_report_measures_user_verdicts_as_their_own_cohort_and_never_writes(env, monkeypatch, capsys):
+    """--labels user: only the rows the user labelled, scored by that verdict, label_source "user"; --write refused."""
+    import sys
+    from scripts import consumer_enforcement_report as rep
+    client, con, add = env
+    for i, chosen in enumerate(["yes", "no", "yes"]):
+        add(f"u{i}", _ts(9, i), {"consumer_id": "web_intent", "chosen": chosen, "route": "shadow", "shadow": True,
+                                  "brain_choice": "yes", "confidence": .8 + i / 100, "engine": "e"})
+    client.post("/api/memory/oracle/label", json={"event_id": "u0", "verdict": "wrong"})   # parity said right
+    client.post("/api/memory/oracle/label", json={"event_id": "u1", "verdict": "right"})   # parity said wrong
+    db = str(sq.memory_db_path())
+    rows, _ = rep.load_rows(db, user_labels=True)
+    assert sorted((r["chosen"], r["correct"], r["label_source"]) for r in rows) == [("no", True, "user"), ("yes", False, "user")]
+    parity, _ = rep.load_rows(db)
+    assert all(r["label_source"] != "user" for r in parity) and len(parity) == 3
+    monkeypatch.syspath_prepend(str(rep._REPO / "scripts"))   # main() imports _app_store as the script does when run
+    monkeypatch.setattr(sys, "argv", ["x", "--db", db, "--labels", "user", "--write"])
+    assert rep.main() == 2 and "REFUSED" in capsys.readouterr().out
+
+
 def test_savings_are_only_measured_rows_with_their_source(env):
     client, *_ = env
     (api._BENCH / "oracle_savings.json").write_text(json.dumps(
