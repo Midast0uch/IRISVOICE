@@ -24,6 +24,21 @@ Read first: `docs/architecture/oracle.md` (section 0 above all: never mix result
 - **Your verdicts in the report:** `consumer_enforcement_report.py --labels user` measures them as their own cohort
   (label_source "user"); it never writes the bar record.
 
+Second owner revision, 2026-12-01 ("which slice is which"; "the eye moves left and gets cut off"; "less information
+once I click"):
+
+- **The eye never moves.** In the Oracle lens the reading panel is always open on the right; the iris sits centred in
+  the space left of it and the camera distance fits the iris, its rim and the slice names into that space (resize-aware).
+- **Every slice has its name** outside the rim, with what it does now in its status colour (and "new" for a new job);
+  a clear seam separates the slices; hover a name to light its slice, click it to open the job.
+- **The resting panel is an overview:** what the Oracle is, the last day's total, and every job grouped by the kind of
+  question (understanding you / choosing what to do / keeping you safe / checking the work), each a clickable row;
+  "how to read the eye" replaces the first-visit card (open until closed once).
+- **The job card has sections:** what it does, the question it answers, now, last day, its latest decisions (clickable),
+  and "before it may decide alone" as a checklist with each check's number against its limit; details are labelled rows.
+- **The decision card:** the question, the answers it weighed as bars, what happened (and why IRIS used its own rule
+  when the job was below its threshold), your verdict, older/newer.
+
 Sections 2-3 below describe the first build; where they mention ticks and hours, section 0 replaces them.
 
 ## 1. Why

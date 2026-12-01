@@ -98,6 +98,31 @@ export const MEMORY_CSS = String.raw`
 .iris-memory .anno .acts.ready{color:#ffb547}
 .iris-memory .anno .orccard{background:rgba(2,5,9,.9);border:1px solid rgba(127,232,255,.14);border-radius:8px;padding:10px 12px;pointer-events:auto}
 .iris-memory .anno.dock .orccard{background:none;border:0;padding:0}
+.iris-memory .anno.dock:has(.orccard){width:min(340px,56%)}
+.iris-memory .orccard .m,.iris-memory .orccard .sec{color:#b9cdd8}
+.iris-memory .anno.dock .orccard .sec{font-size:11px;line-height:1.55;margin:9px 0}
+.iris-memory .anno.dock .orccard .sec em{color:#86a6b6;text-transform:uppercase;font-size:8.5px;letter-spacing:.14em;margin:2px 0 3px}
+.iris-memory .anno.dock .orccard em.n{display:inline;font-style:normal;font-size:inherit;letter-spacing:0;text-transform:none;color:#fff;margin:0}
+.iris-memory .orccard small{display:block;font-size:9.5px;color:#7f97a4;line-height:1.45}
+.iris-memory .orccard .hint{margin-top:4px}
+.iris-memory .anno.dock .orccard .cv{padding:4px 8px;margin:3px 0}.iris-memory .anno.dock .orccard .cv b{font-size:11.5px;line-height:1.35}
+.iris-memory .orccard .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px}
+.iris-memory .orccard .dot.m-decides{background:#7fe8ff}.iris-memory .orccard .dot.m-samples,.iris-memory .orccard .dot.m-vetoes{background:#ffb347}.iris-memory .orccard .dot.m-watches,.iris-memory .orccard .dot.m-measures{background:#8696a8}
+.iris-memory .orccard .chk{display:flex;gap:8px;line-height:1.45;margin:3px 0;color:#9fb3bf}
+.iris-memory .orccard .chk i{font-style:normal;width:10px;flex:none;text-align:center}
+.iris-memory .orccard .chk.ok i{color:#7fe8ff}.iris-memory .orccard .chk.gap{color:#fff}.iris-memory .orccard .chk.gap i{color:#fff}.iris-memory .orccard .chk.na{opacity:.55}
+.iris-memory .orccard .opt{display:grid;grid-template-columns:minmax(0,1fr) 84px 32px;gap:8px;align-items:center;margin:3px 0;color:#9fb3bf}
+.iris-memory .orccard .opt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iris-memory .orccard .opt i{display:block;height:5px;border-radius:3px;background:rgba(127,232,255,.1)}
+.iris-memory .orccard .opt u{display:block;height:100%;border-radius:3px;background:rgba(127,232,255,.45)}
+.iris-memory .orccard .opt small{display:inline;text-align:right;font-size:10px}
+.iris-memory .orccard .opt.me{color:#fff}.iris-memory .orccard .opt.me u{background:#7fe8ff}
+.iris-memory .orccard .dt div{margin:5px 0;line-height:1.45}.iris-memory .orccard .dt b{display:block;font-weight:500;color:#dcebf2;font-size:10px}
+.iris-memory .rlabel.slice{pointer-events:auto;cursor:pointer;white-space:normal;width:max-content;max-width:150px;line-height:1.25;padding:3px 4px;transition:opacity .3s}
+.iris-memory .rlabel.slice b{display:block;margin:0;font-weight:500;color:#b9cdd8}
+.iris-memory .rlabel.slice i{font-size:9px;letter-spacing:.1em;text-transform:uppercase}
+.iris-memory .rlabel.slice.m-decides i{color:#7fe8ff}.iris-memory .rlabel.slice.m-samples i,.iris-memory .rlabel.slice.m-vetoes i{color:#ffb347}.iris-memory .rlabel.slice.m-watches i,.iris-memory .rlabel.slice.m-measures i{color:#8696a8}
+.iris-memory .rlabel.slice.hot b{color:#fff}
 .iris-memory .anno .orccard .m{line-height:1.55}.iris-memory .anno .orccard .m b{font-weight:500;color:var(--ink)}
 .iris-memory #health.on{opacity:1}.iris-memory #health em{font-style:normal;color:var(--ink)}.iris-memory #health .dim{color:var(--faint)}
 .iris-memory .rlabel.sub{font-size:9.5px;letter-spacing:.16em;text-transform:lowercase;color:var(--faint);transition:opacity .3s}

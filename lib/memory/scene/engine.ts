@@ -657,7 +657,8 @@ for(let i=0;i<NS;i++){
     sHel.set([Math.cos(ang)*r+gauss()*.035*R,helixY(s)+gauss()*.02*R,Math.sin(ang)*r+gauss()*.035*R],i*3)}
   // iris: radial wavy fibers, one sector per Oracle decision point
   const sec=i%NSEC, fpS=22, f=Math.floor(rng()*fpS), ft=Math.pow(rng(),.85);
-  let th=(sec+(f+.5)/fpS)/NSEC*Math.PI*2+Math.PI/2;const ir=R*(.3+.75*ft);th+=.03*Math.sin(ir*1.3+f*1.7);
+  // a clear seam between slices: each job reads as its own
+  let th=(sec+.07+.86*(f+.5)/fpS)/NSEC*Math.PI*2+Math.PI/2;const ir=R*(.3+.75*ft);th+=.03*Math.sin(ir*1.3+f*1.7);
   sIris.set([Math.cos(th)*ir,Math.sin(th)*ir,R*.14*Math.pow(1-ft,2)+gauss()*.04],i*3);
   sInfo.set([sec,ft,strand],i*3);
   // spores: the skin exhales toward the artifact tissue (left of the orb)
@@ -962,14 +963,14 @@ const rimMat=new THREE.ShaderMaterial({uniforms:{...U,uRimTex:{value:rimTex},uRi
   transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
 const rimPts=new THREE.Points(rimGeo,rimMat);rimPts.frustumCulled=false;rimPts.visible=false;cortex.add(rimPts);
 // rim.dec: {sec, d (the decision), k (slot, 0 = newest), frac (where it sits in its slice, eased toward its slot), appear}
-const rim={dec:[],life:0,recent:[],hover:null};
+const rim={dec:[],life:0,recent:[],hover:null};let rimSeq=0;
 const rimSlot=k=>.97-k*(.94/(RIM_SLOTS-1));
 const rimTh=(sec,frac)=>(sec+frac)/NSEC*TAU+Math.PI/2;
-function rimLoad(){rim.dec=[];ORC.forEach((o,sec)=>{(o.recent?.latest||[]).slice(0,RIM_SLOTS).forEach((d,k)=>rim.dec.push({sec,d,k,frac:rimSlot(k),appear:1}))})}
+function rimLoad(){rim.dec=[];ORC.forEach((o,sec)=>{(o.recent?.latest||[]).slice(0,RIM_SLOTS).forEach((d,k)=>rim.dec.push({id:++rimSeq,sec,d,k,frac:rimSlot(k),appear:1}))})}
 rimLoad();
 function rimArrive(sec,d){for(const x of rim.dec)if(x.sec===sec)x.k++;
   rim.dec=rim.dec.filter(x=>x.sec!==sec||x.k<RIM_SLOTS);
-  rim.dec.push({sec,d,k:0,frac:Math.min(.999,rimSlot(0)+.02),appear:0});rim.recent.push(clock.elapsedTime)}
+  rim.dec.push({id:++rimSeq,sec,d,k:0,frac:Math.min(.999,rimSlot(0)+.02),appear:0});rim.recent.push(clock.elapsedTime)}
 const decWrongRaw=d=>d.user_label?d.user_label==='wrong':!!(d.outside&&d.label===false);
 const rimH=new Float32Array(RIM_BINS),rimG=new Float32Array(RIM_BINS),rimB=new Float32Array(RIM_BINS);
 function rimUpdate(dt){const mi=state.morph.i||0,vis=mi*mi*(cam.mode==='orbit'?1:0);rimMat.uniforms.uRimVis.value=vis;rimPts.visible=vis>.01;if(vis<.01)return;
@@ -989,7 +990,7 @@ function rimNearest(a){let best=null,bd=1e9;const lim=(TAU/NSEC)*(.94/(RIM_SLOTS
   return bd<=Math.max(lim,.012)?best:null}
 const rimPoint=x=>{const th=rimTh(x.sec,x.frac);return project(new V3(Math.cos(th)*R*1.13,Math.sin(th)*R*1.13,0))};
 // the tab's navigation state: the ring, one job (its card docked), one decision (replayed)
-const orc={level:null,sec:-1,x:null,msg:'',details:false};
+const orc={level:null,sec:-1,x:null,msg:'',details:false,legend:(()=>{try{return localStorage.getItem('iris.memory.oracleIntro.v1')!=='1'}catch(_){return true}})()};
 
 // the pupil's live state: when the last decision came, its arcs, and the recent decisions (for its hover line)
 const pupilLive={t:-9,recent:[]};
@@ -2711,12 +2712,26 @@ function placeSpaceLabels(show){
     const a=-.6+i*.19,pt=project(right.clone().multiplyScalar(Math.cos(a)*spR[i]).addScaledVector(up,Math.sin(a)*spR[i]));
     const lx=c.x+rs+50,ly=c.y-130+i*40;L.el.style.opacity=.85;L.el.style.left=(lx+6)+'px';L.el.style.top=(ly-8)+'px';L.el.style.textAlign='left';
     L.p.setAttribute('d',`M${pt.x},${pt.y}L${lx},${ly}`)})}
-// THE JOBS (UX-PLAN 9.2): each job's name on the outer ring, over the sectors of its consumers
-const JOBS=[];ORC.forEach((o,i)=>{const j=o.job||'';if(!j)return;const last=JOBS[JOBS.length-1];if(last&&last.job===j)last.to=i;else JOBS.push({job:j,from:i,to:i})});
-const jobLabelEls=JOBS.map(g=>{const el=document.createElement('div');el.className='rlabel job';el.textContent=g.job.replace(/_/g,' ');labelsEl.appendChild(el);return el});
-function placeJobLabels(show){JOBS.forEach((g,i)=>{const el=jobLabelEls[i];if(!show){el.style.opacity=0;return}
-  const th=((g.from+g.to+1)/2)/NSEC*Math.PI*2+Math.PI/2,a=project(new V3(Math.cos(th)*R*1.16,Math.sin(th)*R*1.16,0));
-  el.style.opacity=.7;el.style.left=(a.x-el.offsetWidth/2)+'px';el.style.top=(a.y-6)+'px'})}
+// THE SLICES (owner 2026-11-30: "what is the distinction of the different jobs"): every slice carries its name and
+// what it does now, outside the rim, in its status colour - hover lights the slice, click opens it. The job groups
+// (what kind of question) head the overview list; a job the table does not know shows its own name.
+const JOB_GROUP={interpret:'understanding you',interpret_web:'understanding you',route:'choosing what to do',approve:'keeping you safe',guard:'keeping you safe',judge_call:'checking the work'};
+const groupOf=o=>JOB_GROUP[o.job]||(o.job?String(o.job).replace(/_/g,' '):'other jobs');
+const STATUS_SHORT={decides:'decides',samples:'trying out',vetoes:'trying out',watches:'watching',measures:'measures only'};
+const actMode=o=>o.acts?.mode||(o.consumer==='call_closing'?'measures':o.state==='enforced'?'decides':'watches');
+const sliceEls=ORC.map((o,i)=>{const el=document.createElement('div');el.className='rlabel slice m-'+actMode(o);
+  el.innerHTML=`<b>${esc(oracleWord(o.consumer))}</b><i>${STATUS_SHORT[actMode(o)]||''}${o.new_since?' · <span class="u">new</span>':''}</i>`;
+  el.addEventListener('pointerenter',()=>{state.hoverSec=i;skinMat.uniforms.uHoverSec.value=i});
+  el.addEventListener('pointerleave',()=>{if(state.hoverSec===i){state.hoverSec=-1;skinMat.uniforms.uHoverSec.value=-1}});
+  el.addEventListener('click',e=>{e.stopPropagation();focusSector(i)});labelsEl.appendChild(el);return el});
+function placeSlices(show){show=show&&(state.morph.i||0)>.85;   // the names arrive with the iris, not before it
+  const c=show?project(new V3()):null;ORC.forEach((o,i)=>{const el=sliceEls[i];
+  if(!show){el.style.opacity=0;el.style.pointerEvents='none';return}
+  if(i===0)skinMat.uniforms.uHoverSec.value=state.hoverSec>=0?state.hoverSec:state.focusSec;   // the open slice stays lit
+  const th=(i+.5)/NSEC*Math.PI*2+Math.PI/2,dx=Math.cos(th),a=project(new V3(dx*R*1.38,Math.sin(th)*R*1.38,0));
+  const w=el.offsetWidth,h=el.offsetHeight;el.style.textAlign=dx<-.25?'right':dx>.25?'left':'center';
+  el.style.left=(dx<-.25?a.x-w:dx>.25?a.x:a.x-w/2)+'px';el.style.top=(a.y-h/2)+'px';
+  const hot=state.hoverSec===i||state.focusSec===i;el.classList.toggle('hot',hot);el.style.opacity=hot?1:.82;el.style.pointerEvents='auto'})}
 // A LIVE DECISION (UX-PLAN 9.1): a ray from its consumer's sector into the pupil and, for a moment, the probability of
 // each offered option as arcs around the pupil's rim (arc length = probability, the chosen one bright). It returns
 // bright when the Oracle acted; when it only watched, the ray fades.
@@ -3020,7 +3035,7 @@ function setLens(l){
   if(state.diving)return;
   if(cam.mode==='tunnel'){exitTunnel(()=>setLens(l));return}
   if(state.inside){exitInterior(()=>setLens(l));return}
-  state.lens=l;state.focusSec=-1;orc.level=null;orc.sec=-1;orc.x=null;rim.hover=null;statsLens=l;updateStats();if(l==='oracle')maybeIntro();if(l!=='cortex'&&state.health)setHealth(false);if(l!=='cortex'&&keyFocus)setKindFocus(null);clearAnno('focus');clearAnno('hover');state.focusSoma=-1;setFocusSoma(-1);tissue.focus=-1;
+  state.lens=l;state.focusSec=-1;orc.level=null;orc.sec=-1;orc.x=null;rim.hover=null;statsLens=l;updateStats();if(l==='oracle')setTimeout(()=>{if(state.lens==='oracle'&&orc.level==null)renderOrc()},700);if(l!=='cortex'&&state.health)setHealth(false);if(l!=='cortex'&&keyFocus)setKindFocus(null);clearAnno('focus');clearAnno('hover');state.focusSoma=-1;setFocusSoma(-1);tissue.focus=-1;
   document.querySelectorAll('#lenses a').forEach(a=>{a.classList.toggle('on',a.dataset.l===l)});
   const m=state.morphT,v=state.visT;
   const hx=l==='timeline';m.h=hx?1:0;m.i=l==='oracle'?1:0;m.c=l==='artifacts'?1:0;
@@ -3033,7 +3048,7 @@ function setLens(l){
   cam.mode='orbit';
   if(l==='cortex'){cam.targetT.set(0,0,0);cam.distT=CORTEX_DIST;cam.elT=GALAXY?.22:.16}
   if(l==='timeline'){cam.targetT.set(0,0,0);cam.distT=66;cam.elT=.05}
-  if(l==='oracle'){cam.targetT.set(0,0,0);cam.distT=44;cam.azT=Math.round(cam.az/(Math.PI*2))*Math.PI*2;cam.elT=0}
+  if(l==='oracle'){cam.targetT.set(0,0,0);cam.distT=oracleDist();cam.azT=Math.round(cam.az/(Math.PI*2))*Math.PI*2;cam.elT=0}
   if(l==='artifacts'){cam.targetT.set(-1.0*R,0,0);cam.distT=62;cam.azT=Math.round(cam.az/(Math.PI*2))*Math.PI*2;cam.elT=0;setTimeout(()=>layoutTissue(false),900)}
   hint({cortex:'drag · turn the mind &nbsp; click a region · go inside<br>/ · search &nbsp; g · watch it grow &nbsp; s · coordinate layers &nbsp; t · theme',
     timeline:'scroll · move through time &nbsp; ctrl + scroll · zoom into the turns &nbsp; hover a strand · what the memory gave it<br>hover its strands · read a recall &nbsp; click · step inside',
@@ -3760,10 +3775,6 @@ const STATE_WORD={enforced:'trusted',sampled:'trying out',shadow:'watching'};
 const CLAUSE_WORD={rows:'enough examples',classes:'both right and wrong seen',minority:'enough wrong ones to learn from',auroc:'ranks its own errors',rule:'beats a simple rule',
   precision:'a sure-enough threshold',wilson:'sure even at worst',rows_above:'enough examples above that threshold',ece:'its confidence is honest',acting:'right when it acts'};
 function secAnchor(sec){const th=(sec+.5)/NSEC*Math.PI*2+Math.PI/2;return project(new V3(Math.cos(th)*R*1.02,Math.sin(th)*R*1.02,0))}
-function ladderHTML(o){if(!o.clauses)return '';const cl=o.clauses.filter(c=>!(c.id==='acting'&&c.met===null));
-  const gap=cl.find(c=>c.id===o.first_missing);
-  return `<div class="ladder">${cl.map(c=>`<i class="${c.met===true?'on':c.met===null?'na':c.id===o.first_missing?'gap':''}" title="${esc((CLAUSE_WORD[c.id]||c.id)+(c.words?' - '+c.words:''))}"></i>`).join('')}
-    <span>${fmt(cl.filter(c=>c.met===true).length)} of ${fmt(cl.filter(c=>c.met!==null).length)} parts of the bar met</span></div>${gap?`<div class="m"><span class="gapw">${esc(gap.words||CLAUSE_WORD[gap.id]||gap.id)}</span></div>`:''}`}
 function historyHTML(o){const h=(o.history||[]).slice(-4);if(h.length<2&&!(h[0]&&h[0].state!==o.state))return '';
   return `<div class="m">${h.map(x=>`${STATE_WORD[x.state]||x.state} ${new Date(x.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}`).join(' → ')}</div>`}
 function curveSVG(o){const k=o.curve;if(!k||k.length<2)return '';const W=150,H=64,X=v=>4+v*(W-8),Y=v=>H-4-v*(H-8);
@@ -3789,20 +3800,63 @@ const W_=s=>esc(String(s??'').replace(/_/g,' '));
 function checksLine(o){if(!Array.isArray(o.clauses))return '';const cl=o.clauses.filter(c=>c.met!==null),met=cl.filter(c=>c.met===true).length;
   const gap=o.clauses.find(c=>c.id===o.first_missing);
   return `<div class="m">passed <em>${fmt(met)} of ${fmt(cl.length)}</em> checks${gap?` · still needs: <span class="gapw">${esc(CHECK_PLAIN[gap.id]||gap.id)}</span>`:' · it has passed them all'}</div>`}
-function dayLine(o){const hs=o.recent?.hours||[];if(!hs.length)return o.recent===null?'':'<div class="m">no decisions in the last day of activity</div>';
-  const n=hs.reduce((s,b)=>s+b.n,0),r=hs.reduce((s,b)=>s+b.right,0),w=hs.reduce((s,b)=>s+b.wrong,0),sh=hs.reduce((s,b)=>s+b.shadow,0);
-  return `<div class="m">last day: <em>${fmt(n)}</em> decisions${r+w?` · <em>${pct(r,r+w)}</em> of the checked ones right${w?` · <span class="w">${fmt(w)} wrong</span>`:''}`:''}${sh?`<br><span style="color:var(--faint)">${fmt(sh)} only compared with the rule IRIS used (not right or wrong)</span>`:''}</div>`}
+const ORC_PANEL=()=>Math.min(340,innerWidth*.56)+12;
+// the camera distance that fits the eye, its rim and the slice names into the space left of the panel
+function oracleDist(){const t=Math.tan(camera.fov*Math.PI/360),hh=innerHeight/2;
+  const ax=Math.max(80,(innerWidth-ORC_PANEL())/2-24-150),ay=Math.max(80,hh-64);
+  return Math.max(R*1.38*hh/(t*ax),R*1.48*hh/(t*ay))}
+const sumH=(o,k)=>(o.recent?.hours||[]).reduce((s,b)=>s+(b[k]||0),0);
+const fmtV=(id,v)=>typeof v!=='number'?'':id==='auroc'?v.toFixed(2):Number.isInteger(v)?fmt(v):v<=1?Math.round(v*100)+'%':v.toFixed(2);
+const AT_MOST={ece:1};
+function checklist(o){if(!Array.isArray(o.clauses))return '';
+  return o.clauses.filter(c=>!(c.id==='acting'&&c.met===null)).map(c=>{const k=c.met===true?'ok':c.id===o.first_missing?'gap':c.met===null?'na':'no';
+    const num=fmtV(c.id,c.value),need=fmtV(c.id,c.need);
+    const sub=k==='na'?esc(c.words||''):num&&need?`has ${num} · needs ${AT_MOST[c.id]?'at most ':''}${need}`:'';
+    return `<div class="chk ${k}"><i>${k==='ok'?'✓':k==='na'?'–':'○'}</i><span>${esc(CHECK_PLAIN[c.id]||c.id)}${sub?`<small>${sub}</small>`:''}</span></div>`}).join('')}
+function dayBody(o){const n=sumH(o,'n'),r=sumH(o,'right'),w=sumH(o,'wrong'),sh=sumH(o,'shadow');
+  if(!n)return 'no decisions in the last day of activity';
+  return `<em class="n">${fmt(n)}</em> decisions${r+w?` · <em class="n">${pct(r,r+w)}</em> right of the ${fmt(r+w)} that were checked${w?` · <span class="w">${fmt(w)} wrong</span>`:''}`:''}${sh?`<small>${fmt(sh)} more were only compared with the rule IRIS used - those are neither right nor wrong</small>`:''}`}
+const decOf=sec=>rim.dec.filter(x=>x.sec===sec).sort((a,b)=>a.k-b.k);
+function recentList(sec){const xs=decOf(sec);if(!xs.length)return '';
+  return `<div class="sec"><em>its latest decisions</em>${xs.slice(0,5).map(x=>`<span class="cv" data-orcdec="${x.id}"><b>${W_(x.d.chosen)}</b><small>${Math.round((+x.d.confidence||0)*100)}% sure · ${decVerdict(x.d).replace(/<[^>]+>/g,'')} · ${decAt(x)}</small></span>`).join('')}<small class="hint">all ${fmt(xs.length)} are swells on the rim of this slice - hover them</small></div>`}
+function jobRow(i){const o=ORC[i],m=actMode(o),n=sumH(o,'n'),r=sumH(o,'right'),w=sumH(o,'wrong');
+  return `<span class="cv orow" data-orcjob="${i}"><b><i class="dot m-${m}"></i>${W_(oracleWord(o.consumer))}</b><small>${STATUS_SHORT[m]} · ${n?fmt(n)+' decisions in the last day':'quiet in the last day'}${r+w?' · '+pct(r,r+w)+' right':''}</small></span>`}
+function legendHTML(){return `<div class="sec dt"><div><b>colour of a slice</b>cyan - it decides now · amber - it decides a small share while IRIS checks it · grey - it watches and learns</div>
+  <div><b>inside a slice</b>ten bands from the pupil out, one per check a job must pass before it may decide alone. Lit = passed; the pulsing white band = the check it still needs.</div>
+  <div><b>the rim</b>its recent decisions, one swell each, newest at the slice's end. Red = one that turned out wrong. A live decision flows out of the pupil into the rim.</div>
+  <div><b>the pupil</b>opens when it decides: each arc is one answer it weighed, as long as how likely it found it.</div></div>`}
+function overviewHTML(){const groups=[];ORC.forEach((o,i)=>{const g=groupOf(o);let G=groups.find(x=>x.g===g);if(!G)groups.push(G={g,rows:[]});G.rows.push(i)});
+  const tot=ORC.reduce((s,o)=>s+sumH(o,'n'),0),n1=pupilLive.recent.filter(t=>nowS()-t<60).length;
+  return `<div class="orccard"><div class="k">the Oracle</div><div class="t">IRIS's quick-decision model</div>
+  <div class="m">A small model on this computer makes fast, narrow choices for IRIS: it reads one situation and picks one answer from a short list, in about a fifth of a second. It never writes text. Each slice of the eye is one of its jobs. A job starts by watching; it may only decide alone after it passes its checks against real outcomes.</div>
+  <div class="m">last day: <em class="n">${fmt(tot)}</em> decisions across ${fmt(NSEC)} jobs${n1?` · <em class="n">${fmt(n1)}</em> in the last minute`:''}</div>
+  ${groups.map(G=>`<div class="sec"><em>${esc(G.g)}</em>${G.rows.map(jobRow).join('')}</div>`).join('')}
+  <div class="acts"><a data-orcintro>${orc.legend?'how to read the eye ▴':'how to read the eye ▾'}</a></div>${orc.legend?legendHTML():''}${savingsHTML()}</div>`}
 function oracleCard(o,deep){
-  const a=o.acts||{mode:o.consumer==='call_closing'?'measures':o.state==='enforced'?'decides':'watches'};   // an older backend: no `acts`
+  const a=o.acts||{mode:actMode(o)};
   const st=(STATUS_PLAIN[a.mode]||STATUS_PLAIN.watches)(Math.round((a.fraction||0)*100));
-  const head=`<div class="k">${st}${o.new_since?' · <span class="u">new job</span>':''}</div><div class="t">${W_(oracleWord(o.consumer))}</div>`;
-  if(!deep)return `${head}${checksLine(o)}<span class="go">click · what it does, what it needs</span>`;
+  const head=`<div class="k">${esc(groupOf(o))} · ${st}${o.new_since?' · <span class="u">new job</span>':''}</div><div class="t">${W_(oracleWord(o.consumer))}</div>`;
+  if(!deep)return `${head}${checksLine(o)}<span class="go">click · what it does, what it needs, its decisions</span>`;
+  const sec=ORC.indexOf(o),dv=ACT_DOING[a.mode]||ACT_DOING.watches,doing=typeof dv==='function'?dv(a.fraction||0):dv;
   const msg=orc.msg&&orc.level==='sector'&&ORC[orc.sec]===o?`<div class="m"><span class="w">${esc(orc.msg)}</span></div>`:'';
-  const det=orc.details&&orc.level==='sector'?`<div class="m" style="color:var(--faint)">${a.why?esc(a.why)+'<br>':''}the bar: ${STATE_WORD[o.state]||'watching'} · ${o.stamp?`measured on ${esc(o.stamp)}`:'every label version pooled'} · ${fmt(o.rows)} examples${o.auroc!=null?` · AUROC ${o.auroc}`:''}${o.threshold!=null?` · acts above ${Math.round(o.threshold*100)}%`:''}</div>${ladderHTML(o)}${historyHTML(o)}${curveSVG(o)}`:'';
-  return `<div class="orccard">${head}${o.about?`<div class="m">${esc(o.about)}</div>`:''}${dayLine(o)}${a.mode==='measures'?'':checksLine(o)}${etaHTML(o)}${switchHTML(o)}${msg}
+  const hist=historyHTML(o);
+  const det=orc.details&&orc.level==='sector'?`<div class="sec dt"><em>details</em>${a.why?`<div><b>why it acts this way</b>${esc(a.why)}</div>`:''}
+    <div><b>what it has earned</b>${STATE_WORD[o.state]||'watching'}<small>trusted / trying out / watching - set by its checks; whether it acts also needs your switch</small></div>
+    <div><b>measured on</b>${o.stamp?esc(o.stamp):'every rule version pooled'}<small>only decisions judged by this version of the checking rules count</small></div>
+    <div><b>examples</b>${fmt(o.rows)}</div>
+    ${o.auroc!=null?`<div><b>ranking score (AUROC)</b>${(+o.auroc).toFixed(2)}<small>1.0 = it is always less sure when it is wrong · 0.5 = its confidence tells nothing</small></div>`:''}
+    ${o.threshold!=null?`<div><b>acts above</b>${Math.round(o.threshold*100)}% sure<small>below that, IRIS keeps its own rule</small></div>`:''}
+    ${hist?`<div><b>its history</b>${hist}</div>`:''}${curveSVG(o)}</div>`:'';
+  return `<div class="orccard">${head}
+    ${o.about?`<div class="sec"><em>what it does</em>${esc(o.about)}</div>`:''}
+    ${o.job_question?`<div class="sec"><em>the question it answers</em>${esc(o.job_question)}</div>`:''}
+    <div class="sec"><em>now</em>${esc(doing)}</div>
+    <div class="sec"><em>last day</em>${dayBody(o)}</div>
+    ${recentList(sec)}
+    ${a.mode==='measures'?'':`<div class="sec"><em>before it may decide alone</em>${checklist(o)}</div>`}${etaHTML(o)}${switchHTML(o)}${msg}
     <div class="acts"><a data-orcdet>${orc.details?'fewer details ▴':'details ▾'}</a></div>${det}
-    <div class="m" style="color:var(--faint)">hover the rim of this slice · its recent decisions</div></div>`}
-function focusSector(sec){state.focusSec=sec;if(sec<0){orc.level=null;orc.sec=-1;orc.x=null;clearAnno('focus');updateCrumb();return}
+    <div class="acts"><a data-orcall>‹ all jobs</a></div></div>`}
+function focusSector(sec){state.focusSec=sec;if(sec<0){orc.level=null;orc.sec=-1;orc.x=null;orc.msg='';orc.details=false;renderOrc();return}
   Object.assign(orc,{level:'sector',sec,x:null,msg:'',details:false});renderOrc();clearAnno('hover')}
 // ONE DECISION: what it chose, against what, how sure, what it weighed, your verdict - replayed into the pupil
 const hm=t=>new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
@@ -3817,25 +3871,37 @@ function decVerdict(d){
   if(d.label===false)return bool?'<span class="w">it did not work</span>':`<span class="w">wrong</span> - the right answer was ${W_(d.reference)}`;
   return 'not checked yet'}
 function decLine(x){const d=x.d;return `<b>${W_(d.chosen)}</b> · ${Math.round((+d.confidence||0)*100)}% sure · ${decVerdict(d)} <span style="color:var(--faint)">· ${decAt(x)}</span>`}
-function decisionHTML(){const x=orc.x,d=x.d,o=ORC[x.sec];
-  const weighed=(d.options||[]).slice(0,4).map(p=>`${W_(p.name)} ${Math.round((+p.p||0)*100)}%`).join(' · ');
+function decisionHTML(){const x=orc.x,d=x.d,o=ORC[x.sec],word=W_(oracleWord(o.consumer)),conf=Math.round((+d.confidence||0)*100);
+  const ops=(d.options||[]).slice(0,5),bars=ops.length?ops.map(p=>{const pc=Math.round((+p.p||0)*100),me=String(p.name)===String(d.chosen);
+    return `<div class="opt${me?' me':''}"><span>${W_(p.name)}</span><i><u style="width:${Math.max(2,pc)}%"></u></i><small>${pc}%</small></div>`}).join('')+'<small class="hint">how likely it found each answer; it takes the highest</small>'
+    :`${conf}% sure of its answer`;
+  const m=actMode(o),below=o.threshold!=null&&conf<Math.round(o.threshold*100);
+  const what=d.acted?'IRIS did what it chose.':m==='measures'?'This job only measures; nothing acts on its answer.'
+    :m==='decides'&&below?`It was not sure enough to act (it acts above ${Math.round(o.threshold*100)}% sure), so IRIS used its own rule. Its answer was kept to check it.`
+    :m==='decides'||m==='samples'||m==='vetoes'?'IRIS used its own rule this time; the Oracle\'s answer was kept so it can be checked.'
+    :'IRIS used its own rule here. The Oracle gave its answer only so it can be checked, and learn.';
   const turn=d.session&&d.turn?`<span class="go" data-orcturn="${esc(d.session)}:${esc(d.turn)}">→ open that moment of the conversation</span>`:'';
   const lab=!opts.oracleLabel?'':d.user_label?`<div class="acts">your verdict: <span class="u">${esc(d.user_label)}</span>${d._undo&&d._undo>nowS()?` · <a data-orcundo>undo (${Math.max(1,Math.ceil((d._undo-nowS())/60))} min)</a>`:''}</div>`
-    :`<div class="acts">was it the right choice? <a data-orclabel="right">yes</a> · <a data-orclabel="wrong">no</a></div><div class="m" style="color:var(--faint)">your answer is kept as its own evidence, never mixed with the test runs</div>`;
-  const det=orc.details?`<div class="m" style="color:var(--faint)">route ${W_(d.route||'shadow')} · stamp ${esc(d.stamp||'none')}${d.label_source?' · labelled by '+esc(d.label_source):''}${d.event_id?' · row '+esc(String(d.event_id).slice(0,8)):''}</div>`:'';
-  return `<div class="orccard"><div class="k">${W_(oracleWord(o.consumer))} · ${decAt(x)}</div>
+    :`<div class="sec"><em>was it the right choice?</em><span class="acts"><a data-orclabel="right">yes</a> · <a data-orclabel="wrong">no</a></span><small class="hint">your answer is kept as its own evidence, never mixed with the test runs</small></div>`;
+  const det=orc.details?`<div class="sec dt"><em>details</em><div><b>route</b>${W_(d.route||'shadow')}<small>shadow = only recorded · enforce = IRIS used it</small></div>
+    <div><b>rule version</b>${esc(d.stamp||'none')}<small>the version of the checking rules that judged it</small></div>
+    <div><b>judged by</b>${d.label_source?esc(d.label_source):'not yet'}</div>${d.event_id?`<div><b>row</b>${esc(String(d.event_id).slice(0,8))}</div>`:''}</div>`:'';
+  const xs=decOf(x.sec),i=xs.indexOf(x),older=i>=0?xs[i+1]:null,newer=i>0?xs[i-1]:null;
+  return `<div class="orccard"><div class="k">${word} · ${decAt(x)}</div>
     <div class="t">${d.acted?'It chose':'It would have chosen'} ${W_(d.chosen)}</div>
-    <div class="m">${decVerdict(d)}<br>${Math.round((+d.confidence||0)*100)}% sure${weighed?`<br><span style="color:var(--faint)">it weighed: ${weighed}</span>`:''}</div>
+    ${o.job_question?`<div class="sec"><em>the question</em>${esc(o.job_question)}</div>`:''}
+    <div class="sec"><em>the answers it weighed</em>${bars}</div>
+    <div class="sec"><em>what happened</em>${what}<br>${decVerdict(d)}</div>
     ${orc.msg?`<div class="m"><span class="w">${esc(orc.msg)}</span></div>`:''}${lab}${turn}
     <div class="acts"><a data-orcdet>${orc.details?'fewer details ▴':'details ▾'}</a></div>${det}
-    <div class="acts"><a data-orcback>‹ ${W_(oracleWord(o.consumer))}</a></div></div>`}
+    <div class="acts">${older?`<a data-orcdec="${older.id}">‹ older</a> · `:''}${newer?`<a data-orcdec="${newer.id}">newer ›</a> · `:''}<a data-orcback>${word}</a></div></div>`}
 function replay(x){const d=x.d,conf=clamp(+d.confidence||0,0,1);state.secPulse[x.sec]=1;state.pupilT=.75+conf*.6;
   state.lastDecision={o:ORC[x.sec],sec:x.sec,conf,acted:!!d.acted,chosen:d.chosen,options:Array.isArray(d.options)?d.options:[],t:clock.elapsedTime,th:rimTh(x.sec,x.frac),rimR:R*1.12};
   pupilDecision(state.lastDecision)}
 function openDecision(x){Object.assign(orc,{level:'decision',sec:x.sec,x,msg:'',details:false});state.focusSec=x.sec;replay(x);renderOrc();clearAnno('hover')}
 function renderOrc(){
-  if(orc.level==='intro'){setAnno('focus','orcintro',()=>{const c=project(new V3());return {x:c.x,y:c.y,front:true}},oracleIntroHTML(),{dock:true});updateCrumb();return}
-  const sec=orc.sec;if(sec<0)return;
+  if(state.lens!=='oracle')return;const sec=orc.sec;
+  if(orc.level==null||sec<0){if(slots.focus)slots.focus.key=null;setAnno('focus','orcov'+(orc.legend?'l':''),()=>{const c=project(new V3());return {x:c.x,y:c.y,front:true}},overviewHTML(),{dock:true});updateCrumb();return}
   const html=orc.level==='decision'&&orc.x?decisionHTML():oracleCard(ORC[sec],true);
   if(slots.focus)slots.focus.key=null;
   setAnno('focus','orc'+orc.level+sec+(orc.x?'-'+(orc.x.d.event_id||orc.x.d.ts||''):'')+(orc.details?'d':''),()=>secAnchor(sec),html,{hot:true,dock:true});updateCrumb()}
@@ -3849,7 +3915,10 @@ async function decEventId(x){const d=x.d;if(d.event_id||!opts.oracleDecisions)re
   if(m)Object.assign(d,{event_id:m.event_id,label:m.label,outside:m.outside,reference:m.reference,route:m.route,stamp:m.stamp,session:m.session,turn:m.turn,live:false});
   return d.event_id}
 annosEl.addEventListener('click',e=>{
-  const io=e.target.closest('[data-orcintro]');if(io){e.stopImmediatePropagation();try{localStorage.setItem(ORC_INTRO_KEY,'1')}catch(_){}orc.level=null;clearAnno('focus');updateCrumb();return}
+  const io=e.target.closest('[data-orcintro]');if(io){e.stopImmediatePropagation();orc.legend=!orc.legend;try{localStorage.setItem('iris.memory.oracleIntro.v1','1')}catch(_){}renderOrc();return}
+  const jb=e.target.closest('[data-orcjob]');if(jb){e.stopImmediatePropagation();focusSector(+jb.dataset.orcjob);return}
+  const al=e.target.closest('[data-orcall]');if(al){e.stopImmediatePropagation();focusSector(-1);return}
+  const dc=e.target.closest('[data-orcdec]');if(dc){e.stopImmediatePropagation();const x=rim.dec.find(z=>z.id===+dc.dataset.orcdec);if(x)openDecision(x);return}
   const det=e.target.closest('[data-orcdet]');if(det){e.stopImmediatePropagation();orc.details=!orc.details;renderOrc();return}
   const bk=e.target.closest('[data-orcback]');if(bk){e.stopImmediatePropagation();orc.level='sector';orc.x=null;orc.msg='';orc.details=false;renderOrc();return}
   const tn=e.target.closest('[data-orcturn]');if(tn){e.stopImmediatePropagation();if(!focusRef('turn:'+tn.dataset.orcturn))tn.textContent='that moment is not in this view (an evaluation turn)';return}
@@ -3863,16 +3932,7 @@ annosEl.addEventListener('click',e=>{
     if(v==='on'){sw.dataset.orcswitch='confirm';sw.textContent='yes, let it decide';return}
     orcSwitch(v==='confirm',sw);return}
 },true);
-// THE FIRST VISIT: what the Oracle is and how to read the eye, once (the ? sheet keeps the keys)
-const ORC_INTRO_KEY='iris.memory.oracleIntro.v1';
-function oracleIntroHTML(){return `<div class="orccard"><div class="k">the Oracle</div><div class="t">IRIS's quick-decision model</div>
-  <div class="m">A small decision model (d1) runs on this computer. It never writes text: it reads one situation and picks one answer from a short list, in about a fifth of a second - which kind of tool to use, whether a request needs the web, which element to click. Each slice of the eye is one of those jobs.</div>
-  <div class="m"><b>colour</b> - cyan: it decides now · amber: it decides a small share while IRIS checks it · grey: it watches and learns<br>
-  <b>inside a slice</b> - ten bands, one per check a job must pass before it may decide on its own; lit = passed, the pulsing white band = what it still needs<br>
-  <b>the rim</b> - its recent decisions, swelling where the job is busy; red = one that turned out wrong. A live decision flows out of the pupil into the rim.</div>
-  <div class="acts">hover the rim · read a decision · click · replay it, and tell IRIS if it was right<br><a data-orcintro>got it</a></div></div>`}
-function maybeIntro(){let seen=false;try{seen=localStorage.getItem(ORC_INTRO_KEY)==='1'}catch(_){}if(seen)return;
-  setTimeout(()=>{if(state.lens==='oracle'&&!orc.level){orc.level='intro';renderOrc()}},1100)}
+// THE FIRST VISIT: the overview's legend (how to read the eye) starts open until it is closed once (orc.legend)
 // the sector card's own lines (design 3): what holds it back, how long until it may be ready, and the owner's switch
 function savingsHTML(){const rows=ORC.flatMap(o=>(o.savings||[]).map(s=>({...s,word:oracleWord(o.consumer)})));
   if(!rows.length)return '<div class="m" style="color:var(--faint)">time saved: not measured yet</div>';
@@ -4030,7 +4090,6 @@ function stepOut(){
   if(state.lens==='timeline'&&fan.root){setFan(null);return true}
   if(state.lens==='timeline'&&sync.sid){disposeSync();clearAnno('hover');return true}
   if(state.lens==='oracle'&&orc.level==='decision'){orc.level='sector';orc.x=null;orc.msg='';orc.details=false;renderOrc();return true}
-  if(state.lens==='oracle'&&orc.level==='intro'){orc.level=null;clearAnno('focus');updateCrumb();return true}
   if(state.lens==='oracle'&&state.focusSec>=0){focusSector(-1);return true}
   if(clearUses()){hint('');return true}
   return false}
@@ -4302,14 +4361,15 @@ const _frame=()=>{
   placeGhosts(state.health&&state.lens==='cortex'&&cam.mode==='orbit'&&!state.diving&&!state.showSpaces);
   placeRegionLabels(!galaxy&&state.lens==='cortex'&&cam.mode==='orbit'&&!cam.tween&&!state.diving&&!state.showSpaces&&(state.hoverReg>=0||cam.idle<1.5&&mouse.x>0));
   if(galaxy)placeLayers(state.showSpaces&&state.lens==='cortex'&&cam.mode==='orbit'&&!state.inside&&!state.diving);
-  if(galaxy){const dk=slots.focus?.on&&slots.focus.dock&&cam.mode!=='tunnel'?Math.min(286,innerWidth*.56)/2+6:0;state.dockX=lerp(state.dockX||0,dk,.12);   // the claim stays in view beside its card
+  if(state.lens==='oracle'&&cam.mode==='orbit'&&!cam.tween)cam.distT=oracleDist();   // resize-aware fit
+  if(galaxy){const dk=state.lens==='oracle'&&cam.mode==='orbit'?ORC_PANEL()/2:slots.focus?.on&&slots.focus.dock&&cam.mode!=='tunnel'?Math.min(286,innerWidth*.56)/2+6:0;state.dockX=lerp(state.dockX||0,dk,.12);   // the claim stays in view beside its card
     if(state.dockX>.5)camera.setViewOffset(innerWidth,innerHeight,state.dockX,0,innerWidth,innerHeight);else if(camera.view){camera.clearViewOffset();state.dockX=0}
     lblReset();placeDial(!state.showSpaces&&state.lens==='cortex'&&cam.mode==='orbit'&&!state.diving&&!cam.tween);
     placeSystems(state.lens==='cortex'&&state.inside&&!state.diving&&!cam.tween?state.diveReg:-1);
     placeHaloLabels(state.lens==='cortex'&&state.inside&&!cam.tween?state.diveReg:-9);placeReader();placeLegend()}
   else placeSpaceLabels(state.showSpaces&&state.lens==='cortex'&&cam.mode==='orbit'&&!cam.tween&&!state.diving);
   placeAnnos();
-  placeJobLabels(state.lens==='oracle'&&cam.mode==='orbit'&&!cam.tween);
+  placeSlices(state.lens==='oracle'&&cam.mode==='orbit'&&!cam.tween);
   rimUpdate(dt);
   placeInsideLabels(state.inside&&!state.diving&&cam.mode==='fly');
   if(cam.mode==='tunnel')transcriptSync();   // W4: the transcript follows the corridor
