@@ -105,17 +105,23 @@
       "name": "Discord",
       "category": "messaging",
       "icon": "discord.svg",
-      "auth_type": "oauth2",
-      "oauth": {
-        "provider": "discord",
-        "scopes": [
-          "bot",
-          "messages.read",
-          "identify",
-          "guilds"
-        ],
-        "client_id_env": "DISCORD_CLIENT_ID",
-        "redirect_uri": "iris://oauth/callback/discord"
+      "auth_type": "credentials",
+      "credentials": {
+        "fields": [
+          {
+            "key": "bot_token",
+            "label": "Bot token (Developer Portal > Bot > Reset Token)",
+            "type": "password",
+            "required": true
+          },
+          {
+            "key": "application_id",
+            "label": "Application ID (General Information; for the invite link)",
+            "type": "text",
+            "required": false,
+            "optional": true
+          }
+        ]
       },
       "mcp_server": {
         "module": "integrations/servers/discord/index.js",

@@ -252,18 +252,29 @@ class CredentialPayload:
     created_at: int = field(default_factory=lambda: int(datetime.now().timestamp()))
     revocable: bool = False
     revoke_url: Optional[str] = None
+    # Every other field a sign-in stores (a Discord bot_token, an application_id, ...). 2026-12-01: from_dict DROPPED
+    # unknown keys, so a credential form's values never reached the server that needs them.
+    extra: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
-        """Convert to dictionary for JSON serialization"""
-        return {
-            k: v for k, v in self.__dict__.items()
-            if v is not None
-        }
+        """FLAT dictionary (the shape the integration servers read from IRIS_CREDENTIAL): fields + extra."""
+        out = {k: v for k, v in self.__dict__.items() if v is not None and k != "extra"}
+        out.update(self.extra or {})
+        return out
 
     @classmethod
     def from_dict(cls, data: dict) -> 'CredentialPayload':
-        """Create from dictionary"""
-        return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+        """From a dict: known fields to fields, the rest to extra; a nested "credentials" dict (what the credentials
+        sign-in stores) is flattened first."""
+        flat = {k: v for k, v in dict(data or {}).items() if k != "credentials"}
+        nested = (data or {}).get("credentials")
+        if isinstance(nested, dict):
+            flat.update(nested)
+        known = {k: v for k, v in flat.items() if k in cls.__dataclass_fields__ and k != "extra"}
+        extra = {k: v for k, v in flat.items() if k not in cls.__dataclass_fields__}
+        known.setdefault("integration_id", str(flat.get("integration_id") or ""))
+        known.setdefault("auth_type", str(flat.get("auth_type") or "credentials"))
+        return cls(**known, extra=extra)
 
 
 @dataclass

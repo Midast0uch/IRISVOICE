@@ -292,8 +292,8 @@ ORACLE_HINTS: Dict[str, str] = {
     "recall_memory": "Look up what was said or learned in earlier conversations",
     "create_artifact": "Hand the user a finished report, file or page with a title",
     # custom MCP servers (backend/mcp/custom_servers, 2026-12-01)
-    "mcp_list_servers": "List the custom MCP servers that are set up and the tools each one offers",
-    "mcp_call": "Use a tool of a custom MCP server (a connected outside service) - after mcp_list_servers",
+    "mcp_list_servers": "List the connected services (Gmail, Discord, custom MCP servers) and the tools each offers",
+    "mcp_call": "Use a tool of a connected service (Gmail, Discord, a custom MCP server) - after mcp_list_servers",
     "mcp_add_server": "Set up a new MCP server program (the user approves first) - when no server offers the tool",
     # The menu's two control labels (tool_decision._DE_DELEGATE / _DE_NONE).
     # MEASURED 2026-11-03 (replay of 250 recorded d1-2B states): the old
@@ -1037,15 +1037,17 @@ def register_builtin_tools() -> None:
         # ── custom MCP servers (owner, 2026-12-01; backend/mcp/custom_servers.run_agent_tool) ──────────────────
         ToolSpec(
             name="mcp_list_servers",
-            description=("List the custom MCP servers set up on this computer: whether each is connected and the "
+            description=("List the connected outside services: the integrations the user turned on (Gmail, "
+                         "Outlook, email, Discord) and the custom MCP servers - whether each is connected and the "
                          "tools it offers (name - what it does). Call this before mcp_call."),
             parameters={},
             category="system", executor="internal", permission_tier="read_only", parallel_safe=True,
         ),
         ToolSpec(
             name="mcp_call",
-            description=("Call one tool of a custom MCP server. `server` and `tool` come from mcp_list_servers; "
-                         "`arguments` is the tool's input object. Returns the tool's result."),
+            description=("Call one tool of a connected service (an integration such as gmail or discord, or a "
+                         "custom MCP server). `server` and `tool` come from mcp_list_servers; `arguments` is the "
+                         "tool's input object. Returns the tool's result."),
             parameters={
                 "server": {"type": "string", "description": "The server name, from mcp_list_servers"},
                 "tool": {"type": "string", "description": "The tool name on that server"},

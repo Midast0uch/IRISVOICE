@@ -62,6 +62,49 @@ class ProcessInfo:
         }
 
 
+class McpManagedProcess:
+    """The lifecycle's view of an integration server that the MCP manager runs (backend/mcp/server_manager): the
+    subprocess.Popen calls the lifecycle uses (pid, poll, returncode, terminate, kill, wait), answered from the
+    manager's live client process. Stopping goes through ServerManager.unregister_server (_kill_process)."""
+
+    def __init__(self, name: str):
+        self.name = name
+
+    def _proc(self):
+        from backend.mcp.server_manager import get_server_manager
+
+        client = get_server_manager().get_client(self.name)
+        return getattr(client, "_process", None) if client else None
+
+    @property
+    def pid(self):
+        p = self._proc()
+        return p.pid if p else None
+
+    @property
+    def returncode(self):
+        p = self._proc()
+        return p.returncode if p else -1
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        p = self._proc()
+        if p and p.returncode is None:
+            p.terminate()
+
+    def kill(self):
+        p = self._proc()
+        if p and p.returncode is None:
+            p.kill()
+
+    def wait(self, timeout=None):
+        if self.returncode is None:
+            raise subprocess.TimeoutExpired(self.name, timeout)
+        return self.returncode
+
+
 class IntegrationLifecycleManager:
     """
     Manages the lifecycle of MCP server processes.
@@ -292,62 +335,59 @@ class IntegrationLifecycleManager:
         integration_id: str,
         config: IntegrationConfig,
         credential: Dict[str, Any],
-    ) -> subprocess.Popen:
-        """Spawn an MCP server process with credentials in environment."""
-        # config.mcp_server is an MCPServerConfig DATACLASS (models.py): `.get` on it raised AttributeError, so every
-        # integration "enable" ended in ERROR (found 2026-12-01). Read it as a dict either way.
+    ) -> "McpManagedProcess":
+        """Start the integration's MCP server THROUGH the app's MCP manager (2026-12-01), so the agent reaches its
+        tools (mcp_list_servers / mcp_call) and the /mcp-style list shows it.
+
+        Found 2026-12-01: the old spawn (1) called .get on the MCPServerConfig dataclass (every enable failed),
+        (2) preferred the `binary` entry (iris-mcp-gmail ...) that no install ships, so even fixed it could never
+        start, (3) ran a Python server as `python -m <file path>`, (4) gave the child the app's WHOLE environment
+        (every API key), and (5) kept the pipes to itself - nothing ever connected to the server, so no tool reached
+        the agent. Now: the module file in the repo (the binary only when no module file exists), node / python by
+        path, the environment allowlist of custom servers plus the integration's own IRIS_* values, and the MCP
+        manager owns the process (its own restarts OFF: this lifecycle supervises)."""
         mcp_config = config.mcp_server
         if hasattr(mcp_config, "to_dict"):
             mcp_config = mcp_config.to_dict()
         mcp_config = mcp_config or {}
 
-        # Prepare environment
-        env = os.environ.copy()
-        env["IRIS_CREDENTIAL"] = json.dumps(credential)
+        from backend.mcp import custom_servers
+        from backend.mcp.server_manager import ServerConfig, get_server_manager
+
+        env = {k: v for k, v in os.environ.items() if k.upper() in custom_servers.BASE_ENV_KEYS}
+        env["IRIS_CREDENTIAL"] = json.dumps(credential.to_dict() if hasattr(credential, "to_dict") else credential)
         env["IRIS_INTEGRATION_ID"] = integration_id
         env["IRIS_MCP_VERSION"] = "1.0"
-        
-        # Determine command
-        binary = mcp_config.get("binary")
+        # a server that sends messages INTO IRIS (the Discord bot) gets the inbox address + its one-time key
+        from backend.channels import integration_inbox
+
+        env.update(integration_inbox.env_for(integration_id))
+
+        repo = Path(__file__).resolve().parents[2]
         module = mcp_config.get("module")
+        module_path = (repo / module) if module else None
         runtime = mcp_config.get("runtime", "node")
-        
-        if binary:
-            # Use pre-built binary
-            cmd = [binary]
-        elif module:
-            # Run via runtime
-            if runtime == "python":
-                cmd = [sys.executable, "-m", module]
-            else:
-                cmd = ["node", module]
+        if module_path is not None and module_path.is_file():
+            cmd = [sys.executable, str(module_path)] if runtime == "python" else ["node", str(module_path)]
+        elif mcp_config.get("binary"):
+            cmd = [mcp_config["binary"]]
         else:
-            raise ProcessError(f"No binary or module specified for {integration_id}")
-        
-        # Spawn process with stdio pipes
-        logger.debug(f"Spawning: {' '.join(cmd)}")
-        
-        try:
-            process = subprocess.Popen(
-                cmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                env=env,
-                bufsize=0,  # Unbuffered for real-time communication
-            )
-            
-            # Verify process started
-            if process.poll() is not None:
-                raise ProcessError(f"Process exited immediately with code {process.returncode}")
-            
-            return process
-            
-        except FileNotFoundError as e:
-            raise ProcessError(f"Binary not found: {e}")
-        except Exception as e:
-            raise ProcessError(f"Failed to spawn process: {e}")
-    
+            raise ProcessError(f"No server program found for {integration_id} (module {module!r} missing)")
+
+        logger.debug(f"Starting {integration_id} via the MCP manager: {' '.join(cmd)}")
+        sm = get_server_manager()
+        if sm.is_connected(integration_id):
+            await sm.unregister_server(integration_id)
+        sm.register_server(ServerConfig(name=integration_id, type="stdio", command=cmd[0], args=cmd[1:],
+                                        env=env, max_restart_attempts=0))
+        ok = await sm.connect_server(integration_id)
+        if not ok:
+            health = sm.get_server_health(integration_id)
+            reason = getattr(health, "error_message", None) or "it did not answer the MCP handshake"
+            await sm.unregister_server(integration_id)
+            raise ProcessError(f"{integration_id} server did not start: {reason}")
+        return McpManagedProcess(integration_id)
+
     async def _register_with_mcp_host(
         self,
         integration_id: str,
@@ -538,6 +578,11 @@ class IntegrationLifecycleManager:
         return True
     
     async def _kill_process(self, integration_id: str, process_info: ProcessInfo) -> None:
+        if isinstance(process_info.process, McpManagedProcess):
+            from backend.mcp.server_manager import get_server_manager
+
+            await get_server_manager().unregister_server(integration_id)
+            return
         """Kill a process gracefully, then forcefully if needed."""
         process = process_info.process
         

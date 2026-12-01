@@ -46,7 +46,8 @@ SEND_TOOLS: Dict[str, Tuple[str, str]] = {
 # replies_to_telegram: also forward IRIS's spoken replies to the Telegram bot (agent/tools/speak_broadcaster). OFF by
 # default: that path was dormant while no bot was set up, and setting the bot up for ALERTS must not switch it on.
 DEFAULTS: Dict[str, Any] = {"enabled": True, "panel_min": "info", "destinations": [], "incoming": {},
-                            "replies_to_telegram": False, "telegram_two_way": True, "telegram_thread_id": ""}
+                            "replies_to_telegram": False, "telegram_two_way": True, "telegram_thread_id": "",
+                            "discord_users": {}, "discord_threads": {}}
 
 _lock = threading.Lock()
 _cache: Optional[Dict[str, Any]] = None
@@ -63,6 +64,13 @@ def _clean(raw: Any) -> Dict[str, Any]:
     # the two-way bot (channels/telegram_inbox): answer the owner's messages to the bot; on unless switched off
     s["telegram_two_way"] = raw.get("telegram_two_way") is not False
     s["telegram_thread_id"] = str(raw.get("telegram_thread_id") or "")[:80]
+    # the Discord bot (channels/integration_inbox): who may talk to IRIS, one conversation per channel
+    du = raw.get("discord_users") if isinstance(raw.get("discord_users"), dict) else {}
+    s["discord_users"] = {str(k)[:30]: {"name": str((v or {}).get("name") or k)[:80], "allowed": bool((v or {}).get("allowed")),
+                                        "first_seen": (v or {}).get("first_seen")}
+                          for k, v in list(du.items())[:200] if isinstance(v, dict)}
+    dt = raw.get("discord_threads") if isinstance(raw.get("discord_threads"), dict) else {}
+    s["discord_threads"] = {str(k)[:40]: str(v)[:80] for k, v in list(dt.items())[:500]}
     s["panel_min"] = raw.get("panel_min") if raw.get("panel_min") in RANK else "info"
     dests = []
     for d in (raw.get("destinations") or [])[:MAX_DESTINATIONS]:

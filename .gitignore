@@ -237,3 +237,5 @@ data/notification_settings.json.tmp
 # custom MCP servers (2026-12-01): the owner's own commands and plain env values (secrets are in the keyring)
 data/mcp_servers.json
 data/mcp_servers.json.tmp
+# integration MCP servers (2026-12-01): npm install output
+integrations/servers/*/node_modules/

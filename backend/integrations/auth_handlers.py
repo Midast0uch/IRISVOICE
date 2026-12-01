@@ -585,9 +585,10 @@ class CredentialsHandler(BaseAuthHandler):
         
         for field in required_fields:
             key = field.get("key")
-            if key and key not in credentials:
-                if not field.get("optional", False):
-                    raise AuthError(f"Required field missing: {key}")
+            # a field is required unless it says required: false or optional (the loader keeps only "required")
+            if key and not str(credentials.get(key) or "").strip():
+                if field.get("required", True) and not field.get("optional", False):
+                    raise AuthError(f"Required field missing: {field.get('label') or key}")
         
         # Test connection if provided
         if test_connection:

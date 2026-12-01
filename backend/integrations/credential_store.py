@@ -191,6 +191,9 @@ class CredentialStore:
             key = await self._get_encryption_key(integration_id)
 
             # Serialize credential to JSON
+            # the sign-in handlers pass a plain dict (to_dict on it raised: every sign-in failed while saving)
+            if not isinstance(credential, CredentialPayload):
+                credential = CredentialPayload.from_dict(dict(credential))
             plaintext = json.dumps(credential.to_dict()).encode('utf-8')
 
             # Encrypt

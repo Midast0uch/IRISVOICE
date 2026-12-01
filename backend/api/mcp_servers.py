@@ -44,7 +44,7 @@ def _builtin() -> list:
 
 @router.get("/servers")
 def list_servers():
-    return {"custom": custom_servers.status(), "builtin": _builtin()}
+    return {"custom": custom_servers.status(), "integrations": custom_servers.integration_status(), "builtin": _builtin()}
 
 
 @router.post("/servers")

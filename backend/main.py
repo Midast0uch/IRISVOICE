@@ -1539,6 +1539,8 @@ from backend.api.notifications import router as notifications_router
 from backend.api.mcp_servers import router as mcp_servers_router
 # Integration sign-in (OAuth from the app, loopback redirect; 2026-12-01).
 from backend.api.integrations_auth import router as integrations_auth_router
+# Messages into IRIS from integration servers (the Discord bot; 2026-12-01).
+from backend.api.channels import router as channels_router
 
 app.include_router(status_snapshot_router)
 app.include_router(chat_router)
@@ -1552,6 +1554,7 @@ app.include_router(memory_surface_router)
 app.include_router(notifications_router)
 app.include_router(mcp_servers_router)
 app.include_router(integrations_auth_router)
+app.include_router(channels_router)
 
 
 # ── Idle tracker middleware ────────────────────────────────────────────────

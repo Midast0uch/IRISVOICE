@@ -651,7 +651,7 @@ const handlers = {
     };
   },
   
-  tools/list: () => {
+  'tools/list': () => {
     if (!initialized) {
       throw new Error('Server not initialized');
     }
@@ -660,7 +660,7 @@ const handlers = {
     };
   },
   
-  tools/call: async (params) => {
+  'tools/call': async (params) => {
     if (!initialized) {
       throw new Error('Server not initialized');
     }

@@ -239,11 +239,13 @@ function CredentialsFlowContent({ integrationId, config, onClose }: { integratio
         <Lock className="w-6 h-6 text-amber-400" />
       </div>
 
-      <h2 className="text-[16px] font-semibold text-white/90 text-center mb-1">
-        Email Account
+      <h2 className="text-[16px] font-semibold text-white/90 text-center mb-1 capitalize">
+        Connect {integrationId.replace(/_/g, ' ')}
       </h2>
       <p className="text-[11px] text-white/50 text-center mb-6">
-        Enter your email server credentials
+        {integrationId === 'discord'
+          ? 'Your bot from the Discord Developer Portal. Turn on Message Content and Server Members under Bot > Privileged Gateway Intents.'
+          : 'Enter the account details. They stay on this computer, encrypted.'}
       </p>
 
       {msg && <p className="text-[11px] mb-3" style={{ color: '#f87171' }}>{msg}</p>}

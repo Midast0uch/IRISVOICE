@@ -22,7 +22,8 @@ import { IntegrationListPanel } from "@/components/integrations/IntegrationListP
 type Tool = { name: string; description?: string }
 type Server = { name: string; type: string; command?: string; args?: string[]; url?: string; env?: Record<string, string>;
   secret_env?: string[]; enabled?: boolean; added_by?: string; connected: boolean; tools: Tool[]; error?: string | null }
-type Payload = { custom: Server[]; builtin: { name: string; tools: number | null }[] }
+type Payload = { custom: Server[]; integrations?: { name: string; connected: boolean; tools: Tool[] }[]; builtin: { name: string; tools: number | null }[] }
+type DiscordUser = { name: string; allowed: boolean; first_seen?: number }
 
 const parsePairs = (text: string): Record<string, string> => {
   const out: Record<string, string> = {}
@@ -46,6 +47,21 @@ export function IntegrationsSettingsCard() {
   const [form, setForm] = useState({ name: "", type: "stdio", command: "", args: "", url: "", env: "", secrets: "" })
   const [formMsg, setFormMsg] = useState<string | null>(null)
   const [mode, setMode] = useState<"json" | "manual">("json")
+  // Discord (2026-12-01): the invite link and who may talk to IRIS through the bot
+  const [discordUsers, setDiscordUsers] = useState<Record<string, DiscordUser>>({})
+  const [invite, setInvite] = useState<{ invite_url: string | null; why?: string } | null>(null)
+  const loadDiscord = useCallback(async () => {
+    try {
+      const [u, i] = await Promise.all([fetch("/api/channels/discord/users"), fetch("/api/channels/discord/invite")])
+      if (u.ok) setDiscordUsers((await u.json()).users || {})
+      if (i.ok) setInvite(await i.json())
+    } catch { /* the rest of the card still works */ }
+  }, [])
+  useEffect(() => { loadDiscord() }, [loadDiscord])
+  const allowDiscord = async (id: string, allowed: boolean) => {
+    const r = await fetch(`/api/channels/discord/users/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ allowed }) })
+    if (r.ok) setDiscordUsers((await r.json()).users || {})
+  }
   const [json, setJson] = useState("")
 
   const load = useCallback(async () => {
@@ -168,11 +184,55 @@ export function IntegrationsSettingsCard() {
           )}
         </div>
       ))}
+      {data?.integrations?.map((s) => (
+        <div key={s.name} className="flex flex-col gap-0.5 py-1.5 px-1 border-t border-white/5">
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setOpen((o) => ({ ...o, [s.name]: !o[s.name] }))} className="text-white/40" aria-label={`Show the tools of ${s.name}`}>
+              {open[s.name] ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+            </button>
+            <span className="text-[11px] w-3 text-center" style={{ color: s.connected ? "#22c55e" : "rgba(239,68,68,0.9)" }}>{s.connected ? "✔" : "✘"}</span>
+            <span className="text-[11px] text-white/85 font-mono">{s.name}</span>
+            <span className="text-[9px] text-white/40 flex-1">integration · {s.connected ? `${s.tools.length} tools` : "not running"} · on/off above</span>
+          </div>
+          {open[s.name] && (
+            <div className="pl-5 flex flex-col gap-0.5">
+              {s.tools.map((t) => (
+                <span key={t.name} className="text-[9px] text-white/55"><b className="font-mono text-white/75">{t.name}</b>{t.description ? ` - ${t.description}` : ""}</span>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
       {data && data.builtin.length > 0 && (
         <span className="text-[9px] px-1 pt-1 text-white/35">
           Built into IRIS (always on): {data.builtin.map((b) => `${b.name}${b.tools != null ? ` (${b.tools})` : ""}`).join(", ")}
         </span>
       )}
+
+      {head("Discord bot")}
+      <div className="flex flex-col gap-1 px-1">
+        {invite?.invite_url ? (
+          <a href={invite.invite_url} target="_blank" rel="noreferrer" className="text-[10px] underline" style={{ color: glow }}>
+            Add the bot to a Discord server (opens Discord)
+          </a>
+        ) : (
+          <span className="text-[10px] text-white/40">{invite?.why || "Turn on Discord above and enter the bot token."}</span>
+        )}
+        <span className="text-[9px] text-white/35 leading-snug">
+          Mention the bot in a channel, or send it a direct message: IRIS answers there. Only the people allowed below get an answer.
+        </span>
+        {Object.keys(discordUsers).length === 0 ? (
+          <span className="text-[10px] text-white/40">Nobody has written to the bot yet. A person who does shows here, not allowed until you switch them on.</span>
+        ) : Object.entries(discordUsers).map(([id, u]) => (
+          <div key={id} className="flex items-center justify-between gap-2 py-0.5">
+            <span className="text-[11px] text-white/70 truncate">{u.name} <small className="text-white/30 font-mono">{id}</small></span>
+            <button type="button" onClick={() => allowDiscord(id, !u.allowed)} aria-pressed={u.allowed} aria-label={`Allow ${u.name} to talk to IRIS`}
+              className="relative w-8 h-4 rounded-full transition-colors shrink-0" style={{ backgroundColor: u.allowed ? glow : "rgba(255,255,255,0.1)" }}>
+              <span className="absolute top-0.5 w-3 h-3 rounded-full bg-white shadow-sm transition-all" style={{ left: u.allowed ? "18px" : "2px" }} />
+            </button>
+          </div>
+        ))}
+      </div>
 
       {head("Add a custom MCP server")}
       <div className="flex gap-1 px-1 pb-1">

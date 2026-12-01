@@ -229,6 +229,31 @@ def status() -> List[Dict[str, Any]]:
     return out
 
 
+def integration_status() -> List[Dict[str, Any]]:
+    """The integration servers (Gmail, Discord, ... - backend/integrations) that run through the MCP manager:
+    name, connected, tools. They are started and stopped by the integration lifecycle, not here."""
+    from backend.mcp.server_manager import get_server_manager
+
+    try:
+        from backend.integrations.registry_loader import get_registry_loader
+
+        ids = [c.id for c in get_registry_loader().get_all_integrations()]
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[mcp_custom] integration list unreadable: %r", exc)
+        return []
+    sm = get_server_manager()
+    out = []
+    for name in ids:
+        if sm.get_server(name) is None:
+            continue
+        connected = sm.is_connected(name)
+        client = sm.get_client(name)
+        out.append({"name": name, "kind": "integration", "connected": connected, "error": None,
+                    "tools": [{"name": t.name, "description": (t.description or "")[:200]}
+                              for t in (client.get_tools() if (client and connected) else [])]})
+    return out
+
+
 # ── The agent's tools (backend/agent/tool_registry: mcp_list_servers / mcp_call / mcp_add_server) ─────────────────
 # One stable set of tools instead of one tool per server tool: the node menu (and the Oracle's tool_choice menu)
 # stays the same whatever servers are connected. mcp_add_server is DESTRUCTIVE (it starts a program on this computer):
@@ -242,7 +267,7 @@ async def run_agent_tool(tool_name: str, params: Dict[str, Any]) -> Dict[str, An
     """Run one of AGENT_TOOLS. Returns {success, ...} / {success: False, error}. Never raises."""
     try:
         if tool_name == "mcp_list_servers":
-            rows = status()
+            rows = status() + integration_status()
             return {"success": True, "servers": [
                 {"name": r["name"], "connected": r["connected"], "error": r.get("error"),
                  "tools": [t["name"] + (f" - {t['description'][:100]}" if t.get("description") else "")
@@ -256,12 +281,15 @@ async def run_agent_tool(tool_name: str, params: Dict[str, Any]) -> Dict[str, An
                 args = json.loads(args) if args.strip() else {}
             if not isinstance(args, dict):
                 return {"success": False, "error": "arguments must be an object"}
-            if not any(r["name"] == server for r in servers()):
-                return {"success": False, "error": f"no custom MCP server named {server!r} (see mcp_list_servers)"}
+            integration = any(r["name"] == server for r in integration_status())
+            if not integration and not any(r["name"] == server for r in servers()):
+                return {"success": False, "error": f"no MCP server named {server!r} (see mcp_list_servers)"}
             from backend.mcp.server_manager import get_server_manager
 
             sm = get_server_manager()
-            if not sm.is_connected(server) and not await connect(server):
+            if integration and not sm.is_connected(server):
+                return {"success": False, "error": f"the {server} integration is not running (turn it on in Automate > Integrations)"}
+            if not integration and not sm.is_connected(server) and not await connect(server):
                 return {"success": False, "error": f"{server} is not connected: {_errors.get(server)}"}
             client = sm.get_client(server)
             if client is not None and client.get_tool(tool) is None:

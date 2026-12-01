@@ -46,6 +46,7 @@ const client = new Client({
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.GuildMembers,
     GatewayIntentBits.MessageContent,
+    GatewayIntentBits.DirectMessages,   // a direct message to the bot reaches IRIS too (2026-12-01)
   ],
   partials: [Partials.Channel],
 });
@@ -277,6 +278,9 @@ async function handleToolCall(toolName, args) {
           name: ch.name,
           type: ch.type.toString(),
           parent: ch.parent?.name || null,
+          // what the channel is for (its topic line) and where it sits - so IRIS can tell #support from #random
+          topic: ch.topic || null,
+          position: ch.rawPosition ?? null,
         }));
 
       return {
@@ -542,6 +546,43 @@ const handlers = {
     return await handleToolCall(name, args || {});
   },
 };
+
+// ── Messages INTO IRIS (2026-12-01): a mention of the bot, or a direct message, goes to IRIS and the answer comes
+// back as a reply. IRIS decides who may talk to it (backend/channels/integration_inbox); the route is locked with the
+// key IRIS gave this process (IRIS_INBOX_TOKEN). Logs go to stderr: stdout is the MCP channel.
+const INBOX_URL = process.env.IRIS_INBOX_URL;
+const INBOX_TOKEN = process.env.IRIS_INBOX_TOKEN;
+const DISCORD_LIMIT = 2000;
+
+client.on('messageCreate', async (msg) => {
+  try {
+    if (!INBOX_URL || !INBOX_TOKEN || msg.author.bot || !client.user) return;
+    const isDm = !msg.guild;
+    if (!isDm && !msg.mentions.has(client.user)) return;
+    const content = msg.content.replace(/<@!?\d+>/g, '').trim();
+    if (!content) return;
+    await msg.channel.sendTyping().catch(() => {});
+    const res = await fetch(INBOX_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-IRIS-Inbox': INBOX_TOKEN },
+      body: JSON.stringify({
+        author_id: msg.author.id, author_name: msg.author.username, content, is_dm: isDm,
+        channel_id: msg.channel.id, channel_name: msg.channel.name || null,
+        channel_topic: msg.channel.topic || null, guild_id: msg.guild?.id || null, guild_name: msg.guild?.name || null,
+        message_id: msg.id,
+      }),
+    });
+    if (!res.ok) { console.error(`IRIS inbox answered ${res.status}`); return; }
+    const data = await res.json();
+    if (!data.reply) return;                       // not allowed: IRIS stays silent (the owner gets an alert)
+    for (let i = 0; i < data.reply.length; i += DISCORD_LIMIT) {
+      const part = data.reply.slice(i, i + DISCORD_LIMIT);
+      if (i === 0) await msg.reply(part); else await msg.channel.send(part);
+    }
+  } catch (err) {
+    console.error('IRIS inbox failed:', err.message);
+  }
+});
 
 // Start Discord client
 client.once('ready', () => {
