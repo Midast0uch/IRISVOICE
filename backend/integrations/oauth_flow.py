@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,26 @@ logger = logging.getLogger(__name__)
 KEYRING_SERVICE = "iris"
 _handler = None
 _running: Dict[str, asyncio.Task] = {}
+# the last outcome of each integration's sign-in, for the form to read (it polls info(); a WebSocket push can be
+# missed - live 2026-12-01 the form kept saying "sign in..." after the flow had already failed)
+_results: Dict[str, Dict[str, Any]] = {}
+
+
+def _forget_secret(provider: str) -> None:
+    import keyring
+
+    try:
+        keyring.delete_password(KEYRING_SERVICE, f"oauth:{provider}:client_secret")
+    except Exception:  # noqa: BLE001 - nothing stored
+        pass
+
+
+def _check_secret(provider: str, secret: str) -> None:
+    """A Google client secret is not the client ID (live 2026-12-01: the ID was pasted as the secret -> Google
+    answered 401 invalid_client). ValueError with the fix in plain words."""
+    if provider == "google" and secret.endswith(".apps.googleusercontent.com"):
+        raise ValueError("That is the client ID, not the client secret. In Google Cloud console > Credentials > your "
+                         "OAuth client, copy the Client secret (it starts with GOCSPX-).")
 
 
 def handler():
@@ -82,7 +103,8 @@ def info(integration_id: str) -> Dict[str, Any]:
             # Google's token exchange needs the secret even for a Desktop app client
             "client_secret_needed": provider == "google",
             "client_id_builtin": bool(o.get("client_id")),
-            "redirect_uri": redirect_uri(integration_id), "running": integration_id in _running}
+            "redirect_uri": redirect_uri(integration_id), "running": integration_id in _running,
+            "result": _results.get(integration_id)}
 
 
 async def _broadcast(kind: str, payload: Dict[str, Any]) -> None:
@@ -104,15 +126,28 @@ async def _run(integration_id: str, config, provider: str, cid: str, secret: str
         state = get_lifecycle_manager().get_state(integration_id)
         err = getattr(state, "error_message", None) if not ok else None
         logger.info("[oauth_flow] %s signed in; enabled=%s %s", integration_id, ok, err or "")
+        _results[integration_id] = ({"status": "ok", "at": time.time()} if ok else
+                                    {"status": "error", "at": time.time(),
+                                     "error": f"Signed in, but the {integration_id} server did not start: {err or 'unknown error'}"})
         if ok:
             await _broadcast("integration_oauth_callback", {"status": "success", "integration_id": integration_id})
         else:
             await _broadcast("integration_oauth_callback_error", {
                 "integration_id": integration_id,
                 "error": f"signed in, but the {integration_id} server did not start: {err or 'unknown error'}"})
+    except asyncio.CancelledError:
+        raise
     except Exception as exc:  # noqa: BLE001 - every outcome reaches the panel
         logger.warning("[oauth_flow] %s sign-in failed: %r", integration_id, exc)
-        await _broadcast("integration_oauth_callback_error", {"integration_id": integration_id, "error": str(exc)[:300]})
+        msg = str(exc)[:300]
+        if "invalid_client" in msg:
+            # the provider refused the client id + secret pair: forget the secret so the form asks for it again
+            _forget_secret(provider)
+            msg = ("Google refused the client secret (invalid_client). Enter the Client secret again - it starts with "
+                   "GOCSPX- (Google Cloud console > Credentials > your OAuth client)." if provider == "google" else
+                   f"{provider} refused the client credentials (invalid_client): enter the client secret again.")
+        _results[integration_id] = {"status": "error", "at": time.time(), "error": msg}
+        await _broadcast("integration_oauth_callback_error", {"integration_id": integration_id, "error": msg})
     finally:
         _running.pop(integration_id, None)
 
@@ -134,8 +169,15 @@ async def start(integration_id: str, client_id: str = "", client_secret: str = "
     if client_id.strip():
         keyring.set_password(KEYRING_SERVICE, f"oauth:{provider}:client_id", client_id.strip())
     if client_secret.strip():
+        _check_secret(provider, client_secret.strip())
         keyring.set_password(KEYRING_SERVICE, f"oauth:{provider}:client_secret", client_secret.strip())
     c = client(provider, o.get("client_id_env"), o)
+    if c["client_secret"]:
+        try:
+            _check_secret(provider, c["client_secret"])
+        except ValueError:
+            _forget_secret(provider)        # a wrong value stored earlier: the form asks again
+            raise
     if provider == "google" and not c["client_secret"]:
         raise ValueError("Google needs the client secret too (enter it once; it stays in this computer's keyring)")
     if not c["client_id"]:
@@ -143,6 +185,7 @@ async def start(integration_id: str, client_id: str = "", client_secret: str = "
     old = _running.pop(integration_id, None)
     if old and not old.done():
         old.cancel()
+    _results.pop(integration_id, None)
     _running[integration_id] = asyncio.get_running_loop().create_task(
         _run(integration_id, config, provider, c["client_id"], c["client_secret"]))
     # the flow builds its sign-in address at once: hand it to the app, which shows it as a link

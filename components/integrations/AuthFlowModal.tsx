@@ -74,7 +74,7 @@ export function AuthFlowModal({ isOpen, onClose, authData }: AuthFlowModalProps)
 }
 
 // OAuth2 Flow Content - a real start (backend/integrations/oauth_flow)
-type OAuthInfo = { provider: string; scopes: string[]; client_id_set: boolean; client_secret_set: boolean; client_secret_needed?: boolean; client_id_builtin?: boolean; redirect_uri: string }
+type OAuthInfo = { provider: string; scopes: string[]; client_id_set: boolean; client_secret_set: boolean; client_secret_needed?: boolean; client_id_builtin?: boolean; redirect_uri: string; running?: boolean; result?: { status: 'ok' | 'error'; error?: string; at: number } | null }
 const PROVIDER_HELP: Record<string, string> = {
   google: 'Google Cloud console > APIs & Services > Credentials > Create OAuth client ID > Desktop app (enable the Gmail API first)',
   microsoft: 'Azure portal > App registrations > New registration > Mobile and desktop applications redirect',
@@ -95,7 +95,21 @@ function OAuthFlowContent({ integrationId, config, onClose }: { integrationId: s
   useEffect(() => {
     fetch(`/api/integrations/${integrationId}/oauth`).then((r) => r.json()).then(setInfo).catch(() => setMsg('the sign-in details did not load'));
   }, [integrationId]);
-  useEffect(() => { if (error && isConnecting) { setIsConnecting(false); setMsg(error); } }, [error, isConnecting]);
+  // While it waits, read the flow's own result every 2 s (a WebSocket push can be missed: live 2026-12-01 the form
+  // kept saying "sign in..." after Google had already been refused). Error -> say why (the form asks again for a
+  // secret Google refused); ok -> close.
+  useEffect(() => {
+    if (!isConnecting) return;
+    const t = setInterval(async () => {
+      try {
+        const d: OAuthInfo = await fetch(`/api/integrations/${integrationId}/oauth`).then((r) => r.json());
+        if (d.result?.status === 'error') { setIsConnecting(false); setAuthUrl(null); setInfo(d); setMsg(d.result.error || 'The sign-in failed.'); }
+        else if (d.result?.status === 'ok') { setIsConnecting(false); onClose(); }
+      } catch { /* try again on the next tick */ }
+    }, 2000);
+    return () => clearInterval(t);
+  }, [isConnecting, integrationId, onClose]);
+  void error;
 
   const handleConnect = useCallback(async () => {
     setIsConnecting(true);
