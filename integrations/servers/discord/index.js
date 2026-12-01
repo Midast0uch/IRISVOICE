@@ -615,7 +615,8 @@ process.stdin.on('data', async (chunk) => {
       const message = JSON.parse(line);
       const { id, method, params } = message;
 
-      if (!method) continue; // Skip notifications without method
+      // a notification (no id, e.g. notifications/initialized) gets NO answer - MCP forbids replying to one
+      if (!method || id === undefined || id === null) continue;
 
       const handler = handlers[method];
       if (!handler) {

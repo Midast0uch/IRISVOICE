@@ -11,7 +11,7 @@
  * - IRIS_MCP_VERSION: MCP protocol version
  */
 
-import { Client } from '@azure/msal-node';
+// (2026-12-01) removed: "import { Client } from '@azure/msal-node'" - msal-node has no Client export (the server crashed at start) and nothing used it; Graph calls use fetch
 
 // MCP Protocol constants
 const MCP_VERSION = '2024-11-05';
@@ -532,7 +532,8 @@ process.stdin.on('data', async (chunk) => {
       const message = JSON.parse(line);
       const { id, method, params } = message;
 
-      if (!method) continue; // Skip notifications without method
+      // a notification (no id, e.g. notifications/initialized) gets NO answer - MCP forbids replying to one
+      if (!method || id === undefined || id === null) continue;
 
       const handler = handlers[method];
       if (!handler) {

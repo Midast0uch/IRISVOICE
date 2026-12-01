@@ -44,6 +44,9 @@ class MCPClient:
         
         # Pending requests
         self._pending_requests: Dict[str, asyncio.Future] = {}
+        from collections import deque
+
+        self.stderr_tail: "deque[str]" = deque(maxlen=30)
     
     async def connect_stdio(self, command: str, args: List[str] = None, env: Optional[Dict[str, str]] = None) -> bool:
         """Connect to MCP server via stdio. ``env``: the process's whole environment (None = inherit the app's)."""
@@ -62,6 +65,9 @@ class MCPClient:
             )
             
             logger.info(f"[MCPClient] Started {self.server_name} via stdio")
+            # read the server's stderr: a crash then has a REASON (live 2026-12-01: "Failed to spawn process:" with
+            # nothing after it), and a chatty server can never fill the unread pipe and block
+            asyncio.create_task(self._read_stderr())
             
             # Start message reader
             asyncio.create_task(self._read_stdio_messages())
@@ -226,6 +232,26 @@ class MCPClient:
             except Exception as e:
                 logger.error(f"[MCPClient] stdio read error: {e}")
     
+    async def _read_stderr(self):
+        """Keep the last lines of the server's stderr (bounded) for the error a failed start reports."""
+        proc = self._process
+        while proc and proc.stderr:
+            try:
+                line = await proc.stderr.readline()
+            except Exception:  # noqa: BLE001
+                break
+            if not line:
+                break
+            text = line.decode("utf-8", "replace").rstrip()
+            if text:
+                self.stderr_tail.append(text[:300])
+                logger.debug(f"[MCPClient] {self.server_name} stderr: {text[:300]}")
+
+    def last_error(self) -> str:
+        """The server's last stderr lines, the useful ones first (a Node stack's 'at ...' frames dropped)."""
+        lines = [l for l in self.stderr_tail if not l.lstrip().startswith("at ")]
+        return " | ".join(lines[-4:])[:500]
+
     async def _read_ws_messages(self):
         """Read messages from WebSocket"""
         while self._ws:

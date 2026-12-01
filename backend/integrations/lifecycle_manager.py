@@ -362,6 +362,17 @@ class IntegrationLifecycleManager:
         from backend.channels import integration_inbox
 
         env.update(integration_inbox.env_for(integration_id))
+        # an OAuth integration needs IRIS's OAuth client to REFRESH its access token (it expires after an hour)
+        oauth = getattr(config, "oauth", None)
+        if oauth is not None:
+            from backend.integrations import oauth_flow
+
+            o = oauth.to_dict() if hasattr(oauth, "to_dict") else dict(oauth)
+            c = oauth_flow.client(str(o.get("provider") or ""), o.get("client_id_env"), o)
+            if c["client_id"]:
+                env["IRIS_OAUTH_CLIENT_ID"] = c["client_id"]
+            if c["client_secret"]:
+                env["IRIS_OAUTH_CLIENT_SECRET"] = c["client_secret"]
 
         repo = Path(__file__).resolve().parents[2]
         module = mcp_config.get("module")

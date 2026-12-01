@@ -11,7 +11,8 @@
  * - IRIS_MCP_VERSION: MCP protocol version
  */
 
-import { google } from 'googleapis';
+// 2026-12-01: package.json installs @googleapis/gmail; the 'googleapis' import made the server crash at start
+import { gmail as gmailApi } from '@googleapis/gmail';
 import { OAuth2Client } from 'google-auth-library';
 import { readFileSync } from 'fs';
 
@@ -36,14 +37,16 @@ try {
 }
 
 // Initialize Gmail API client
-const oauth2Client = new OAuth2Client();
+// IRIS passes its OAuth client (IRIS_OAUTH_CLIENT_ID / _SECRET): without them the access token could not be refreshed
+// and Gmail stopped working an hour after each sign-in
+const oauth2Client = new OAuth2Client(process.env.IRIS_OAUTH_CLIENT_ID, process.env.IRIS_OAUTH_CLIENT_SECRET);
 oauth2Client.setCredentials({
   access_token: credential.access_token,
   refresh_token: credential.refresh_token,
   expiry_date: credential.expires_at ? credential.expires_at * 1000 : null,
 });
 
-const gmail = google.gmail({ version: 'v1', auth: oauth2Client });
+const gmail = gmailApi({ version: 'v1', auth: oauth2Client });
 
 // MCP Server State
 let initialized = false;
@@ -695,7 +698,8 @@ process.stdin.on('data', async (chunk) => {
       const message = JSON.parse(line);
       const { id, method, params } = message;
       
-      if (!method) continue; // Skip notifications without method
+      // a notification (no id, e.g. notifications/initialized) gets NO answer - MCP forbids replying to one
+      if (!method || id === undefined || id === null) continue;
       
       const handler = handlers[method];
       if (!handler) {

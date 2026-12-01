@@ -130,6 +130,10 @@ class ServerManager:
             success = False
         
         self._connected[name] = success
+        if not success and not error_message:
+            # the reason a server gave on stderr (a crash at start, a missing package) - else the timeout
+            tail = client.last_error() if hasattr(client, "last_error") else ""
+            error_message = tail or "the server did not answer the MCP handshake within 30 s"
         
         # Initialize health status
         self._health_status[name] = ServerHealth(

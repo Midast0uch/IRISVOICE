@@ -89,12 +89,18 @@ export function IntegrationListPanel(_props: IntegrationListPanelProps = {}) {
 
     const isEnabled = integration.status === 'running' || integration.status === 'auth_pending';
     
-    if (isEnabled) {
-      await disableIntegration(integrationId);
-    } else {
-      await enableIntegration(integrationId);
+    try {
+      if (isEnabled) {
+        await disableIntegration(integrationId);
+      } else {
+        await enableIntegration(integrationId);
+      }
+    } finally {
+      // the answer changes the integration's state, but the list kept its old copy (live 2026-12-01: Gmail ran
+      // with its 8 tools while the card said "Not configured"): reload the backend's truth
+      refreshIntegrations();
     }
-  }, [integrations, enableIntegration, disableIntegration]);
+  }, [integrations, enableIntegration, disableIntegration, refreshIntegrations]);
 
   if (isLoading) {
     return (
