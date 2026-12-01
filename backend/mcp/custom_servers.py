@@ -259,7 +259,11 @@ def integration_status() -> List[Dict[str, Any]]:
 # stays the same whatever servers are connected. mcp_add_server is DESTRUCTIVE (it starts a program on this computer):
 # the permission gate always asks the owner, and shows the command. It cannot set secrets - the owner adds those in
 # Automate > Integrations.
-AGENT_TOOLS = ("mcp_list_servers", "mcp_call", "mcp_add_server")
+# mcp_search / mcp_scaffold_server (backend/mcp/builder.py): the "connect or build" order lives in code - adding or
+# building is REFUSED without a registry search in the last 30 minutes.
+AGENT_TOOLS = ("mcp_list_servers", "mcp_call", "mcp_add_server", "mcp_search", "mcp_scaffold_server")
+_SEARCH_FIRST = ("Search the MCP registry first with mcp_search (for the app or service): reuse an existing server "
+                 "when one fits; build one with mcp_scaffold_server only when none does.")
 _MAX_RESULT_CHARS = 8000
 
 
@@ -301,7 +305,25 @@ async def run_agent_tool(tool_name: str, params: Dict[str, Any]) -> Dict[str, An
             text = json.dumps(res, ensure_ascii=False, default=str)
             return {"success": not bool(res.get("isError")) if isinstance(res, dict) else True,
                     "result": text[:_MAX_RESULT_CHARS], "truncated": len(text) > _MAX_RESULT_CHARS}
+        if tool_name == "mcp_search":
+            from backend.mcp import builder
+
+            return builder.search(str(params.get("query") or ""))
+        if tool_name == "mcp_scaffold_server":
+            from backend.mcp import builder
+
+            if not builder.searched_recently():
+                return {"success": False, "error": _SEARCH_FIRST}
+            tools = params.get("tools") or []
+            if isinstance(tools, str):
+                tools = json.loads(tools) if tools.strip() else []
+            return builder.scaffold(str(params.get("name") or ""), str(params.get("description") or ""), tools,
+                                    overwrite=bool(params.get("overwrite")))
         if tool_name == "mcp_add_server":
+            from backend.mcp import builder
+
+            if not builder.searched_recently():
+                return {"success": False, "error": _SEARCH_FIRST}
             spec = {k: params.get(k) for k in ("name", "type", "command", "args", "url", "env")
                     if params.get(k) is not None}
             if isinstance(spec.get("env"), str):
@@ -310,7 +332,7 @@ async def run_agent_tool(tool_name: str, params: Dict[str, Any]) -> Dict[str, An
             ok = await connect(rec["name"])
             row = next((r for r in status() if r["name"] == rec["name"]), {})
             return {"success": ok, "server": rec["name"], "connected": ok, "error": row.get("error"),
-                    "tools": [t["name"] for t in row.get("tools", [])]}
+                    "tools": [t["name"] for t in row.get("tools", [])], "next_steps": builder.NEXT_STEPS}
         return {"success": False, "error": f"unknown MCP tool {tool_name}"}
     except ValueError as exc:
         return {"success": False, "error": str(exc)}

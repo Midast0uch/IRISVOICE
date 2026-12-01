@@ -29,6 +29,10 @@ class MCPClient:
         # Connection state
         self._ws: Optional[websockets.WebSocketClientProtocol] = None
         self._http_client: Optional[httpx.AsyncClient] = None
+        # Streamable HTTP (2026-12-01): the endpoint URL itself, and the session the server hands out at initialize
+        self._http_url: Optional[str] = None
+        self._http_session: Optional[str] = None
+        self._protocol_version: Optional[str] = None
         self._process: Optional[asyncio.subprocess.Process] = None
         
         # MCP state
@@ -88,7 +92,11 @@ class MCPClient:
     async def connect_http(self, url: str) -> bool:
         """Connect to MCP server via HTTP"""
         try:
-            self._http_client = httpx.AsyncClient(base_url=url)
+            # Streamable HTTP: POST every message to the endpoint URL itself (it used to POST to <url>/mcp, so an
+            # address that already ends in /mcp became /mcp/mcp)
+            self._http_url = url
+            self._http_session = None
+            self._http_client = httpx.AsyncClient(timeout=30.0, follow_redirects=True)
             logger.info(f"[MCPClient] Connected to {self.server_name} via HTTP")
             
             # Initialize
@@ -106,6 +114,10 @@ class MCPClient:
         if response and response.result:
             self._initialized = True
             self.server_info = response.result.get("serverInfo") or {}
+            self._protocol_version = response.result.get("protocolVersion")
+            # The MCP handshake ends with this notification. Servers built on the official SDKs refuse every request
+            # until it arrives (found 2026-12-01: it was never sent, so tools/list failed on most real servers).
+            await self._send_notification("notifications/initialized")
             logger.info(f"[MCPClient] Initialized {self.server_name}")
             
             # Fetch tools
@@ -114,6 +126,52 @@ class MCPClient:
         
         return False
     
+    def _http_headers(self) -> Dict[str, str]:
+        h = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+        if self._http_session:
+            h["Mcp-Session-Id"] = self._http_session
+        if self._protocol_version:
+            h["MCP-Protocol-Version"] = self._protocol_version
+        return h
+
+    async def _send_notification(self, method: str, params: Optional[Dict[str, Any]] = None) -> None:
+        """A JSON-RPC notification (no id, no answer). Never raises."""
+        msg = {"jsonrpc": "2.0", "method": method}
+        if params:
+            msg["params"] = params
+        try:
+            if self.connection_type == "stdio" and self._process:
+                self._process.stdin.write(json.dumps(msg).encode() + b"\n")
+                await self._process.stdin.drain()
+            elif self.connection_type == "websocket" and self._ws:
+                await self._ws.send(json.dumps(msg))
+            elif self.connection_type == "http" and self._http_client:
+                await self._http_client.post(self._http_url, json=msg, headers=self._http_headers())
+        except Exception as e:  # noqa: BLE001 - a notification never breaks the connection
+            logger.warning(f"[MCPClient] {self.server_name}: notification {method} not sent: {e}")
+
+    @staticmethod
+    def _http_answer(response: "httpx.Response", request_id: Any) -> Optional[Dict[str, Any]]:
+        """The JSON-RPC answer from a Streamable HTTP response: plain JSON, or an SSE stream of `data:` lines."""
+        ctype = response.headers.get("content-type", "")
+        if "text/event-stream" in ctype:
+            for line in response.text.splitlines():
+                if line.startswith("data:"):
+                    try:
+                        data = json.loads(line[5:].strip())
+                    except ValueError:
+                        continue
+                    if isinstance(data, dict) and data.get("id") == request_id:
+                        return data
+            return None
+        try:
+            data = response.json()
+        except ValueError:
+            return None
+        if isinstance(data, list):   # a batch answer
+            data = next((d for d in data if isinstance(d, dict) and d.get("id") == request_id), None)
+        return data if isinstance(data, dict) else None
+
     async def _send_request(self, request: MCPRequest) -> Optional[MCPResponse]:
         """Send request and wait for response"""
         future = asyncio.Future()
@@ -130,17 +188,19 @@ class MCPClient:
             await self._ws.send(message)
             
         elif self.connection_type == "http" and self._http_client:
-            response = await self._http_client.post(
-                "/mcp",
-                json=request.to_dict()
-            )
+            self._pending_requests.pop(request.id, None)      # HTTP answers in the response itself
+            response = await self._http_client.post(self._http_url, json=request.to_dict(),
+                                                    headers=self._http_headers())
+            sid = response.headers.get("mcp-session-id")
+            if sid:
+                self._http_session = sid
             if response.status_code == 200:
-                data = response.json()
-                return MCPResponse(
-                    id=data.get("id", request.id),
-                    result=data.get("result"),
-                    error=data.get("error")
-                )
+                data = self._http_answer(response, request.id)
+                if data is None:
+                    logger.error(f"[MCPClient] {self.server_name}: no answer for request {request.id}")
+                    return None
+                return MCPResponse(id=data.get("id", request.id), result=data.get("result"), error=data.get("error"))
+            logger.error(f"[MCPClient] {self.server_name}: HTTP {response.status_code} for {request.method}")
             return None
         
         # Wait for response (with timeout)

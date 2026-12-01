@@ -86,7 +86,7 @@ NODE_TOOLS = (
     # made a report, a file or a page to keep hands it over with a title.
     "create_artifact",
     # custom MCP servers (2026-12-01, owner: "the agent access to create those"): list, call, add (add always asks)
-    "mcp_list_servers", "mcp_call", "mcp_add_server",
+    "mcp_list_servers", "mcp_call", "mcp_add_server", "mcp_search", "mcp_scaffold_server",
 )
 
 # The screen family joins the menu only when the step's goal is about the

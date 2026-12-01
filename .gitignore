@@ -239,3 +239,5 @@ data/mcp_servers.json
 data/mcp_servers.json.tmp
 # integration MCP servers (2026-12-01): npm install output
 integrations/servers/*/node_modules/
+# servers the agent built from the MCP template (2026-12-01): the owner's own
+data/mcp_servers_src/

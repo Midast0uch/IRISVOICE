@@ -294,7 +294,9 @@ ORACLE_HINTS: Dict[str, str] = {
     # custom MCP servers (backend/mcp/custom_servers, 2026-12-01)
     "mcp_list_servers": "List the connected services (Gmail, Discord, custom MCP servers) and the tools each offers",
     "mcp_call": "Use a tool of a connected service (Gmail, Discord, a custom MCP server) - after mcp_list_servers",
-    "mcp_add_server": "Set up a new MCP server program (the user approves first) - when no server offers the tool",
+    "mcp_add_server": "Set up an MCP server found with mcp_search or built (the user approves first)",
+    "mcp_search": "Find an existing MCP server for an app or service (Blender, a game, a website) - before adding one",
+    "mcp_scaffold_server": "Build a new MCP server from the template - only when mcp_search found none that fits",
     # The menu's two control labels (tool_decision._DE_DELEGATE / _DE_NONE).
     # MEASURED 2026-11-03 (replay of 250 recorded d1-2B states): the old
     # line ("Not sure - let the model choose the tool") made DELEGATE the
@@ -1058,7 +1060,8 @@ def register_builtin_tools() -> None:
         ),
         ToolSpec(
             name="mcp_add_server",
-            description=("Set up a NEW MCP server and connect it. stdio: `command` (npx, node, python or a path) "
+            description=("Set up a NEW MCP server and connect it - run mcp_search first (refused otherwise) and use a "
+                         "result's `add_with`, or the `add_with` of mcp_scaffold_server. stdio: `command` (npx, node, python or a path) "
                          "and `args` (for a server you wrote: command python, args the path of its .py file); "
                          "websocket/http: `url`. `env`: plain settings only - the user adds secrets (API keys) in "
                          "Automate > Integrations. The user always approves this first: it starts a program."),
@@ -1072,6 +1075,31 @@ def register_builtin_tools() -> None:
             },
             required=["name"],
             category="system", executor="internal", permission_tier="destructive",
+        ),
+        ToolSpec(
+            name="mcp_search",
+            description=("Search the official MCP registry for a server that connects IRIS to an app or service "
+                         "(Blender, a game, a website, a tool). Each result has what it does, its source, and "
+                         "`add_with` - the ready setup for mcp_add_server - plus the settings and secrets it needs. "
+                         "Always search before mcp_add_server or mcp_scaffold_server (they refuse otherwise)."),
+            parameters={"query": {"type": "string", "description": "The app or service name, e.g. blender"}},
+            required=["query"],
+            category="system", executor="internal", permission_tier="read_only", parallel_safe=True,
+        ),
+        ToolSpec(
+            name="mcp_scaffold_server",
+            description=("Build a NEW MCP server when mcp_search found none that fits: writes a working Python server "
+                         "(standard library only) with one empty function per tool. Then fill in each tool_<name> "
+                         "function with edit_file and add it with mcp_add_server (`add_with` in the answer). "
+                         "`tools`: [{name, description, parameters: {arg: {type, description}}, required: [arg]}]."),
+            parameters={
+                "name": {"type": "string", "description": "Short name: lowercase letters, digits, - or _"},
+                "description": {"type": "string", "description": "What the server connects IRIS to"},
+                "tools": {"type": "array", "description": "The tools: [{name, description, parameters, required}]"},
+                "overwrite": {"type": "boolean", "optional": True, "description": "Replace an existing server file"},
+            },
+            required=["name", "tools"],
+            category="system", executor="internal", permission_tier="side_effect",
         ),
         ToolSpec(
             name="recall_memory",
