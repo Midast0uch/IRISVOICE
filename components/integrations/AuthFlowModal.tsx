@@ -108,13 +108,10 @@ function OAuthFlowContent({ integrationId, config, onClose }: { integrationId: s
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { setIsConnecting(false); setMsg(d.detail || `could not start (${r.status})`); return; }
       setInfo(d); setClientId(''); setSecret('');
-      if (d.auth_url) {
-        setAuthUrl(d.auth_url);
-        try { window.open(d.auth_url, '_blank', 'noopener'); } catch { /* the link below still works */ }
-      }
-      setMsg(d.auth_url
-        ? 'Sign in on the Google page (use the link below if no tab opened). This closes by itself when it is done.'
-        : 'Finish the sign-in in the browser. This closes by itself when it is done.');
+      // the BACKEND opened the page in your normal browser (Google refuses sign-ins inside app browsers)
+      if (d.auth_url) setAuthUrl(d.auth_url);
+      setMsg('Sign in on the page that opened in your browser (Chrome, Edge...). If you do not see it, press the '
+        + 'button below. This closes by itself when it is done.');
     } catch (e) {
       setIsConnecting(false);
       setMsg(e instanceof Error ? e.message : 'could not start');
@@ -179,10 +176,11 @@ function OAuthFlowContent({ integrationId, config, onClose }: { integrationId: s
       </div>
       {msg && <p className="text-[11px] mb-3" style={{ color: isConnecting ? 'rgba(255,255,255,0.65)' : '#f87171' }}>{msg}</p>}
       {authUrl && isConnecting && (
-        <a href={authUrl} target="_blank" rel="noopener noreferrer"
+        <button type="button"
+          onClick={() => { fetch(`/api/integrations/${integrationId}/oauth/open`, { method: 'POST' }).catch(() => {}); }}
           className="mb-4 flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.12] text-white text-[12px] font-medium">
-          <ExternalLink className="w-3.5 h-3.5" /> Open the {provider} sign-in page
-        </a>
+          <ExternalLink className="w-3.5 h-3.5" /> Open the {provider} sign-in page in my browser
+        </button>
       )}
 
       <div className="flex gap-3">

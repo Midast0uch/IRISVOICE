@@ -6,6 +6,8 @@ Integrates with the OS for deep link handling.
 """
 
 import asyncio
+import os
+import sys
 import json
 import logging
 import secrets
@@ -118,6 +120,22 @@ class BaseAuthHandler(ABC):
         pass
 
 
+def open_in_default_browser(url: str) -> bool:
+    """Open a page in the user's NORMAL default browser. Google refuses sign-ins inside embedded app browsers
+    (disallowed_useragent), so an OAuth page must never open in an app webview. Windows: os.startfile (the shell's
+    default-browser association - it works from the detached backend); elsewhere webbrowser. Never raises."""
+    try:
+        if sys.platform == "win32":
+            os.startfile(url)  # noqa: S606 - a fixed https sign-in address built by this module
+        else:
+            webbrowser.open(url)
+        logger.info("Opened the sign-in page in the default browser")
+        return True
+    except Exception as exc:  # noqa: BLE001 - the app shows a button that tries again
+        logger.warning(f"Could not open the default browser: {exc!r}")
+        return False
+
+
 class OAuth2Handler(BaseAuthHandler):
     """
     OAuth2 authentication handler with PKCE support.
@@ -175,7 +193,11 @@ class OAuth2Handler(BaseAuthHandler):
     def _get_oauth_config(self, config: IntegrationConfig) -> Dict[str, Any]:
         """Extract OAuth config from integration config."""
         oauth_config = getattr(config, 'oauth', None) or config.to_dict().get('oauth', {})
-        return oauth_config
+        # the loader gives an OAuthConfig OBJECT (live error 2026-12-01: "'OAuthConfig' object has no attribute
+        # 'get'"): always hand back a dict
+        if oauth_config is not None and not isinstance(oauth_config, dict):
+            oauth_config = oauth_config.to_dict() if hasattr(oauth_config, "to_dict") else vars(oauth_config)
+        return oauth_config or {}
     
     def _get_endpoints(self, provider: str) -> Dict[str, Optional[str]]:
         """Get OAuth endpoints for a provider."""
@@ -249,10 +271,7 @@ class OAuth2Handler(BaseAuthHandler):
             # Open browser (best effort) - and keep the address for the app to show as a link
             self.auth_urls[integration_id] = auth_url
             logger.info(f"Opening browser for OAuth: {provider}")
-            try:
-                webbrowser.open(auth_url)
-            except Exception as exc:  # noqa: BLE001 - the app shows the link anyway
-                logger.warning(f"webbrowser.open failed: {exc!r}")
+            open_in_default_browser(auth_url)
             
             # Wait for callback with timeout
             try:
