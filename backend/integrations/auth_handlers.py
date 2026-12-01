@@ -156,6 +156,9 @@ class OAuth2Handler(BaseAuthHandler):
         super().__init__(credential_store)
         self._pending_states: Dict[str, asyncio.Future] = {}
         self._code_verifiers: Dict[str, str] = {}
+        # the sign-in address of each running flow: the app shows it as a link (2026-12-01: the backend runs
+        # detached, so webbrowser.open below may open nothing the owner can see)
+        self.auth_urls: Dict[str, str] = {}
     
     def _generate_pkce(self) -> Tuple[str, str]:
         """Generate PKCE code verifier and challenge."""
@@ -243,9 +246,13 @@ class OAuth2Handler(BaseAuthHandler):
         self._code_verifiers[state] = code_verifier
         
         try:
-            # Open browser
+            # Open browser (best effort) - and keep the address for the app to show as a link
+            self.auth_urls[integration_id] = auth_url
             logger.info(f"Opening browser for OAuth: {provider}")
-            webbrowser.open(auth_url)
+            try:
+                webbrowser.open(auth_url)
+            except Exception as exc:  # noqa: BLE001 - the app shows the link anyway
+                logger.warning(f"webbrowser.open failed: {exc!r}")
             
             # Wait for callback with timeout
             try:
@@ -292,6 +299,7 @@ class OAuth2Handler(BaseAuthHandler):
             # Cleanup
             self._pending_states.pop(state, None)
             self._code_verifiers.pop(state, None)
+            self.auth_urls.pop(integration_id, None)
     
     async def _exchange_code(
         self,

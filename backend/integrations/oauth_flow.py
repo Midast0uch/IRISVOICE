@@ -145,7 +145,14 @@ async def start(integration_id: str, client_id: str = "", client_secret: str = "
         old.cancel()
     _running[integration_id] = asyncio.get_running_loop().create_task(
         _run(integration_id, config, provider, c["client_id"], c["client_secret"]))
-    return info(integration_id)
+    # the flow builds its sign-in address at once: hand it to the app, which shows it as a link
+    url = None
+    for _ in range(40):
+        await asyncio.sleep(0.05)
+        url = handler().auth_urls.get(integration_id)
+        if url:
+            break
+    return {**info(integration_id), "auth_url": url}
 
 
 async def callback(integration_id: str, url: str) -> bool:
