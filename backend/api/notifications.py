@@ -10,6 +10,11 @@
                                        an outside sender (an MCP server, a bridge, a script) raises an alert. Refused
                                        (403) unless the owner switched that source on; a refused source is listed in
                                        the card so it can be. The alert goes through the triage like any other.
+  GET    /api/notifications/telegram          the bot setup state (never the token)
+  POST   /api/notifications/telegram {token}  check the token with Telegram, store it in the OS keyring
+  GET    /api/notifications/telegram/chats    the chats that wrote to the bot (send /start first) - to find the chat id
+  POST   /api/notifications/telegram/chat {chat_id}   store the chat id
+  DELETE /api/notifications/telegram          forget the token and the chat id
 
 Plain `def` handlers: FastAPI runs them on its worker pool (the store is a small in-process list).
 """
@@ -93,3 +98,59 @@ def incoming(body: IncomingBody):
         raise HTTPException(403, f"source '{src}' is not switched on: allow it in Settings > Customize > Notifications")
     row = notifications.notify(body.kind, body.title, body.message, source=f"mcp:{src}")
     return {"made": row is not None, "id": (row or {}).get("id"), "level": (row or {}).get("level")}
+
+
+# ── The Telegram bot, set up in the app (backend/channels/telegram_notifier: the OS keyring) ─────────────────────
+class TokenBody(BaseModel):
+    token: str
+
+
+class ChatBody(BaseModel):
+    chat_id: str
+
+
+@router.get("/telegram")
+def telegram_state():
+    from backend.channels import telegram_notifier as tn
+
+    return tn.setup_state()
+
+
+@router.post("/telegram")
+def telegram_token(body: TokenBody):
+    from backend.channels import telegram_notifier as tn
+
+    r = tn.save_token(body.token)
+    if not r["ok"]:
+        raise HTTPException(400, r["error"])
+    return {**r, **tn.setup_state()}
+
+
+@router.get("/telegram/chats")
+def telegram_chats():
+    from backend.channels import telegram_notifier as tn
+
+    return tn.recent_chats()
+
+
+@router.post("/telegram/chat")
+def telegram_chat(body: ChatBody):
+    from backend.channels import telegram_notifier as tn
+
+    r = tn.save_chat_id(body.chat_id)
+    if not r["ok"]:
+        raise HTTPException(400, r["error"])
+    # the first time the bot is ready, it becomes a destination for critical alerts (the owner can change or remove it)
+    s = notification_delivery.settings()
+    if not any(d["via"] == "telegram_bot" for d in s["destinations"]):
+        s["destinations"].append({"label": "Telegram bot", "via": "telegram_bot", "min_level": "critical", "on": True})
+        notification_delivery.save(s)
+    return tn.setup_state()
+
+
+@router.delete("/telegram")
+def telegram_forget():
+    from backend.channels import telegram_notifier as tn
+
+    tn.forget()
+    return tn.setup_state()

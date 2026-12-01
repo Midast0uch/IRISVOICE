@@ -43,7 +43,10 @@ SEND_TOOLS: Dict[str, Tuple[str, str]] = {
     "discord_send_message": ("channelId", "chat"),
 }
 
-DEFAULTS: Dict[str, Any] = {"enabled": True, "panel_min": "info", "destinations": [], "incoming": {}}
+# replies_to_telegram: also forward IRIS's spoken replies to the Telegram bot (agent/tools/speak_broadcaster). OFF by
+# default: that path was dormant while no bot was set up, and setting the bot up for ALERTS must not switch it on.
+DEFAULTS: Dict[str, Any] = {"enabled": True, "panel_min": "info", "destinations": [], "incoming": {},
+                            "replies_to_telegram": False}
 
 _lock = threading.Lock()
 _cache: Optional[Dict[str, Any]] = None
@@ -56,6 +59,7 @@ def _clean(raw: Any) -> Dict[str, Any]:
     if not isinstance(raw, dict):
         return s
     s["enabled"] = bool(raw.get("enabled", True))
+    s["replies_to_telegram"] = raw.get("replies_to_telegram") is True
     s["panel_min"] = raw.get("panel_min") if raw.get("panel_min") in RANK else "info"
     dests = []
     for d in (raw.get("destinations") or [])[:MAX_DESTINATIONS]:
@@ -185,7 +189,10 @@ def _send(dest: Dict[str, Any], row: Dict[str, Any]) -> Tuple[bool, str]:
     if dest["via"] == "telegram_bot":
         from backend.channels.telegram_notifier import get_telegram_notifier
 
-        r = get_telegram_notifier().send_message(_text(row))
+        import html
+
+        # the notifier sends with parse_mode HTML: a raw "<" or "&" in an alert makes Telegram refuse the message
+        r = get_telegram_notifier().send_message(html.escape(_text(row), quote=False))
         return bool(r.get("success")), str(r.get("error") or "")
     to_field, shape = SEND_TOOLS[dest["tool"]]
     if not dest.get("to"):

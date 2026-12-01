@@ -58,6 +58,12 @@ class SpeakBroadcaster:
             notifier = get_telegram_notifier()
 
             def _send(text: str) -> bool:
+                # the owner's switch (Settings > Customize > Notifications, off by default): a bot set up for ALERTS
+                # does not also get every spoken reply (2026-12-01)
+                from backend import notification_delivery
+
+                if not notification_delivery.settings().get("replies_to_telegram"):
+                    return False
                 if not notifier.is_configured():
                     return False
                 result = notifier.send_message(text)

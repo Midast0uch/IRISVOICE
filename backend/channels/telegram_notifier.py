@@ -18,6 +18,7 @@ Credential request protocol:
 
 import logging
 import os
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +35,11 @@ class TelegramNotifier:
     """
 
     def __init__(self) -> None:
-        self._token: str = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-        self._chat_id: str = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+        # The owner's setup in the app (Settings > Customize > Notifications) lives in the OS keyring and wins;
+        # the environment variables stay as the fallback (2026-12-01).
+        token, chat_id = saved_credentials()
+        self._token: str = token or os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+        self._chat_id: str = chat_id or os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
     # ── Public API ────────────────────────────────────────────────────────────
 
@@ -161,6 +165,114 @@ class TelegramNotifier:
         except Exception as exc:
             logger.warning(f"[TelegramNotifier] Failed to send message: {exc}")
             return {"success": False, "error": str(exc)}
+
+
+# ── In-app setup (2026-12-01): the bot token and the chat id in the OS keyring, never in a file ─────────────────
+KEYRING_SERVICE = "iris"
+_TOKEN_ACCOUNT = "telegram_bot_token"
+_CHAT_ACCOUNT = "telegram_bot_chat_id"
+_API = "https://api.telegram.org/bot{token}/{method}"
+
+
+def saved_credentials() -> tuple:
+    """(token, chat_id) from the OS keyring; ("", "") when absent or the keyring cannot be read (logged)."""
+    try:
+        import keyring
+
+        return ((keyring.get_password(KEYRING_SERVICE, _TOKEN_ACCOUNT) or "").strip(),
+                (keyring.get_password(KEYRING_SERVICE, _CHAT_ACCOUNT) or "").strip())
+    except Exception as exc:  # noqa: BLE001 - no keyring = the environment fallback
+        logger.warning("[TelegramNotifier] keyring unreadable: %r", exc)
+        return "", ""
+
+
+def _call(token: str, method: str, params: Optional[dict] = None) -> dict:
+    """One Bot API call -> {"ok": bool, "result"?, "error"?}. The token never reaches a log line."""
+    try:
+        import requests as _requests
+
+        r = _requests.get(_API.format(token=token, method=method), params=params or {}, timeout=10)
+        data = r.json() if r.content else {}
+        if r.status_code == 200 and data.get("ok"):
+            return {"ok": True, "result": data.get("result")}
+        return {"ok": False, "error": str(data.get("description") or f"HTTP {r.status_code}")}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": type(exc).__name__}
+
+
+def save_token(token: str) -> dict:
+    """Check the token with getMe, then store it. {"ok", "bot"?: "@name", "error"?}. A rejected token is not stored."""
+    token = str(token or "").strip()
+    if not token or ":" not in token or len(token) > 200:
+        return {"ok": False, "error": "that does not look like a bot token (it has the form 123456:ABC...)"}
+    me = _call(token, "getMe")
+    if not me["ok"]:
+        return {"ok": False, "error": f"Telegram refused the token: {me['error']}"}
+    import keyring
+
+    keyring.set_password(KEYRING_SERVICE, _TOKEN_ACCOUNT, token)
+    logger.info("[TelegramNotifier] bot token stored in the keyring (bot @%s)", (me["result"] or {}).get("username"))
+    return {"ok": True, "bot": "@" + str((me["result"] or {}).get("username") or "")}
+
+
+def save_chat_id(chat_id: str) -> dict:
+    """Store the chat id (a number, or @channel for a public channel)."""
+    cid = str(chat_id or "").strip()
+    if not cid or len(cid) > 64 or not (cid.lstrip("-").isdigit() or cid.startswith("@")):
+        return {"ok": False, "error": "a chat id is a number (use 'find my chat'), or @name for a public channel"}
+    import keyring
+
+    keyring.set_password(KEYRING_SERVICE, _CHAT_ACCOUNT, cid)
+    return {"ok": True}
+
+
+def forget() -> None:
+    """Remove the stored token and chat id (absent is fine)."""
+    import keyring
+
+    for acc in (_TOKEN_ACCOUNT, _CHAT_ACCOUNT):
+        try:
+            keyring.delete_password(KEYRING_SERVICE, acc)
+        except Exception:  # noqa: BLE001 - nothing stored
+            pass
+
+
+def setup_state() -> dict:
+    """What the card shows - never the token: {configured, bot?, chat_id_set, chat_id_hint?, source}."""
+    token, chat = saved_credentials()
+    source = "app" if token else ("env" if os.environ.get("TELEGRAM_BOT_TOKEN") else None)
+    token = token or os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    chat = chat or os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    out = {"configured": bool(token and chat), "token_set": bool(token), "chat_id_set": bool(chat), "source": source}
+    if chat:
+        out["chat_id_hint"] = chat if chat.startswith("@") else f"…{chat[-4:]}"
+    if token:
+        me = _call(token, "getMe")
+        out["bot"] = ("@" + str((me.get("result") or {}).get("username") or "")) if me["ok"] else None
+        if not me["ok"]:
+            out["error"] = f"Telegram refused the stored token: {me['error']}"
+    return out
+
+
+def recent_chats() -> dict:
+    """The private chats and groups that wrote to the bot lately (getUpdates) - how the owner finds their chat id:
+    send /start to the bot, then pick the chat. {"ok", "chats": [{id, name}], "error"?}."""
+    token, _ = saved_credentials()
+    token = token or os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        return {"ok": False, "error": "save the bot token first", "chats": []}
+    r = _call(token, "getUpdates", {"limit": 50, "allowed_updates": '["message"]'})
+    if not r["ok"]:
+        return {"ok": False, "error": r["error"], "chats": []}
+    seen = {}
+    for u in r.get("result") or []:
+        c = ((u.get("message") or u.get("channel_post") or {}).get("chat") or {})
+        if "id" in c:
+            name = c.get("title") or " ".join(x for x in (c.get("first_name"), c.get("last_name")) if x) or ""
+            if c.get("username"):
+                name = f"{name} (@{c['username']})".strip()
+            seen[str(c["id"])] = {"id": str(c["id"]), "name": name or str(c["id"]), "type": c.get("type")}
+    return {"ok": True, "chats": list(seen.values())}
 
 
 def get_telegram_notifier() -> TelegramNotifier:

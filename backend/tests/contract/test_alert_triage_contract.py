@@ -108,3 +108,71 @@ def test_a_level_below_a_destination_minimum_is_not_sent(delivery, monkeypatch):
     delivery.deliver_now({"id": "a", "level": "important", "title": "t"})
     delivery.deliver_now({"id": "b", "level": "critical", "title": "t"})
     assert sent == [("tg", "critical")]
+
+
+# ── the Telegram bot set up in the app (2026-12-01): the token lives in the OS keyring and never comes back out ──
+@pytest.fixture
+def fake_keyring(monkeypatch):
+    import keyring
+
+    store = {}
+    monkeypatch.setattr(keyring, "get_password", lambda svc, acc: store.get((svc, acc)))
+    monkeypatch.setattr(keyring, "set_password", lambda svc, acc, v: store.__setitem__((svc, acc), v))
+    monkeypatch.setattr(keyring, "delete_password", lambda svc, acc: store.pop((svc, acc)))
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    return store
+
+
+TOKEN = "123456:SECRET-test-token"
+
+
+def test_a_refused_token_is_not_stored(fake_keyring, monkeypatch):
+    from backend.channels import telegram_notifier as tn
+
+    monkeypatch.setattr(tn, "_call", lambda token, method, params=None: {"ok": False, "error": "Unauthorized"})
+    assert tn.save_token(TOKEN)["ok"] is False
+    assert fake_keyring == {}
+
+
+def test_the_setup_state_never_carries_the_token(fake_keyring, monkeypatch):
+    from backend.channels import telegram_notifier as tn
+
+    monkeypatch.setattr(tn, "_call", lambda token, method, params=None: {"ok": True, "result": {"username": "iris_bot"}})
+    assert tn.save_token(TOKEN) == {"ok": True, "bot": "@iris_bot"}
+    assert tn.save_chat_id("@midastouchmkt")["ok"] is True          # @name: a public channel form, accepted
+    assert tn.save_chat_id("midastouchmkt")["ok"] is False          # neither a number nor @name
+    assert tn.save_chat_id("987654321")["ok"] is True
+    st = tn.setup_state()
+    assert st["configured"] and st["bot"] == "@iris_bot" and st["chat_id_hint"] == "…4321"
+    assert "SECRET" not in repr(st)
+    n = tn.TelegramNotifier()
+    assert n.is_configured()
+    tn.forget()
+    assert fake_keyring == {} and not tn.setup_state()["configured"]
+
+
+def test_a_telegram_alert_is_html_escaped(delivery, monkeypatch):
+    from backend.channels import telegram_notifier as tn
+
+    sent = []
+    monkeypatch.setattr(tn, "get_telegram_notifier", lambda: SimpleNamespace(send_message=lambda t: sent.append(t) or {"success": True}))
+    ok, _ = delivery._send({"via": "telegram_bot"}, {"level": "critical", "title": "x < y & z", "message": ""})
+    assert ok and sent == ["IRIS - CRITICAL: x &lt; y &amp; z"]
+
+
+def test_setting_up_the_bot_for_alerts_does_not_forward_spoken_replies(delivery, monkeypatch):
+    """speak_broadcaster forwards every spoken reply to Telegram once the bot is configured; that is the owner's
+    separate switch (replies_to_telegram), off by default."""
+    from backend.agent.tools import speak_broadcaster as sb
+    from backend.channels import telegram_notifier as tn
+
+    sent = []
+    monkeypatch.setattr(tn, "get_telegram_notifier", lambda: SimpleNamespace(
+        is_configured=lambda: True, send_message=lambda t: sent.append(t) or {"success": True}))
+    b = sb.SpeakBroadcaster.__new__(sb.SpeakBroadcaster)
+    b._channels = {}
+    b._register_telegram()
+    assert b._channels["telegram"]("hello") is False and sent == []
+    delivery.save({**delivery.settings(), "replies_to_telegram": True})
+    assert b._channels["telegram"]("hello") is True and sent == ["hello"]
