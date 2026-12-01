@@ -40,7 +40,7 @@ iris and did not fit the lens. Everything below lives IN the iris.
 | Sector | one declared consumer; equal width; grouped by purpose (`JOB_ORDER`) | `ORC`, `NSEC`, `aInfo.x` |
 | Fibre colour | the STATE: cyan trusted (it decides), amber trying out (sampled), grey watching, dim measuring-only. From `acts.mode`, never from the bar alone | `uSecState` |
 | Ten rungs | the bar's clauses in the bar's order (`_bar_clauses` ids: rows, classes, minority, auroc, rule, precision, wilson, rows_above, ece, acting); a clause that does not apply is drawn faint and skipped | `aInfo.y` (`ft`) banded into 10; replaces the continuous `uSecProg` fill |
-| Amber rung | the first missing clause — what holds the job back | new uniform `uSecGap[32]` |
+| White rung | the first missing clause — what holds the job back; a pulsing WHITE band (amber already means "trying out"; seen live 2026-11-30) | new uniform `uSecGap[32]` |
 | Outer ticks | 24 hourly bins: length = decisions that hour (log scale), red tip = at least one wrong decision that hour; acted decisions solid, shadow decisions faint | new SVG layer like `liveSvg` |
 | Amber sector outline | READY: every rung lit, switchable, not on — the job can be switched on (section 5) | new |
 | Pupil | live decisions only (unchanged): the ray from the sector, options as arcs | `pupilDecision`, `liveSvg` |

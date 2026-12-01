@@ -102,6 +102,10 @@ export const MEMORY_CSS = String.raw`
 .iris-memory #orcticks .nw{fill:#ffb547;font-size:9px;letter-spacing:.14em;text-anchor:middle;text-transform:uppercase}
 .iris-memory .anno .acts.orcrows a{display:inline-block;margin:1px 0}.iris-memory .anno .acts a.w{color:#ff8a7a}
 .iris-memory .anno .acts.ready{color:#ffb547}
+/* the hour and the decision cards are long: a panel of their own so the iris behind never fights the text (seen live 2026-11-30) */
+.iris-memory .anno .orccard{background:rgba(2,5,9,.9);border:1px solid rgba(127,232,255,.14);border-radius:8px;padding:10px 12px;pointer-events:auto}
+.iris-memory .anno.dock .orccard{background:none;border:0;padding:0}
+.iris-memory .anno .orccard .orcrows{max-height:min(34vh,260px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(127,232,255,.25) transparent}
 .iris-memory #health.on{opacity:1}.iris-memory #health em{font-style:normal;color:var(--ink)}.iris-memory #health .dim{color:var(--faint)}
 .iris-memory .rlabel.sub{font-size:9.5px;letter-spacing:.16em;text-transform:lowercase;color:var(--faint);transition:opacity .3s}
 .iris-memory .rlabel.near{font-size:10px;color:var(--dim);max-width:220px;white-space:nowrap;transition:opacity .3s}
@@ -109,9 +113,9 @@ export const MEMORY_CSS = String.raw`
 .iris-memory .rlabel.lod{font-size:10px;color:var(--dim);letter-spacing:.03em;transition:opacity .3s}
 .iris-memory .rlabel.job{font-size:9px;letter-spacing:.18em;text-transform:lowercase;color:var(--faint);transition:opacity .4s}
 .iris-memory .anno .ladder{margin-top:7px;font-size:9.5px;color:var(--faint)}.iris-memory .anno .ladder i{display:inline-block;width:6px;height:6px;margin-right:4px;border-radius:50%;border:1px solid rgba(212,236,246,.35)}
-.iris-memory .anno .ladder i.on{background:var(--brand);border-color:var(--brand)}.iris-memory .anno .ladder i.gap{background:var(--amber);border-color:var(--amber);box-shadow:0 0 6px var(--amber)}.iris-memory .anno .ladder i.na{opacity:.25}
+.iris-memory .anno .ladder i.on{background:var(--brand);border-color:var(--brand)}.iris-memory .anno .ladder i.gap{background:var(--white);border-color:var(--white);box-shadow:0 0 6px var(--white)}.iris-memory .anno .ladder i.na{opacity:.25}
 .iris-memory .anno .ladder span{margin-left:4px}
-.iris-memory .anno .gapw{color:var(--amber)}   /* the missing step: amber, not the red of a failure */
+.iris-memory .anno .gapw{color:var(--white)}   /* the missing step: white like its rung in the iris (amber means trying out), never the red of a failure */
 .iris-memory .anno svg.curve{display:block;margin-top:8px}.iris-memory .anno svg.curve path{fill:none}.iris-memory .anno svg.curve .diag{stroke:rgba(212,236,246,.15);stroke-dasharray:2 3}
 .iris-memory .anno svg.curve .fit{stroke:var(--brand);stroke-width:1.2}.iris-memory .anno svg.curve .notch{stroke:var(--amber);stroke-width:1.5}
 .iris-memory #orcline{position:absolute;transform:translateX(-50%);text-align:center;font-size:10.5px;line-height:1.7;letter-spacing:.04em;color:var(--dim);pointer-events:none;white-space:nowrap;opacity:0;text-shadow:0 0 8px #020306}

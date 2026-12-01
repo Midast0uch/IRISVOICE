@@ -733,8 +733,10 @@ const skinMat=new THREE.ShaderMaterial({
       float lit=mod(floor(met/pow(2.,rung)),2.);
       float flick=st>.5&&st<1.5?.65+.35*sin(uTime*5.+aRand.w*20.):1.;
       float ring=pul*smoothstep(.16,0.,abs(ft-(1.-pul)));
-      float aI=mix(.022,st>1.5?.3:(st>.5?.2:.12),lit)*flick*(.45+.55*seam)+isGap*.3*seam+ring*.55+(uHoverSec==sec?.14:0.);
-      ic=mix(ic,vec3(1.,.7,.28),isGap);
+      // the first missing rung is a PULSING WHITE band: amber already means "trying out" for a whole sector, so an amber
+      // gap vanished inside an amber sector (seen live 2026-11-30, browser_next / click_safety)
+      float aI=mix(.022,st>1.5?.3:(st>.5?.2:.12),lit)*flick*(.45+.55*seam)+isGap*(.3+.16*sin(uTime*3.))*seam+ring*.55+(uHoverSec==sec?.14:0.);
+      ic=mix(ic,vec3(1.),isGap);
       ic=mix(ic,vec3(1.),ring*.6);
       // ── spores
       vec3 cc=mix(vec3(.6,.75,.88),uBrand,.3); float aC=.12;
@@ -3723,20 +3725,22 @@ function drawTicks(show){
   if(key===tickKey)return;tickKey=key;
   let maxN=1;for(const o of ORC)for(const b of (o.recent?.hours||[]))if(b&&b.n>maxN)maxN=b.n;
   const lg=Math.log1p(maxN),r0=R*1.13;let h='';
+  // a hit line as wide as the gap between two ticks on screen: wider, and a click opened the NEIGHBOUR's hour (seen live)
+  const a0=tickAt(0,0,r0),a1=tickAt(0,1,r0),hitW=Math.max(2,Math.min(9,Math.hypot(a1.x-a0.x,a1.y-a0.y)*.9)).toFixed(1);
   ORC.forEach((o,sec)=>{const hours=o.recent?.hours||[];
     for(let k=0;k<hours.length&&k<24;k++){const b=hours[k];if(!b||!b.n)continue;
       const len=R*(.03+.17*Math.log1p(b.n)/lg),p0=tickAt(sec,k,r0),p1=tickAt(sec,k,r0+len);
       const scored=b.acted||b.right||b.wrong||b.unlabelled;
       h+=`<line x1="${p0.x.toFixed(1)}" y1="${p0.y.toFixed(1)}" x2="${p1.x.toFixed(1)}" y2="${p1.y.toFixed(1)}" class="${scored?'tk':'tk sh'}"/>`;
       if(b.wrong){const pw=tickAt(sec,k,r0+len*.68);h+=`<line x1="${pw.x.toFixed(1)}" y1="${pw.y.toFixed(1)}" x2="${p1.x.toFixed(1)}" y2="${p1.y.toFixed(1)}" class="tk bad"/>`}
-      const q=tickAt(sec,k,r0+R*.24);h+=`<line x1="${p0.x.toFixed(1)}" y1="${p0.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}" class="hit" data-sec="${sec}" data-h="${k}"/>`}
+      const q=tickAt(sec,k,r0+R*.24);h+=`<line x1="${p0.x.toFixed(1)}" y1="${p0.y.toFixed(1)}" x2="${q.x.toFixed(1)}" y2="${q.y.toFixed(1)}" class="hit" style="stroke-width:${hitW}px" data-sec="${sec}" data-h="${k}"/>`}
     if(o.new_since){const p=tickAt(sec,11.5,R*1.46);h+=`<text x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" class="nw">new</text>`}});
   tickSvg.innerHTML=h}
 function tickCard(sec,k){const o=ORC[sec],b=(o.recent?.hours||[])[k]||{};
   return `<div class="k">${esc(oracleWord(o.consumer))} · ${esc(hourWord(k))}</div><div class="t">${fmt(b.n||0)} decision${b.n===1?'':'s'}</div>
     <div class="m">${b.acted?`<em>${fmt(b.acted)}</em> acted · `:''}${fmt(b.right||0)} right · ${b.wrong?`<span class="w">${fmt(b.wrong)} wrong</span>`:'0 wrong'}${b.unlabelled?` · ${fmt(b.unlabelled)} not labelled yet`:''}${b.shadow?`<br>${fmt(b.shadow)} beside the incumbent, in shadow (agreement, not right or wrong)`:''}</div>
     ${opts.oracleDecisions?'<span class="go">click · the decisions of that hour</span>':''}`}
-tickSvg.addEventListener('mouseover',e=>{const t=e.target.closest('.hit');if(!t)return;const sec=+t.dataset.sec,k=+t.dataset.h;
+tickSvg.addEventListener('mouseover',e=>{const t=e.target.closest('.hit');if(!t||orc.level==='hour'||orc.level==='decision')return;const sec=+t.dataset.sec,k=+t.dataset.h;
   setAnno('hover','tick'+sec+'-'+k,()=>tickAt(sec,k,R*1.2),tickCard(sec,k))});
 tickSvg.addEventListener('mouseout',e=>{if(e.target.closest('.hit'))lingerClear('hover')});
 tickSvg.addEventListener('click',e=>{const t=e.target.closest('.hit');if(!t)return;e.stopPropagation();openHour(+t.dataset.sec,+t.dataset.h)});
@@ -3751,17 +3755,17 @@ function needWord(r){const ref=r.reference;if(ref==null)return '';
   if(typeof ref==='boolean')return r.label===false?'it did not work':'it worked';
   return `${r.outside?'needed':'the incumbent chose'}: ${esc(String(ref).replace(/_/g,' '))}`}
 function hourHTML(){const o=ORC[orc.sec];
-  return `<div class="k">${esc(oracleWord(o.consumer))} · ${esc(hourWord(orc.h))}</div><div class="t">${orc.rows.length?`${fmt(orc.rows.length)} decision${orc.rows.length===1?'':'s'}${orc.rows.length>=20?' (the newest 20)':''}`:esc(orc.msg)}</div>
+  return `<div class="orccard"><div class="k">${esc(oracleWord(o.consumer))} · ${esc(hourWord(orc.h))}</div><div class="t">${orc.rows.length?`${fmt(orc.rows.length)} decision${orc.rows.length===1?'':'s'}${orc.rows.length>=20?' (the newest 20)':''}`:esc(orc.msg)}</div>
     <div class="acts orcrows">${orc.rows.map((r,i)=>`<a data-orcdec="${i}"${r.label===false&&r.outside?' class="w"':''}>${esc(String(r.chosen).replace(/_/g,' '))} · ${Math.round((+r.confidence||0)*100)}% · ${verdictWord(r)}${r.user_label?` · you: ${r.user_label}`:''}</a>`).join('<br>')}</div>
-    <div class="acts"><a data-orcback="sector">‹ the job</a></div>`}
+    <div class="acts"><a data-orcback="sector">‹ the job</a></div></div>`}
 function decisionHTML(){const o=ORC[orc.sec],r=orc.rows[orc.i];
   const turn=r.session&&r.turn?`<span class="go" data-orcturn="${esc(r.session)}:${esc(r.turn)}">→ open its turn</span>`:'';
   const lab=!opts.oracleLabel?'':r.user_label?`<div class="acts">you said: <span class="u">${esc(r.user_label)}</span>${r._undo&&r._undo>nowS()?` · <a data-orcundo>undo (${Math.max(1,Math.ceil((r._undo-nowS())/60))} min)</a>`:''}</div>`
     :`<div class="acts">was it right? <a data-orclabel="right">right</a> · <a data-orclabel="wrong">wrong</a></div>`;
   const at=ts=>{const t=Date.parse(String(ts||'').replace(' ','T')+'Z');return isNaN(t)?String(ts||'').slice(11,16):hm(t/1000)};   // the ledger's UTC text, shown in local time like the hour
-  return `<div class="k">${esc(oracleWord(o.consumer))} · ${esc(at(r.at))}</div><div class="t">${esc(String(r.chosen).replace(/_/g,' '))}</div>
+  return `<div class="orccard"><div class="k">${esc(oracleWord(o.consumer))} · ${esc(at(r.at))}</div><div class="t">${esc(String(r.chosen).replace(/_/g,' '))}</div>
     <div class="m">${needWord(r)}${needWord(r)?' · ':''}${Math.round((+r.confidence||0)*100)}% sure · ${verdictWord(r)}<br>${esc(r.route||'no route')} · ${esc(r.stamp||'no stamp')}</div>
-    ${orc.msg?`<div class="m"><span class="w">${esc(orc.msg)}</span></div>`:''}${lab}${turn}<div class="acts"><a data-orcback="hour">‹ the hour</a></div>`}
+    ${orc.msg?`<div class="m"><span class="w">${esc(orc.msg)}</span></div>`:''}${lab}${turn}<div class="acts"><a data-orcback="hour">‹ the hour</a></div></div>`}
 function replay(r){const sec=orc.sec,conf=Math.max(0,Math.min(1,+r.confidence||0));
   state.secPulse[sec]=1;state.pupilT=.75+conf*.6;
   state.lastDecision={o:ORC[sec],sec,conf,acted:!!(r.route&&r.route!=='shadow'),chosen:r.chosen,options:Array.isArray(r.options)?r.options:[],t:clock.elapsedTime};
@@ -3769,7 +3773,9 @@ function replay(r){const sec=orc.sec,conf=Math.max(0,Math.min(1,+r.confidence||0
 function renderOrc(){const sec=orc.sec;if(sec<0)return;
   const anchor=orc.level==='sector'||orc.h<0?()=>secAnchor(sec):()=>tickAt(sec,orc.h,R*1.2);
   const html=orc.level==='decision'?decisionHTML():orc.level==='hour'?hourHTML():oracleCard(ORC[sec],true);
-  if(slots.focus)slots.focus.key=null;setAnno('focus','orc'+orc.level+sec+'-'+orc.h+'-'+orc.i,anchor,html,{hot:true})}
+  // the hour and the decision DOCK on the right (the app's panel for long cards): next to the tick they covered the pupil,
+  // and the pupil is where the replay draws (seen live 2026-11-30)
+  if(slots.focus)slots.focus.key=null;setAnno('focus','orc'+orc.level+sec+'-'+orc.h+'-'+orc.i,anchor,html,{hot:true,dock:orc.level==='hour'||orc.level==='decision'})}
 function orcSwitch(on,el){const o=ORC[orc.sec];if(!o||!opts.oracleSwitch)return;el.textContent='working…';
   opts.oracleSwitch(o.consumer,on).then(row=>{Object.assign(o,row);setSecUniforms();orc.msg='';renderOrc()})
     .catch(err=>{orc.msg=err?.message||'the switch did not take';renderOrc()})}
