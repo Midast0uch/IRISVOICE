@@ -327,6 +327,11 @@ def _ws_send(msg: dict) -> bool:
     return True
 
 
+def ws_broadcast(msg: dict) -> bool:
+    """The public name of the one any-thread WebSocket sender (backend/notifications.py uses it too)."""
+    return _ws_send(msg)
+
+
 def _log_send_error(fut: "asyncio.Future") -> None:
     try:
         exc = fut.exception()

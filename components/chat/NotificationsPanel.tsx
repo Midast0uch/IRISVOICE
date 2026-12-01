@@ -4,6 +4,13 @@ import React from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { AlertTriangle, Shield, AlertCircle, Loader, CheckCircle, Info } from 'lucide-react'
 import type { Notification } from "@/components/chat-view"
+import { clearAll } from "@/lib/notifications/store"
+
+/** A row's deep link: "memory:<ref>" opens the memory surface there (the app's open_memory card action). */
+const openLink = (link?: string) => {
+  if (!link || typeof window === "undefined") return
+  if (link.startsWith("memory:")) window.dispatchEvent(new CustomEvent("iris:card_action", { detail: { action: "open_memory", focus: link.slice(7) } }))
+}
 
 // Helper functions for notification styling
 const getNotificationColor = (type: string, glowColor: string): string => {
@@ -33,7 +40,6 @@ export interface NotificationsPanelProps {
   showNotifications: boolean
   glowColor: string
   notifications: Notification[]
-  setNotifications: React.Dispatch<React.SetStateAction<Notification[]>>
   unreadCount: number
   handlePermissionGrant: (notificationId: string) => void
   handlePermissionDeny: (notificationId: string) => void
@@ -43,7 +49,6 @@ export function NotificationsPanel({
   showNotifications,
   glowColor,
   notifications,
-  setNotifications,
   unreadCount,
   handlePermissionGrant,
   handlePermissionDeny,
@@ -81,7 +86,7 @@ export function NotificationsPanel({
                 </span>
                 {notifications.length > 0 && (
                   <button
-                    onClick={() => setNotifications([])}
+                    onClick={clearAll}
                     className="text-[9px] px-2 py-1 rounded transition-colors text-white/40 hover:text-white/70 hover:bg-white/5"
                   >
                     Clear all
@@ -99,7 +104,10 @@ export function NotificationsPanel({
                     key={notif.id}
                     initial={{ x: unreadCount > 0 && !notif.read ? -10 : 0, opacity: 0 }}
                     animate={{ x: 0, opacity: 1 }}
-                    className="p-2.5 rounded-lg transition-all duration-150 group relative overflow-hidden"
+                    className={`p-2.5 rounded-lg transition-all duration-150 group relative overflow-hidden${notif.link ? ' cursor-pointer hover:brightness-125' : ''}`}
+                    onClick={notif.link ? () => openLink(notif.link) : undefined}
+                    role={notif.link ? 'button' : undefined}
+                    title={notif.link ? 'Open' : undefined}
                     style={{
                       backgroundColor: !notif.read ? `${glowColor}08` : 'rgba(255,255,255,0.03)',
                       borderLeft: `2px solid ${getNotificationColor(notif.type, glowColor)}`

@@ -1691,6 +1691,17 @@ export function useIRISWebSocket(
         break
       }
 
+      // ── App notifications (backend/notifications.py) → lib/notifications/store ──
+      // "notification:new" carries a stored row; the older "notification" frame carries
+      // {text} only (the audio tests) and becomes a local row. Both were dropped before 2026-11-30.
+      case "notification:new":
+      case "notification": {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('iris:notification', { detail: payload }))
+        }
+        break
+      }
+
       // ── Tab system ────────────────────────────────────────────────────────
       // open_tab / close_tab are forwarded as CustomEvents so DashboardWing
       // can receive them without threading state through NavigationContext.

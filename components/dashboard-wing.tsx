@@ -1,9 +1,11 @@
 "use client"
 
-import React, { useState, useEffect, useRef } from "react"
+import React, { useState, useEffect, useRef, useMemo } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { X, Bell, MessageSquare, AlertTriangle, Shield, Loader, CheckCircle, Info, AlertCircle, LayoutDashboard, Activity, FileText, Store, Globe, RotateCcw, ArrowLeft, ArrowRight as ArrowRightIcon, Home, ExternalLink, History } from 'lucide-react'
+import { X, MessageSquare, LayoutDashboard, Activity, FileText, Store, Globe, RotateCcw, ArrowLeft, ArrowRight as ArrowRightIcon, Home, ExternalLink, History } from 'lucide-react'
 import { DarkGlassDashboard } from "./dark-glass-dashboard"
+import { NotificationsPanel } from "@/components/chat/NotificationsPanel"
+import { useNotifications, markAllRead as markAllNotificationsRead, remove as removeNotification } from "@/lib/notifications/store"
 import { useNavigation } from "@/contexts/NavigationContext"
 import { useBrandColor } from "@/contexts/BrandColorContext"
 import { SendMessageFunction } from "@/hooks/useIRISWebSocket"
@@ -20,41 +22,6 @@ import {
   TILT_DEG,
   type SpotlightStr,
 } from "@/lib/orbWingGeometry"
-
-// Notification types for the universal notification system
-interface Notification {
-  id: string;
-  type: 'alert' | 'permission' | 'error' | 'task' | 'completion';
-  title: string;
-  message: string;
-  timestamp: Date;
-  read: boolean;
-  progress?: number;
-}
-
-// Helper functions for notification styling
-const getNotificationColor = (type: string, glowColor: string): string => {
-  switch (type) {
-    case 'alert': return '#fbbf24'; // amber
-    case 'permission': return '#3b82f6'; // blue
-    case 'error': return '#ef4444'; // red
-    case 'task': return '#a855f7'; // purple
-    case 'completion': return '#22c55e'; // green
-    default: return glowColor;
-  }
-};
-
-const getNotificationIcon = (type: string, glowColor: string) => {
-  const iconProps = { size: 10, style: { color: getNotificationColor(type, glowColor) } };
-  switch (type) {
-    case 'alert': return <AlertTriangle {...iconProps} />;
-    case 'permission': return <Shield {...iconProps} />;
-    case 'error': return <AlertCircle {...iconProps} />;
-    case 'task': return <Loader {...iconProps} className="animate-spin" />;
-    case 'completion': return <CheckCircle {...iconProps} />;
-    default: return <Info {...iconProps} />;
-  }
-};
 
 interface DashboardWingProps {
   isOpen: boolean
@@ -101,10 +68,10 @@ export function DashboardWing({
   const { getThemeConfig } = useBrandColor()
   const { isDeveloper } = useLauncherMode()
 
-  // Notification system state (mirrors ChatWing)
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+  // Notification system state: the app's one list (lib/notifications/store), shared with the chat view
+  const notifications = useNotifications();
   const [showNotifications, setShowNotifications] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const unreadCount = useMemo(() => notifications.filter(n => !n.read).length, [notifications]);
 
   // Crawler (web search) live progress is owned by DarkGlassDashboard and
   // rendered as a pill in the CENTRE of its header. It used to live here as a
@@ -219,17 +186,10 @@ export function DashboardWing({
     return () => window.removeEventListener("keydown", handleEscape);
   }, [isOpen, showNotifications, onClose]);
 
-  // Calculate unread count when notifications change
-  useEffect(() => {
-    setUnreadCount(notifications.filter(n => !n.read).length);
-  }, [notifications]);
-
   // Mark all as read when notification panel opens
   useEffect(() => {
-    if (showNotifications) {
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-    }
-  }, [showNotifications]);
+    if (showNotifications) markAllNotificationsRead();
+  }, [showNotifications, notifications]);
 
   // Permission response handlers
   const handlePermissionGrant = (notificationId: string) => {
@@ -237,7 +197,7 @@ export function DashboardWing({
       notification_id: notificationId, 
       action: 'grant' 
     });
-    setNotifications(prev => prev.filter(n => n.id !== notificationId));
+    removeNotification(notificationId);
   };
 
   const handlePermissionDeny = (notificationId: string) => {
@@ -245,7 +205,7 @@ export function DashboardWing({
       notification_id: notificationId, 
       action: 'deny' 
     });
-    setNotifications(prev => prev.filter(n => n.id !== notificationId));
+    removeNotification(notificationId);
   };
 
   return (
@@ -340,13 +300,22 @@ export function DashboardWing({
                   </span>
                 </div>
               )}
+              {/* the bell in the dashboard's menu opens the same panel the chat view shows (it opened nothing before 2026-11-30) */}
+              <NotificationsPanel
+                showNotifications={showNotifications}
+                glowColor={glowColor}
+                notifications={notifications}
+                unreadCount={unreadCount}
+                handlePermissionGrant={handlePermissionGrant}
+                handlePermissionDeny={handlePermissionDeny}
+              />
               <div className="flex-1 overflow-hidden">
                 <DarkGlassDashboard
                   fieldValues={fieldValues}
                   updateField={updateField}
                   onClose={onClose}
                   unreadCount={unreadCount}
-                  onNotificationsClick={() => setShowNotifications(true)}
+                  onNotificationsClick={() => setShowNotifications(v => !v)}
                   isNotificationsOpen={showNotifications}
                   isChatOpen={isChatOpen}
                   spotlightState={spotlightState}

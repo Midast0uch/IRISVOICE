@@ -1498,6 +1498,8 @@ from backend.api.frontend_logs import router as frontend_logs_router
 from backend.api.eval_verdict import router as eval_verdict_router
 # Read-only Memory surface API (/api/memory/*): overview, claims, threads, strand, turn, oracle.
 from backend.api.memory import router as memory_surface_router
+# The notification panel's rows (/api/notifications; backend/notifications.py).
+from backend.api.notifications import router as notifications_router
 
 app.include_router(status_snapshot_router)
 app.include_router(chat_router)
@@ -1508,6 +1510,7 @@ app.include_router(browser_surface_router)
 app.include_router(frontend_logs_router)
 app.include_router(eval_verdict_router)
 app.include_router(memory_surface_router)
+app.include_router(notifications_router)
 
 
 # ── Idle tracker middleware ────────────────────────────────────────────────

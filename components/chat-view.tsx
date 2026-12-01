@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from "react"
+import { useNotifications, addLocal as addLocalNotification, markAllRead as markAllNotificationsRead, remove as removeNotification, type AppNotification } from "@/lib/notifications/store"
 import { takeChatTurn } from "@/lib/memory/api"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, Copy, Download, Share, FileText, Mail, Video, Image, File, Archive } from 'lucide-react';
@@ -68,16 +69,8 @@ import { useManualDragWindow } from "@/hooks/useManualDragWindow"
 import { useTaskProgress } from "@/hooks/useTaskProgress";
 import type { ConversationChip, Suggestion } from "@/types/iris";
 
-// Notification types for the universal notification system
-export interface Notification {
-  id: string;
-  type: 'alert' | 'permission' | 'error' | 'task' | 'completion';
-  title: string;
-  message: string;
-  timestamp: Date;
-  read: boolean;
-  progress?: number;
-}
+// Notification types for the universal notification system: ONE list for the app (lib/notifications/store)
+export type Notification = AppNotification
 
 // Content type definitions for smart message handling
 /**
@@ -554,10 +547,10 @@ export function ChatWing({
   const chatOuterRef = useRef<HTMLDivElement>(null)
   const { voiceState, isChatTyping, setCurrentConversationId, clearChat, activeTheme, fieldErrors, audioLevel } = useNavigation();
   
-  // Notification system state
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+  // Notification system state: the app's one list (backend rows + local notices), shared with the dashboard
+  const notifications = useNotifications();
   const [showNotifications, setShowNotifications] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const unreadCount = useMemo(() => notifications.filter(n => !n.read).length, [notifications]);
 
   // Permission request state — each request_id mapped to its card state
   interface PendingPermission {
@@ -1127,11 +1120,6 @@ export function ChatWing({
     setTimeout(() => el.classList.remove('chip-highlight'), 2000)
   }, [])
 
-  // Calculate unread count when notifications change
-  useEffect(() => {
-    setUnreadCount(notifications.filter(n => !n.read).length);
-  }, [notifications]);
-
   // cli-workspace-unification T9 (REQ-5 AC3): deep-link from a Kanban card
   // to its conversation thread. Fired by openAgentThread() in the Workspace
   // Hub; switches only when the conversation exists locally.
@@ -1148,10 +1136,8 @@ export function ChatWing({
 
   // Mark all as read when notification panel opens
   useEffect(() => {
-    if (showNotifications) {
-      setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-    }
-  }, [showNotifications]);
+    if (showNotifications) markAllNotificationsRead();
+  }, [showNotifications, notifications]);
 
   // Auto-focus input when chat becomes open
   useEffect(() => {
@@ -2719,16 +2705,8 @@ ${message.text}`;
   const handleShareMessage = useCallback(async (message: Message) => {
     try {
       await navigator.clipboard.writeText(message.text);
-      // Show notification
-      const notif: Notification = {
-        id: newMessageId(),
-        type: 'completion',
-        title: 'Copied to clipboard',
-        message: 'Message content has been copied',
-        timestamp: new Date(),
-        read: false
-      };
-      setNotifications(prev => [notif, ...prev]);
+      // Show notification (local: never stored)
+      addLocalNotification({ type: 'completion', title: 'Copied to clipboard', message: 'Message content has been copied' });
     } catch (err) {
       console.error('Failed to share:', err);
     }
@@ -2829,16 +2807,8 @@ ${message.text}`;
       reader.readAsText(file);
     }
     
-    // Show notification
-    const notif: Notification = {
-      id: newMessageId(),
-      type: 'completion',
-      title: 'File ready',
-      message: `${file.name} loaded. Press Enter to send.`,
-      timestamp: new Date(),
-      read: false
-    };
-    setNotifications(prev => [notif, ...prev]);
+    // Show notification (local: never stored)
+    addLocalNotification({ type: 'completion', title: 'File ready', message: `${file.name} loaded. Press Enter to send.` });
   }, []);
 
   const handleFileInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2962,7 +2932,7 @@ ${message.text}`;
       notification_id: notificationId, 
       action: 'grant' 
     });
-    setNotifications(prev => prev.filter(n => n.id !== notificationId));
+    removeNotification(notificationId);
   };
 
   const handlePermissionDeny = (notificationId: string) => {
@@ -2970,7 +2940,7 @@ ${message.text}`;
       notification_id: notificationId, 
       action: 'deny' 
     });
-    setNotifications(prev => prev.filter(n => n.id !== notificationId));
+    removeNotification(notificationId);
   };
 
   // Global error state (derived from voiceState)
@@ -3202,7 +3172,6 @@ ${message.text}`;
               showNotifications={showNotifications}
               glowColor={glowColor}
               notifications={notifications}
-              setNotifications={setNotifications}
               unreadCount={unreadCount}
               handlePermissionGrant={handlePermissionGrant}
               handlePermissionDeny={handlePermissionDeny}
