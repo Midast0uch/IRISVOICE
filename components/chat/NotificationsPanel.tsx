@@ -6,10 +6,15 @@ import { AlertTriangle, Shield, AlertCircle, Loader, CheckCircle, Info } from 'l
 import type { Notification } from "@/components/chat-view"
 import { clearAll } from "@/lib/notifications/store"
 
-/** A row's deep link: "memory:<ref>" opens the memory surface there (the app's open_memory card action). */
+/** A row's deep link: "memory:<ref>" opens the memory surface there (the app's open_memory card action); "chat:<conv>:<turn>" opens a conversation. */
 const openLink = (link?: string) => {
   if (!link || typeof window === "undefined") return
   if (link.startsWith("memory:")) window.dispatchEvent(new CustomEvent("iris:card_action", { detail: { action: "open_memory", focus: link.slice(7) } }))
+  // "chat:<conversation>:<turn>" (a failed or long turn, backend/agent/turn_protocol.py) opens that conversation
+  else if (link.startsWith("chat:")) {
+    const [conversationId, turnId] = link.slice(5).split(":")
+    if (conversationId) window.dispatchEvent(new CustomEvent("iris:open_conversation", { detail: { conversationId, conversation_id: conversationId, turnId: turnId || undefined } }))
+  }
 }
 
 // Helper functions for notification styling

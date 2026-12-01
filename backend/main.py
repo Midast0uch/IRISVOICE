@@ -1117,6 +1117,14 @@ async def lifespan(app: FastAPI):
         except Exception as _mw_err:  # noqa: BLE001 - a warm-up never fails startup
             logger.warning(f"  - [WARM] memory snapshot warm-up not started: {_mw_err}")
 
+        # The last run crashed -> one "error" notification (logs/crash_traceback.log tail; never fails start).
+        try:
+            from backend import notifications as _notif
+
+            _notif.notify_last_crash()
+        except Exception as _nc_err:  # noqa: BLE001
+            logger.warning(f"  - [WARM] crash notification check failed: {_nc_err}")
+
         # Oracle notifications: a new job or a job ready to decide becomes a notification (owner, 2026-11-30).
         # One daemon thread, every 10 min, never while a turn runs; IRIS_ORACLE_WATCH=0 turns it off.
         try:

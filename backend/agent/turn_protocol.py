@@ -132,6 +132,31 @@ def _clip(value: Any, limit: int) -> str:
     return text if len(text) <= limit else text[:limit]
 
 
+# A user turn that ran at least this long tells the notification panel it is done: the user has most
+# likely looked away by then (owner, 2026-12-01: alerts beyond the Oracle).
+LONG_TURN_S = 60.0
+
+
+def _notify_turn_end(em: "TurnEmitter", status: str, error: Optional[str]) -> None:
+    """A failed turn -> an "error" row; a long ok turn -> a "completion" row; a cancel -> nothing (the
+    user did it). The row links back to the turn ("chat:<conversation>:<turn>"). Never raises."""
+    try:
+        took = time.monotonic() - em._t0
+        what = " ".join((em.prompt or "").split())[:90] or "your request"
+        if status == STATUS_ERROR:
+            kind, title, msg = "error", "A request failed", f"{what} - {_clip(error or 'no reason given', 300)}"
+        elif status == STATUS_OK and took >= LONG_TURN_S:
+            kind, title, msg = "completion", f"Done after {took / 60:.1f} min", what
+        else:
+            return
+        from backend import notifications  # noqa: PLC0415 - lazy: the protocol module stays light
+
+        notifications.notify(kind, title, msg, link=f"chat:{em.conversation_id}:{em.turn_id}",
+                             key=f"turn:{em.turn_id}")
+    except Exception as exc:  # noqa: BLE001 - a notification never breaks the turn
+        logger.warning("[Turn %s] end notification failed: %r", em.turn_id, exc)
+
+
 class TurnEmitter:
     """Numbers the parts of one turn and guarantees exactly one ``turn.end``.
 
@@ -154,8 +179,14 @@ class TurnEmitter:
         mode: str = "personal",
         prompt: str = "",
         client_ref: Optional[str] = None,
+        notify_end: bool = False,
     ) -> None:
         self._send = send
+        # The gateway's user turns set this: a failed turn, or a turn that ran >= LONG_TURN_S, becomes an
+        # app notification at its end (_notify_turn_end). Off by default, so a test emitter never writes
+        # the real notification store.
+        self._notify_end = bool(notify_end)
+        self._t0 = time.monotonic()
         self.turn_id = str(turn_id)
         self.conversation_id = str(conversation_id)
         self.strand_id = str(strand_id or conversation_id)
@@ -305,6 +336,8 @@ class TurnEmitter:
             payload["error"] = _clip(error, 2_000)
         self._deliver({"type": TURN_END, "payload": payload})
         _unregister(self)
+        if self._notify_end:
+            _notify_turn_end(self, status, error)
         return True
 
     # ── guard: the turn ends exactly once, whatever happens ───────────────

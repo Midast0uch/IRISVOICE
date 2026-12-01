@@ -3396,6 +3396,7 @@ class IRISGateway:
                 conversation_id=conversation_id or session_id,
                 mode="personal",
                 prompt=transcript,
+                notify_end=True,
             )
             _turn.start()
 
@@ -6099,6 +6100,7 @@ class IRISGateway:
                 mode=payload.get("mode") or "personal",
                 prompt=text,
                 client_ref=payload.get("client_ref"),
+                notify_end=True,
             )
             _turn.start()
 
@@ -12040,6 +12042,7 @@ class IRISGateway:
         _turn = TurnEmitter(
             _turn_send, turn_id=get_turn_id(), conversation_id=_conv,
             mode="developer", prompt=str(payload.get("query") or "")[:2000],
+            notify_end=True,
         )
         try:
             with _turn:

@@ -158,3 +158,36 @@ def clear() -> int:
         rows.clear()
         _persist_locked()
         return n
+
+
+CRASH_LOG = Path(__file__).resolve().parents[1] / "logs" / "crash_traceback.log"
+_CRASH_MARKS = ("Windows fatal exception", "Fatal Python error")
+
+
+def notify_last_crash(log_path: Path = CRASH_LOG, tail_bytes: int = 262_144) -> Optional[Dict[str, Any]]:
+    """At start: did the LAST run crash? start-backend.py appends "=== backend start <ts> pid <n> ===" per
+    start and faulthandler appends a fatal dump under it. The block before this process's header (or the
+    last block when this process wrote none, e.g. a bare uvicorn start) holding a fatal mark = a crash ->
+    one "error" row, keyed by that block's header, so a restart never repeats it. Reads only the tail."""
+    try:
+        if not log_path.exists():
+            return None
+        with open(log_path, "rb") as fh:
+            fh.seek(max(0, log_path.stat().st_size - tail_bytes))
+            text = fh.read().decode("utf-8", errors="replace")
+        blocks = text.split("=== backend start ")[1:]          # each: "<date> <time> pid <n> ===\n<dump>"
+        if blocks and (blocks[-1].splitlines() or [""])[0].rstrip().endswith(f" pid {os.getpid()} ==="):
+            blocks = blocks[:-1]                                   # this process's own header: look one back
+        if not blocks:
+            return None
+        block = "=== backend start " + blocks[-1]
+        if not any(m in block for m in _CRASH_MARKS):
+            return None
+        header = block.splitlines()[0].strip("= ").strip()        # "backend start <date> <time> pid <n>"
+        mark = next(ln.strip() for ln in block.splitlines() if any(m in ln for m in _CRASH_MARKS))
+        return notify("error", "IRIS stopped unexpectedly",
+                      f"The run from {header.replace('backend start ', '')} crashed: {mark[:120]}. "
+                      f"Details: logs/crash_traceback.log", key=f"crash:{header}")
+    except Exception as exc:  # noqa: BLE001 - a crash check never fails startup
+        logger.warning("[notifications] crash check failed: %r", exc)
+        return None
