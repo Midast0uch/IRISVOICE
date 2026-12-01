@@ -485,6 +485,19 @@ CONSUMER_DECLARATIONS: Dict[str, ConsumerDeclaration] = {
     # RETIRED 2026-11-30 (owner) - see ORACLE_JOBS.
 }
 
+# The words the Oracle tab shows for each consumer (design 2026-11-30 section 5b): the tab keeps no list of its own,
+# so a new consumer declared above needs its word here only (without one, the tab shows its id).
+CONSUMER_WORDS: Dict[str, str] = {
+    "tool_choice": "picking the next tool",
+    "route_v2": "choosing to answer or to plan",
+    "browser_next": "choosing where to click next",
+    "click_safety": "knowing if a click is safe",
+    "web_intent": "knowing when to search the web",
+    "user_feedback": "reading what you meant",
+    "tool_approval": "knowing if a tool is safe to run unasked",
+    "call_closing": "knowing a call was the last one",
+}
+
 
 def _declaration(consumer_id: str) -> Optional[ConsumerDeclaration]:
     """The declaration for *consumer_id*, or None: an undeclared consumer never
@@ -1074,8 +1087,25 @@ def _owner_allow_list() -> frozenset:
     reference is a free deterministic rule, so enforcing it would swap a 0 ms
     rule for a 300 ms model that disagrees 10% of the time).
     """
+    return _env_allow_list() | _file_allow_list()
+
+
+def _env_allow_list() -> frozenset:
+    """The owner's switch in .env (IRIS_DECISION_ENFORCE, a csv; read at start - a change needs a restart)."""
     raw = os.environ.get("IRIS_DECISION_ENFORCE", "")
     return frozenset(c.strip() for c in raw.split(",") if c.strip() in CONSUMERS)
+
+
+def _file_allow_list() -> frozenset:
+    """The consumers the owner switched on from the Oracle tab (backend/agent/oracle_owner_switch.py: a file, re-read
+    when it changes - no restart). UNIONED with the env list; members of CONSUMERS only. A fault switches nothing on."""
+    try:
+        from backend.agent import oracle_owner_switch  # noqa: PLC0415
+
+        return frozenset(c for c in oracle_owner_switch.switched_on() if c in CONSUMERS)
+    except Exception as e:  # noqa: BLE001 - fail closed
+        logger.warning("decision_engine: owner switch file not read (%r)", e)
+        return frozenset()
 
 
 def _config_stale() -> bool:

@@ -42,7 +42,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from backend.memory import corrections
+from backend.memory import corrections, oracle_labels
 from backend.memory import surface_queries as sq
 
 logger = logging.getLogger(__name__)
@@ -269,6 +269,54 @@ def _bar_history() -> dict[str, list[dict]]:
     return out
 
 
+def _oracle_ready(de: Any, cid: str, bar_row: dict, recent_c: Optional[dict], switched_on: bool) -> tuple[bool, str]:
+    """May the owner switch this job ON from the Oracle tab? (design 2026-11-30 section 5) -> (ready, why in words).
+    The API re-runs this on every switch request; the button is only a view of it."""
+    if switched_on:
+        return False, "it already decides: you switched it on"
+    if cid in de.REFUSED_CONSUMERS:
+        return False, "refused by design: it measures and never decides"
+    if cid not in de.CONSUMERS:
+        if cid in (de.TIER_SAMPLABLE | de.TIER_REFUSE_ONLY):
+            return False, "it has only a sampled path - switching it on needs a decision site in code"
+        return False, "nothing in IRIS reads its answer yet - it needs a decision site in code"
+    if cid in de.NO_DECISION_SITE:
+        return False, "nothing in IRIS reads its answer yet - it needs a decision site in code"
+    if cid not in de._bar_record_enforced():
+        return False, "it has not earned the bar on the model that runs now"
+    from backend.agent import oracle_calibration  # noqa: PLC0415
+
+    if oracle_calibration.threshold(de._current_backend_identity(cid), cid) is None:
+        return False, "no confidence threshold is fitted for the model that runs now"
+    if de._config_stale():
+        return False, "the configuration changed since it was measured (stale thresholds)"
+    stamp = ((bar_row.get("config") or {}).get("criteria_version"))
+    if not stamp:
+        return False, "its bar pools every label version - measure it on one stamp first"
+    own = [c for c in ((recent_c or {}).get("cohorts") or []) if c.get("stamp") == stamp]
+    if not own:
+        return False, f"no recent decisions on its bar's stamp ({stamp}) to check how it was labelled"
+    if not any(c.get("acted") or c.get("label_source") for c in own):
+        return False, "its bar was earned on rows that copy the incumbent, not on an outside label"
+    return True, "it earned every part of the bar on an outside label: you can let it decide"
+
+
+def _oracle_eta(clauses: list, recent_c: Optional[dict], stamp: Optional[str]) -> Optional[dict]:
+    """Rows still needed by the rows clauses, and the days at the current rate (raw rows of the last window on the
+    bar's stamp, or of the whole consumer when the bar is unscoped). None when nothing is needed or no rate."""
+    by = {c["id"]: c for c in clauses}
+    need = 0
+    for cid_ in ("rows", "rows_above"):
+        c = by.get(cid_) or {}
+        if c.get("met") is False and isinstance(c.get("value"), (int, float)) and isinstance(c.get("need"), (int, float)):
+            need = max(need, int(c["need"] - c["value"]))
+    if need <= 0:
+        return None
+    cohorts = (recent_c or {}).get("cohorts") or []
+    per_day = sum(c.get("rows", 0) for c in cohorts if not stamp or c.get("stamp") == stamp)
+    return {"rows_needed": need, "rows_per_day": per_day, "days": (-(-need // per_day) if per_day else None)}
+
+
 def oracle_summary() -> dict:
     """One row per consumer: the bar record (state, rows, precision, ECE on the active engine, the gap in words)
     joined to its calibration entry (oof AUROC, threshold) by the engine id the record names, plus what the Oracle view
@@ -282,6 +330,11 @@ def oracle_summary() -> dict:
     cal = _read_json(_BENCH / "oracle_calibration.json")
     history = _bar_history()
     owner = de._owner_allow_list()
+    env_on = de._env_allow_list()
+    from backend.agent import oracle_owner_switch  # noqa: PLC0415
+
+    tab = oracle_owner_switch.state()
+    job_order = {name: i for i, name in enumerate(de.ORACLE_JOBS)}
     consumers = []
     # A DECLARED consumer with no bar row (never measured on this engine, e.g. browser_next, click_safety) is still
     # shown: absent from the record is not absent from the runtime. Its row is empty and its gap says so.
@@ -302,7 +355,18 @@ def oracle_summary() -> dict:
         oof = entry.get("oof") or {}
         clauses = _bar_clauses(cid, v, entry)
         cls = entry.get("classes")
+        recent_c = None if recent is None else recent["consumers"].get(cid)
+        ready, ready_why = _oracle_ready(de, cid, v, recent_c, cid in owner)
+        job = de.oracle_job(cid)
         consumers.append({"consumer": cid, "state": v.get("status", "shadow"), "rows": v.get("rows") or 0,
+                          # what the tab draws without a list of its own (design 5b): the plain word, the job's
+                          # question and its place in the ring - a new job needs no frontend edit
+                          "word": de.CONSUMER_WORDS.get(cid), "job_question": job.question,
+                          "job_order": job_order.get(job.name, len(job_order)),
+                          "ready": ready, "ready_why": ready_why,
+                          "switch": {"on": cid in owner, "by": ("env" if cid in env_on else "tab" if cid in owner else None),
+                                     "at": (tab.get(cid) or {}).get("at")},
+                          "eta": _oracle_eta(clauses, recent_c, config.get("criteria_version")),
                           "auroc": oof.get("auroc"), "ece": v.get("ece"), "ece_oof": oof.get("ece"),
                           "precision": v.get("precision"), "threshold": entry.get("threshold"),
                           "gap": v.get("gap") or "", "fitted_at": entry.get("fitted_at"),
@@ -442,6 +506,72 @@ def memory_search(q: str = "", kinds: Optional[str] = None, limit: int = sq.SEAR
 @router.get("/oracle")
 def memory_oracle():
     return _serve("oracle", oracle_summary)
+
+
+@router.get("/oracle/decisions")
+def memory_oracle_decisions(consumer: str = "", frm: float = 0.0, to: float = 0.0, limit: int = 20):
+    """One consumer's decisions in [frm, to] (epoch seconds; one tick of the ring), newest first, at most 20, each with
+    the user's own verdict when one exists (`user_label`)."""
+    def _read():
+        rows = sq.oracle_decisions(consumer, frm, to, limit)
+        mine = oracle_labels.labels_for(r["event_id"] for r in rows)
+        for r in rows:
+            r["user_label"] = mine.get(r["event_id"])
+        return {"decisions": rows}
+    return _serve("oracle_decisions", _read)
+
+
+class OracleLabelBody(BaseModel):
+    event_id: Optional[str] = None
+    verdict: Optional[str] = None
+
+
+@router.post("/oracle/label")
+def memory_oracle_label(body: OracleLabelBody):
+    """The user's verdict on one decision ("right" | "wrong"); its own cohort, never pooled (oracle_labels.py)."""
+    return _serve("oracle_label", lambda: oracle_labels.label(_store_conn(), body.event_id, body.verdict))
+
+
+class OracleSwitchBody(BaseModel):
+    consumer: Optional[str] = None
+    on: Optional[bool] = None
+
+
+def oracle_switch(consumer: Any, on: Any) -> dict:
+    """The owner switches a job on (only when READY, checked HERE, not by the button) or off (only what the tab
+    switched on; an .env entry is switched off in .env). Notifies, and returns the consumer's new row."""
+    from backend import notifications  # noqa: PLC0415
+    from backend.agent import oracle_owner_switch  # noqa: PLC0415
+
+    if not isinstance(consumer, str) or not isinstance(on, bool):
+        raise sq.BadRequest("consumer (a string) and on (true or false) are required")
+    row = next((c for c in oracle_summary()["consumers"] if c["consumer"] == consumer), None)
+    if row is None or row.get("retired"):
+        raise sq.NotFound(consumer)
+    if on and not row["ready"]:
+        raise sq.BadRequest(f"not ready: {row['ready_why']}")
+    if not on and row["switch"]["by"] != "tab":
+        raise sq.BadRequest("switched on in .env (IRIS_DECISION_ENFORCE) - switch it off there"
+                            if row["switch"]["by"] == "env" else "it is not switched on")
+    try:
+        oracle_owner_switch.set_switch(consumer, on)
+    except ValueError as exc:
+        raise sq.BadRequest(str(exc)) from exc
+    word = row.get("word") or consumer
+    notifications.notify("completion", f"{word}: {'it decides now' if on else 'it watches again'}",
+                         f"You switched the Oracle job {'on' if on else 'off'} from the Oracle tab.",
+                         link=f"memory:oracle:{consumer}")
+    return next(c for c in oracle_summary()["consumers"] if c["consumer"] == consumer)
+
+
+@router.post("/oracle/switch")
+def memory_oracle_switch(body: OracleSwitchBody):
+    return _serve("oracle_switch", lambda: oracle_switch(body.consumer, body.on))
+
+
+@router.post("/oracle/label/undo")
+def memory_oracle_label_undo(body: OracleLabelBody):
+    return _serve("oracle_label_undo", lambda: oracle_labels.undo(_store_conn(), body.event_id))
 
 
 class CorrectBody(BaseModel):

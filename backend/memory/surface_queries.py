@@ -1414,7 +1414,6 @@ def _snap_oracle(warnings: list[str]) -> list[dict]:
 # cohort (stamp, route, engine, label source) and no two cohorts are pooled - a consumer writes parity rows and acted
 # rows at the same time (route_v2/binary-v1 shadow beside route_v2/outcome-v2 sampled), and they are different evidence.
 # Rows are RAW ledger rows of the newest window, not the report's distinct rows; the window says so.
-ORACLE_RECENT_ROWS = 3000      # newest decision rows read (measured 2026-11-30: 0.02 s, ~20 h of eval traffic)
 ORACLE_WRONG_SHOWN = 5         # wrong decisions listed per consumer, newest first
 _label_rule: Any = None
 
@@ -1450,16 +1449,62 @@ def _reference_of(d: dict) -> Any:
     return None
 
 
-# PLAN  SELECT rowid, created_at, outcome, interaction_payload, session_id FROM system_events
-#       WHERE event_type = 'tool_execution' ORDER BY rowid DESC LIMIT 3000
-#       -> SCAN system_events (backwards on rowid, stops at the LIMIT; every row is tool_execution - measured
-#          286,537 of 286,537 on 2026-11-30 - so no index on event_type would narrow it)
-ORACLE_RECENT_SQL = ("SELECT rowid, created_at, outcome, interaction_payload, session_id FROM system_events "
-                     "WHERE event_type = 'tool_execution' ORDER BY rowid DESC LIMIT ?")
+# PLAN  SELECT rowid, created_at, outcome, interaction_payload, session_id, event_id FROM system_events
+#       WHERE event_type = 'tool_execution' AND rowid < ? ORDER BY rowid DESC LIMIT ?
+#       -> SEARCH system_events USING INTEGER PRIMARY KEY (rowid<?) - one page, newest first.
+# A TIME filter cannot stop the backward scan (measured 2026-11-30: `created_at >=` read the whole table, 286k rows,
+# 9.4 s cold, plan SCAN), so the reader pages back by rowid and stops at the first row older than the window, with a
+# hard cap. Every row is tool_execution (286,537 of 286,537), so no index on event_type would narrow it.
+ORACLE_RECENT_SQL = ("SELECT rowid, created_at, outcome, interaction_payload, session_id, event_id FROM system_events "
+                     "WHERE event_type = 'tool_execution' AND rowid < ? ORDER BY rowid DESC LIMIT ?")
+ORACLE_PAGE = 3000             # rows per page (0.02 s measured)
+ORACLE_READ_CAP = 20000        # never more rows than this, whatever the window
+ORACLE_WINDOW_H = 24           # the tick ring's hours
+ORACLE_DECISIONS_MAX = 20      # decisions listed for one hour of one consumer
 
 
-def oracle_recent(limit: int = ORACLE_RECENT_ROWS) -> dict:
-    """{"window": {rows, decisions, from, to, ledger}, "consumers": {cid: {"cohorts": [...]}}}.
+def _decision_rows(con: Any, hours: float, cap: int, stats: Optional[dict] = None):
+    """Decision rows of the newest `hours` of activity, newest first: (row, payload, decision, epoch). The window is
+    ANCHORED AT THE NEWEST ROW (an idle day still shows the last activity; the window's from/to say when). Pages back
+    by rowid and stops at the first row older than the window or at `cap` rows read. `stats['read']` = rows read."""
+    before, read, anchor = 2 ** 62, 0, None
+    stats = stats if stats is not None else {}
+    stats['read'] = 0
+    while read < cap:
+        page = con.execute(ORACLE_RECENT_SQL, (before, min(ORACLE_PAGE, cap - read))).fetchall()
+        if not page:
+            return
+        for r in page:     # read by position (the encrypted store returns plain tuples)
+            read += 1
+            stats['read'] = read
+            before = r[0]
+            t = ts_of(r[1])
+            if t is None:
+                continue
+            if anchor is None:
+                anchor = t
+            elif t < anchor - hours * 3600:
+                return
+            try:
+                payload = json.loads(r[3] or "{}")
+            except (TypeError, ValueError):
+                continue
+            d = payload.get("decision") if isinstance(payload, dict) else None
+            if isinstance(d, dict) and d.get("consumer_id"):
+                yield r, payload, d, t
+            if read >= cap:
+                return
+
+
+def _outside(d: dict) -> bool:
+    """The row is scored against an OUTSIDE truth (it acted, or it carries a label source) - its right/wrong is a real
+    one. Otherwise it is a parity row: agreement with the incumbent in shadow, never "wrong" (oracle.md 0)."""
+    return d.get("route") not in (None, "shadow") or bool(d.get("label_source"))
+
+
+def oracle_recent(limit: int = ORACLE_READ_CAP, hours: float = ORACLE_WINDOW_H) -> dict:
+    """{"window": {rows, decisions, acted, from, to, hours, anchor, ledger},
+        "consumers": {cid: {"cohorts": [...], "hours": [...]}}}.
 
     cohort = {stamp, route, engine, label_source, acted, rows, right, wrong, unlabelled, latency_ms_p50, last_at,
               wrong_recent: [{at, session, turn, chosen, reference, confidence}]}   newest first, <= ORACLE_WRONG_SHOWN
@@ -1467,57 +1512,109 @@ def oracle_recent(limit: int = ORACLE_RECENT_ROWS) -> dict:
       from 2026-11-30 (route "enforced"); its older rows say shadow whether or not it acted.
       The wrong list is PER COHORT: a parity row's "wrong" is a disagreement with the incumbent in shadow, an acted
       row's is a decision that went wrong - one list would pool the two.
+    hours = 24 bins, index 0 = the newest hour: {h, n, acted, right, wrong, unlabelled, shadow} - right / wrong /
+      unlabelled count only rows scored against an outside truth (`_outside`); parity rows count in `shadow` alone.
     Raises StoreUnavailable when the store cannot be read (the caller decides what the view shows)."""
     label = _decision_label()
-    with read_only(memory_db_path()) as con:
-        rows = con.execute(ORACLE_RECENT_SQL, (max(1, int(limit)),)).fetchall()
+    nh = max(1, int(hours))
     cohorts: dict[tuple, dict] = {}
     lat: dict[tuple, list[float]] = {}
-    decisions, first, last = 0, None, None
-    for r in rows:     # newest first; read by position (the encrypted store returns plain tuples)
-        try:
-            payload = json.loads(r[3] or "{}")
-        except (TypeError, ValueError):
-            continue
-        d = payload.get("decision") if isinstance(payload, dict) else None
-        if not isinstance(d, dict) or not d.get("consumer_id"):
-            continue
-        decisions += 1
-        last = last or r[1]
-        first = r[1]
-        cid = str(d["consumer_id"])
-        route = d.get("route")
-        # the ROUTE says whether the answer was used; the `shadow` flag says which label reference the row carries
-        # (a web_intent row that acted keeps shadow=True: the keyword answer is still its parity reference)
-        acted = route not in (None, "shadow")
-        key = (cid, d.get("criteria_version"), route, d.get("engine"), d.get("label_source"))
-        c = cohorts.get(key)
-        if c is None:
-            c = cohorts[key] = {"stamp": key[1], "route": route, "engine": key[3], "label_source": key[4],
-                                "acted": acted, "rows": 0, "right": 0, "wrong": 0, "unlabelled": 0, "last_at": r[1],
-                                "wrong_recent": []}
-        c["rows"] += 1
-        try:
-            ok = label(r[2], payload, d)
-        except Exception:  # noqa: BLE001 - one odd row is counted, never fatal
-            ok = None
-        c["right" if ok is True else "wrong" if ok is False else "unlabelled"] += 1
-        ms = d.get("engine_latency_ms")
-        if isinstance(ms, (int, float)):
-            lat.setdefault(key, []).append(float(ms))
-        if ok is False and len(c["wrong_recent"]) < ORACLE_WRONG_SHOWN:
-            c["wrong_recent"].append({"at": r[1], "session": r[4], "turn": d.get("turn_id"), "chosen": d.get("chosen"),
-                                      "reference": _reference_of(d), "confidence": d.get("confidence")})
+    bins: dict[str, list[dict]] = {}
+    decisions = acted_n = 0
+    first = last = None
+    anchor = None
+    stats: dict = {}
+    with read_only(memory_db_path()) as con:
+        for r, payload, d, t in _decision_rows(con, hours, max(1, int(limit)), stats):
+            decisions += 1
+            anchor = anchor if anchor is not None else t
+            last = last or r[1]
+            first = r[1]
+            cid = str(d["consumer_id"])
+            route = d.get("route")
+            # the ROUTE says whether the answer was used; the `shadow` flag says which label reference the row carries
+            # (a web_intent row that acted keeps shadow=True: the keyword answer is still its parity reference)
+            acted = route not in (None, "shadow")
+            acted_n += acted
+            key = (cid, d.get("criteria_version"), route, d.get("engine"), d.get("label_source"))
+            c = cohorts.get(key)
+            if c is None:
+                c = cohorts[key] = {"stamp": key[1], "route": route, "engine": key[3], "label_source": key[4],
+                                    "acted": acted, "rows": 0, "right": 0, "wrong": 0, "unlabelled": 0, "last_at": r[1],
+                                    "wrong_recent": []}
+            c["rows"] += 1
+            try:
+                ok = label(r[2], payload, d)
+            except Exception:  # noqa: BLE001 - one odd row is counted, never fatal
+                ok = None
+            c["right" if ok is True else "wrong" if ok is False else "unlabelled"] += 1
+            ms = d.get("engine_latency_ms")
+            if isinstance(ms, (int, float)):
+                lat.setdefault(key, []).append(float(ms))
+            if ok is False and len(c["wrong_recent"]) < ORACLE_WRONG_SHOWN:
+                c["wrong_recent"].append({"at": r[1], "session": r[4], "turn": d.get("turn_id"), "chosen": d.get("chosen"),
+                                          "reference": _reference_of(d), "confidence": d.get("confidence")})
+            hb = bins.setdefault(cid, [{"h": i, "n": 0, "acted": 0, "right": 0, "wrong": 0, "unlabelled": 0, "shadow": 0}
+                                       for i in range(nh)])
+            # clamped both ways: a row written with a time NEWER than the anchor (rowid order is not time order for a
+            # late or backdated write) counts in the newest hour instead of crashing the read (found 2026-11-30)
+            b = hb[max(0, min(nh - 1, int((anchor - t) // 3600)))]
+            b["n"] += 1
+            b["acted"] += acted
+            if _outside(d):
+                b["right" if ok is True else "wrong" if ok is False else "unlabelled"] += 1
+            else:
+                b["shadow"] += 1
     out: dict[str, dict] = {}
     for key, c in cohorts.items():
         ms = sorted(lat.get(key) or [])
         c["latency_ms_p50"] = ms[len(ms) // 2] if ms else None
-        out.setdefault(key[0], {"cohorts": []})["cohorts"].append(c)
+        out.setdefault(key[0], {"cohorts": [], "hours": bins.get(key[0], [])})["cohorts"].append(c)
     for v in out.values():
         v["cohorts"].sort(key=lambda c: (not c["acted"], -c["rows"]))
-    return {"window": {"rows": len(rows), "decisions": decisions, "from": first, "to": last,
-                       "ledger": f"app store system_events, newest {len(rows)} rows, raw (not distinct)"},
+    return {"window": {"rows": stats.get("read", 0), "decisions": decisions, "acted": acted_n, "from": first, "to": last,
+                       "hours": nh, "anchor": anchor,
+                       "ledger": f"app store system_events, the {nh} h before the newest row, raw (not distinct)"},
             "consumers": out}
+
+
+def _top_options(d: dict) -> list[dict]:
+    """The decision's offered options, top 8 by probability, as the live tap draws them."""
+    from backend.utils.memory_live import _options  # noqa: PLC0415 - the tap's own reader: one shape for both
+    probs = d.get("candidate_probs")
+    return _options(probs if isinstance(probs, list) else d.get("candidates"))
+
+
+def oracle_decisions(consumer: str, frm: float, to: float, limit: int = ORACLE_DECISIONS_MAX) -> list[dict]:
+    """The decisions of ONE consumer between epoch `frm` and `to`, newest first, at most `limit` (<= 20):
+    {event_id, at, session, turn, chosen, reference, confidence, route, stamp, label_source, outside, label, options}.
+    `label` is the report's rule (true right / false wrong / null unlabelled); `outside` false = a parity row."""
+    if not consumer or to < frm:
+        raise BadRequest("a consumer and a from <= to are required")
+    label = _decision_label()
+    out: list[dict] = []
+    with read_only(memory_db_path()) as con:
+        newest = con.execute(ORACLE_RECENT_SQL, (2 ** 62, 1)).fetchone()
+        anchor = ts_of(newest[1]) if newest else None
+        if anchor is None:
+            return out
+        for r, payload, d, t in _decision_rows(con, max(1.0, (anchor - frm) / 3600 + 1), ORACLE_READ_CAP):
+            if t < frm:
+                break
+            if t > to or str(d.get("consumer_id")) != consumer:
+                continue
+            try:
+                ok = label(r[2], payload, d)
+            except Exception:  # noqa: BLE001
+                ok = None
+            out.append({"event_id": r[5], "at": r[1], "session": r[4], "turn": d.get("turn_id"),
+                        "chosen": d.get("chosen"), "reference": _reference_of(d), "confidence": d.get("confidence"),
+                        "route": d.get("route"), "stamp": d.get("criteria_version"),
+                        "label_source": d.get("label_source"), "outside": _outside(d), "label": ok,
+                        "options": _top_options(d)})
+            if len(out) >= max(1, min(int(limit), ORACLE_DECISIONS_MAX)):
+                break
+    return out
 
 
 def snapshot(threads: int = 48, events: int = 6000, include_eval: bool = False, *,

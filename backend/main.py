@@ -1117,6 +1117,16 @@ async def lifespan(app: FastAPI):
         except Exception as _mw_err:  # noqa: BLE001 - a warm-up never fails startup
             logger.warning(f"  - [WARM] memory snapshot warm-up not started: {_mw_err}")
 
+        # Oracle notifications: a new job or a job ready to decide becomes a notification (owner, 2026-11-30).
+        # One daemon thread, every 10 min, never while a turn runs; IRIS_ORACLE_WATCH=0 turns it off.
+        try:
+            from backend.agent import oracle_watch
+            from backend.api.memory import _turn_running
+
+            oracle_watch.start(_turn_running)
+        except Exception as _ow_err:  # noqa: BLE001 - a watcher never fails startup
+            logger.warning(f"  - [WARM] oracle watch not started: {_ow_err}")
+
         # ── REQ-6 AC6.2: post-boot working-set reclamation ────────────────
         # Startup imports (FastAPI routers, agent kernel, audio engine) leave
         # transient heap pages resident in the Uvicorn process's working set.
