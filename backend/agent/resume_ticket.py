@@ -146,9 +146,30 @@ def take_pending() -> List[Dict[str, Any]]:
     return out
 
 
+def _healthy() -> bool:
+    import http.client
+
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", int(os.environ.get("IRIS_BACKEND_PORT", "8090")), timeout=3)
+        try:
+            conn.request("GET", "/health")
+            return conn.getresponse().status == 200
+        finally:
+            conn.close()
+    except OSError:
+        return False
+
+
 async def resume_all() -> int:
-    """At backend start: run one resume turn per surviving ticket, one after another. Returns how many ran."""
-    await asyncio.sleep(START_DELAY_S)
+    """At backend start: run one resume turn per surviving ticket, one after another. Returns how many ran.
+    It starts as soon as the backend answers /health (2026-12-02: a fixed 20 s wait was 20 s of a 1 min 42 s
+    recovery); START_DELAY_S is only the upper bound."""
+    if not await asyncio.to_thread(lambda: _path().exists()):
+        return 0
+    waited = 0.0
+    while waited < START_DELAY_S * 3 and not await asyncio.to_thread(_healthy):
+        await asyncio.sleep(1.0)
+        waited += 1.0
     tickets = await asyncio.to_thread(take_pending)
     if not tickets:
         return 0

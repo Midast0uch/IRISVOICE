@@ -228,13 +228,18 @@ def _run_command(cmd: dict) -> None:
 
 
 def _sleep_watching_commands(seconds: float) -> bool:
-    """Sleep up to ``seconds``, acting on an agent command as soon as it lands. True when one ran."""
+    """Sleep up to ``seconds``, acting on an agent command as soon as it lands (True when one ran), and waking at once
+    when the backend process dies - a cheap WinAPI check every 2 s, so a crash is seen in ~2 s, not up to POLL_S
+    (measured 2026-12-02: 17 s of a 1 min 42 s recovery was waiting for the next 30 s poll)."""
     end = time.time() + seconds
+    pid = _read_pid()
     while time.time() < end:
         cmd = _take_command()
         if cmd:
             _run_command(cmd)
             return True
+        if pid and not _pid_alive(pid):
+            return False   # back to the loop: it sees the dead pid and restarts now
         time.sleep(COMMAND_POLL_S)
     return False
 

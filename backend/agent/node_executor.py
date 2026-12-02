@@ -1719,7 +1719,15 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         ok = ok and bool(_STATUS.search(text or ""))
         logger.info("[run_node] conv=%s closed (%s): %d call(s), success=%s",
                     ctx.conv_id, why, len(calls), ok)
-        return NodeResult(ok, summary if ok else (text or ""), calls,
+        body = summary if ok else (text or "")
+        if last_data is not None:
+            # The data the step DID gather stays with it (2026-12-02): closed by the limit, a step returned only its
+            # summary and 300-char excerpts, so the reply and the split child that continues it gathered it again.
+            blk = last_data[0]
+            share = max(ctx.result_chars, NODE_BLOCK_HEAD)
+            body = (body.strip() + "\n\nTool results:\n"
+                    + (blk if len(blk) <= share else blk[:share] + "\n[...rest of this result cut...]")).strip()
+        return NodeResult(ok, body, calls,
                           "" if ok else (reason or why),
                           last_command_failed=bool(last_command_failed), helped=helped)
     except Exception as exc:  # noqa: BLE001 — a broken node is a failed step, not a crashed turn

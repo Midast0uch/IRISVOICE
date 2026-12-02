@@ -1144,6 +1144,13 @@ class DerRunMixin:
                                         ) else 300
                                     ]
                                 )
+                            if getattr(_rec, "continues", ""):
+                                _rec_parts.append(f"CONTINUES THE STEP: {_rec.continues[:300]}")
+                            if getattr(_rec, "gathered", ""):
+                                # bounded (<= 2,500 chars) and only on a split child: re-fetching it costs several
+                                # model steps, carrying it costs ~700 tokens once
+                                _rec_parts.append("ALREADY GATHERED by that step - use it, do not fetch it again:\n"
+                                                  + _rec.gathered[:2500])
                             if getattr(_rec, "ruled_out", ""):
                                 _rec_parts.append(f"RULED OUT: {_rec.ruled_out[:200]}")
                             if getattr(_rec, "expected_output", ""):

@@ -105,6 +105,10 @@ class NodeRecord:
     objective_anchor: str = ""
     content_summary: str = ""
     prior_summary: str = ""
+    # A split child's carry-over (2026-12-02): the parent's goal and the data the parent already gathered, so the
+    # child continues the work instead of fetching it again. Empty for every other node.
+    continues: str = ""
+    gathered: str = ""
     expected_output: str = ""
     remaining: str = ""
     ruled_out: str = ""

@@ -89,6 +89,20 @@ def _der_settle_split(self, item, queue, inflight) -> None:
         _cur = next((it for it in queue.items if it.step_id == _pid), None)
 
 
+
+# What a split parent already gathered: the "Tool results:" part of its step result (the node puts the data there),
+# bounded. Measured 2026-12-02: a child told only "RESOLVE: the step stopped before it was done" re-ran its parent's
+# searches (cross-step repeats in every split turn).
+_GATHERED_MAX = 2500
+
+
+def _gathered_by(step_result: str) -> str:
+    text = step_result or ""
+    k = text.find("Tool results:")
+    if k < 0:
+        return ""
+    return text[k + len("Tool results:"):].strip()[:_GATHERED_MAX]
+
 class DerPhysicsMixin:
     def _growth_width(self, u: float) -> int:
         """Map live |u| to a split width (MorphoHDL athlete rule).
@@ -798,6 +812,8 @@ class DerPhysicsMixin:
                     objective_anchor=_child_anchor,
                     content_summary=_prior_summary,
                     prior_summary=_prior_summary,
+                    continues=(item.description or "")[:300],
+                    gathered=_gathered_by(step_result or str(getattr(item, "result", "") or "")),
                     expected_output=item.expected_output,
                     remaining=_child_anchor,
                     ruled_out="",  # no path is closed until a child proves it
