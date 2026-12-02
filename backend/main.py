@@ -1546,6 +1546,7 @@ from backend.api.eval_verdict import router as eval_verdict_router
 from backend.api.memory import router as memory_surface_router
 # The notification panel's rows (/api/notifications; backend/notifications.py).
 from backend.api.notifications import router as notifications_router
+from backend.api.mail_sort import router as mail_sort_router
 # MCP servers, custom ones included (/api/mcp; Automate > Integrations, 2026-12-01).
 from backend.api.mcp_servers import router as mcp_servers_router
 # Integration sign-in (OAuth from the app, loopback redirect; 2026-12-01).
@@ -1563,6 +1564,7 @@ app.include_router(frontend_logs_router)
 app.include_router(eval_verdict_router)
 app.include_router(memory_surface_router)
 app.include_router(notifications_router)
+app.include_router(mail_sort_router)  # the owner's email labels for the Oracle's mail_triage (2026-12-02)
 app.include_router(mcp_servers_router)
 app.include_router(integrations_auth_router)
 app.include_router(channels_router)

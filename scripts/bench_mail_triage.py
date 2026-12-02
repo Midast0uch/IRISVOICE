@@ -9,7 +9,11 @@ Rows go to data/oracle_bench/mail_triage.db (git-ignored) - never the app store.
 `mail-<sender domain>`, so the bar's grouped folds keep one sender in one fold. consumer_enforcement_report and
 fit_oracle_calibration read the ledger (BENCH_LEDGERS). Temperature 0: a re-run rewrites the same rows.
 
-    .venv/Scripts/python.exe scripts/bench_mail_triage.py [--max N] [--no-write]
+    .venv/Scripts/python.exe scripts/bench_mail_triage.py [--source owner|actions] [--max N] [--no-write]
+
+--source owner (default, owner's choice 2026-12-02, option A): the owner's OWN levels from the /oracle-labels page
+(data/oracle_bench/mail_labels.json, label_source "user"). --source actions: the Gmail-action labels above - measured
+too sparse for this owner (6 sent in a year, 10 starred, 6 opened in 60 days).
 """
 from __future__ import annotations
 
@@ -103,6 +107,7 @@ def main() -> int:
     ap.add_argument("--out", default=str(LEDGER))
     ap.add_argument("--max", type=int, default=300, help="emails to label and score")
     ap.add_argument("--no-write", action="store_true", help="score and print only")
+    ap.add_argument("--source", choices=("owner", "actions"), default="owner")
     args = ap.parse_args()
 
     from backend.agent import mail_triage as mt
@@ -112,13 +117,25 @@ def main() -> int:
     if eng is None:
         print("UNVERIFIED: no decision engine (is the d1 server up?)")
         return 4
-    gm = Gmail()
-    try:
-        replied = {m.get("threadId") for m in gm.search("in:sent newer_than:60d", 500)}
-        mails = gm.search("-in:sent -in:chats -in:drafts older_than:2d newer_than:60d", args.max)
-    finally:
-        gm.close()
-    print(f"sent threads={len(replied)} emails={len(mails)}")
+    if args.source == "owner":
+        path = ROOT / "data" / "oracle_bench" / "mail_labels.json"
+        owner = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+        items = [(v["statement"], v["level"], v.get("rule") or "important", v.get("from", ""))
+                 for v in owner.values() if v.get("level") and v.get("statement")][: args.max]
+        source = "user"
+        print(f"owner labels={len(items)} ({path})")
+    else:
+        gm = Gmail()
+        try:
+            replied = {m.get("threadId") for m in gm.search("in:sent newer_than:60d", 500)}
+            mails = gm.search("-in:sent -in:chats -in:drafts older_than:2d newer_than:60d", args.max)
+        finally:
+            gm.close()
+        items = [(mt.statement(m.get("from", ""), m.get("subject", ""), m.get("snippet", ""), m.get("labels") or []),
+                  mt.outcome_level(m.get("labels") or [], m.get("threadId") in replied),
+                  mt.rule_level(m.get("labels") or []), m.get("from", "")) for m in mails]
+        source = mt.LABEL_SOURCE
+        print(f"sent threads={len(replied)} emails={len(mails)}")
 
     out = Path(args.out)
     tmp = out.with_suffix(".tmp")
@@ -133,13 +150,12 @@ def main() -> int:
     t0 = time.time()
     n = 0
     try:
-        for m in mails:
-            labels = m.get("labels") or []
-            label = mt.outcome_level(labels, m.get("threadId") in replied)
-            state = {"goal": mt.statement(m.get("from", ""), m.get("subject", ""), m.get("snippet", ""), labels)}
-            row = mt.shadow_row(mt.score(state["goal"], eng), state, rule=mt.rule_level(labels), outside=label)
+        for goal, label, rule, sender in items:
+            state = {"goal": goal}
+            row = mt.shadow_row(mt.score(goal, eng), state, rule=rule, outside=label)
             if row is None:
                 continue
+            row["label_source"] = source
             n += 1
             row["engine"] = str(eng.model_id or "")
             truth[label] += 1
@@ -149,7 +165,7 @@ def main() -> int:
             if db is not None:
                 db.execute("INSERT INTO system_events VALUES (?,?,?,?)", (
                     "tool_execution", "shadow", json.dumps({"tool": "no_tool", "decision": row}),
-                    f"mail-{_domain(m.get('from', ''))}"))
+                    f"mail-{_domain(sender)}"))
         if db is not None:
             db.commit()
     finally:
@@ -159,7 +175,7 @@ def main() -> int:
         os.replace(tmp, out)
     print(f"seconds={time.time() - t0:.0f} engine={eng.model_id} scored={n} ledger={'(not written)' if db is None else out}")
     if n:
-        print(f"labels (owner actions): {dict(truth)}")
+        print(f"labels ({source}): {dict(truth)}")
         print(f"agreement with the owner's action: model={ok_model}/{n} ({ok_model / n:.3f}) "
               f"rule={ok_rule}/{n} ({ok_rule / n:.3f})")
         print("confusion (truth -> model):", dict(sorted(confusion.items())))

@@ -18,6 +18,7 @@ INCUMBENT (``rule_level``): Gmail's own category - promotions / social / updates
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Dict, Iterable, List, Optional
 
 logger = logging.getLogger("mail_triage")
@@ -45,11 +46,16 @@ def category(labels: Iterable[str]) -> str:
     return "primary"
 
 
+# Newsletters pad the preview with invisible characters (U+034F, U+FEFF, zero-width, soft hyphen) - measured 2026-12-02:
+# one snippet was mostly padding, wasting the Oracle's 512-char input.
+_INVISIBLE = re.compile("[͏­​-‏⁠-⁤﻿]")
+
+
 def statement(sender: str, subject: str, snippet: str, labels: Iterable[str] = ()) -> str:
     """The consult's text: subject first (the job budget trims from the END), then the sender, the snippet and the
     Gmail category. No outcome label ever."""
-    subj = " ".join(str(subject or "").split())[:160] or "(no subject)"
-    snip = " ".join(str(snippet or "").split())[:220]
+    subj = " ".join(_INVISIBLE.sub("", str(subject or "")).split())[:160] or "(no subject)"
+    snip = " ".join(_INVISIBLE.sub("", str(snippet or "")).split())[:220]
     return f"{subj} | from: {' '.join(str(sender or '').split())[:80]} | {snip} | category: {category(labels)}"
 
 
