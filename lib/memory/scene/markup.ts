@@ -98,7 +98,7 @@ export const MEMORY_CSS = String.raw`
 .iris-memory .anno .acts.ready{color:#ffb547}
 .iris-memory .anno .orccard{background:rgba(2,5,9,.9);border:1px solid rgba(127,232,255,.14);border-radius:8px;padding:10px 12px;pointer-events:auto}
 .iris-memory .anno.dock .orccard{background:none;border:0;padding:0}
-.iris-memory .anno.dock:has(.orccard){width:min(340px,56%)}
+.iris-memory .anno.dock:has(.orccard){width:clamp(220px,34vw,300px)}   /* 2026-12-02: was min(340px,56%) - in a narrow window the panel took more than half and the eye shrank to its floor (engine ORC_PANEL must match) */
 .iris-memory .orccard .m,.iris-memory .orccard .sec{color:#b9cdd8}
 .iris-memory .anno.dock .orccard .sec{font-size:11px;line-height:1.55;margin:9px 0}
 .iris-memory .anno.dock .orccard .sec em{color:#86a6b6;text-transform:uppercase;font-size:8.5px;letter-spacing:.14em;margin:2px 0 3px}

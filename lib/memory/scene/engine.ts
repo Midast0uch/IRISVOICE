@@ -3800,10 +3800,12 @@ const W_=s=>esc(String(s??'').replace(/_/g,' '));
 function checksLine(o){if(!Array.isArray(o.clauses))return '';const cl=o.clauses.filter(c=>c.met!==null),met=cl.filter(c=>c.met===true).length;
   const gap=o.clauses.find(c=>c.id===o.first_missing);
   return `<div class="m">passed <em>${fmt(met)} of ${fmt(cl.length)}</em> checks${gap?` · still needs: <span class="gapw">${esc(CHECK_PLAIN[gap.id]||gap.id)}</span>`:' · it has passed them all'}</div>`}
-const ORC_PANEL=()=>Math.min(340,innerWidth*.56)+12;
+// the Oracle card's width (markup.ts .anno.dock:has(.orccard) clamp(220px,34vw,300px)) + its 12px margin - keep them equal
+const ORC_PANEL=()=>Math.min(300,Math.max(220,innerWidth*.34))+12;
 // the camera distance that fits the eye, its rim and the slice names into the space left of the panel
 function oracleDist(){const t=Math.tan(camera.fov*Math.PI/360),hh=innerHeight/2;
-  const ax=Math.max(80,(innerWidth-ORC_PANEL())/2-24-150),ay=Math.max(80,hh-64);
+  // room for the slice names on each side scales with the window (a fixed 150px left a narrow window's eye at its floor)
+  const ax=Math.max(80,(innerWidth-ORC_PANEL())/2-24-Math.min(150,innerWidth*.14)),ay=Math.max(80,hh-64);
   return Math.max(R*1.38*hh/(t*ax),R*1.48*hh/(t*ay))}
 const sumH=(o,k)=>(o.recent?.hours||[]).reduce((s,b)=>s+(b[k]||0),0);
 const fmtV=(id,v)=>typeof v!=='number'?'':id==='auroc'?v.toFixed(2):Number.isInteger(v)?fmt(v):v<=1?Math.round(v*100)+'%':v.toFixed(2);
