@@ -292,6 +292,56 @@ def _args_problem(schema: Any, args: Dict[str, Any]) -> str:
     return ""
 
 
+_LONG_FIELD = 3000
+
+
+def _compact(data: Any) -> Any:
+    """Make a server's answer cheaper to read, without dropping information (2026-12-02: 99 Twitch emails took 27
+    searches because ~18 fit in a result):
+      * a field with the SAME value in every item of a list (an email's "to" = the owner) moves to one "_same" entry;
+      * a text field longer than _LONG_FIELD chars (an 84 KB HTML body) is cut with a note naming its length.
+    Never raises; returns the input unchanged on anything unexpected."""
+    try:
+        def cut(v: Any) -> Any:
+            if isinstance(v, str) and len(v) > _LONG_FIELD:
+                return v[:_LONG_FIELD] + f" [... {len(v) - _LONG_FIELD} more chars cut]"
+            if isinstance(v, dict):
+                return {k: cut(x) for k, x in v.items()}
+            if isinstance(v, list):
+                return [cut(x) for x in v]
+            return v
+
+        def fold(items: list) -> tuple:
+            if len(items) < 3 or not all(isinstance(i, dict) for i in items):
+                return items, {}
+            keys = set(items[0])
+            same = {k: items[0][k] for k in keys
+                    if not isinstance(items[0][k], (dict, list)) and all(k in i and i[k] == items[0][k] for i in items)}
+            if not same:
+                return items, {}
+            return [{k: v for k, v in i.items() if k not in same} for i in items], same
+
+        data = cut(data)
+        if isinstance(data, list):
+            items, same = fold(data)
+            return {"items": items, "_same": same} if same else items
+        if isinstance(data, dict):
+            out = dict(data)
+            for k, v in data.items():
+                if isinstance(v, list):
+                    items, same = fold(v)
+                    if same:
+                        out[k] = items
+                        out.setdefault("_same", {})[k] = same
+            # an HTML copy beside a text body says the same thing twice
+            if isinstance(out.get("body"), str) and out.get("htmlBody") and out.get("body") != out.get("htmlBody"):
+                out.pop("htmlBody", None)
+            return out
+        return data
+    except Exception:  # noqa: BLE001 - compaction is a nicety
+        return data
+
+
 def _shrink_to_fit(data: Any, limit: int) -> Any:
     """Drop trailing items of the LARGEST list (top level or one level down) until the JSON fits, and say so -
     a list cut mid-item left the agent unable to read any of it (2026-12-02). None when no list can be shrunk."""
@@ -332,6 +382,11 @@ def _agent_result(server: str, tool: str, res: Any) -> Dict[str, Any]:
     data = None
     try:
         data = json.loads(text)
+        # the scam rule DECIDES (it only adds a "_warning" to a flagged email, so the reply can tell the owner)
+        from backend.agent import mail_phish
+
+        mail_phish.warn(server, tool, data)
+        data = _compact(data)
         text = json.dumps(data, ensure_ascii=False, separators=(",", ":"), default=str)
     except (ValueError, TypeError):
         pass

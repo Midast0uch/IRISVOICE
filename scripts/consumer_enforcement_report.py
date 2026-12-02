@@ -149,7 +149,8 @@ def scope_rows(rows: List[Dict[str, Any]], scopes: Dict[str, str]) -> List[Dict[
 # alert_triage (2026-12-01): its owner-policy answer key (evals/safety/alert_sheet.py, scripts/bench_alert_triage.py)
 BENCH_LEDGERS = (_REPO / "data" / "oracle_bench" / "tool_safety.db",
                  _REPO / "data" / "oracle_bench" / "alert_triage.db",
-                 _REPO / "data" / "oracle_bench" / "mail_triage.db")
+                 _REPO / "data" / "oracle_bench" / "mail_triage.db",
+                 _REPO / "data" / "oracle_bench" / "mail_phish.db")
 
 
 _EVAL_RUN = re.compile(r"^(eval-.+)-[0-9a-f]{6}$")

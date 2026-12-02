@@ -163,6 +163,10 @@ CONSUMERS: Tuple[str, ...] = (
     # cloud model groups emails in the reply). Outside label = what the owner DID with the email (replied / starred /
     # opened / left unread), read by scripts/bench_mail_triage.py. Incumbent: Gmail's category (mail_triage.rule_level).
     "mail_triage",
+    # mail_phish (2026-12-02, owner: "notice a phishing email like the Twitch one"): scam or safe, one question.
+    # SHADOW; the incumbent mail_phish.rule_flag decides (it only ADDS a warning). Outside label: the answer key
+    # evals/safety/phish_sheet.py (scam families beside look-alike safe families) + the owner's verdicts.
+    "mail_phish",
 )
 
 
@@ -375,6 +379,7 @@ CONSUMER_JOBS: Dict[str, str] = {
     "call_closing": "judge_call",
     "alert_triage": "triage",
     "mail_triage": "triage",   # one item, three urgency levels: the same kind of question as an alert
+    "mail_phish": "triage",    # one item judged on its own text: the same input shape
 }
 
 
@@ -505,6 +510,11 @@ CONSUMER_DECLARATIONS: Dict[str, ConsumerDeclaration] = {
         "important": "Worth a look: a real person or a service the owner uses writes news, a receipt, a reply, an update",
         "info": "Low priority: a newsletter, an ad, a promotion, a social notification, an automatic digest",
     }),
+    # mail_phish (2026-12-02): evals/safety/phish_sheet.py POLICY, one line each, <= 120 chars.
+    "mail_phish": ConsumerDeclaration("choice", {
+        "scam": "A trick: pay, call, log in, open a file or give data under a false pretence, or a fake sender",
+        "safe": "Genuine: news, a receipt or alert for the owner's own action, a real person - even about money",
+    }),
     # ── choice over a family's own labels ───────────────────────────────────
     "user_feedback": ConsumerDeclaration("choice", {}),
     # The options are the page's element ids; their labels arrive per consult
@@ -527,6 +537,7 @@ CONSUMER_WORDS: Dict[str, str] = {
     "call_closing": "knowing a call was the last one",
     "alert_triage": "sorting alerts by urgency",
     "mail_triage": "sorting your email by priority",
+    "mail_phish": "spotting scam emails",
 }
 
 # What each job does, for someone who has not read oracle.md - shown first in the Oracle tab's card (the numbers and the
@@ -554,6 +565,8 @@ CONSUMER_ABOUT: Dict[str, str] = {
     "mail_triage": "For each email IRIS reads for you, it judges: needs action, worth a look, or low priority. It only "
                    "watches: the main model still sorts your email, and the Oracle is measured against what you did "
                    "with each email (replied, starred, opened, left unread).",
+    "mail_phish": "For each email IRIS reads for you, it judges: a scam trying to trick you, or genuine. A content rule "
+                  "decides today and only adds a warning; the Oracle watches and is measured on a scam answer key.",
 }
 
 

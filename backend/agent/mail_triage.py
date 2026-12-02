@@ -120,6 +120,13 @@ def _score_live(messages: List[Dict[str, Any]], session_id: str) -> None:
             state = {"goal": statement(m.get("from", ""), m.get("subject", ""), m.get("snippet", ""), labels)}
             row = shadow_row(score(state["goal"]), state, rule=rule_level(labels))
             alert_triage.write_row(row, session_id=session_id)
+            # the scam question on the same email (its own consumer, one question per run)
+            from backend.agent import mail_phish
+
+            flag = mail_phish.rule_flag(m.get("from", ""), m.get("subject", ""), m.get("snippet", ""))
+            p_state = {"goal": mail_phish.statement(m.get("from", ""), m.get("subject", ""), m.get("snippet", ""))}
+            alert_triage.write_row(mail_phish.shadow_row(mail_phish.score(p_state["goal"]), p_state,
+                                                         rule="scam" if flag else "safe"), session_id=session_id)
         except Exception as exc:  # noqa: BLE001 - a shadow row never matters to the reply
             logger.warning("[mail_triage][%s] shadow row failed: %r", session_id, exc)
 

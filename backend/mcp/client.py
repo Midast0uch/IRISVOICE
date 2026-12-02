@@ -68,6 +68,9 @@ class MCPClient:
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                # one JSON-RPC message per line: the 64 KB default dropped every answer above it ("chunk is longer
+                # than limit") and the call waited out its bound - an HTML email is ~84 KB (2026-12-02)
+                limit=16 * 1024 * 1024,
                 env=env,
             )
             
@@ -331,7 +334,10 @@ class MCPClient:
         if response:
             if response.error:
                 logger.error(f"[MCPClient] Tool error: {response.error}")
-                return None
+                # the server's own reason, as an isError result (2026-12-02: "Invalid value at 'format'" became
+                # "failed or did not answer" and the agent retried the same wrong call)
+                err = response.error if isinstance(response.error, dict) else {"message": str(response.error)}
+                return {"isError": True, "content": [{"type": "text", "text": str(err.get("message") or err)[:1000]}]}
             return response.result
         
         return None
