@@ -471,6 +471,11 @@ def _clip(text: str, limit: int, ref: str = "") -> str:
 # never smaller than the gauge's measured |p95| error (17.8-18.0 % on 433 live
 # calls), so 0.20 - an estimate that is 20 % low still fits the window.
 _SHRINK_MARGIN = 0.20
+# The in-step WORKING budget in tokens (0 = off: only the window limit sets results aside). See _shrink. Read at import
+# from IRIS_NODE_WORKING_TOKENS; a value under 4000 is raised to 4000 (the system prompt + tools alone are ~3-4k).
+_WORKING_TOKENS = int(os.environ.get("IRIS_NODE_WORKING_TOKENS", "0") or 0)
+if 0 < _WORKING_TOKENS < 4000:
+    _WORKING_TOKENS = 4000
 _clm_stats = {"shrink_boundaries": 0, "set_aside_units": 0, "shrink_failures": 0,
               "record_failures": 0, "model_set_aside": 0, "model_set_aside_refused": 0,
               "restretch": 0, "restretch_refused": 0}
@@ -1088,6 +1093,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         try:
             reserve = min(max(256, ctx.max_tokens), ctx.window // 2) + 256
             limit = int((ctx.window - reserve) * (1 - _SHRINK_MARGIN))
+            if _WORKING_TOKENS > 0:
+                # The WORKING budget (2026-12-02): a reasoning tool model "thinks" in proportion to its prompt -
+                # measured on 224 node calls: <4k prompt -> 8 hidden reasoning tokens, 2.2 s; 16-32k -> 1,045, 13.2 s
+                # (time vs completion tokens: r = 0.96). Results the step already used leave as a head + ref (the same
+                # set-aside the window limit uses), so the view - and the thinking - stays small. Off by default.
+                limit = min(limit, _WORKING_TOKENS)
             need = _estimate_tokens(view.render(), menu) - limit
             if need <= 0:
                 return
