@@ -136,6 +136,19 @@ Guards: the keeper refuses a merge whose diff touches `scripts/backend_watchdog.
    `git -C C:\dev\IRISVOICE status` unchanged before/after.
 4. `keeper_request` tool + restart of frontend / widget targets.
 
+## 8b. Status (2026-12-02, end of day) - measured live
+
+| Step | State | Evidence |
+|---|---|---|
+| 1 keeper core | DONE | `scripts/backend_watchdog.py`: always restart, back-off 0/30/120/600 s, `last_exit.json`, "IRIS restarted itself" notification, log budget (removed 1,199 files), WinAPI liveness, .venv Python, `http.client` health. Kill -> /health 200 in 38-45 s. RSS 21.6 MB (25.3 with urllib). Started by `npm run iris:start` (that script was broken before). |
+| 2 resume ticket | DONE | `backend/agent/resume_ticket.py`, hooked in `TurnEmitter` (notify_end turns): ticket while a turn runs, resume turn at start, max 3 resumes then a notification. Live: kill mid-task 13:10:43 -> resumed answer 13:12:25 in the same conversation; it checked what was done and sent nothing twice. |
+| 3 live copy + update/pull/rollback + agent repo | OPEN | Needs the owner's fine-grained token for `Midast0uch/IRISVOICE-agent` (section 9). `scripts/keeper_request.py` refuses update/pull/rollback until then. |
+| 4 agent restarts IRIS | DONE | `scripts/keeper_request.py restart backend|frontend --reason ...` (the agent's `run_command`, developer mode; no tool-menu change, so the enforced tool_choice Oracle's options stay). Keeper reads the command within 2 s. Live: request 13:17:16 -> /health 13:17:44 -> resumed turn told "YOU asked for this restart, it is DONE" and did not ask again. |
+
+Guards: `backend/tests/contract/test_self_heal_contract.py` (6). Standard S183 in PROGRESS.
+Not covered: a hung (alive, not answering) backend was not reproduced live - the rule is unchanged from the measured
+watchdog (12 x 30 s); the widget (Tauri) restart target is not built (the launcher stays the owner's switch).
+
 ## 9. Owner setup (one time)
 
 1. Create the private repository `IRISVOICE-agent` (Claude Code can do it with `gh repo create
