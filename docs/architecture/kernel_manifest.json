@@ -3,7 +3,7 @@
  "note": "sha256(ast.dump(node, include_attributes=False)); key = kind:name; methods of AgentKernel and *Mixin classes are one namespace",
  "counts": {
   "method": 242,
-  "function": 111,
+  "function": 112,
   "class": 1
  },
  "entries": {
@@ -75,6 +75,7 @@
   "function:_step_evidence_cap": "b1f985bc1beb0b3702c66263bf879448f6696e114347ebc81798063ca780268d",
   "function:_step_tool": "c6fd3cc0162c752f5dfc18f07aaa14998a831eced1ed8007e9ba4d57c0491986",
   "function:_step_tool_name": "3fb338ea0fe2100a3f7635ea6d3e94923ab39869406d5352a4a7668f43755857",
+  "function:_strip_result_refs": "1689145231c2b4d6293ffa6e583225d067e04ef86aab26d205019d9ab8ebd0bf",
   "function:_synthesis_messages": "4fbec66c31e48057903e6c9c7fe9588facbb61f41f8df1a6d23afbd2c8e65361",
   "function:_turn_end_settle": "3cd8f901d6d92cff42e12804a113684fe561b543ff8d7f40618e710deb37727d",
   "function:_turn_end_submit": "2b921fa9a027780953cbce66e085b52afc89ea4ea57971ade5f03577d3fae28b",
@@ -151,7 +152,7 @@
   "method:_der_choose_coupling_branch": "93fcd79653533b2918696475b3d690718a787d64754362b85fd217cfa0227114",
   "method:_der_count_tool_call": "df897582b4934f642d0381006221720d305dec654a424a5e7c4bb27f143190d8",
   "method:_der_deterministic_failure_summary": "66c2922ff549f89ca1bfb28d26a9ebf35a03a448098e18581cd44e7a82ecb85d",
-  "method:_der_deterministic_success_summary": "5fd608125b7e4ccadc3cff64b4998d637783afe84f45c5e5a7f24d79aa86d48c",
+  "method:_der_deterministic_success_summary": "27649cff673652ff96f932e710c382379d457e7b99c2ba60317d8a0b43c2c676",
   "method:_der_emit_card_settle": "be115fb6624f0b290da263900e8b622276bcfe885f8bee8cfaa809d5560f46ed",
   "method:_der_emit_fan_trace": "4650e1deba1465907661d2bb21fbcb817f15fdb33e8fc8880d762edd23e9e510",
   "method:_der_enqueue_recovery": "6deda64cc285d0f36883ec0f93cab5d5531ac818829ac83e40f5089b7d6f93df",
@@ -196,7 +197,7 @@
   "method:_der_tool_deadline": "d47a667cd0f31cfe0e6ec5c952041beff81ed602cf901a1a3cf9d569a0f6f5cd",
   "method:_der_topic_domain": "c1d4efa4b22058b7eea2b7f791b4729f3c88e57e30fc24e4413ebad9bd45d6b5",
   "method:_der_trace_task_id": "f506d5c2cc40c3d401d53a484101de5df10414cc1c2db438431a87063952f54a",
-  "method:_der_user_facing_evidence": "48047446706691e6772ebde187303c946321439a8740fb31551a28349eb23bde",
+  "method:_der_user_facing_evidence": "4be016424185c1af458c0826370ae244212d3e2772ac982e77b0b8a18e8d31c2",
   "method:_der_verify_strictness": "1dfc7c5dde5d2beb845fe709cf59adb1c4aee9b62d10968c047a0441008432d3",
   "method:_der_visited_block": "883d483b6b068ddc8aff2186915da245bfb5333e14bac7cf04ea80b546a53f3a",
   "method:_der_warm_vision_browser": "657c8715e30d08ae42643dcfbfbcb437251e8eb9e47eac71ae095d0001cd4c74",

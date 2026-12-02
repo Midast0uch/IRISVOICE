@@ -54,6 +54,11 @@ const client = new Client({
 // MCP Server State
 let initialized = false;
 let clientReady = false;
+// The Discord login's outcome (null = logged in, an Error = refused). `initialize` waits for it, so IRIS only says
+// "connected" once Discord accepted the token (2026-12-02: the handshake answered first, the card said Connected, and a
+// refused token crashed the server a second later).
+let settleLogin;
+const loginDone = new Promise((resolve) => { settleLogin = resolve; });
 
 // Tool definitions
 const TOOLS = [
@@ -509,7 +514,9 @@ async function handleToolCall(toolName, args) {
 
 // MCP Protocol handlers
 const handlers = {
-  initialize: (params) => {
+  initialize: async (params) => {
+    const failed = await Promise.race([loginDone, new Promise((r) => setTimeout(() => r(null), 60000))]);
+    if (failed) throw new Error(`Discord login failed: ${failed.message}`);
     initialized = true;
     return {
       protocolVersion: MCP_VERSION,
@@ -587,12 +594,15 @@ client.on('messageCreate', async (msg) => {
 // Start Discord client
 client.once('ready', () => {
   clientReady = true;
+  settleLogin(null);
   console.error(`Discord bot logged in as ${client.user.tag}`);
 });
 
 client.login(token).catch(err => {
   console.error('Failed to login to Discord:', err.message);
-  process.exit(1);
+  settleLogin(err);
+  // leave time for the initialize error to reach IRIS; exiting inside the gateway's close tripped a libuv assertion
+  setTimeout(() => process.exit(1), 300);
 });
 
 // Read and process incoming messages

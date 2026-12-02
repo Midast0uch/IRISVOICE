@@ -46,7 +46,11 @@ def searched_recently() -> bool:
 
 def _setup(srv: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """A ready mcp_add_server spec for a registry entry (prefers a local package, then a remote address)."""
-    name = re.sub(r"[^a-z0-9_-]", "-", str(srv.get("name") or "").split("/")[-1].lower())[:40].strip("-") or "server"
+    full = str(srv.get("name") or "").lower()
+    last = full.split("/")[-1]
+    if last in ("mcp", "server", "mcp-server", "mcp_server") and "." in full.split("/")[0]:
+        last = full.split("/")[0].split(".")[1]  # "com.notion/mcp" -> "notion", not "mcp" (2026-12-02)
+    name = re.sub(r"[^a-z0-9_-]", "-", last)[:40].strip("-") or "server"
     for pkg in srv.get("packages") or []:
         transport = (pkg.get("transport") or {}).get("type", "stdio")
         if transport != "stdio":
@@ -78,14 +82,16 @@ def _setup(srv: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return None
 
 
-def search(query: str, limit: int = 8) -> Dict[str, Any]:
-    """The newest version of each matching server in the official registry, with a ready setup. Never raises."""
+def search(query: str, limit: int = 8, record: bool = True) -> Dict[str, Any]:
+    """The newest version of each matching server in the official registry, with a ready setup. Never raises.
+    record=False for the user's library view: only the AGENT's search opens the build-your-own step."""
     import httpx
 
     query = str(query or "").strip()[:100]
     if not query:
         return {"success": False, "error": "say what to search for (an app or a service name)"}
-    _last_search.update(at=time.time(), query=query)
+    if record:
+        _last_search.update(at=time.time(), query=query)
     try:
         r = httpx.get(REGISTRY, params={"search": query, "limit": 60}, timeout=20,
                       headers={"user-agent": "IRIS-Voice/1.0"})

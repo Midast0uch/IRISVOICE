@@ -38,6 +38,7 @@ export const CARD_TO_SECTION_ID: Record<string, string> = {
   'skills-card': 'skills',
   'profile-card': 'profile',
   'integrations-card': 'integrations',
+  'mcp-servers-card': 'mcp_servers',
 
   // System
   'power-card': 'power',
@@ -79,7 +80,8 @@ export const SECTION_TO_LABEL: Record<string, string> = {
   desktop_control: 'Desktop Control',
   skills: 'Skills',
   profile: 'Profile',
-  integrations: 'Integrations',
+  integrations: 'Connections',
+  mcp_servers: 'MCP servers',
   power: 'Power',
   display: 'Display',
   storage: 'Storage',
@@ -117,6 +119,7 @@ export const SECTION_TO_ICON: Record<string, string> = {
   skills: 'Sparkles',
   profile: 'User',
   integrations: 'Puzzle',
+  mcp_servers: 'Boxes',
   power: 'Power',
   display: 'Monitor',
   storage: 'HardDrive',

@@ -618,16 +618,32 @@ export const CARDS_BY_SECTION: Record<string, Card[]> = {
   // integrations section - integrations-card (Automate > Integrations, 2026-12-01: the Marketplace surface moved here)
   // The dashboard renders IntegrationsSettingsCard (integrations + MCP servers, custom ones too); the wheel view's
   // SidePanel still renders IntegrationListPanel for this card.
+  // 2026-12-02 (owner): two cards. Connections = accounts IRIS signs in to (a token or a sign-in); MCP servers = tools.
   integrations: [
     {
       id: 'integrations-card',
-      label: 'Integrations',
+      label: 'Connections',
       icon: 'Puzzle',
       fields: [
         {
           id: 'integrations_panel',
           type: 'custom',
-          label: 'Integrations and MCP servers'
+          label: 'Your accounts: Gmail, Telegram, Discord, email'
+        }
+      ]
+    }
+  ],
+
+  mcp_servers: [
+    {
+      id: 'mcp-servers-card',
+      label: 'MCP servers',
+      icon: 'Boxes',
+      fields: [
+        {
+          id: 'mcp_servers_panel',
+          type: 'custom',
+          label: 'Tools for IRIS: add from the library or your own'
         }
       ]
     }

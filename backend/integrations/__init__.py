@@ -1,7 +1,7 @@
 """
 IRIS MCP Integration Layer
 
-Manages external service integrations (Gmail, Outlook, Telegram, Discord, IMAP/SMTP)
+Manages external service integrations (Gmail, Telegram, Discord, IMAP/SMTP)
 with secure credential storage and lifecycle management.
 """
 

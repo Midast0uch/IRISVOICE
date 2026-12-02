@@ -247,16 +247,24 @@ class DiagnosticsManager:
         """Check MCP status"""
         start = time.time()
         try:
-            from ..mcp import get_tool_registry
-            registry = get_tool_registry()
-            tools = registry.get_all_tools()
-            
+            # The MCP SERVER MANAGER is the truth: it runs every connection (Gmail, Telegram, Discord) and custom server.
+            # This check read the old in-process tool registry, which nothing fills any more, so Monitor said "No tools
+            # registered" while 3 servers with 19 tools ran (2026-12-02).
+            from ..mcp.server_manager import get_server_manager
+            sm = get_server_manager()
+            registered = sorted(sm._servers.keys())
+            connected = sorted(sm.get_connected_servers())
+            tools = sm.get_all_tools()
+            down = [n for n in registered if n not in connected]
+
             latency_ms = (time.time() - start) * 1000
-            
-            if len(tools) > 0:
-                return HealthCheck("mcp", "healthy", f"{len(tools)} tools available", latency_ms)
-            else:
-                return HealthCheck("mcp", "warning", "No tools registered", latency_ms)
+
+            if not registered:
+                return HealthCheck("mcp", "warning", "No MCP server running", latency_ms)
+            msg = f"{len(connected)} of {len(registered)} servers connected ({', '.join(connected) or 'none'}), {len(tools)} tools"
+            if down:
+                return HealthCheck("mcp", "warning", msg + f"; not answering: {', '.join(down)}", latency_ms)
+            return HealthCheck("mcp", "healthy", msg, latency_ms)
         except Exception as e:
             return HealthCheck("mcp", "error", str(e), (time.time() - start) * 1000)
     

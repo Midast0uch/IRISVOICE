@@ -42,6 +42,8 @@ export function IntegrationListPanel(_props: IntegrationListPanelProps = {}) {
     error, 
     enableIntegration, 
     disableIntegration,
+    forgetIntegration,
+    restartIntegration,
     pendingAuth,
     clearPendingAuth,
     refreshIntegrations,
@@ -102,6 +104,25 @@ export function IntegrationListPanel(_props: IntegrationListPanelProps = {}) {
     }
   }, [integrations, enableIntegration, disableIntegration, refreshIntegrations]);
 
+  // "new token" / "sign in again": forget the stored credential, then enable -> the backend answers auth_required and
+  // the sign-in form opens with empty fields
+  const handleNewCredential = useCallback(async (integrationId: string) => {
+    try {
+      await forgetIntegration(integrationId);
+      await enableIntegration(integrationId);
+    } finally {
+      refreshIntegrations();
+    }
+  }, [forgetIntegration, enableIntegration, refreshIntegrations]);
+
+  const handleReconnect = useCallback(async (integrationId: string) => {
+    try {
+      await restartIntegration(integrationId);
+    } finally {
+      refreshIntegrations();
+    }
+  }, [restartIntegration, refreshIntegrations]);
+
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-40 gap-3">
@@ -145,6 +166,8 @@ export function IntegrationListPanel(_props: IntegrationListPanelProps = {}) {
               category={category}
               integrations={categoryIntegrations}
               onToggle={handleToggle}
+              onNewCredential={handleNewCredential}
+              onReconnect={handleReconnect}
             />
           );
         })}
@@ -158,9 +181,11 @@ interface CategorySectionProps {
   category: string;
   integrations: Integration[];
   onToggle: (id: string) => void;
+  onNewCredential: (id: string) => void;
+  onReconnect: (id: string) => void;
 }
 
-function CategorySection({ category, integrations, onToggle }: CategorySectionProps) {
+function CategorySection({ category, integrations, onToggle, onNewCredential, onReconnect }: CategorySectionProps) {
   const [isExpanded, setIsExpanded] = React.useState(true);
   const label = categoryLabels[category as IntegrationCategory] || category;
 
@@ -200,6 +225,8 @@ function CategorySection({ category, integrations, onToggle }: CategorySectionPr
                 key={integration.id}
                 integration={integration}
                 onToggle={onToggle}
+                onNewCredential={onNewCredential}
+                onReconnect={onReconnect}
               />
             ))}
           </motion.div>

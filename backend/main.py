@@ -1134,6 +1134,16 @@ async def lifespan(app: FastAPI):
         except Exception as _mcp_err:  # noqa: BLE001 - a server never fails startup
             logger.warning(f"  - [WARM] custom MCP servers not started: {_mcp_err}")
 
+        # Integrations (Gmail, Discord, Telegram ...): start every one with a stored credential that the user did not
+        # switch off - in the BACKGROUND, so a slow server never holds the start (2026-12-02: after a restart they were
+        # all stopped until toggled again).
+        try:
+            from backend.integrations.lifecycle_manager import get_lifecycle_manager as _get_lcm
+
+            asyncio.get_running_loop().create_task(_get_lcm().start_saved())
+        except Exception as _int_err:  # noqa: BLE001 - an integration never fails startup
+            logger.warning(f"  - [WARM] integrations not started: {_int_err}")
+
         # The last run crashed -> one "error" notification (logs/crash_traceback.log tail; never fails start).
         try:
             from backend import notifications as _notif

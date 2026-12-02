@@ -225,7 +225,7 @@ function useSectionsData() {
       activity: ['logs'],
       logs: ['analytics'],
       agent: ['model_inference', 'local_model', 'swarm_setup', 'identity', 'memory', 'search'],
-      automate: ['tools', 'vision', 'desktop_control', 'skills', 'integrations', 'profile'],
+      automate: ['tools', 'vision', 'desktop_control', 'skills', 'integrations', 'mcp_servers', 'profile'],
       system: ['power', 'display', 'storage', 'network'],
       customize: ['theme', 'startup', 'behavior', 'notifications'],
       monitor: ['analytics', 'logs', 'diagnostics', 'updates'],
@@ -332,11 +332,19 @@ const FieldRow = memo(function FieldRow({ field, glowColor, fieldValues, section
         </div>
       );
     }
-    // Automate > Integrations: the real integrations (sign in, on/off) and the MCP servers, custom ones included
+    // Automate > Connections: the accounts IRIS signs in to (Gmail, Telegram, Discord, email - token or sign-in, on/off)
     if (field.id === 'integrations_panel') {
       return (
         <div className="col-span-full mt-1 mb-2">
-          <IntegrationsSettingsCard />
+          <IntegrationsSettingsCard part="connections" />
+        </div>
+      );
+    }
+    // Automate > MCP servers: tools - the library to add from, the connected servers, add your own (2026-12-02 split)
+    if (field.id === 'mcp_servers_panel') {
+      return (
+        <div className="col-span-full mt-1 mb-2">
+          <IntegrationsSettingsCard part="mcp" />
         </div>
       );
     }

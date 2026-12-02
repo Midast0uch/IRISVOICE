@@ -9,6 +9,7 @@ Handles WebSocket messages related to integration management:
 - Get integration state
 """
 
+import asyncio
 import json
 import logging
 from typing import Any, Dict, Optional
@@ -31,6 +32,30 @@ from .auth_handlers import (
 logger = logging.getLogger(__name__)
 
 
+def _discord_token_problem(token: str) -> Optional[str]:
+    """None when Discord accepts the bot token (GET /users/@me), else the reason in the user's words. Blocking: call
+    it in a thread. A network failure is not the user's fault: it lets the token through (the server reports later)."""
+    # No guessing from the shape (2026-12-02: a valid token was refused here 3 times). Only an empty value or a pure
+    # number (the Application ID) is refused locally; Discord decides the rest. The shape is logged, never the value.
+    if not token or token.isdigit():
+        return ("that is not a bot token. In the Discord Developer Portal open your app > Bot > Reset Token and copy "
+                "that value (not the Application ID, the Public Key or the Client Secret)")
+    try:
+        import httpx
+
+        r = httpx.get("https://discord.com/api/v10/users/@me", headers={"Authorization": f"Bot {token}"}, timeout=15)
+    except Exception as exc:  # noqa: BLE001 - offline: do not block the user
+        logger.warning("[integrations][discord] token check skipped: %s", type(exc).__name__)
+        return None
+    if r.status_code == 401:
+        logger.info("[integrations][discord] token refused by Discord (length %d, %d parts)", len(token), token.count(".") + 1)
+        return ("Discord refused this bot token. Make a new one: Developer Portal > your app > Bot > Reset Token, "
+                "then paste it here")
+    if r.status_code >= 400:
+        logger.warning("[integrations][discord] token check answered HTTP %s", r.status_code)
+    return None
+
+
 class IntegrationMessageHandler:
     """
     Handles WebSocket messages for integration management.
@@ -42,6 +67,9 @@ class IntegrationMessageHandler:
         self.registry_loader = get_registry_loader()
         self.credential_store = get_credential_store()
         self.lifecycle_manager = get_lifecycle_manager()
+        # every state change goes to every open screen AT ONCE (2026-12-02: broadcast_state_change had no caller, so a
+        # server that crashed after "Connected" kept showing Connected until the list was reloaded)
+        self.lifecycle_manager.on("state_change", self.broadcast_state_change)
         
         # OAuth handler with callback support
         self.oauth_handler: Optional[OAuth2Handler] = None
@@ -127,6 +155,8 @@ class IntegrationMessageHandler:
                 "status": state.status.value if state else IntegrationStatus.DISABLED.value,
                 "credential_exists": credential_exists,
                 "is_running": self.lifecycle_manager.is_running(integration_id),
+                # why it is not running, in the server's own words (2026-12-02: the card only said "Connection error")
+                "error_message": state.error_message if state else None,
             }
             integrations_data.append(integration_data)
         
@@ -155,8 +185,10 @@ class IntegrationMessageHandler:
             })
             return
         
-        # Check if credentials exist
+        # Check if credentials exist (Telegram: a bot token saved before it became an integration card counts)
         credential_exists = await self.credential_store.exists(integration_id)
+        if not credential_exists and integration_id == "telegram":
+            credential_exists = await self.lifecycle_manager._seed_telegram_credential()
         if not credential_exists:
             # Return auth required response
             await self._send_response(client_id, "integration_enable", {
@@ -169,6 +201,7 @@ class IntegrationMessageHandler:
         
         # Enable the integration
         success = await self.lifecycle_manager.enable(integration_id)
+        self.lifecycle_manager.set_user_off(integration_id, False)
         
         state = self.lifecycle_manager.get_state(integration_id)
         
@@ -189,6 +222,8 @@ class IntegrationMessageHandler:
             return
         
         success = await self.lifecycle_manager.disable(integration_id, forget_credentials=forget)
+        # the user's OFF survives a restart; a forgotten one has no credential, so nothing to remember
+        self.lifecycle_manager.set_user_off(integration_id, not forget)
         
         await self._send_response(client_id, "integration_disable", {
             "integration_id": integration_id,
@@ -295,8 +330,28 @@ class IntegrationMessageHandler:
             return
         
         handler = CredentialsHandler(self.credential_store)
-        
+
         try:
+            if integration_id == "telegram":
+                # ONE token for the bot (2026-12-02): Telegram checks it (getMe) and the OS keyring entry the alerts and
+                # the two-way inbox read gets it here - the integration card is the only place a user enters it.
+                from backend.channels import telegram_notifier
+
+                checked = await asyncio.to_thread(telegram_notifier.save_token, str(credentials.get("bot_token") or ""))
+                if not checked.get("ok"):
+                    raise AuthError(checked.get("error") or "Telegram refused the token")
+                credentials = {**credentials, "bot_token": str(credentials.get("bot_token")).strip()}
+            elif integration_id == "discord":
+                # Check the bot token with Discord BEFORE storing it (2026-12-02: a refused token was stored, the
+                # server crashed at login 10 s later and the card only said "Connection error").
+                # a pasted value often carries spaces, quotes or a "Bot " prefix from a guide
+                token = str(credentials.get("bot_token") or "").strip().strip("\"'").strip()
+                if token.lower().startswith("bot "):
+                    token = token[4:].strip()
+                problem = await asyncio.to_thread(_discord_token_problem, token)
+                if problem:
+                    raise AuthError(problem)
+                credentials = {**credentials, "bot_token": token}
             success = await handler.authenticate(
                 integration_id=integration_id,
                 config=config,
@@ -374,6 +429,12 @@ class IntegrationMessageHandler:
         else:
             # Just wipe credentials
             await self.credential_store.wipe(integration_id)
+            if integration_id == "telegram":  # the bot token's keyring copy goes with it (lifecycle.disable does the same)
+                from backend.channels import telegram_notifier
+
+                await asyncio.to_thread(telegram_notifier.forget)
+            # the card must stop showing the old error (2026-12-02: "refused token" stayed after the token was forgotten)
+            await self.lifecycle_manager._update_state(integration_id, IntegrationStatus.WIPED)
         
         await self._send_response(client_id, "integration_forget", {
             "integration_id": integration_id,

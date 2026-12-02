@@ -317,7 +317,7 @@ class MarketplaceClient:
             servers = []
             for integration_id, config in registry.items():
                 # Skip built-in integrations (they're not from marketplace)
-                if integration_id in ["gmail", "outlook", "telegram", "discord", "imap_smtp"]:
+                if integration_id in ["gmail", "telegram", "discord", "imap_smtp"]:
                     continue
                 
                 # Apply filters

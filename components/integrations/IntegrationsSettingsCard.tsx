@@ -1,9 +1,10 @@
 "use client"
 
 import React, { useCallback, useEffect, useState } from "react"
-import { ChevronDown, ChevronRight, Loader, Plug, RefreshCw, Trash2 } from "lucide-react"
+import { ChevronDown, ChevronRight, Loader, Plug, RefreshCw, Search, Trash2 } from "lucide-react"
 import { useBrandColor } from "@/contexts/BrandColorContext"
 import { IntegrationListPanel } from "@/components/integrations/IntegrationListPanel"
+import { TelegramBotSection } from "@/components/integrations/TelegramBotSection"
 
 /**
  * IntegrationsSettingsCard - Settings > Automate > Integrations (owner, 2026-12-01: "removing marketplace as a surface
@@ -17,6 +18,11 @@ import { IntegrationListPanel } from "@/components/integrations/IntegrationListP
  *     .mcp.json format; /api/mcp/import) or fill in a command / an address; plain settings, and secrets that go to
  *     the OS keyring (never shown again). The agent can add one too (tool mcp_add_server): it always asks first.
  *   - The list reads like Claude Code's /mcp: a status mark per server, Reconnect, Enable/Disable, its tools.
+ *
+ * 2026-12-02 (owner: "separate the sign-in integrations from the actual MCP servers"): ONE card, two parts, two
+ * Automate items. part="connections" = the accounts IRIS signs in to (the services list, the Telegram bot, the Discord
+ * bot). part="mcp" = tools: the connected servers, the LIBRARY (the official MCP registry, /api/mcp/library - pick
+ * one, fill in its keys, add) and your own server.
  */
 
 type Tool = { name: string; description?: string }
@@ -24,6 +30,12 @@ type Server = { name: string; type: string; command?: string; args?: string[]; u
   secret_env?: string[]; enabled?: boolean; added_by?: string; connected: boolean; tools: Tool[]; error?: string | null }
 type Payload = { custom: Server[]; integrations?: { name: string; connected: boolean; tools: Tool[] }[]; builtin: { name: string; tools: number | null }[] }
 type DiscordUser = { name: string; allowed: boolean; first_seen?: number }
+type Need = { name: string; required?: boolean; what?: string | null }
+type LibraryItem = { name: string; title?: string | null; what: string; website?: string | null; source?: string | null
+  how: "package" | "remote"; available: boolean
+  add_with: { name: string; type: string; command?: string; args?: string[]; url?: string; env?: Record<string, string> }
+  settings: Need[]; secrets: Need[] }
+const LIBRARY_TOPICS = ["github", "notion", "slack", "calendar", "files", "database", "search", "weather"]
 
 const parsePairs = (text: string): Record<string, string> => {
   const out: Record<string, string> = {}
@@ -37,7 +49,7 @@ const parsePairs = (text: string): Record<string, string> => {
 const splitArgs = (text: string): string[] =>
   (text.match(/"[^"]*"|'[^']*'|\S+/g) || []).map((a) => a.replace(/^["']|["']$/g, ""))
 
-export function IntegrationsSettingsCard() {
+export function IntegrationsSettingsCard({ part = "connections" }: { part?: "connections" | "mcp" }) {
   const { getThemeConfig } = useBrandColor()
   const glow = getThemeConfig().glow.color || "#00d4ff"
   const [data, setData] = useState<Payload | null>(null)
@@ -63,6 +75,36 @@ export function IntegrationsSettingsCard() {
     if (r.ok) setDiscordUsers((await r.json()).users || {})
   }
   const [json, setJson] = useState("")
+  // the library (part="mcp"): the official MCP registry, searched
+  const [libQuery, setLibQuery] = useState("")
+  const [lib, setLib] = useState<{ busy: boolean; items: LibraryItem[] | null; error?: string }>({ busy: false, items: null })
+  const searchLibrary = async (q: string) => {
+    setLibQuery(q)
+    if (!q.trim()) return
+    setLib({ busy: true, items: null })
+    try {
+      const r = await fetch(`/api/mcp/library?q=${encodeURIComponent(q.trim())}`)
+      const d = await r.json()
+      setLib(d.success ? { busy: false, items: d.servers || [] } : { busy: false, items: [], error: d.error || "the library did not answer" })
+    } catch (e) {
+      setLib({ busy: false, items: [], error: e instanceof Error ? e.message : "the library did not answer" })
+    }
+  }
+  // "set up": the add form, filled in - the user only types the keys (they go to the keyring)
+  const setUp = (it: LibraryItem) => {
+    const a = it.add_with
+    setMode("manual")
+    setForm({
+      name: a.name, type: a.type === "http" ? "http" : "stdio", command: a.command || "",
+      args: (a.args || []).map((x) => (/\s/.test(x) ? `"${x}"` : x)).join(" "), url: a.url || "",
+      env: it.settings.map((e) => `${e.name}=${a.env?.[e.name] ?? ""}`).join("\n"),
+      secrets: it.secrets.map((e) => `${e.name}=`).join("\n"),
+    })
+    const what = it.secrets.map((e) => e.what).filter(Boolean).join("; ")
+    setFormMsg(it.secrets.length
+      ? `fill in ${it.secrets.map((e) => e.name).join(", ")}${what ? ` (${what})` : ""}, then add and connect`
+      : "check the settings, then add and connect")
+  }
 
   const load = useCallback(async () => {
     try {
@@ -130,12 +172,22 @@ export function IntegrationsSettingsCard() {
 
   return (
     <div className="flex flex-col">
+      {part === "connections" && <>
+      <span className="text-[10px] text-white/40 px-1 leading-snug">
+        Accounts IRIS can use for you. Turn one on and give it your token or sign in. Which alerts go where is set in
+        Customize &rsaquo; Notifications.
+      </span>
       {head("Services")}
       <div className="max-h-[320px] overflow-y-auto">
         <IntegrationListPanel />
       </div>
+      </>}
 
-      {head("MCP servers")}
+      {part === "mcp" && <>
+      <span className="text-[10px] text-white/40 px-1 leading-snug">
+        Tools IRIS can use. Pick one from the library, fill in its keys, and add it - or add your own server.
+      </span>
+      {head("Your MCP servers")}
       {!data && !error && <div className="flex items-center gap-2 px-1 text-[11px] text-white/50"><Loader size={12} className="animate-spin" /> Loading…</div>}
       {error && (
         <div className="flex items-center gap-2 px-1">
@@ -184,30 +236,17 @@ export function IntegrationsSettingsCard() {
           )}
         </div>
       ))}
-      {data?.integrations?.map((s) => (
-        <div key={s.name} className="flex flex-col gap-0.5 py-1.5 px-1 border-t border-white/5">
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setOpen((o) => ({ ...o, [s.name]: !o[s.name] }))} className="text-white/40" aria-label={`Show the tools of ${s.name}`}>
-              {open[s.name] ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-            </button>
-            <span className="text-[11px] w-3 text-center" style={{ color: s.connected ? "#22c55e" : "rgba(239,68,68,0.9)" }}>{s.connected ? "✔" : "✘"}</span>
-            <span className="text-[11px] text-white/85 font-mono">{s.name}</span>
-            <span className="text-[9px] text-white/40 flex-1">integration · {s.connected ? `${s.tools.length} tools` : "not running"} · on/off above</span>
-          </div>
-          {open[s.name] && (
-            <div className="pl-5 flex flex-col gap-0.5">
-              {s.tools.map((t) => (
-                <span key={t.name} className="text-[9px] text-white/55"><b className="font-mono text-white/75">{t.name}</b>{t.description ? ` - ${t.description}` : ""}</span>
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
       {data && data.builtin.length > 0 && (
         <span className="text-[9px] px-1 pt-1 text-white/35">
           Built into IRIS (always on): {data.builtin.map((b) => `${b.name}${b.tools != null ? ` (${b.tools})` : ""}`).join(", ")}
         </span>
       )}
+
+      </>}
+
+      {part === "connections" && <>
+      {head("Telegram bot")}
+      <TelegramBotSection glow={glow} />
 
       {head("Discord bot")}
       <div className="flex flex-col gap-1 px-1">
@@ -234,7 +273,46 @@ export function IntegrationsSettingsCard() {
         ))}
       </div>
 
-      {head("Add a custom MCP server")}
+      </>}
+
+      {part === "mcp" && <>
+      {head("Library")}
+      <div className="flex flex-col gap-1 px-1">
+        <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); searchLibrary(libQuery) }}>
+          <input value={libQuery} onChange={(e) => setLibQuery(e.target.value)} placeholder="search: an app or a service (github, notion ...)"
+            aria-label="Search the MCP server library" className={input} />
+          <button type="submit" disabled={lib.busy || !libQuery.trim()} className={`${btn} flex items-center gap-1 shrink-0`}>
+            {lib.busy ? <Loader size={9} className="animate-spin" /> : <Search size={9} />} search
+          </button>
+        </form>
+        <div className="flex flex-wrap gap-1">
+          {LIBRARY_TOPICS.map((t) => (
+            <button key={t} type="button" disabled={lib.busy} onClick={() => searchLibrary(t)} className={btn}>{t}</button>
+          ))}
+        </div>
+        {lib.error && <span className="text-[9px]" style={{ color: "rgba(239,68,68,0.85)" }}>{lib.error}</span>}
+        {lib.items && lib.items.length === 0 && !lib.error && (
+          <span className="text-[9px] text-white/40">nothing found - try another word, or ask IRIS to build one</span>
+        )}
+        {lib.items?.map((it) => (
+          <div key={it.name} className="flex flex-col gap-0.5 py-1 border-t border-white/5">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] text-white/85 truncate flex-1">{it.title || it.name}
+                <small className="text-white/30 font-mono"> {it.name}</small></span>
+              <button type="button" onClick={() => setUp(it)} className={btn} style={{ color: glow }}>set up</button>
+            </div>
+            <span className="text-[9px] text-white/50 leading-snug">{it.what}</span>
+            <span className="text-[9px] text-white/35">
+              {it.how === "remote" ? "online server" : `runs with ${it.add_with.command}${it.available ? "" : " (not installed on this computer)"}`}
+              {it.secrets.length ? ` · needs: ${it.secrets.map((e) => e.name).join(", ")}` : " · no key needed"}
+              {it.source ? <> · <a href={it.source} target="_blank" rel="noreferrer" className="underline">source</a></> : null}
+            </span>
+          </div>
+        ))}
+        <span className="text-[9px] text-white/30 leading-snug">From the official MCP registry. Check the publisher before you add one.</span>
+      </div>
+
+      {head("Add your own MCP server")}
       <div className="flex gap-1 px-1 pb-1">
         {(["json", "manual"] as const).map((m) => (
           <button key={m} type="button" onClick={() => setMode(m)} className={btn}
@@ -292,6 +370,7 @@ export function IntegrationsSettingsCard() {
           IRIS can also build and add a server for you: it always asks you first and shows the command.
         </span>
       </div>}
+      </>}
     </div>
   )
 }

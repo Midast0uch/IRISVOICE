@@ -6,6 +6,8 @@
   DELETE /api/mcp/servers/{name}           stop and forget a custom server (and its secrets)
   POST   /api/mcp/servers/{name}/connect   reconnect a custom server
   POST   /api/mcp/servers/{name}/enabled {enabled}   switch it on (connect) or off (stop; kept)
+  GET    /api/mcp/library?q=               the server library: the official MCP registry, searched (backend/mcp/builder),
+                                           each with a ready setup and the keys it needs - the user fills them and adds
   POST   /api/mcp/import {json}            add every server of a pasted {"mcpServers": {...}} block (Claude Code's
                                            .mcp.json format); env values that look secret go to the keyring
 
@@ -40,6 +42,25 @@ def _builtin() -> list:
     except Exception as exc:  # noqa: BLE001
         logger.warning("[mcp_api] built-in servers unreadable: %r", exc)
         return []
+
+
+@router.get("/library")
+def library(q: str = "", limit: int = 20):
+    """Plain def: FastAPI runs it on the worker pool (one HTTP call to the registry, 20 s bound)."""
+    from backend.mcp import builder
+
+    out = builder.search(q, limit=max(1, min(int(limit), 40)), record=False)
+    # The service's OWN server first: a registry name is reverse-domain ("com.notion/mcp"), so the publisher whose
+    # domain is the searched word ranks above third parties (2026-12-02: Notion's official server came fifth).
+    word = q.strip().lower().split()[0] if q.strip() else ""
+
+    def own(item: Dict[str, Any]) -> int:
+        publisher = str(item.get("name") or "").split("/")[0].lower().split(".")
+        return 0 if word and word in publisher[1:2] else 1
+
+    if out.get("success"):
+        out["servers"] = sorted(out.get("servers") or [], key=own)  # stable: registry order inside each group
+    return out
 
 
 @router.get("/servers")

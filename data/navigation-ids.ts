@@ -66,6 +66,7 @@ export const SECTION_IDS = {
   AUTOMATE_SKILLS: 'skills',
   AUTOMATE_PROFILE: 'profile',
   AUTOMATE_INTEGRATIONS: 'integrations',
+  AUTOMATE_MCP_SERVERS: 'mcp_servers',
   
   // System category
   SYSTEM_POWER: 'power',

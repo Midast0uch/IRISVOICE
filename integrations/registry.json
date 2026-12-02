@@ -38,69 +38,32 @@
       "enabled_by_default": false
     },
     {
-      "id": "outlook",
-      "name": "Outlook / Microsoft 365",
-      "category": "email",
-      "icon": "outlook.svg",
-      "auth_type": "oauth2",
-      "oauth": {
-        "provider": "microsoft",
-        "scopes": [
-          "Mail.Read",
-          "Mail.Send",
-          "Mail.ReadWrite"
-        ],
-        "client_id_env": "MICROSOFT_CLIENT_ID",
-        "redirect_uri": "iris://oauth/callback/outlook"
-      },
-      "mcp_server": {
-        "module": "integrations/servers/outlook/index.js",
-        "binary": "iris-mcp-outlook",
-        "runtime": "node",
-        "transport": "stdio",
-        "tools": [
-          "outlook_list_inbox",
-          "outlook_search",
-          "outlook_read_message",
-          "outlook_send",
-          "outlook_reply",
-          "outlook_move",
-          "outlook_delete"
-        ]
-      },
-      "permissions_summary": "Read, send, and organize your Outlook mail",
-      "enabled_by_default": false
-    },
-    {
       "id": "telegram",
       "name": "Telegram",
       "category": "messaging",
       "icon": "telegram.svg",
-      "auth_type": "telegram_mtproto",
-      "telegram": {
-        "api_id_env": "TELEGRAM_API_ID",
-        "api_hash_env": "TELEGRAM_API_HASH",
-        "session_storage": "encrypted_local"
-      },
+      "auth_type": "credentials",
       "mcp_server": {
         "module": "integrations/servers/telegram/index.py",
-        "binary": "iris-mcp-telegram",
         "runtime": "python",
         "transport": "stdio",
         "tools": [
-          "telegram_list_chats",
-          "telegram_read_chat",
           "telegram_send_message",
-          "telegram_reply",
-          "telegram_search_messages",
-          "telegram_get_contacts",
-          "telegram_send_file",
-          "telegram_create_group",
-          "telegram_get_chat_members"
+          "telegram_bot_info"
         ]
       },
-      "permissions_summary": "Read and send messages, manage chats and contacts",
-      "enabled_by_default": false
+      "permissions_summary": "Your own Telegram bot: alerts, two-way chat with IRIS, and messages IRIS sends you",
+      "enabled_by_default": false,
+      "credentials": {
+        "fields": [
+          {
+            "key": "bot_token",
+            "label": "Bot token (in Telegram: @BotFather > /newbot, then copy the token)",
+            "type": "password",
+            "required": true
+          }
+        ]
+      }
     },
     {
       "id": "discord",

@@ -18,6 +18,10 @@ import { useDashboardTheme, dashboardThemes } from '@/contexts/DashboardThemeCon
 interface IntegrationCompactCardProps {
   integration: Integration;
   onToggle: (id: string) => void;
+  /** forget the saved token / sign-in and ask for it again (2026-12-02: a refused token had no way out) */
+  onNewCredential?: (id: string) => void;
+  /** stop and start the service's server again - no app restart (2026-12-02) */
+  onReconnect?: (id: string) => void;
   disabled?: boolean;
 }
 
@@ -61,7 +65,7 @@ const categoryIcons: Record<string, React.ReactNode> = {
   other: <MoreHorizontal className="w-5 h-5" />,
 };
 
-export function IntegrationCompactCard({ integration, onToggle, disabled }: IntegrationCompactCardProps) {
+export function IntegrationCompactCard({ integration, onToggle, onNewCredential, onReconnect, disabled }: IntegrationCompactCardProps) {
   const themeName = useDashboardTheme();
   const theme = dashboardThemes[themeName];
   const glowColor = theme?.glow || 'cyan-400/30';
@@ -108,10 +112,26 @@ export function IntegrationCompactCard({ integration, onToggle, disabled }: Inte
         <span className="text-[11px] font-medium text-white/90 truncate leading-tight">
           {integration.name}
         </span>
-        <span className={`text-[9px] ${status.color} truncate leading-tight`}>
-          {status.label}
+        <span className={`text-[9px] ${status.color} truncate leading-tight`} title={integration.error_message || undefined}>
+          {integration.status === 'error' && integration.error_message ? integration.error_message : status.label}
         </span>
       </div>
+
+      {onReconnect && integration.credential_exists && integration.status === 'error' && (
+        <button type="button" onClick={() => onReconnect(integration.id)} disabled={disabled}
+          className="text-[9px] px-1.5 py-0.5 rounded border border-white/10 text-white/50 hover:text-white shrink-0"
+          title="Stop and start this service again">reconnect</button>
+      )}
+      {onNewCredential && integration.credential_exists && integration.auth_type !== 'oauth2' && (
+        <button type="button" onClick={() => onNewCredential(integration.id)} disabled={disabled}
+          className="text-[9px] px-1.5 py-0.5 rounded border border-white/10 text-white/50 hover:text-white shrink-0"
+          title="Forget the saved token and enter a new one">new token</button>
+      )}
+      {onNewCredential && integration.credential_exists && integration.auth_type === 'oauth2' && integration.status !== 'running' && (
+        <button type="button" onClick={() => onNewCredential(integration.id)} disabled={disabled}
+          className="text-[9px] px-1.5 py-0.5 rounded border border-white/10 text-white/50 hover:text-white shrink-0"
+          title="Sign in again">sign in again</button>
+      )}
 
       {/* Toggle switch */}
       <button

@@ -37,7 +37,6 @@ MAX_SOURCES = 50
 # The send tools IRIS knows how to fill: tool -> (address argument, shape). "email" = to/subject/body.
 SEND_TOOLS: Dict[str, Tuple[str, str]] = {
     "gmail_send": ("to", "email"),
-    "outlook_send": ("to", "email"),
     "email_send": ("to", "email"),
     "telegram_send_message": ("chat_id", "chat"),
     "discord_send_message": ("channelId", "chat"),
@@ -181,7 +180,9 @@ def available() -> Dict[str, Any]:
         for t in sm.get_all_tools():
             name = str(t.get("name") or "")
             server = str(t.get("server") or t.get("server_name") or "")
-            if name in SEND_TOOLS and server:
+            # IRIS's own Telegram integration is the "Telegram bot" choice already (same bot, same chat): offering
+            # its MCP send tool too showed one bot twice (2026-12-02)
+            if name in SEND_TOOLS and server and server != "telegram":
                 out["mcp"].append({"server": server, "tool": name, "to_field": SEND_TOOLS[name][0],
                                    "shape": SEND_TOOLS[name][1]})
     except Exception as exc:  # noqa: BLE001

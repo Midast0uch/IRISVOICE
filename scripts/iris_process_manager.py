@@ -295,6 +295,7 @@ _SERVICE_SIGNATURES = {
     ),
     "frontend": (
         "next/dist/bin/next",
+        "next/dist/server/lib/start-server",  # the child that holds :3000
         "next dev",
     ),
     "launcher": (
@@ -403,7 +404,7 @@ def _pids_for_signature(signatures: tuple[str, ...]) -> list[int]:
         protected = _self_and_ancestor_pids()
         hits: list[int] = []
         for row in data:
-            cmd = str(row.get("CommandLine") or "")
+            cmd = str(row.get("CommandLine") or "").replace("\\", "/")  # Windows paths vs "/" signatures
             pid = row.get("ProcessId")
             if not pid or int(pid) in protected:
                 continue
@@ -494,6 +495,38 @@ def _free_service_port(service: str) -> None:
         print(f"[preflight] port {port} cleanup skipped: {exc}")
 
 
+def _adopt_port_owner(service: str) -> int | None:
+    """If this service's port is held by THIS service (command line matches its
+    signatures), record that pid and return it. Otherwise None.
+
+    Windows only (netstat + Win32_Process); elsewhere returns None and the
+    normal pre-flight runs.
+    """
+    port = _SERVICE_PORTS.get(service)
+    sigs = _SERVICE_SIGNATURES.get(service)
+    if sys.platform != "win32" or not port or not sigs:
+        return None
+    try:
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"],
+                             capture_output=True, text=True, timeout=20).stdout
+        holder = next((int(line.split()[-1]) for line in out.splitlines()
+                       if f":{port} " in line and "LISTENING" in line), None)
+        if not holder:
+            return None
+        cmd = subprocess.check_output(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             f"(Get-CimInstance Win32_Process -Filter 'ProcessId={holder}').CommandLine"],
+            stderr=subprocess.DEVNULL, text=True, timeout=20,
+        ).lower().replace("\\", "/")
+    except Exception as exc:
+        print(f"[{service}] port owner check skipped: {exc}")
+        return None
+    if not any(sig.lower() in cmd for sig in sigs):
+        return None  # a foreign program: the pre-flight decides what to do
+    _write_pid(service, holder)
+    return holder
+
+
 def _ensure_fast_next_cache() -> None:
     """Relocate the Next.js `.next` cache off the slow project drive.
 
@@ -557,6 +590,17 @@ def start_service(
     if existing and _is_alive(existing):
         print(f"[{name}] already running (pid {existing}). Stop it first.")
         return existing
+
+    # The pid file can be stale while OUR service still runs (started by another
+    # path, or the file was never rewritten). 2026-12-02: backend.pid held a dead
+    # pid while IRIS's own backend held 8090, so every start reported "another
+    # program uses 8090" - or freed the port by killing the live backend and
+    # reloading its models. Adopt the port owner when it is this service.
+    adopted = _adopt_port_owner(name)
+    if adopted:
+        print(f"[{name}] already running (pid {adopted}, adopted from port "
+              f"{_SERVICE_PORTS.get(name)}). Stop it first.")
+        return adopted
 
     # Self-cleaning start: clear stale PID files / retired artifacts, reap
     # this service's ORPHANS, and free its port. Scoped so a tracked-alive

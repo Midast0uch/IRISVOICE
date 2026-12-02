@@ -1,2 +1,1 @@
-telethon>=1.32.0
-mcp>=0.1.0
+# Standard library only (2026-12-02: the bot server replaced the unwired telethon account login).

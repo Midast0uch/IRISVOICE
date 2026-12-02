@@ -1,4 +1,4 @@
-"""OAuth sign-in for Gmail / Outlook / Discord, started from the app (owner, 2026-12-01: "connect it").
+"""OAuth sign-in for Gmail / Discord, started from the app (owner, 2026-12-01: "connect it").
 
 What was missing (found 2026-12-01): OAuth2Handler (auth_handlers.py) could run the whole flow - PKCE, state check,
 token exchange, encrypted storage - but nothing STARTED it, it needed a client id from an environment variable, and

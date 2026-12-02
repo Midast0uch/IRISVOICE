@@ -313,12 +313,17 @@ function CredentialsFlowContent({ integrationId, config, onClose }: { integratio
           </button>
           <button
             type="submit"
-            disabled={isLoading || fields.some(f => !f.optional && !values[f.key])}
+            disabled={isLoading || fields.some(f => !f.optional && f.required !== false && !values[f.key])}
             className="flex-1 py-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white text-[12px] font-medium transition-all disabled:opacity-50 flex items-center justify-center gap-2"
           >
             {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Connect'}
           </button>
         </div>
+        {isLoading && (
+          <p className="text-[10px] text-white/45 text-center">
+            Checking and connecting. The first start can take up to a minute on this computer.
+          </p>
+        )}
       </form>
     </div>
   );

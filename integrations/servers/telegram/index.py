@@ -1,637 +1,132 @@
 #!/usr/bin/env python3
+"""Telegram BOT MCP server (stdio, JSON-RPC one message per line). Standard library only.
+
+Owner, 2026-12-02: every integration is "bring your token and connect". Telegram is the BOT a user makes with
+@BotFather - not an account login (the old MTProto/telethon server here was never wired and needed an api id from
+my.telegram.org). The token arrives in IRIS_CREDENTIAL (the integration's credential store); the owner's chat id is
+read from the OS keyring at each send (found in-app with "find my chat", backend/channels/telegram_notifier).
+
+This server only SENDS. It never calls getUpdates: the two-way inbox (backend/channels/telegram_inbox.py) is the one
+reader, and Telegram allows one getUpdates consumer per bot.
 """
-Telegram MCP Server
-
-An MCP server that provides Telegram access via MTProto protocol using Telethon.
-Communicates over stdio using the Model Context Protocol.
-
-Environment variables:
-- IRIS_CREDENTIAL: JSON string with MTProto session string
-- IRIS_INTEGRATION_ID: The integration ID (should be "telegram")
-- IRIS_MCP_VERSION: MCP protocol version
-"""
-
-import asyncio
 import json
 import os
 import sys
-from io import StringIO
-from typing import Any, Dict, List, Optional
+import urllib.error
+import urllib.request
 
-from telethon import TelegramClient
-from telethon.tl.functions.messages import GetDialogsRequest, SearchRequest
-from telethon.tl.functions.contacts import GetContactsRequest
-from telethon.tl.types import InputMessagesFilterEmpty, PeerUser, PeerChat, PeerChannel
-
-# MCP Protocol constants
 MCP_VERSION = "2024-11-05"
-SERVER_NAME = "iris-mcp-telegram"
-SERVER_VERSION = "1.0.0"
+API = "https://api.telegram.org/bot{token}/{method}"
 
-# Parse credentials from environment
-credential_env = os.environ.get("IRIS_CREDENTIAL")
-if not credential_env:
-    print("Error: IRIS_CREDENTIAL environment variable not set", file=sys.stderr)
-    sys.exit(1)
 
-try:
-    credential = json.loads(credential_env)
-except json.JSONDecodeError as e:
-    print(f"Error: Failed to parse IRIS_CREDENTIAL: {e}", file=sys.stderr)
-    sys.exit(1)
+def _token() -> str:
+    try:
+        cred = json.loads(os.environ.get("IRIS_CREDENTIAL") or "{}")
+    except ValueError:
+        cred = {}
+    inner = cred.get("credentials") if isinstance(cred.get("credentials"), dict) else {}
+    return str(cred.get("bot_token") or inner.get("bot_token") or "").strip()
 
-# Initialize Telegram client with session string
-session_string = credential.get("mtproto_session")
-api_id = credential.get("api_id")
-api_hash = credential.get("api_hash")
 
-if not session_string:
-    print("Error: mtproto_session not found in credentials", file=sys.stderr)
-    sys.exit(1)
+TOKEN = _token()
 
-# Create client from session string
-client = TelegramClient(
-    StringIO(session_string),
-    api_id=api_id,
-    api_hash=api_hash
-)
 
-# MCP Server State
-initialized = False
+def owner_chat() -> str:
+    """The owner's chat id, read at each call so a chat picked after this server started still works: the OS keyring
+    entry the app writes (telegram_notifier._CHAT_ACCOUNT), else TELEGRAM_CHAT_ID."""
+    try:
+        import keyring  # present in IRIS's Python; absent elsewhere -> the environment
 
-# Tool definitions
+        cid = (keyring.get_password("iris", "telegram_bot_chat_id") or "").strip()
+        if cid:
+            return cid
+    except Exception:  # noqa: BLE001 - no keyring backend
+        pass
+    return os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+
+
+def call(method: str, params: dict) -> dict:
+    req = urllib.request.Request(API.format(token=TOKEN, method=method), data=json.dumps(params).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        try:
+            return json.loads(e.read().decode())
+        except ValueError:
+            return {"ok": False, "description": f"HTTP {e.code}"}
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return {"ok": False, "description": f"no answer from Telegram: {e}"}
+
+
 TOOLS = [
-    {
-        "name": "telegram_list_chats",
-        "description": "List recent chats (conversations)",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "limit": {
-                    "type": "number",
-                    "description": "Maximum number of chats to return (default: 20)",
-                    "default": 20,
-                },
-            },
-        },
-    },
-    {
-        "name": "telegram_read_chat",
-        "description": "Read messages from a specific chat",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "chat_id": {
-                    "type": "string",
-                    "description": "Chat ID (channel username, group ID, or user ID)",
-                },
-                "limit": {
-                    "type": "number",
-                    "description": "Maximum number of messages (default: 20)",
-                    "default": 20,
-                },
-            },
-            "required": ["chat_id"],
-        },
-    },
-    {
-        "name": "telegram_send_message",
-        "description": "Send a message to a chat",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "chat_id": {
-                    "type": "string",
-                    "description": "Chat ID to send message to",
-                },
-                "message": {
-                    "type": "string",
-                    "description": "Message text",
-                },
-            },
-            "required": ["chat_id", "message"],
-        },
-    },
-    {
-        "name": "telegram_reply",
-        "description": "Reply to a specific message",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "chat_id": {
-                    "type": "string",
-                    "description": "Chat ID",
-                },
-                "message_id": {
-                    "type": "number",
-                    "description": "Message ID to reply to",
-                },
-                "message": {
-                    "type": "string",
-                    "description": "Reply text",
-                },
-            },
-            "required": ["chat_id", "message_id", "message"],
-        },
-    },
-    {
-        "name": "telegram_search_messages",
-        "description": "Search for messages in a chat",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "chat_id": {
-                    "type": "string",
-                    "description": "Chat ID to search in (omit for global search)",
-                },
-                "query": {
-                    "type": "string",
-                    "description": "Search query",
-                },
-                "limit": {
-                    "type": "number",
-                    "description": "Maximum results (default: 20)",
-                    "default": 20,
-                },
-            },
-            "required": ["query"],
-        },
-    },
-    {
-        "name": "telegram_get_contacts",
-        "description": "Get list of contacts",
-        "inputSchema": {
-            "type": "object",
-            "properties": {},
-        },
-    },
-    {
-        "name": "telegram_send_file",
-        "description": "Send a file to a chat",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "chat_id": {
-                    "type": "string",
-                    "description": "Chat ID to send file to",
-                },
-                "file_path": {
-                    "type": "string",
-                    "description": "Path to file",
-                },
-                "caption": {
-                    "type": "string",
-                    "description": "Optional caption",
-                },
-            },
-            "required": ["chat_id", "file_path"],
-        },
-    },
-    {
-        "name": "telegram_create_group",
-        "description": "Create a new group",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "title": {
-                    "type": "string",
-                    "description": "Group title",
-                },
-                "users": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "description": "List of usernames or user IDs to add",
-                },
-            },
-            "required": ["title"],
-        },
-    },
-    {
-        "name": "telegram_get_chat_members",
-        "description": "Get members of a group or channel",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "chat_id": {
-                    "type": "string",
-                    "description": "Chat ID (group or channel)",
-                },
-                "limit": {
-                    "type": "number",
-                    "description": "Maximum members to return (default: 100)",
-                    "default": 100,
-                },
-            },
-            "required": ["chat_id"],
-        },
-    },
+    {"name": "telegram_send_message",
+     "description": "Send a text message through the user's Telegram bot. Goes to the user's own chat unless chat_id is given.",
+     "inputSchema": {"type": "object", "properties": {
+         "text": {"type": "string", "description": "the message (up to 4096 characters)"},
+         "chat_id": {"type": "string", "description": "optional; default = the user's chat"}},
+         "required": ["text"]}},
+    {"name": "telegram_bot_info",
+     "description": "Which bot this is, and whether the user's chat is set.",
+     "inputSchema": {"type": "object", "properties": {}}},
 ]
 
 
-def send_message(message: Dict[str, Any]):
-    """Send an MCP message to stdout."""
-    json_str = json.dumps(message)
-    print(json_str, flush=True)
+def run_tool(name: str, args: dict) -> tuple:
+    """(text, is_error)"""
+    if name == "telegram_bot_info":
+        me = call("getMe", {})
+        if not me.get("ok"):
+            return f"the bot token did not work: {me.get('description')}", True
+        u = me.get("result") or {}
+        return json.dumps({"bot": "@" + str(u.get("username")), "chat_set": bool(owner_chat())}), False
+    if name == "telegram_send_message":
+        chat = str(args.get("chat_id") or owner_chat()).strip()
+        text = str(args.get("text") or "").strip()
+        if not chat:
+            return "no chat set: open Automate > Integrations > Telegram and press 'find my chat'", True
+        if not text:
+            return "text is empty", True
+        r = call("sendMessage", {"chat_id": chat, "text": text[:4096]})
+        if not r.get("ok"):
+            return f"not sent: {r.get('description')}", True
+        return f"sent (message {(r.get('result') or {}).get('message_id')})", False
+    return f"no tool {name}", True
 
 
-async def get_entity(chat_id: str):
-    """Get entity from chat_id string."""
-    try:
-        # Try as integer ID first
-        return await client.get_entity(int(chat_id))
-    except ValueError:
-        # Try as username or string
-        return await client.get_entity(chat_id)
+def send(obj: dict) -> None:
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
 
 
-# Tool implementations
-async def handle_tool_call(tool_name: str, args: Dict[str, Any]):
-    """Handle MCP tool calls."""
-    
-    if tool_name == "telegram_list_chats":
-        limit = args.get("limit", 20)
-        
-        dialogs = await client(GetDialogsRequest(
-            offset_date=None,
-            offset_id=0,
-            offset_peer=PeerUser(user_id=0),
-            limit=limit,
-            hash=0
-        ))
-        
-        chats = []
-        for dialog in dialogs.dialogs:
-            entity = await client.get_entity(dialog.peer)
-            chat_info = {
-                "id": str(entity.id),
-                "title": getattr(entity, "title", None) or getattr(entity, "first_name", "") + " " + getattr(entity, "last_name", ""),
-                "type": "channel" if isinstance(dialog.peer, PeerChannel) else "group" if isinstance(dialog.peer, PeerChat) else "user",
-            }
-            if hasattr(entity, "username"):
-                chat_info["username"] = entity.username
-            chats.append(chat_info)
-        
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps({"chats": chats}, indent=2),
-                }
-            ]
-        }
-    
-    elif tool_name == "telegram_read_chat":
-        chat_id = args["chat_id"]
-        limit = args.get("limit", 20)
-        
-        entity = await get_entity(chat_id)
-        messages = []
-        
-        async for message in client.iter_messages(entity, limit=limit):
-            msg_data = {
-                "id": message.id,
-                "date": message.date.isoformat() if message.date else None,
-                "text": message.text or "",
-                "sender_id": str(message.sender_id) if message.sender_id else None,
-            }
-            if message.sender:
-                msg_data["sender_name"] = getattr(message.sender, "first_name", "") + " " + getattr(message.sender, "last_name", "")
-            messages.append(msg_data)
-        
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps({"messages": messages}, indent=2),
-                }
-            ]
-        }
-    
-    elif tool_name == "telegram_send_message":
-        chat_id = args["chat_id"]
-        text = args["message"]
-        
-        entity = await get_entity(chat_id)
-        message = await client.send_message(entity, text)
-        
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps({
-                        "success": True,
-                        "message_id": message.id,
-                        "date": message.date.isoformat() if message.date else None,
-                    }, indent=2),
-                }
-            ]
-        }
-    
-    elif tool_name == "telegram_reply":
-        chat_id = args["chat_id"]
-        message_id = args["message_id"]
-        text = args["message"]
-        
-        entity = await get_entity(chat_id)
-        message = await client.send_message(entity, text, reply_to=message_id)
-        
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps({
-                        "success": True,
-                        "message_id": message.id,
-                        "date": message.date.isoformat() if message.date else None,
-                    }, indent=2),
-                }
-            ]
-        }
-    
-    elif tool_name == "telegram_search_messages":
-        query = args["query"]
-        chat_id = args.get("chat_id")
-        limit = args.get("limit", 20)
-        
-        if chat_id:
-            entity = await get_entity(chat_id)
-            result = await client(SearchRequest(
-                peer=entity,
-                q=query,
-                filter=InputMessagesFilterEmpty(),
-                min_date=None,
-                max_date=None,
-                offset_id=0,
-                add_offset=0,
-                limit=limit,
-                max_id=0,
-                min_id=0,
-                hash=0
-            ))
-            messages = result.messages
-        else:
-            # Global search - iterate all dialogs
-            messages = []
-            async for message in client.iter_messages(None, search=query, limit=limit):
-                messages.append(message)
-        
-        results = []
-        for msg in messages:
-            if msg:
-                results.append({
-                    "id": msg.id,
-                    "chat_id": str(msg.chat_id) if msg.chat_id else None,
-                    "date": msg.date.isoformat() if msg.date else None,
-                    "text": msg.text or "",
-                })
-        
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps({"messages": results}, indent=2),
-                }
-            ]
-        }
-    
-    elif tool_name == "telegram_get_contacts":
-        contacts = await client(GetContactsRequest(hash=0))
-        
-        contact_list = []
-        for user in contacts.users:
-            contact_list.append({
-                "id": str(user.id),
-                "first_name": user.first_name or "",
-                "last_name": user.last_name or "",
-                "username": user.username,
-                "phone": user.phone,
-            })
-        
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps({"contacts": contact_list}, indent=2),
-                }
-            ]
-        }
-    
-    elif tool_name == "telegram_send_file":
-        chat_id = args["chat_id"]
-        file_path = args["file_path"]
-        caption = args.get("caption", "")
-        
-        entity = await get_entity(chat_id)
-        message = await client.send_file(entity, file_path, caption=caption)
-        
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps({
-                        "success": True,
-                        "message_id": message.id,
-                        "date": message.date.isoformat() if message.date else None,
-                    }, indent=2),
-                }
-            ]
-        }
-    
-    elif tool_name == "telegram_create_group":
-        title = args["title"]
-        users = args.get("users", [])
-        
-        # Resolve users
-        resolved_users = []
-        for user in users:
-            try:
-                entity = await client.get_entity(user)
-                resolved_users.append(entity)
-            except Exception:
-                pass
-        
-        result = await client(CreateChannelRequest(
-            title=title,
-            about="",
-            megagroup=True  # Supergroup
-        )) if not resolved_users else await client(CreateChatRequest(
-            title=title,
-            users=resolved_users
-        ))
-        
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps({
-                        "success": True,
-                        "chat_id": str(result.chats[0].id) if result.chats else None,
-                        "title": result.chats[0].title if result.chats else None,
-                    }, indent=2),
-                }
-            ]
-        }
-    
-    elif tool_name == "telegram_get_chat_members":
-        chat_id = args["chat_id"]
-        limit = args.get("limit", 100)
-        
-        entity = await get_entity(chat_id)
-        
-        members = []
-        async for participant in client.iter_participants(entity, limit=limit):
-            members.append({
-                "id": str(participant.id),
-                "first_name": participant.first_name or "",
-                "last_name": participant.last_name or "",
-                "username": participant.username,
-                "is_bot": participant.bot,
-            })
-        
-        return {
-            "content": [
-                {
-                    "type": "text",
-                    "text": json.dumps({"members": members}, indent=2),
-                }
-            ]
-        }
-    
-    else:
-        raise ValueError(f"Unknown tool: {tool_name}")
-
-
-# MCP Protocol handlers
-async def handle_initialize(params: Dict[str, Any]):
-    """Handle initialize request."""
-    global initialized
-    initialized = True
-    return {
-        "protocolVersion": MCP_VERSION,
-        "capabilities": {
-            "tools": {},
-        },
-        "serverInfo": {
-            "name": SERVER_NAME,
-            "version": SERVER_VERSION,
-        },
-    }
-
-
-async def handle_tools_list(params: Dict[str, Any]):
-    """Handle tools/list request."""
-    if not initialized:
-        raise RuntimeError("Server not initialized")
-    return {"tools": TOOLS}
-
-
-async def handle_tools_call(params: Dict[str, Any]):
-    """Handle tools/call request."""
-    if not initialized:
-        raise RuntimeError("Server not initialized")
-    
-    name = params.get("name")
-    arguments = params.get("arguments", {})
-    
-    tool = next((t for t in TOOLS if t["name"] == name), None)
-    if not tool:
-        raise ValueError(f"Unknown tool: {name}")
-    
-    return await handle_tool_call(name, arguments)
-
-
-HANDLERS = {
-    "initialize": handle_initialize,
-    "tools/list": handle_tools_list,
-    "tools/call": handle_tools_call,
-}
-
-
-async def process_message(message: Dict[str, Any]):
-    """Process a single MCP message."""
-    method = message.get("method")
-    msg_id = message.get("id")
-    params = message.get("params", {})
-    
-    if not method:
-        return None
-    
-    handler = HANDLERS.get(method)
-    if not handler:
-        return {
-            "jsonrpc": "2.0",
-            "id": msg_id,
-            "error": {
-                "code": -32601,
-                "message": f"Method not found: {method}",
-            },
-        }
-    
-    try:
-        result = await handler(params)
-        return {
-            "jsonrpc": "2.0",
-            "id": msg_id,
-            "result": result,
-        }
-    except Exception as e:
-        return {
-            "jsonrpc": "2.0",
-            "id": msg_id,
-            "error": {
-                "code": -32603,
-                "message": str(e),
-            },
-        }
-
-
-async def main():
-    """Main server loop."""
-    # Start Telegram client
-    await client.start()
-    
-    # Log startup
-    print(f"Telegram MCP Server v{SERVER_VERSION} started", file=sys.stderr)
-    print(f"Integration ID: {os.environ.get('IRIS_INTEGRATION_ID', 'unknown')}", file=sys.stderr)
-    
-    # Get current user info
-    me = await client.get_me()
-    print(f"Connected as: {me.first_name} (@{me.username})", file=sys.stderr)
-    
-    # Process stdin
-    buffer = ""
-    while True:
+def main() -> None:
+    if not TOKEN:
+        sys.stderr.write("Error: no bot_token in IRIS_CREDENTIAL\n")
+        sys.exit(1)
+    for line in sys.stdin:
         try:
-            chunk = await asyncio.get_event_loop().run_in_executor(None, sys.stdin.read, 1)
-            if not chunk:
-                break
-            
-            buffer += chunk
-            
-            # Process complete lines
-            while '\n' in buffer:
-                line, buffer = buffer.split('\n', 1)
-                line = line.strip()
-                
-                if not line:
-                    continue
-                
-                try:
-                    message = json.loads(line)
-                    response = await process_message(message)
-                    if response:
-                        send_message(response)
-                except json.JSONDecodeError as e:
-                    print(f"Error parsing message: {e}", file=sys.stderr)
-        
-        except KeyboardInterrupt:
-            break
-        except Exception as e:
-            print(f"Error: {e}", file=sys.stderr)
-    
-    # Cleanup
-    await client.disconnect()
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        mid, method = msg.get("id"), msg.get("method")
+        if mid is None:
+            continue  # a notification (notifications/initialized ...): never answered
+        if method == "initialize":
+            send({"jsonrpc": "2.0", "id": mid, "result": {
+                "protocolVersion": MCP_VERSION, "capabilities": {"tools": {}},
+                "serverInfo": {"name": "iris-mcp-telegram", "version": "2.0.0"}}})
+        elif method == "tools/list":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}})
+        elif method == "tools/call":
+            p = msg.get("params") or {}
+            text, is_error = run_tool(str(p.get("name") or ""), p.get("arguments") or {})
+            send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}], "isError": is_error}})
+        elif method == "ping":
+            send({"jsonrpc": "2.0", "id": mid, "result": {}})
+        else:
+            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"no method {method}"}})
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()

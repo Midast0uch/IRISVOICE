@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -139,6 +140,7 @@ class IntegrationLifecycleManager:
         
         # State tracking: integration_id -> IntegrationState
         self._states: Dict[str, IntegrationState] = {}
+        self._enable_locks: Dict[str, asyncio.Lock] = {}
         
         # Event callbacks: event_name -> list of callbacks
         self._event_handlers: Dict[str, list] = {
@@ -194,8 +196,8 @@ class IntegrationLifecycleManager:
         if state:
             old_status = state.status
             state.status = status
-            if error_message:
-                state.error_message = error_message
+            if error_message or status != IntegrationStatus.ERROR:
+                state.error_message = error_message  # only an error state carries an error text
             logger.info(
                 f"Integration {integration_id} state: {old_status.value} -> {status.value}"
             )
@@ -213,6 +215,13 @@ class IntegrationLifecycleManager:
         return state
     
     async def enable(self, integration_id: str) -> bool:
+        """One start at a time per service (2026-12-02: two quick Connect presses started Discord twice at once);
+        a second caller waits, then finds it running."""
+        lock = self._enable_locks.setdefault(integration_id, asyncio.Lock())
+        async with lock:
+            return await self._enable_unlocked(integration_id)
+
+    async def _enable_unlocked(self, integration_id: str) -> bool:
         """
         Enable an integration by spawning its MCP server.
         
@@ -246,6 +255,8 @@ class IntegrationLifecycleManager:
         # Check credentials
         try:
             credential_exists = await self.credential_store.exists(integration_id)
+            if not credential_exists and integration_id == "telegram":
+                credential_exists = await self._seed_telegram_credential()
             if not credential_exists:
                 logger.info(f"No credentials found for {integration_id}, entering AUTH_PENDING")
                 await self._update_state(integration_id, IntegrationStatus.AUTH_PENDING)
@@ -312,11 +323,11 @@ class IntegrationLifecycleManager:
             return True
             
         except Exception as e:
-            logger.error(f"Failed to spawn process for {integration_id}: {e}")
+            logger.error(f"Failed to spawn process for {integration_id}: {e!r}")  # repr: an empty str(e) hid the cause
             await self._update_state(
                 integration_id,
                 IntegrationStatus.ERROR,
-                f"Failed to spawn process: {str(e)}"
+                str(e)  # already in the user's words (ProcessError from _spawn_process), no "Failed to spawn" prefix
             )
             
             # Log failure to memory
@@ -330,6 +341,66 @@ class IntegrationLifecycleManager:
             
             return False
     
+    # ── Survive a restart (2026-12-02) ────────────────────────────────────────────────────────────────────────────
+    # States lived only in memory: after every backend restart Gmail/Discord were connected (credential on disk) but
+    # not running until the user toggled them again. The user's OFF switch is the only thing persisted; everything with
+    # a stored credential that the user did not switch off starts again at backend start.
+    OFF_PATH = Path.home() / ".iris" / "integrations-off.json"
+
+    def _off_ids(self) -> set:
+        try:
+            return set(json.loads(self.OFF_PATH.read_text(encoding="utf-8")).get("off", []))
+        except FileNotFoundError:
+            return set()
+        except Exception as exc:  # noqa: BLE001 - a broken file = nothing switched off, logged
+            logger.warning("[lifecycle] %s unreadable (%r): treating nothing as switched off", self.OFF_PATH, exc)
+            return set()
+
+    def set_user_off(self, integration_id: str, off: bool) -> None:
+        """Record the USER's switch (never called by shutdown_all, so closing the app does not switch things off)."""
+        ids = self._off_ids()
+        ids.add(integration_id) if off else ids.discard(integration_id)
+        try:
+            self.OFF_PATH.parent.mkdir(parents=True, exist_ok=True)
+            self.OFF_PATH.write_text(json.dumps({"off": sorted(ids)}), encoding="utf-8")
+        except OSError as exc:
+            logger.warning("[lifecycle][%s] could not record the switch: %r", integration_id, exc)
+
+    async def start_saved(self) -> list:
+        """Start every integration that has a stored credential (Telegram: also a bot token in the keyring) and that
+        the user did not switch off - one after another, at backend start, in the background. Returns the ids tried."""
+        cred_dir = Path(getattr(self.credential_store, "_credentials_dir", Path.home() / ".iris" / "credentials"))
+        ids = sorted({p.stem for p in cred_dir.glob("*.enc")} | {"telegram"})
+        off = self._off_ids()
+        tried = []
+        for integration_id in ids:
+            if integration_id in off or not self.registry_loader.get_integration(integration_id):
+                continue
+            if integration_id == "telegram" and not await self.credential_store.exists("telegram")                     and not await self._seed_telegram_credential():
+                continue
+            tried.append(integration_id)
+            try:
+                ok = await self.enable(integration_id)
+                logger.info("[lifecycle][%s] restart start: %s", integration_id, "running" if ok else "not started")
+            except Exception as exc:  # noqa: BLE001 - one service never stops the others
+                logger.warning("[lifecycle][%s] restart start failed: %r", integration_id, exc)
+        return tried
+
+    async def _seed_telegram_credential(self) -> bool:
+        """A bot token saved before Telegram became an integration card (Notifications, 2026-12-01) is still in the
+        keyring: store it as this integration's credential so the user does not enter it twice. True when seeded."""
+        from backend.channels import telegram_notifier
+
+        token, _chat = await asyncio.to_thread(telegram_notifier.saved_credentials)
+        if not token:
+            return False
+        await self.credential_store.save("telegram", {
+            "integration_id": "telegram", "auth_type": "credentials", "credentials": {"bot_token": token},
+            "created_at": int(datetime.utcnow().timestamp()), "revocable": False,
+        })
+        logger.info("[lifecycle][telegram] seeded the credential from the saved bot token")
+        return True
+
     async def _spawn_process(
         self,
         integration_id: str,
@@ -394,8 +465,12 @@ class IntegrationLifecycleManager:
         ok = await sm.connect_server(integration_id)
         if not ok:
             health = sm.get_server_health(integration_id)
-            reason = getattr(health, "error_message", None) or "it did not answer the MCP handshake"
+            raw = getattr(health, "error_message", None) or ""
+            reason = _clean_reason(raw) or "it did not answer the MCP handshake"
             await sm.unregister_server(integration_id)
+            if _AUTH_REFUSED.search(reason):
+                raise ProcessError(f"The service refused the saved token or sign-in ({reason[:160]}). "
+                                   f"Press 'new token' to enter it again.")
             raise ProcessError(f"{integration_id} server did not start: {reason}")
         return McpManagedProcess(integration_id)
 
@@ -441,6 +516,15 @@ class IntegrationLifecycleManager:
             exit_code = process.poll()
             
             if exit_code is None:
+                # Alive - but a server that stopped ANSWERING is as useless as a dead one (2026-12-02: only exits were
+                # handled, so a hung server stayed "running" until the app was restarted). The MCP manager's health
+                # check (tools/list, every 60 s when idle) counts the misses; 2 in a row = hung -> stop it and restart.
+                if _hung(integration_id):
+                    logger.warning("[lifecycle][%s] server stopped answering (2 health checks), restarting", integration_id)
+                    process_info.last_error = "the server stopped answering"
+                    await _forget_server(integration_id)
+                    await self._handle_crash(integration_id, -1)
+                    break
                 # Process still running, wait and check again
                 await asyncio.sleep(1)
                 continue
@@ -469,6 +553,18 @@ class IntegrationLifecycleManager:
         
         process_info.restart_count += 1
         self._emit("process_crash", integration_id=integration_id, exit_code=exit_code)
+
+        reason = _server_last_error(integration_id)
+        process_info.last_error = reason or process_info.last_error
+        if reason and _AUTH_REFUSED.search(reason):
+            # the service refused the stored token/sign-in: a restart cannot fix that, a new token can
+            logger.warning("[lifecycle][%s] credential refused, not restarting: %s", integration_id, reason)
+            del self._processes[integration_id]
+            await _forget_server(integration_id)
+            await self._update_state(integration_id, IntegrationStatus.ERROR,
+                                     f"The service refused the saved token or sign-in ({reason[:160]}). "
+                                     f"Press 'new token' to enter it again.")
+            return
         
         if process_info.restart_count >= self.MAX_RESTART_ATTEMPTS:
             logger.error(
@@ -476,10 +572,12 @@ class IntegrationLifecycleManager:
                 f"({self.MAX_RESTART_ATTEMPTS})"
             )
             del self._processes[integration_id]
+            await _forget_server(integration_id)
             await self._update_state(
                 integration_id,
                 IntegrationStatus.ERROR,
-                f"Process crashed {self.MAX_RESTART_ATTEMPTS} times. Last exit code: {exit_code}"
+                f"Stopped after {self.MAX_RESTART_ATTEMPTS} crashes"
+                + (f": {reason[:200]}" if reason else f" (last exit code {exit_code})")
             )
             self._emit("restart_exhausted", integration_id=integration_id)
             
@@ -517,12 +615,35 @@ class IntegrationLifecycleManager:
         
         await asyncio.sleep(delay)
         
-        # Attempt restart
+        # Attempt restart. The DEAD process must leave the table first: enable() saw it and answered "already running"
+        # (2026-12-02: Discord crashed, every restart "succeeded" doing nothing, the card said error for good). The crash
+        # count carries over to the new process, so a server that keeps crashing still stops at MAX_RESTART_ATTEMPTS.
+        if self._processes.get(integration_id) is process_info:
+            del self._processes[integration_id]
+        await _forget_server(integration_id)  # the dead copy in the MCP manager goes first
         success = await self.enable(integration_id)
+        attempt = process_info.restart_count
+        # A failed restart tries again with the same back-off, up to the limit - no app restart needed (2026-12-02).
+        # A refused token/sign-in or a switch-off by the user ends the retries (no point / not wanted).
+        while not success and attempt < self.MAX_RESTART_ATTEMPTS:
+            state = self._states.get(integration_id)
+            if state and (state.status == IntegrationStatus.DISABLED
+                          or _AUTH_REFUSED.search(state.error_message or "")):
+                break
+            attempt += 1
+            delay = min(self.RESTART_DELAY_BASE * (2 ** (attempt - 1)), self.RESTART_DELAY_MAX)
+            logger.info(f"[lifecycle][{integration_id}] restart failed, next try in {delay}s ({attempt}/{self.MAX_RESTART_ATTEMPTS})")
+            await asyncio.sleep(delay)
+            if integration_id in self._processes:  # the user started it meanwhile
+                success = True
+                break
+            success = await self.enable(integration_id)
+        if success and integration_id in self._processes:
+            self._processes[integration_id].restart_count = max(attempt, process_info.restart_count)
         if success:
             logger.info(f"Successfully restarted {integration_id}")
         else:
-            logger.error(f"Failed to restart {integration_id}")
+            logger.error(f"Failed to restart {integration_id}: press reconnect on its card")
     
     async def disable(
         self,
@@ -568,6 +689,10 @@ class IntegrationLifecycleManager:
             try:
                 await self.credential_store.wipe(integration_id)
                 logger.info(f"Wiped credentials for {integration_id}")
+                if integration_id == "telegram":  # the one bot token also lives in the keyring for alerts + the inbox
+                    from backend.channels import telegram_notifier
+
+                    await asyncio.to_thread(telegram_notifier.forget)
             except Exception as e:
                 logger.error(f"Failed to wipe credentials for {integration_id}: {e}")
             await self._update_state(integration_id, IntegrationStatus.WIPED)
@@ -1046,6 +1171,57 @@ class IntegrationLifecycleManager:
 
 # Singleton instance
 _lifecycle_manager: Optional[IntegrationLifecycleManager] = None
+
+
+# A server's last stderr line that means "your token/sign-in was refused" (Discord: "An invalid token was provided";
+# Google: invalid_grant; HTTP 401 / Unauthorized).
+_AUTH_REFUSED = re.compile(r"invalid token|invalid_grant|invalid_client|unauthori[sz]ed|\b401\b|token (was )?(revoked|expired)",
+                           re.IGNORECASE)
+
+
+def _hung(integration_id: str) -> bool:
+    """True when the MCP manager's health check missed this server 2 times in a row while its process lives."""
+    try:
+        from backend.mcp.server_manager import get_server_manager
+
+        h = get_server_manager().get_server_health(integration_id)
+        return bool(h is not None and h.consecutive_failures >= 2)
+    except Exception:  # noqa: BLE001 - no manager = no hang verdict
+        return False
+
+
+async def _forget_server(integration_id: str) -> None:
+    """Stop the MCP manager's copy (process + health loop). Never raises."""
+    try:
+        from backend.mcp.server_manager import get_server_manager
+
+        await get_server_manager().unregister_server(integration_id)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("[lifecycle][%s] unregister skipped: %r", integration_id, exc)
+
+
+def _server_last_error(integration_id: str) -> str:
+    """The last meaningful stderr line of an integration's server (kept by the MCP manager's client), or ''."""
+    try:
+        from backend.mcp.server_manager import get_server_manager
+
+        client = get_server_manager()._clients.get(integration_id)
+        tail = client.last_error() if client is not None and hasattr(client, "last_error") else ""
+    except Exception as exc:  # noqa: BLE001 - a reason is a nicety, never a failure
+        logger.debug("[lifecycle][%s] no stderr tail: %r", integration_id, exc)
+        return ""
+    return _clean_reason(tail)
+
+
+def _clean_reason(tail: Any) -> str:
+    """The one line of a server's stderr tail that says what went wrong (or its last line), or ''."""
+    # the client joins its stderr tail with " | " (backend/mcp/client.last_error); split it back into lines
+    lines = [ln.strip() for ln in re.split(r"\n| \| ", str(tail or ""))
+             if ln.strip() and not ln.strip().startswith("Assertion failed")]
+    for ln in reversed(lines):
+        if re.search(r"fail|error|invalid|refused|denied|unauthori", ln, re.IGNORECASE):
+            return ln[:300]
+    return lines[-1][:300] if lines else ""
 
 
 def get_lifecycle_manager(

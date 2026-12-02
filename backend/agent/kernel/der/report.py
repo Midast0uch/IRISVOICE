@@ -94,6 +94,23 @@ def _der_neighbors_block(rows) -> str:
             ))
     return " | ".join(parts)
 
+
+# A tool result's internal address ("tool_result:<hex>", "[ref tool_result:<hex>]", a "8c - mcp_call : tool_result:<hex>"
+# list line) is for the model, never for the user (2026-12-02: a Telegram reply ended with one).
+_RESULT_REF_RES = (
+    re.compile(r"(?m)^\s*[-*]?\s*\w+\s+-\s+[\w.]+\s*:\s*tool_result:[0-9a-fA-F]+\s*$"),
+    re.compile(r"\[ref tool_result:[0-9a-fA-F]+\]"),
+    re.compile(r"\btool_result:[0-9a-fA-F]{8,}\b"),
+)
+
+
+def _strip_result_refs(text: str) -> str:
+    out = text or ""
+    for rx in _RESULT_REF_RES:
+        out = rx.sub("", out)
+    return re.sub(r"\n{3,}", "\n\n", out).strip()
+
+
 @dataclass
 class TaskContext:
     """
@@ -890,14 +907,14 @@ class DerReportMixin:
             if _summary:
                 _out = f"{_summary} (error: {_error})" if _error else _summary
                 return AgentKernel._smart_excerpt(
-                    AgentKernel._no_raw_source_dump(_out), 400
+                    _strip_result_refs(AgentKernel._no_raw_source_dump(_out)), 400
                 )
             _status = str(getattr(_env, "status", "") or "").strip()
             if _status:
                 return _status
         _ev = AgentKernel._der_node_record_evidence(item)
         if _ev:
-            _ev = AgentKernel._no_raw_source_dump(_ev)
+            _ev = _strip_result_refs(AgentKernel._no_raw_source_dump(_ev))
         return AgentKernel._smart_excerpt(_ev, 400) if _ev else ""
 
     @staticmethod
@@ -990,6 +1007,22 @@ class DerReportMixin:
             # 2026-09-17: grade=capped C=0.000 with an open fact, narration said
             # "I've completed the task. 1/1 steps finished." â€” a false success
             # claim. The narration MUST agree with the grade it just computed.
+            # 2026-12-02 (live, Telegram): the turn budget ran out with a node stopped mid-work and this said "I've
+            # completed the task". Completed means EVERY planned step finished; anything still open is said plainly.
+            _done_ids = set(getattr(queue, "completed_ids", []) or [])
+            _failed_ids = set(getattr(queue, "failed_ids", []) or [])
+            _open = [
+                (getattr(_it, "description", "") or getattr(_it, "step_id", ""))
+                for _it in (getattr(queue, "items", []) or [])
+                if getattr(_it, "step_id", None) not in _done_ids
+            ]
+            if _open or _failed_ids:
+                _open_txt = "\n".join(f"- {d}" for d in _open) or "(none)"
+                return (
+                    f"I didn't finish this task - I ran out of time or a step failed before the end.\n"
+                    f"Done so far:\n{_done_txt}\n\nStill open:\n{_open_txt}\n{_grade_line}\n"
+                    f"Should I continue from here?"
+                )
             if _capped:
                 return (
                     f"I couldn't fully complete the task - required work remains open.\n"

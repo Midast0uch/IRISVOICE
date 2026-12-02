@@ -2,6 +2,7 @@
 MCP Client - Manages connection to MCP servers
 """
 import asyncio
+import os
 import json
 import logging
 from typing import Any, Dict, List, Optional, Callable
@@ -9,6 +10,9 @@ import httpx
 import websockets
 
 logger = logging.getLogger(__name__)
+
+# The MCP handshake bound (initialize only); see _initialize. IRIS_MCP_HANDSHAKE_S overrides.
+HANDSHAKE_TIMEOUT_S = float(os.environ.get("IRIS_MCP_HANDSHAKE_S", "120"))
 
 from .protocol import (
     MCPRequest, MCPResponse, MCPTool, MCPResource, MCPPrompt,
@@ -25,6 +29,8 @@ class MCPClient:
     def __init__(self, server_name: str, connection_type: str = "stdio"):
         self.server_name = server_name
         self.connection_type = connection_type
+        # The event loop that owns the connection (its pipes, reader task and pending futures); set at connect.
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
         
         # Connection state
         self._ws: Optional[websockets.WebSocketClientProtocol] = None
@@ -51,6 +57,7 @@ class MCPClient:
     async def connect_stdio(self, command: str, args: List[str] = None, env: Optional[Dict[str, str]] = None) -> bool:
         """Connect to MCP server via stdio. ``env``: the process's whole environment (None = inherit the app's)."""
         try:
+            self._loop = asyncio.get_running_loop()
             args = args or []
             import shutil
 
@@ -115,7 +122,10 @@ class MCPClient:
     async def _initialize(self) -> bool:
         """Initialize MCP connection"""
         request = create_initialize_request()
-        response = await self._send_request(request)
+        # The FIRST answer waits longer than the 30 s per-request bound: a server's first load from a cold disk is slow
+        # (measured 2026-12-02 on C:: `import('discord.js')` 44 s cold, 1 s warm), so after every reboot/restart Gmail
+        # and Discord failed the handshake and stayed off. A server that crashes still ends the wait with its stderr.
+        response = await self._send_request(request, timeout=HANDSHAKE_TIMEOUT_S)
         
         if response and response.result:
             self._initialized = True
@@ -178,7 +188,7 @@ class MCPClient:
             data = next((d for d in data if isinstance(d, dict) and d.get("id") == request_id), None)
         return data if isinstance(data, dict) else None
 
-    async def _send_request(self, request: MCPRequest) -> Optional[MCPResponse]:
+    async def _send_request(self, request: MCPRequest, timeout: float = 30.0) -> Optional[MCPResponse]:
         """Send request and wait for response"""
         future = asyncio.Future()
         self._pending_requests[request.id] = future
@@ -211,7 +221,7 @@ class MCPClient:
         
         # Wait for response (with timeout)
         try:
-            return await asyncio.wait_for(future, timeout=30.0)
+            return await asyncio.wait_for(future, timeout=timeout)
         except asyncio.TimeoutError:
             logger.error(f"[MCPClient] Request {request.id} timed out")
             self._pending_requests.pop(request.id, None)
@@ -231,7 +241,13 @@ class MCPClient:
                     
             except Exception as e:
                 logger.error(f"[MCPClient] stdio read error: {e}")
-    
+        # The server's output closed (it exited): no answer can come, so every waiting request ends NOW with None
+        # instead of sitting out its bound (the handshake waits up to HANDSHAKE_TIMEOUT_S).
+        for fut in list(self._pending_requests.values()):
+            if not fut.done():
+                fut.set_result(None)
+        self._pending_requests.clear()
+
     async def _read_stderr(self):
         """Keep the last lines of the server's stderr (bounded) for the error a failed start reports."""
         proc = self._process
@@ -290,9 +306,24 @@ class MCPClient:
         return self._tools
     
     async def call_tool(self, name: str, arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """Call a tool on the server"""
+        """Call a tool on the server. Safe from ANY event loop: a caller on another loop is handed to the loop that owns
+        the connection. Measured 2026-12-02: a DER step dispatches tools with asyncio.run() in a worker thread (a second
+        loop); its future never woke when the answer arrived on the main loop, so every Gmail call "did not answer"
+        after 30 s (Gmail itself answered in 0.9 s) and an email task retried for 10+ minutes."""
         if not self._initialized:
             return None
+        owner = self._loop
+        try:
+            here = asyncio.get_running_loop()
+        except RuntimeError:
+            here = None
+        if owner is not None and here is not owner and owner.is_running():
+            fut = asyncio.run_coroutine_threadsafe(self._call_tool_here(name, arguments), owner)
+            return await asyncio.wrap_future(fut)
+        return await self._call_tool_here(name, arguments)
+
+    async def _call_tool_here(self, name: str, arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """call_tool on the loop that owns the connection."""
         
         request = create_tools_call_request(name, arguments)
         response = await self._send_request(request)
@@ -327,8 +358,21 @@ class MCPClient:
             self._http_client = None
         
         if self._process:
-            self._process.terminate()
-            await self._process.wait()
+            # A server that already died (crash, kill) raises ProcessLookupError on terminate() - with an EMPTY
+            # message - which made every restart after a crash fail with no reason (2026-12-02). Dead = disconnected.
+            if self._process.returncode is None:
+                try:
+                    self._process.terminate()
+                except ProcessLookupError:
+                    pass
+            try:
+                await asyncio.wait_for(self._process.wait(), timeout=10)
+            except asyncio.TimeoutError:
+                try:
+                    self._process.kill()
+                except ProcessLookupError:
+                    pass
+                logger.warning(f"[MCPClient] {self.server_name} did not stop in 10 s, killed")
             self._process = None
         
         self._initialized = False

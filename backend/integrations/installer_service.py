@@ -491,7 +491,7 @@ class InstallerService:
         
         for server_id, config in registry.items():
             # Skip built-in integrations
-            if server_id in ["gmail", "outlook", "telegram", "discord", "imap_smtp"]:
+            if server_id in ["gmail", "telegram", "discord", "imap_smtp"]:
                 continue
             
             # Check if update available (placeholder)

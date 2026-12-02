@@ -34,6 +34,7 @@ export interface Integration {
   credential_exists: boolean;
   is_running: boolean;
   tools?: string[];
+  error_message?: string | null;
 }
 
 export interface IntegrationState {
@@ -51,6 +52,8 @@ export interface AuthField {
   type: 'text' | 'number' | 'email' | 'password';
   default?: string | number;
   optional?: boolean;
+  /** the registry loader sends required: false for an optional field (it drops `optional`) */
+  required?: boolean;
 }
 
 export interface AuthConfig {
@@ -371,7 +374,8 @@ export function IntegrationsProvider({
             // Also update in integrations list
             setIntegrations(prev => prev.map(int => 
               int.id === payload.integration_id 
-                ? { ...int, status: payload.state.status, is_running: payload.state.status === 'running' }
+                ? { ...int, status: payload.state.status, is_running: payload.state.status === 'running',
+                    error_message: payload.state.error_message ?? null }
                 : int
             ));
           }
@@ -418,6 +422,33 @@ export function IntegrationsProvider({
           }
           break;
           
+        // "forget" and "reconnect" answers (2026-12-02: no case existed, so their promises never settled - "new token"
+        // forgot the credential and then never opened the token form)
+        case 'integration_forget':
+        case 'integration_restart': {
+          const key = `${type === 'integration_forget' ? 'forget' : 'restart'}_${payload.integration_id}`;
+          const pending = pendingRequestsRef.current.get(key);
+          if (pending) {
+            pending.resolve(payload);
+            pendingRequestsRef.current.delete(key);
+          }
+          break;
+        }
+
+        case 'integration_forget_error':
+        case 'integration_restart_error': {
+          // an error answer carries no integration_id: settle every waiting request of that kind
+          const prefix = type === 'integration_forget_error' ? 'forget_' : 'restart_';
+          for (const [key, pending] of Array.from(pendingRequestsRef.current.entries())) {
+            if (key.startsWith(prefix)) {
+              pending.reject(new Error(payload.error));
+              pendingRequestsRef.current.delete(key);
+            }
+          }
+          setError(payload.error);
+          break;
+        }
+
         case 'integration_oauth_callback':
           setPendingAuth(null);
           break;
@@ -520,6 +551,9 @@ export function IntegrationsProvider({
   
   // Submit credentials
   const submitCredentials = useCallback(async (integrationId: string, credentials: Record<string, string>): Promise<void> => {
+    // a NEW try starts with no error: the old one made the form show "refused" at once while the backend was still
+    // checking (and later connecting) the new token (2026-12-02)
+    setError(null);
     sendMessage({
       type: 'integration_credentials_auth',
       payload: { integration_id: integrationId, credentials }

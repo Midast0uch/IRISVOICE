@@ -1040,7 +1040,7 @@ def register_builtin_tools() -> None:
         ToolSpec(
             name="mcp_list_servers",
             description=("List the connected outside services: the integrations the user turned on (Gmail, "
-                         "Outlook, email, Discord) and the custom MCP servers - whether each is connected and the "
+                         "Telegram, Discord, email) and the custom MCP servers - whether each is connected and the "
                          "tools it offers (name - what it does). Call this before mcp_call."),
             parameters={},
             category="system", executor="internal", permission_tier="read_only", parallel_safe=True,

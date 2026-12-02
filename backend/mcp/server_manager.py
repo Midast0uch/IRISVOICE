@@ -133,7 +133,8 @@ class ServerManager:
         if not success and not error_message:
             # the reason a server gave on stderr (a crash at start, a missing package) - else the timeout
             tail = client.last_error() if hasattr(client, "last_error") else ""
-            error_message = tail or "the server did not answer the MCP handshake within 30 s"
+            from backend.mcp.client import HANDSHAKE_TIMEOUT_S
+            error_message = tail or f"the server did not answer the MCP handshake within {HANDSHAKE_TIMEOUT_S:.0f} s"
         
         # Initialize health status
         self._health_status[name] = ServerHealth(
@@ -354,6 +355,7 @@ class ServerManager:
         
         if is_healthy:
             health.consecutive_failures = 0
+            health.restart_attempts = 0  # healthy again: a later hang gets its restarts too (2026-12-02)
             self._connected[name] = True
         else:
             health.consecutive_failures += 1
