@@ -241,3 +241,6 @@ data/mcp_servers.json.tmp
 integrations/servers/*/node_modules/
 # servers the agent built from the MCP template (2026-12-01): the owner's own
 data/mcp_servers_src/
+
+# the Tauri/static build's real Next cache (docs/plans/2026-12-02-pending/tauri_build.sh); .next itself is the dev junction
+.next-build/
