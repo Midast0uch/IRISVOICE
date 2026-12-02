@@ -259,11 +259,12 @@
     "dev:tauri:nowatch": "npx tauri dev -- --no-watch",
     "start:all": "python start_all.py",
     "start:backend-only": "python start_all.py --no-fe",
-    "iris:start": "python scripts/iris_process_manager.py start",
+    "iris:start": "npm run iris:start:backend && npm run iris:start:frontend && npm run iris:start:keeper",
     "iris:stop": "python scripts/iris_process_manager.py stop",
     "iris:status": "python scripts/iris_process_manager.py status",
     "iris:start:backend": "python scripts/iris_process_manager.py start --detach backend -- python start-backend.py",
-    "iris:start:frontend": "python scripts/iris_process_manager.py start --detach frontend -- npm run dev"
+    "iris:start:frontend": "python scripts/iris_process_manager.py start --detach frontend -- npm run dev",
+    "iris:start:keeper": "python scripts/iris_process_manager.py start --detach keeper -- .venv\\Scripts\\python.exe scripts/backend_watchdog.py"
   },
   "optionalDependencies": {
     "@tailwindcss/oxide-win32-x64-msvc": "^4.2.4",

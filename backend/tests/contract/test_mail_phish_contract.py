@@ -5,7 +5,9 @@
     owner to ignore it) - measured 50/50 safe at creation;
   * a flagged Gmail message gets a "_warning" the reply can read; other servers and send tools are untouched;
   * THE FLOOR: a suspected scam is never ranked "needs action" by mail_triage;
-  * the Oracle is declared (one question, two options within the 120-char cap) and has NO decision site (shadow).
+  * the Oracle is declared (one question, two options within the 120-char cap) and has exactly ONE decision site,
+    which can only ADD a warning (owner switched it on 2026-12-02 after it earned the bar; it was shadow-only before);
+  * every email of a Gmail answer is checked and marked, so the agent never opens emails one by one to look.
 """
 from __future__ import annotations
 
@@ -50,9 +52,40 @@ def test_a_scam_never_needs_action():
     assert mp.apply_floor("info", scam_suspected=True) == "info"
 
 
-def test_declared_shadow_only():
+def test_declared_with_one_site_that_only_adds_a_warning():
     assert "mail_phish" in de.CONSUMERS and de.CONSUMER_JOBS["mail_phish"] == "triage"
     decl = de._declaration("mail_phish")
     assert decl is not None and set(decl.criteria) == set(mp.LABELS)
     assert all(len(t) <= 120 for t in decl.criteria.values())
-    assert "oracle_acts" not in inspect.getsource(mp)
+    src = inspect.getsource(mp)
+    assert src.count('oracle_acts("mail_phish"') == 1
+    assert "mail_phish" not in de.NO_DECISION_SITE
+
+
+def test_every_email_is_checked_and_the_oracle_can_only_add(monkeypatch):
+    from types import SimpleNamespace
+
+    import backend.agent.decision_engine as dmod
+
+    class Eng:
+        calls = 0
+
+        def decide(self, cid, labels, state):
+            Eng.calls += 1
+            return SimpleNamespace(chosen="scam", confidence=0.97, distribution=())
+
+    monkeypatch.setattr(dmod, "oracle_acts", lambda c, conf: c == "mail_phish" and conf >= 0.78)
+    monkeypatch.setattr(mp, "register_consumer", lambda: None)
+    import backend.agent.alert_triage as at
+
+    monkeypatch.setattr(at, "write_row", lambda *a, **k: None)
+    mp._VERDICTS.clear()
+    data = {"messages": [{"id": f"m{i}", "from": "Sam <sam@gmail.com>", "subject": "Hi", "snippet": "same text"}
+                         for i in range(5)]}
+    n = mp.warn("gmail", "gmail_search", data, engine=Eng())
+    assert n == 5 and all(m["_scam_check"] == "flagged" for m in data["messages"])
+    assert Eng.calls == 1, "identical emails must be checked once"
+    assert "checked every email" in data["_scam_check"]
+    again = {"messages": [dict(data["messages"][0], _scam_check=None)]}
+    mp.warn("gmail", "gmail_search", again, engine=Eng())
+    assert Eng.calls == 1, "a known message id is not checked again"

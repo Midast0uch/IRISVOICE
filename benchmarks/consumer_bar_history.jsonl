@@ -70,3 +70,5 @@
 {"at": "2026-11-10T04:20:35+00:00", "consumer": "route_v2", "gap": "", "status": "enforced"}
 {"at": "2026-11-10T05:42:58+00:00", "consumer": "tool_choice", "gap": "", "status": "enforced"}
 {"at": "2026-12-01T13:12:18+00:00", "consumer": "alert_triage", "gap": "", "status": "enforced"}
+{"at": "2026-12-02T17:41:13+00:00", "consumer": "mail_phish", "gap": "", "status": "enforced"}
+{"at": "2026-12-02T18:07:02+00:00", "consumer": "mail_phish", "gap": "no calibrated threshold gives precision >= 0.90 (Wilson LB >= 0.85) on >= 50 distinct rows", "status": "shadow"}

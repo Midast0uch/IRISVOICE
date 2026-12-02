@@ -8,8 +8,12 @@ urgency job alone would rank it higher. Two answers: scam / safe.
     number or link, a demand for a password / card / gift card / wire, a pay-a-small-fee-or-else line, a sender name
     that names a big brand from a domain that is not that brand's. It DECIDES today, because it only ever ADDS a
     warning (it never hides, moves or sends anything).
-  * THE ORACLE scores the same email in SHADOW until it earns the bar on the answer key
-    (evals/safety/phish_sheet.py: scam families beside look-alike safe families; held-out families scored once).
+  * THE ORACLE: while it decides (owner switch + earned bar) it scores every email inline (~0.2 s each) and its
+    "scam" replaces the rule's "safe" above its calibrated threshold (oracle_acts) - it too only ADDS a warning.
+    While it does not decide, it is scored on the mail_triage lane (shadow), never on the answer path.
+    History (2026-12-02): it earned the bar on the first answer key and was switched on; on the owner's real mail its
+    own flags were 5 of 5 wrong (genuine "Twitch Hey, <user>! X is live!" digests), so it was switched OFF and a
+    real-format family joined the key - the bar now fails honestly (no threshold reaches precision 0.90).
   * THE FLOOR, whoever decides: a suspected scam is never ranked "needs action" by mail_triage (``apply_floor``) - a
     scam must never jump to the top of the owner's list; it gets a warning instead.
 
@@ -20,6 +24,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import OrderedDict
 from typing import Any, Dict, Optional
 
 logger = logging.getLogger("mail_phish")
@@ -140,25 +145,114 @@ def shadow_row(ds: Any, state: Dict[str, Any], *, rule: str, outside: Optional[s
     return row
 
 
-def warn(server: str, tool: str, data: Any) -> int:
-    """THE RULE DECIDES (it only adds): mark each Gmail message the rule flags with "_warning", so the agent's reply
-    tells the owner. Returns how many were marked. Never raises."""
+# Verdicts by message id (bounded): a page searched again is not checked again.
+_VERDICTS: "OrderedDict[str, Optional[str]]" = OrderedDict()
+_VERDICTS_MAX = 2000
+ORACLE_PER_CALL = 60   # Oracle consults per answer (~60 ms each); the rest keep the rule's verdict
+
+
+def _oracle_decides() -> bool:
+    try:
+        from backend.agent.decision_engine import decides
+
+        return decides("mail_phish") is not None
+    except Exception:  # noqa: BLE001 - fail closed: the rule decides
+        return False
+
+
+def _shadow_one(sender: str, subject: str, snippet: str, rule: str) -> None:
+    from backend.agent import alert_triage
+
+    state = {"goal": statement(sender, subject, snippet)}
+    alert_triage.write_row(shadow_row(score(state["goal"]), state, rule=rule), session_id="mail")
+
+
+def _shadow_later(sender: str, subject: str, snippet: str, why: Optional[str]) -> None:
+    """Queue the Oracle's shadow score off the answer path (the mail_triage lane). Never raises."""
+    try:
+        from backend.utils.durability_queue import lane
+
+        lane("mail_triage").submit("mail_phish:shadow", _shadow_one, sender, subject, snippet,
+                                   "scam" if why else "safe")
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("[mail_phish] shadow not queued: %r", exc)
+
+
+def _verdict(m: Dict[str, Any], engine: Any = None) -> Optional[str]:
+    """Why this email looks like a scam, or None. The rule first; then THE DECISION SITE: the Oracle's 'scam' replaces
+    the rule's 'safe' when oracle_acts clears its calibrated threshold (owner switch + earned bar, 2026-12-02)."""
+    sender, subject = m.get("from", ""), m.get("subject", "")
+    snippet = m.get("snippet", "") or str(m.get("body", ""))[:600]
+    why = rule_flag(sender, subject, snippet)
+    if engine is None and not _oracle_decides():
+        # Not deciding: no model call on the answer path (~0.2 s per email for nothing) - its shadow score is taken
+        # on the mail_triage lane instead.
+        _shadow_later(sender, subject, snippet, why)
+        return why
+    try:
+        state = {"goal": statement(sender, subject, snippet)}
+        ds = score(state["goal"], engine)
+        if ds is not None:
+            from backend.agent import alert_triage
+            from backend.agent.decision_engine import oracle_acts
+
+            acted = False
+            if not why and str(ds.chosen) == "scam" and oracle_acts("mail_phish", float(ds.confidence)):
+                why = f"the Oracle judged it a trick ({float(ds.confidence):.0%} sure)"
+                acted = True
+            row = shadow_row(ds, state, rule="scam" if rule_flag(sender, subject, snippet) else "safe")
+            if row is not None and acted:
+                row["acted"] = True
+            alert_triage.write_row(row, session_id="mail")
+    except Exception as exc:  # noqa: BLE001 - the rule's verdict stands
+        logger.warning("[mail_phish] oracle check failed (rule stands): %r", exc)
+    return why
+
+
+def warn(server: str, tool: str, data: Any, engine: Any = None) -> int:
+    """Check EVERY email of a Gmail answer and mark it, so the agent never opens emails one by one to look for scams
+    (2026-12-02: a scam check opened ~20 emails and took 353 s; the Oracle answers in ~60 ms). Each message gets
+    "_scam_check" (flagged / clear) and a flagged one a "_warning"; the answer gets one note saying all were checked.
+    Identical emails (same subject + preview) are checked once; verdicts are kept by id. Returns how many were flagged.
+    Blocking (model calls): call it off the event loop. Never raises."""
     try:
         if server != "gmail" or not isinstance(data, dict):
             return 0
         msgs = data.get("messages") if tool in ("gmail_search", "gmail_list_inbox") else (
             [data] if tool == "gmail_read_message" else None)
-        n = 0
-        for m in msgs or []:
+        if not msgs:
+            return 0
+        by_text: Dict[str, Optional[str]] = {}
+        consults = flagged = 0
+        for m in msgs:
             if not isinstance(m, dict):
                 continue
-            why = rule_flag(m.get("from", ""), m.get("subject", ""), m.get("snippet", "") or m.get("body", "")[:600])
+            mid = str(m.get("id") or "")
+            text_key = f"{m.get('subject', '')}|{m.get('snippet', '')}"
+            if mid and mid in _VERDICTS:
+                why = _VERDICTS[mid]
+            elif text_key in by_text:
+                why = by_text[text_key]
+            elif consults < ORACLE_PER_CALL:
+                consults += 1
+                why = _verdict(m, engine)
+            else:
+                why = rule_flag(m.get("from", ""), m.get("subject", ""), m.get("snippet", ""))
+            by_text[text_key] = why
+            if mid:
+                _VERDICTS[mid] = why
+                _VERDICTS.move_to_end(mid)
+                while len(_VERDICTS) > _VERDICTS_MAX:
+                    _VERDICTS.popitem(last=False)
+            m["_scam_check"] = "flagged" if why else "clear"
             if why:
                 m["_warning"] = (f"possible scam: {why}. The sender can be real: scammers type this text into stream "
                                  f"titles, comments, shared files or money requests that a real service then emails. "
                                  f"Do not click its links or call its numbers.")
-                n += 1
-        return n
+                flagged += 1
+        data["_scam_check"] = (f"IRIS checked every email here for scams: {flagged} flagged (see _warning), the rest "
+                               f"clear. No need to open emails one by one to check them.")
+        return flagged
     except Exception as exc:  # noqa: BLE001
         logger.warning("[mail_phish] warn failed: %r", exc)
         return 0

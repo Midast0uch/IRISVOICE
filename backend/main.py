@@ -1141,6 +1141,10 @@ async def lifespan(app: FastAPI):
             from backend.integrations.lifecycle_manager import get_lifecycle_manager as _get_lcm
 
             asyncio.get_running_loop().create_task(_get_lcm().start_saved())
+            # self-heal step 2: a task that a restart cut off continues (backend/agent/resume_ticket.py)
+            from backend.agent import resume_ticket as _resume
+
+            asyncio.get_running_loop().create_task(_resume.resume_all())
         except Exception as _int_err:  # noqa: BLE001 - an integration never fails startup
             logger.warning(f"  - [WARM] integrations not started: {_int_err}")
 

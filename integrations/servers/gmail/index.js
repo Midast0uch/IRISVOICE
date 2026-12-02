@@ -111,6 +111,7 @@ const TOOLS = [
         },
         format: {
           type: 'string',
+          enum: ['full', 'metadata', 'minimal'],
           description: 'Format: "full", "metadata", or "minimal"',
           default: 'full',
         },
@@ -282,6 +283,20 @@ function parseHeaders(headers) {
   return result;
 }
 
+// Is the sender real? Gmail's own verdicts from the Authentication-Results header (2026-12-02: an agent asked for
+// format "headers" / "raw" / "text" five times to check this, and the server had no way to tell it).
+function senderProof(headers) {
+  const ar = headers['authentication-results'] || headers['arc-authentication-results'] || '';
+  const pick = (k) => {
+    const m = ar.match(new RegExp(`\\b${k}=(\\w+)`, 'i'));
+    return m ? m[1].toLowerCase() : 'none';
+  };
+  return {
+    spf: pick('spf'), dkim: pick('dkim'), dmarc: pick('dmarc'),
+    replyTo: headers['reply-to'] || '', returnPath: headers['return-path'] || '',
+  };
+}
+
 // Helper to extract body from message parts
 function extractBody(parts) {
   if (!parts) return { text: '', html: '' };
@@ -422,6 +437,9 @@ async function handleToolCall(toolName, args) {
         userId: 'me',
         id: args.messageId,
         format: args.format || 'full',
+        // metadata alone returns no headers unless they are named
+        ...(args.format === 'metadata' ? { metadataHeaders: ['From', 'To', 'Subject', 'Date', 'Reply-To', 'Return-Path',
+          'Authentication-Results', 'ARC-Authentication-Results'] } : {}),
       });
       
       const msg = res.data;
@@ -441,6 +459,7 @@ async function handleToolCall(toolName, args) {
               cc: headers.cc || '',
               bcc: headers.bcc || '',
               date: headers.date || '',
+              senderProof: senderProof(headers),
               body: body.text || body.html,
               htmlBody: body.html,
               labels: msg.labelIds || [],

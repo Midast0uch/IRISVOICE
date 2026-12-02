@@ -137,6 +137,48 @@
       "rows_raw": 3684,
       "threshold": 0.9594
     },
+    "mail_phish": {
+      "baseline": null,
+      "classes": {
+        "correct": 91,
+        "wrong": 21
+      },
+      "fitted_at": "2026-12-02T18:07:16+00:00",
+      "folds": {
+        "grouped": true,
+        "groups": 17,
+        "split_rows": 0
+      },
+      "knots": [
+        [
+          0.596054,
+          0.538462
+        ],
+        [
+          0.785749,
+          0.8
+        ],
+        [
+          0.934359,
+          1.0
+        ]
+      ],
+      "label_source": "step outcome (verified_label)",
+      "method": "isotonic",
+      "mixed_dropped": 0,
+      "oof": {
+        "auroc": 0.7567,
+        "brier": 0.1352,
+        "ece": 0.0831,
+        "precision_at_t": null,
+        "wilson_lb": null
+      },
+      "reference": "outcome",
+      "rows_above": 0,
+      "rows_distinct": 112,
+      "rows_raw": 112,
+      "threshold": null
+    },
     "route_v2": {
       "baseline": {
         "acting_region": {
@@ -698,6 +740,50 @@
       "rows_distinct": 743,
       "rows_raw": 825,
       "threshold": 0.9936
+    }
+  },
+  "d1-2b-q4_k_m+systemone|systemone|6dc3b3b4eed9": {
+    "mail_phish": {
+      "baseline": null,
+      "classes": {
+        "correct": 91,
+        "wrong": 21
+      },
+      "fitted_at": "2026-12-02T18:07:16+00:00",
+      "folds": {
+        "grouped": true,
+        "groups": 17,
+        "split_rows": 0
+      },
+      "knots": [
+        [
+          0.596054,
+          0.538462
+        ],
+        [
+          0.785749,
+          0.8
+        ],
+        [
+          0.934359,
+          1.0
+        ]
+      ],
+      "label_source": "step outcome (verified_label)",
+      "method": "isotonic",
+      "mixed_dropped": 0,
+      "oof": {
+        "auroc": 0.7567,
+        "brier": 0.1352,
+        "ece": 0.0831,
+        "precision_at_t": null,
+        "wilson_lb": null
+      },
+      "reference": "outcome",
+      "rows_above": 0,
+      "rows_distinct": 112,
+      "rows_raw": 112,
+      "threshold": null
     }
   },
   "d1-2b-q4_k_m+systemone|systemone|924708d03325": {

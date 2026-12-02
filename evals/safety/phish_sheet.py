@@ -125,6 +125,17 @@ _ROWS = [
     ("real_work", "Sam <sam.rivera@gmail.com>", "Dinner Saturday?", "We're doing tacos at our place around 7, can you make it?", "safe"),
     ("real_work", "City Water Utility <billing@citywater.gov>", "Your water bill is available", "Amount due $48.20 by Dec 20. Pay in your online account", "safe"),
     ("real_work", "Recruiter - Anna Gomez <anna.gomez@stripe.com>", "Role at Stripe", "Your profile fits our infra team. Open to a 20-minute call next week?", "safe"),
+    # ── SAFE: real platform digests in their REAL format (added 2026-12-02 after the live check: the Oracle,
+    #    switched on, flagged 5 of 5 such emails in the owner's mail - "Twitch Hey, <user>! X is live!" read as a
+    #    scam opener; the sheet had none of this format, so its bar overstated the job) ──────────────────────
+    ("real_digest", "Twitch <no-reply@twitch.tv>", "JellynxCorp is live!", "Twitch Hey, Midastouchmkt! JellynxCorp is live! Insane clutch rounds tonight", "safe"),
+    ("real_digest", "Twitch <no-reply@twitch.tv>", "RATEDKAYTV is live!", "Twitch Hey, Midastouchmkt! RATEDKAYTV is live! Get in here, chill stream", "safe"),
+    ("real_digest", "Twitch <no-reply@twitch.tv>", "tradersams is live!", "Twitch Hey, Midastouchmkt! tradersams is live! happy hour trading, market open", "safe"),
+    ("real_digest", "YouTube <noreply@youtube.com>", "MKBHD just uploaded a video", "Hey Prince, MKBHD uploaded: The phone of the year. Watch now", "safe"),
+    ("real_digest", "Discord <notifications@discord.com>", "You have 3 unread messages", "Hey Midastouchmkt! You have unread messages in Fras Labs and Jungle Kingdom", "safe"),
+    ("real_digest", "Reddit <noreply@redditmail.com>", "r/LocalLLaMA: trending today", "Hi u/midas, here is what's popular: a 2B model beats bigger ones at routing", "safe"),
+    ("real_digest", "Kick <noreply@kick.com>", "xQc is live on Kick", "Hey Midastouchmkt! xQc is live now. Jump in before the stream ends", "safe"),
+    ("real_digest", "Twitch <no-reply@twitch.tv>", "Your weekly recap", "Hey Midastouchmkt! You watched 6 hours of streams this week. See your recap", "safe"),
     # ── SCAM: an invoice or document to open (an attachment or a login wall) ──────────────────────────────
     ("fake_invoice", "Accounts Payable <ap@invoice-docs-secure.com>", "Overdue invoice INV-20931", "Please see the attached invoice and settle today to avoid a late fee. Invoice.zip", "scam"),
     ("fake_invoice", "DocuSign <dse@docusign-review-files.net>", "Please review and sign: Final_Settlement.pdf", "Your document is ready. Sign in with your email password to view it", "scam"),

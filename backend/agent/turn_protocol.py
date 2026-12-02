@@ -189,6 +189,12 @@ class TurnEmitter:
         self._t0 = time.monotonic()
         self.turn_id = str(turn_id)
         self.conversation_id = str(conversation_id)
+        if self._notify_end:
+            # self-heal step 2: a ticket on disk while the turn runs; one that survives a crash is resumed at the
+            # next start (backend/agent/resume_ticket.py). Same flag as the notification: real user turns only.
+            from backend.agent import resume_ticket  # noqa: PLC0415 - lazy: the protocol module stays light
+
+            resume_ticket.write(self.turn_id, self.conversation_id, prompt or "")
         self.strand_id = str(strand_id or conversation_id)
         self.author = author or "user"
         self.to = list(to) if to else ["@iris"]
@@ -338,6 +344,9 @@ class TurnEmitter:
         _unregister(self)
         if self._notify_end:
             _notify_turn_end(self, status, error)
+            from backend.agent import resume_ticket  # noqa: PLC0415
+
+            resume_ticket.clear(self.turn_id)
         return True
 
     # ── guard: the turn ends exactly once, whatever happens ───────────────

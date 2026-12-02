@@ -13,6 +13,7 @@ those".
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -289,6 +290,12 @@ def _args_problem(schema: Any, args: Dict[str, Any]) -> str:
     missing = [k for k in (schema.get("required") or []) if k not in args or args[k] in (None, "")]
     if missing:
         return f"missing required argument(s) {', '.join(missing)}; this tool takes: {_args_line(schema)}"
+    # a value outside a fixed set (2026-12-02: format "text" / "raw" for gmail_read_message - one failed, one crashed
+    # the server's parser, and each retry cost a model step)
+    for k, v in args.items():
+        allowed = (props.get(k) or {}).get("enum") if isinstance(props.get(k), dict) else None
+        if allowed and v not in allowed:
+            return f"{k}={v!r} is not allowed; use one of: {', '.join(map(str, allowed))}"
     return ""
 
 
@@ -366,6 +373,54 @@ def _shrink_to_fit(data: Any, limit: int) -> Any:
         if len(json.dumps(shaped, ensure_ascii=False, separators=(",", ":"), default=str)) <= limit:
             return shaped
     return None
+
+
+MAX_PAGES = 5
+
+
+def _answer_data(res: Any) -> Any:
+    """The JSON a server put in its text content, or None."""
+    parts = res.get("content") if isinstance(res, dict) else None
+    if not isinstance(parts, list):
+        return None
+    try:
+        return json.loads("".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)
+                                  and p.get("type") == "text"))
+    except (ValueError, TypeError):
+        return None
+
+
+async def _follow_pages(sm: Any, server: str, tool: str, args: Dict[str, Any], res: Any) -> Any:
+    """Fetch the next pages a tool offers (nextPageToken -> pageToken) and merge their list, up to MAX_PAGES and the
+    result size the agent can read - one call instead of one model step per page (2026-12-02: a week of Twitch email
+    took 13 searches; the agent paged and then split the week by date because each answer said "more"). The last
+    nextPageToken stays, so the agent can still ask for more. Never raises; returns the first answer on a problem."""
+    try:
+        data = _answer_data(res)
+        if not isinstance(data, dict) or not data.get("nextPageToken"):
+            return res
+        key = next((k for k, v in data.items() if isinstance(v, list)), None)
+        if key is None:
+            return res
+        merged = dict(data)
+        for _ in range(MAX_PAGES - 1):
+            token = merged.get("nextPageToken")
+            if not token or len(json.dumps(_compact(dict(merged)), default=str)) >= _MAX_RESULT_CHARS:
+                break
+            nxt = await sm.call_tool(server, tool, {**args, "pageToken": token})
+            more = _answer_data(nxt)
+            if not isinstance(more, dict) or (isinstance(nxt, dict) and nxt.get("isError")):
+                break
+            merged[key] = list(merged.get(key) or []) + list(more.get(key) or [])
+            merged["nextPageToken"] = more.get("nextPageToken")
+            if not merged["nextPageToken"]:
+                merged.pop("nextPageToken", None)
+        merged["_pages"] = f"{len(merged.get(key) or [])} {key} gathered" + (
+            " (more remain: pass pageToken=nextPageToken)" if merged.get("nextPageToken") else " (all of them)")
+        return {"content": [{"type": "text", "text": json.dumps(merged, ensure_ascii=False, default=str)}]}
+    except Exception as exc:  # noqa: BLE001 - the first page stands
+        logger.warning("[mcp_custom] paging %s.%s failed: %r", server, tool, exc)
+        return res
 
 
 def _agent_result(server: str, tool: str, res: Any) -> Dict[str, Any]:
@@ -448,7 +503,10 @@ async def run_agent_tool(tool_name: str, params: Dict[str, Any]) -> Dict[str, An
             res = await sm.call_tool(server, tool, args)
             if res is None:
                 return {"success": False, "error": f"{server}.{tool} failed or did not answer (see the server's log)"}
-            return _agent_result(server, tool, res)
+            if "pageToken" in ((getattr(spec, "input_schema", None) or {}).get("properties") or {}):
+                res = await _follow_pages(sm, server, tool, args, res)
+            # off the loop: the scam check consults the Oracle (blocking model calls)
+            return await asyncio.to_thread(_agent_result, server, tool, res)
         if tool_name == "mcp_search":
             from backend.mcp import builder
 

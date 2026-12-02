@@ -302,6 +302,10 @@ _SERVICE_SIGNATURES = {
         "iris-launcher",
         "vite --port 8080",
     ),
+    # the self-heal keeper (scripts/backend_watchdog.py) - no port; found by its command line
+    "keeper": (
+        "backend_watchdog.py",
+    ),
 }
 
 # Artifacts written by the retired `_start_services.ps1`. Nothing reads them

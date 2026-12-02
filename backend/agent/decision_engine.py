@@ -1246,7 +1246,10 @@ _ENFORCEMENT_IDENTITY: Optional[str] = None
 NO_DECISION_SITE = frozenset({
     # 2026-11-10: the safety question is shadow only
     # (its old reliability guard was removed)
-    "tool_approval"})
+    "tool_approval",
+    # 2026-12-02: email urgency is shadow only - the cloud model groups emails in the reply; its bar is unmet
+    # (56 distinct owner labels) and nothing in IRIS reads its answer yet.
+    "mail_triage"})
 
 
 def _log_enforcement_once() -> None:

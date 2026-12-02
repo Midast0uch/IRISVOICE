@@ -186,6 +186,59 @@ def _prune_logs() -> None:
         print(f"[keeper] log budget skipped: {exc!r}", flush=True)
 
 
+COMMAND_POLL_S = 2.0
+FRONTEND_CMD = ["npm", "run", "dev"]
+
+
+def _take_command() -> "dict | None":
+    """The agent's request (scripts/keeper_request.py), or None. Moved to command.done once read."""
+    path = KEEPER_DIR / "command"
+    try:
+        cmd = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        print(f"[keeper] unreadable command ({exc!r}) - dropped", flush=True)
+        cmd = None
+    try:
+        os.replace(path, KEEPER_DIR / "command.done")
+    except OSError:
+        pass
+    return cmd
+
+
+def _run_command(cmd: dict) -> None:
+    """Restart what the agent asked for. Never raises."""
+    target, reason = cmd.get("target"), str(cmd.get("reason") or "")
+    try:
+        if cmd.get("action") != "restart" or target not in ("backend", "frontend"):
+            print(f"[keeper] refused command {cmd}", flush=True)
+            return
+        print(f"[keeper] agent asked: restart {target} ({reason})", flush=True)
+        subprocess.run([str(PYTHON), str(MANAGER), "stop-named", target], cwd=str(REPO_ROOT),
+                       capture_output=True, text=True, timeout=120)
+        if target == "backend":
+            _write_exit_record(_read_pid(), f"restart requested by the agent: {reason}", 0, 0)
+            _restart(f"requested by the agent: {reason}")
+        else:
+            subprocess.run([str(PYTHON), str(MANAGER), "start", "--detach", "frontend", "--", *FRONTEND_CMD],
+                           cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=180)
+    except Exception as exc:  # noqa: BLE001 - a bad command never kills the keeper
+        print(f"[keeper] command failed: {exc!r}", flush=True)
+
+
+def _sleep_watching_commands(seconds: float) -> bool:
+    """Sleep up to ``seconds``, acting on an agent command as soon as it lands. True when one ran."""
+    end = time.time() + seconds
+    while time.time() < end:
+        cmd = _take_command()
+        if cmd:
+            _run_command(cmd)
+            return True
+        time.sleep(COMMAND_POLL_S)
+    return False
+
+
 def _health() -> str:
     """The backend's health answer: "ok", "starting" (503) or "down" (no
     answer at all). Never raises - a watchdog that can crash is not a
@@ -269,7 +322,8 @@ def main() -> int:
             last = state
         if args.once:
             return 0
-        time.sleep(POLL_S)
+        if _sleep_watching_commands(POLL_S):
+            streak = 0   # a requested restart is not a hang
 
 
 if __name__ == "__main__":
