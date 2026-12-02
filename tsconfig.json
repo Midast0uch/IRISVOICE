@@ -41,6 +41,7 @@
   ],
   "exclude": [
     "node_modules",
+    "app/_task-preview",
     "backend",
     "./models",
     "dist/static",
