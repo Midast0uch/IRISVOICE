@@ -1081,7 +1081,9 @@ def register_builtin_tools() -> None:
             description=("Search the official MCP registry for a server that connects IRIS to an app or service "
                          "(Blender, a game, a website, a tool). Each result has what it does, its source, and "
                          "`add_with` - the ready setup for mcp_add_server - plus the settings and secrets it needs. "
-                         "Always search before mcp_add_server or mcp_scaffold_server (they refuse otherwise)."),
+                         "Always search before mcp_add_server or mcp_scaffold_server (they refuse otherwise). "
+                         "ONLY for a service that is NOT connected yet: it returns no data from a connected one - "
+                         "for Gmail, Discord, Telegram or any server in mcp_list_servers use mcp_call."),
             parameters={"query": {"type": "string", "description": "The app or service name, e.g. blender"}},
             required=["query"],
             category="system", executor="internal", permission_tier="read_only", parallel_safe=True,

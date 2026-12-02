@@ -533,8 +533,11 @@ class DerReportMixin:
             # Without it here the pair step fell through to content_summary[:300],
             # so synthesis saw "top5 = [... 'Scott Pilgrim's" cut mid-title and
             # reported "the tool didn't return the complete top five" (d03, 2/12).
+            # mcp_call (2026-12-02): a connection's answer (the emails, the Discord servers, the calendar) IS the
+            # payload too. Compressed to content_summary[:300] the synthesis saw ONE email of five, with no date,
+            # and replied "the search returned only one unread message" (live conv-11842, Gmail returned 5).
             _wide = (AgentKernel._DER_GATHER_TOOLS | AgentKernel._DER_READ_TOOLS
-                     | {"run_python", "run_python_pair"})
+                     | {"run_python", "run_python_pair", "mcp_call"})
             if any(str(c.get("tool") or "").lower() in _wide for c in _step_calls(item)):
                 _raw_gather = getattr(item, "result", "") or ""
                 if _raw_gather:
@@ -737,6 +740,11 @@ class DerReportMixin:
                 }
                 for ci in completed_items
             ]
+            # What the answer step reads, per step (2026-12-02: a reply said "only one email" while the step held 5;
+            # this line is how the evidence size is seen instead of guessed).
+            logger.info("[DER] synthesis evidence %s", "; ".join(
+                f"{getattr(ci, 'step_id', '?')}: {len(r['result'])} chars, raw {len(str(getattr(ci, 'result', '') or ''))}"
+                for ci, r in zip(completed_items, _step_results)))
             _task = TaskContext(
                 task_id=_session,
                 user_message=plan.original_task,

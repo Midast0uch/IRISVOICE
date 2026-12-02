@@ -21,6 +21,7 @@ block so planning/acting always proceeds.
 
 from __future__ import annotations
 
+import re
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -248,6 +249,10 @@ def _memory_facts(goal: str, memory_interface: Any, limit: int = 8) -> str:
         text = raw.strip().replace("\n", " ")
         if not text:
             continue
+        if producer == "agent_step" and _FAILED_ANSWER.search(text):
+            # an earlier FAILED or fallback answer is not a fact: recalled as "your earlier answer" it fed the next
+            # try "No Gmail messages were retrieved" and an internal tool_result:<id> line (2026-12-02)
+            continue
         label = labels.get(producer, str(producer or "memory"))
         item = f"[{label}] {text[:240]}"
         if used + len(item) > 420:      # bounded: ~100 tokens, like the rest
@@ -255,6 +260,15 @@ def _memory_facts(goal: str, memory_interface: Any, limit: int = 8) -> str:
         parts.append(item)
         used += len(item)
     return " | ".join(parts)
+
+
+# An agent answer that reports a failure, a stop or a fallback - or carries an internal result address - is not
+# evidence for a later step (see memory_facts).
+_FAILED_ANSWER = re.compile(
+    r"tool_result:[0-9a-fA-F]{6,}|I couldn.t (complete|produce|finish)|I didn.t finish|couldn.t fully complete|"
+    r"I ran out of time|stuck repeating|did not answer|turn budget",
+    re.IGNORECASE,
+)
 
 
 def assemble_evidence(

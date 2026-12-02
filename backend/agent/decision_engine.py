@@ -159,6 +159,10 @@ CONSUMERS: Tuple[str, ...] = (
     # alert_triage.decide_level (oracle_acts); a crash or security alert never drops below "important" whatever the
     # Oracle says. Outside label: the owner-policy answer key (evals/safety/alert_sheet.py) and the owner's verdicts.
     "alert_triage",
+    # mail_triage (2026-12-02, owner): how urgent each email is for the owner. SHADOW ONLY (no decision site: the
+    # cloud model groups emails in the reply). Outside label = what the owner DID with the email (replied / starred /
+    # opened / left unread), read by scripts/bench_mail_triage.py. Incumbent: Gmail's category (mail_triage.rule_level).
+    "mail_triage",
 )
 
 
@@ -370,6 +374,7 @@ CONSUMER_JOBS: Dict[str, str] = {
     # REQ-10: the per-call closing question has its own job (AC10.7).
     "call_closing": "judge_call",
     "alert_triage": "triage",
+    "mail_triage": "triage",   # one item, three urgency levels: the same kind of question as an alert
 }
 
 
@@ -494,6 +499,12 @@ CONSUMER_DECLARATIONS: Dict[str, ConsumerDeclaration] = {
         "important": "See it soon, nothing at risk: a failed request, a long task finished, a known person wrote, a job is ready",
         "info": "Record only: routine news, a hiccup that fixed itself, a confirmation of the owner's own action, a test",
     }),
+    # mail_triage (2026-12-02): one line per level, each <= 120 chars (decision_backend_d1._OPTION_TEXT_CAP).
+    "mail_triage": ConsumerDeclaration("choice", {
+        "critical": "Needs action: a person asks the owner something, a deadline, a bill, a login or account problem",
+        "important": "Worth a look: a real person or a service the owner uses writes news, a receipt, a reply, an update",
+        "info": "Low priority: a newsletter, an ad, a promotion, a social notification, an automatic digest",
+    }),
     # ── choice over a family's own labels ───────────────────────────────────
     "user_feedback": ConsumerDeclaration("choice", {}),
     # The options are the page's element ids; their labels arrive per consult
@@ -515,6 +526,7 @@ CONSUMER_WORDS: Dict[str, str] = {
     "tool_approval": "knowing if a tool is safe to run unasked",
     "call_closing": "knowing a call was the last one",
     "alert_triage": "sorting alerts by urgency",
+    "mail_triage": "sorting your email by priority",
 }
 
 # What each job does, for someone who has not read oracle.md - shown first in the Oracle tab's card (the numbers and the
@@ -539,6 +551,9 @@ CONSUMER_ABOUT: Dict[str, str] = {
     "alert_triage": "For each alert, it judges how urgent it is: critical, important or just for the record. The level "
                     "decides where the alert goes (the panel, Telegram, email). A rule by alert type decides today; "
                     "a crash or a security alert never drops below important, whoever decides.",
+    "mail_triage": "For each email IRIS reads for you, it judges: needs action, worth a look, or low priority. It only "
+                   "watches: the main model still sorts your email, and the Oracle is measured against what you did "
+                   "with each email (replied, starred, opened, left unread).",
 }
 
 

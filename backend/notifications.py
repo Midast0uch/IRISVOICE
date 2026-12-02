@@ -229,6 +229,31 @@ def clear() -> int:
         return n
 
 
+def notify_keeper_restart() -> Optional[Dict[str, Any]]:
+    """At start: did the KEEPER (scripts/backend_watchdog.py) restart this backend? Its record last_exit.json says
+    why (a hang, a vanished process - cases with no fatal trace for notify_last_crash). One notification per record,
+    then the record is marked notified. Never raises."""
+    import json as _json
+
+    keeper_dir = Path(os.environ.get("IRIS_KEEPER_DIR") or (
+        r"D:\IRIS\keeper" if Path(r"D:\IRIS").is_dir() else str(Path(__file__).resolve().parents[1] / "data" / "keeper")))
+    path = keeper_dir / "last_exit.json"
+    try:
+        if not path.exists():
+            return None
+        rec = _json.loads(path.read_text(encoding="utf-8"))
+        if rec.get("notified"):
+            return None
+        rec["notified"] = True
+        path.write_text(_json.dumps(rec, indent=1), encoding="utf-8")
+        return notify("error", "IRIS restarted itself", source="crash", message=(
+            f"At {rec.get('at')} the keeper restarted the backend: {rec.get('why')} "
+            f"(restart {rec.get('restart')} in 10 min). Details: {path}"), key=f"keeper:{rec.get('at')}")
+    except Exception as exc:  # noqa: BLE001 - a restart check never fails startup
+        logger.warning("[notifications] keeper record check failed: %r", exc)
+        return None
+
+
 CRASH_LOG = Path(__file__).resolve().parents[1] / "logs" / "crash_traceback.log"
 _CRASH_MARKS = ("Windows fatal exception", "Fatal Python error")
 

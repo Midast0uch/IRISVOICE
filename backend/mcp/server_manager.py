@@ -68,6 +68,9 @@ class ServerManager:
         
         self._servers: Dict[str, ServerConfig] = {}
         self._clients: Dict[str, MCPClient] = {}
+        # The loop every connection lives on: the first connect's (backend start, the main loop). A connect asked from
+        # another loop (a DER step's asyncio.run) is handed over, or the connection would die with that step's loop.
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._connected: Dict[str, bool] = {}
         self._channels: Dict[str, Any] = {}  # server name -> HyphaChannel (Kyudo pin check)
         self._health_status: Dict[str, ServerHealth] = {}
@@ -91,7 +94,15 @@ class ServerManager:
         return self._servers.get(name)
     
     async def connect_server(self, name: str) -> bool:
-        """Connect to a registered server"""
+        """Connect to a registered server - always on the manager's own loop (see _loop)."""
+        here = asyncio.get_running_loop()
+        if self._loop is None or not self._loop.is_running():
+            self._loop = here
+        if here is not self._loop:
+            return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(self._connect_server_here(name), self._loop))
+        return await self._connect_server_here(name)
+
+    async def _connect_server_here(self, name: str) -> bool:
         config = self._servers.get(name)
         if not config:
             logger.warning(f"[ServerManager] Unknown server: {name}")

@@ -1149,6 +1149,7 @@ async def lifespan(app: FastAPI):
             from backend import notifications as _notif
 
             _notif.notify_last_crash()
+            _notif.notify_keeper_restart()  # a hang / vanished process the keeper restarted (no fatal trace)
         except Exception as _nc_err:  # noqa: BLE001
             logger.warning(f"  - [WARM] crash notification check failed: {_nc_err}")
 

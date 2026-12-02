@@ -26,6 +26,14 @@ longer than the slowest cold boot ever measured here) restarts the service.
 Any 200 resets the streak. The streak is logged on every change so a hang is
 visible in the log instead of inferred.
 
+THE KEEPER (2026-12-02, docs/plans/2026-12-02-self-heal-keeper-design.md step 1). Owner decision: after any
+crash the agent CONTINUES, always. So the old "one health-restart per pid, then a human should look" stop is gone:
+every death or hang is restarted, with a growing wait (BACKOFF_S) so a crash loop cannot burn the machine. Each
+restart writes ONE record, KEEPER_DIR/last_exit.json (when, why, which pid, its log, the crash-trace tail, the code
+version); the backend reads it at start and raises a notification (backend/notifications.notify_keeper_restart).
+It stays small: standard library only, a Windows API liveness check instead of a tasklist process per poll, and the
+.iris-logs folder kept to a budget (LOG_KEEP newest files per service; it held 1,560 files / 5.7 GB).
+
 USAGE:
     python scripts/backend_watchdog.py            # run in the foreground
     python scripts/backend_watchdog.py --once     # one check, then exit
@@ -33,6 +41,7 @@ USAGE:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -45,6 +54,15 @@ BACKEND_PID = PID_DIR / "backend.pid"
 MANAGER = REPO_ROOT / "scripts" / "iris_process_manager.py"
 PYTHON = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
 POLL_S = 30.0
+LOG_DIR = REPO_ROOT / ".iris-logs"
+LOG_KEEP = int(os.environ.get("IRIS_KEEPER_LOG_KEEP", "20"))
+CRASH_LOG = REPO_ROOT / "logs" / "crash_traceback.log"
+# Where the keeper's own records live: on the SSD next to the app store when D:\IRIS exists.
+KEEPER_DIR = Path(os.environ.get("IRIS_KEEPER_DIR") or (
+    r"D:\IRIS\keeper" if Path(r"D:\IRIS").is_dir() else str(REPO_ROOT / "data" / "keeper")))
+# Wait before restart N within RESTART_WINDOW_S: 0 s, 30 s, 2 min, then 10 min each - never "give up".
+BACKOFF_S = (0, 30, 120, 600)
+RESTART_WINDOW_S = 600
 # Consecutive non-200 health polls before a restart. 12 x 30s = 360s. The
 # slowest cold boot measured on this machine reached /health 200 in 292.4s, so
 # 360s leaves ~68s of margin over a legitimate boot while still cutting a hang
@@ -55,9 +73,26 @@ HEALTH_URL = os.environ.get(
 
 
 def _pid_alive(pid: int) -> bool:
-    """True when the pid exists (Windows: the process must answer a query)."""
+    """True when the pid exists and has not exited. Windows: OpenProcess + GetExitCodeProcess (no child process);
+    elsewhere / on an API failure: the old tasklist query."""
     if pid <= 0:
         return False
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            k32 = ctypes.windll.kernel32
+            h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not h:
+                return False
+            try:
+                code = ctypes.c_ulong()
+                ok = k32.GetExitCodeProcess(h, ctypes.byref(code))
+                return bool(ok) and code.value == 259  # STILL_ACTIVE
+            finally:
+                k32.CloseHandle(h)
+        except Exception:  # noqa: BLE001 - fall through to tasklist
+            pass
     try:
         out = subprocess.run(
             ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
@@ -81,8 +116,9 @@ def _restart(reason: str) -> bool:
     # The Oracle sample fraction must survive the restart: the calibration
     # traffic needs the sampled consumers to record rows.
     env.setdefault("IRIS_ORACLE_SAMPLE_FRACTION", "0.5")
+    # the .venv Python, never "python" on PATH: only .venv has sqlcipher3 for the encrypted app store
     cmd = [str(PYTHON), str(MANAGER), "start", "--detach", "backend", "--",
-           "python", "start-backend.py"]
+           str(PYTHON), "start-backend.py"]
     print(f"[watchdog] restarting the backend ({reason})", flush=True)
     try:
         proc = subprocess.run(cmd, cwd=str(REPO_ROOT), env=env,
@@ -96,6 +132,58 @@ def _restart(reason: str) -> bool:
         return False
     print("[watchdog] restart requested", flush=True)
     return True
+
+
+def _tail(path: Path, nbytes: int = 2000) -> str:
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(max(0, path.stat().st_size - nbytes))
+            return fh.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def _write_exit_record(pid: int, why: str, attempt: int, wait_s: int) -> None:
+    """KEEPER_DIR/last_exit.json - the one crash record the backend and the agent read. Never raises."""
+    try:
+        logs = sorted(LOG_DIR.glob(f"backend-*pid{pid}.log"), key=lambda f: f.stat().st_mtime) if pid else []
+        if not logs:  # the log is named after the launcher's pid, not always the tracked one: the newest log then
+            logs = sorted(LOG_DIR.glob("backend-*.log"), key=lambda f: f.stat().st_mtime)[-1:]
+        try:
+            head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=str(REPO_ROOT),
+                                  capture_output=True, text=True, timeout=10).stdout.strip()
+        except Exception:  # noqa: BLE001
+            head = ""
+        rec = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "pid": pid, "why": why, "restart": attempt,
+               "wait_s": wait_s, "log": str(logs[-1]) if logs else "", "log_tail": _tail(logs[-1], 1500) if logs else "",
+               "crash_trace_tail": _tail(CRASH_LOG, 1500), "git_head": head, "notified": False}
+        KEEPER_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = KEEPER_DIR / "last_exit.json.tmp"
+        tmp.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+        os.replace(tmp, KEEPER_DIR / "last_exit.json")
+    except Exception as exc:  # noqa: BLE001 - a record never stops a restart
+        print(f"[keeper] exit record not written: {exc!r}", flush=True)
+
+
+def _prune_logs() -> None:
+    """Keep the newest LOG_KEEP files per service prefix (backend-, frontend-, ...). Never raises."""
+    try:
+        groups: dict = {}
+        for f in LOG_DIR.glob("*.log"):
+            groups.setdefault(f.name.split("-", 1)[0], []).append(f)
+        removed = 0
+        for files in groups.values():
+            files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+            for old in files[LOG_KEEP:]:
+                try:
+                    old.unlink()
+                    removed += 1
+                except OSError:
+                    pass  # a log still open by its process stays
+        if removed:
+            print(f"[keeper] log budget: removed {removed} old log files", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[keeper] log budget skipped: {exc!r}", flush=True)
 
 
 def _health() -> str:
@@ -135,15 +223,26 @@ def main() -> int:
 
     streak = 0
     last = ""
-    # Pids this watchdog already health-restarted. A pid that hangs again
-    # immediately after its own restart would otherwise be restarted every
-    # PERSISTENT_POLLS forever; one health-restart per pid is the honest
-    # bound, and the log says so rather than looping silently.
-    health_restarted: set = set()
+    restarts: list = []  # times of recent restarts, for the back-off
+
+    def keep(pid: int, why: str) -> None:
+        """Record why, wait the back-off, restart. Always - the agent continues (owner decision 2026-12-02)."""
+        now = time.time()
+        restarts[:] = [t for t in restarts if now - t < RESTART_WINDOW_S]
+        wait_s = BACKOFF_S[min(len(restarts), len(BACKOFF_S) - 1)]
+        _write_exit_record(pid, why, len(restarts) + 1, wait_s)
+        if wait_s:
+            print(f"[keeper] restart {len(restarts) + 1} in {RESTART_WINDOW_S // 60} min - waiting {wait_s}s",
+                  flush=True)
+            time.sleep(wait_s)
+        restarts.append(time.time())
+        _restart(why)
+
+    _prune_logs()
     while True:
         pid = _read_pid()
         if pid and not _pid_alive(pid):
-            _restart(f"pid {pid} is gone")
+            keep(pid, f"pid {pid} is gone")
             streak = 0
         elif not pid:
             print("[watchdog] no backend pid file yet", flush=True)
@@ -162,15 +261,10 @@ def main() -> int:
                     print(f"[watchdog] health={state} streak={streak}"
                           f"/{PERSISTENT_POLLS} (pid {pid} alive)", flush=True)
                 if streak >= PERSISTENT_POLLS:
-                    if pid in health_restarted:
-                        print(f"[watchdog] pid {pid} still health={state} "
-                              f"after its own restart - NOT restarting again "
-                              f"(one health-restart per pid); a human should "
-                              f"look at this", flush=True)
-                    else:
-                        health_restarted.add(pid)
-                        _restart(f"pid {pid} alive but health={state} for "
-                                 f"{streak} polls (~{streak * POLL_S:.0f}s)")
+                    # a hung backend is stopped first (its port and models must be free for the new one)
+                    subprocess.run([str(PYTHON), str(MANAGER), "stop-named", "backend"], cwd=str(REPO_ROOT),
+                                   capture_output=True, text=True, timeout=120)
+                    keep(pid, f"pid {pid} alive but health={state} for {streak} polls (~{streak * POLL_S:.0f}s)")
                     streak = 0
             last = state
         if args.once:

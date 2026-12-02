@@ -348,7 +348,17 @@ class MCPClient:
         return None
     
     async def disconnect(self):
-        """Disconnect from server"""
+        """Disconnect from server - on the loop that owns the connection (its process and pipes live there)."""
+        owner = self._loop
+        try:
+            here = asyncio.get_running_loop()
+        except RuntimeError:
+            here = None
+        if owner is not None and here is not owner and owner.is_running():
+            return await asyncio.wrap_future(asyncio.run_coroutine_threadsafe(self._disconnect_here(), owner))
+        return await self._disconnect_here()
+
+    async def _disconnect_here(self):
         if self._ws:
             await self._ws.close()
             self._ws = None

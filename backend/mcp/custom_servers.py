@@ -223,7 +223,7 @@ def status() -> List[Dict[str, Any]]:
         name = rec["name"]
         connected = sm.is_connected(name)
         client = sm.get_client(name)
-        tools = [{"name": t.name, "description": (t.description or "")[:200]}
+        tools = [{"name": t.name, "description": (t.description or "")[:200], "args": _args_line(t.input_schema)}
                  for t in (client.get_tools() if (client and connected) else [])]
         out.append({**rec, "connected": connected, "tools": tools, "error": _errors.get(name) or None})
     return out
@@ -249,7 +249,8 @@ def integration_status() -> List[Dict[str, Any]]:
         connected = sm.is_connected(name)
         client = sm.get_client(name)
         out.append({"name": name, "kind": "integration", "connected": connected, "error": None,
-                    "tools": [{"name": t.name, "description": (t.description or "")[:200]}
+                    "tools": [{"name": t.name, "description": (t.description or "")[:200],
+                               "args": _args_line(t.input_schema)}
                               for t in (client.get_tools() if (client and connected) else [])]})
     return out
 
@@ -267,6 +268,89 @@ _SEARCH_FIRST = ("Search the MCP registry first with mcp_search (for the app or 
 _MAX_RESULT_CHARS = 8000
 
 
+def _args_line(schema: Any) -> str:
+    """'query* (string), maxResults (number)' from a tool's inputSchema; * = required. '' when it takes none."""
+    props = (schema or {}).get("properties") or {} if isinstance(schema, dict) else {}
+    req = set((schema or {}).get("required") or []) if isinstance(schema, dict) else set()
+    return ", ".join(f"{k}{'*' if k in req else ''} ({(v or {}).get('type', 'any')})" for k, v in props.items())[:300]
+
+
+def _args_problem(schema: Any, args: Dict[str, Any]) -> str:
+    """Why these arguments do not fit the tool's inputSchema ('' = they fit). Only names are checked: unknown and
+    missing-required. A schema without properties (or open additionalProperties) accepts anything."""
+    if not isinstance(schema, dict):
+        return ""
+    props = schema.get("properties") or {}
+    if not props:
+        return ""
+    unknown = [k for k in args if k not in props]
+    if unknown and schema.get("additionalProperties", False) is not True:
+        return (f"unknown argument(s) {', '.join(unknown)}; this tool takes: {_args_line(schema)} (* = required)")
+    missing = [k for k in (schema.get("required") or []) if k not in args or args[k] in (None, "")]
+    if missing:
+        return f"missing required argument(s) {', '.join(missing)}; this tool takes: {_args_line(schema)}"
+    return ""
+
+
+def _shrink_to_fit(data: Any, limit: int) -> Any:
+    """Drop trailing items of the LARGEST list (top level or one level down) until the JSON fits, and say so -
+    a list cut mid-item left the agent unable to read any of it (2026-12-02). None when no list can be shrunk."""
+    holder, key, items = None, None, None
+    if isinstance(data, list):
+        items = data
+    elif isinstance(data, dict):
+        lists = [(k, v) for k, v in data.items() if isinstance(v, list) and v]
+        if lists:
+            key, items = max(lists, key=lambda kv: len(json.dumps(kv[1], ensure_ascii=False, default=str)))
+            holder = data
+    if not items:
+        return None
+    total = len(items)
+    keep = total
+    while keep > 1:
+        keep = max(1, keep * 3 // 4) if keep > 4 else keep - 1
+        part = items[:keep]
+        note = (f"showing {keep} of {total} items - ask for fewer (maxResults/limit), the next page (pageToken), "
+                f"or a narrower query")
+        shaped = {**holder, key: part, "_cut": note} if holder is not None else {"items": part, "_cut": note}
+        if len(json.dumps(shaped, ensure_ascii=False, separators=(",", ":"), default=str)) <= limit:
+            return shaped
+    return None
+
+
+def _agent_result(server: str, tool: str, res: Any) -> Dict[str, Any]:
+    """What the agent reads from an MCP answer: the server's OWN text (not the protocol envelope JSON-escaped a second
+    time), JSON made compact, a long list cut at a whole item with a note, isError reported as a failure."""
+    is_error = bool(res.get("isError")) if isinstance(res, dict) else False
+    parts = res.get("content") if isinstance(res, dict) else None
+    if isinstance(parts, list) and parts and all(isinstance(p, dict) for p in parts):
+        texts = [str(p.get("text") or "") for p in parts if p.get("type") == "text"]
+        others = [p.get("type") for p in parts if p.get("type") != "text"]
+        text = "\n".join(texts) + (f"\n[also returned: {', '.join(map(str, others))}]" if others else "")
+    else:
+        text = json.dumps(res, ensure_ascii=False, default=str)
+    data = None
+    try:
+        data = json.loads(text)
+        text = json.dumps(data, ensure_ascii=False, separators=(",", ":"), default=str)
+    except (ValueError, TypeError):
+        pass
+    if data is not None and not is_error:
+        # the Oracle's mail_triage shadow scores the emails on its own lane - never on this answer path
+        from backend.agent import mail_triage
+
+        mail_triage.observe(server, tool, data)
+    truncated = False
+    if len(text) > _MAX_RESULT_CHARS:
+        truncated = True
+        shaped = _shrink_to_fit(data, _MAX_RESULT_CHARS) if data is not None else None
+        text = (json.dumps(shaped, ensure_ascii=False, separators=(",", ":"), default=str) if shaped is not None
+                else text[:_MAX_RESULT_CHARS] + " [cut: the answer was longer - ask for less]")
+    if is_error:
+        return {"success": False, "error": f"{server}.{tool}: {text[:1000]}", "result": text, "truncated": truncated}
+    return {"success": True, "result": text, "truncated": truncated}
+
+
 async def run_agent_tool(tool_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
     """Run one of AGENT_TOOLS. Returns {success, ...} / {success: False, error}. Never raises."""
     try:
@@ -274,7 +358,8 @@ async def run_agent_tool(tool_name: str, params: Dict[str, Any]) -> Dict[str, An
             rows = status() + integration_status()
             return {"success": True, "servers": [
                 {"name": r["name"], "connected": r["connected"], "error": r.get("error"),
-                 "tools": [t["name"] + (f" - {t['description'][:100]}" if t.get("description") else "")
+                 "tools": [t["name"] + (f" ({t['args']})" if t.get("args") else " (no arguments)")
+                           + (f" - {t['description'][:100]}" if t.get("description") else "")
                            for t in r["tools"]]} for r in rows],
                 "note": "" if rows else "no custom MCP server is set up; mcp_add_server adds one (the owner approves)"}
         if tool_name == "mcp_call":
@@ -296,18 +381,32 @@ async def run_agent_tool(tool_name: str, params: Dict[str, Any]) -> Dict[str, An
             if not integration and not sm.is_connected(server) and not await connect(server):
                 return {"success": False, "error": f"{server} is not connected: {_errors.get(server)}"}
             client = sm.get_client(server)
-            if client is not None and client.get_tool(tool) is None:
+            spec = client.get_tool(tool) if client is not None else None
+            if client is not None and spec is None:
                 return {"success": False, "error": f"{server} has no tool {tool!r}",
                         "tools": [t.name for t in client.get_tools()]}
+            problem = _args_problem(getattr(spec, "input_schema", None), args)
+            if problem:
+                # a misnamed argument was IGNORED by the server, which answered its default (2026-12-02: every Gmail
+                # search returned the same inbox page and the step looped "unchanged result")
+                return {"success": False, "error": f"{server}.{tool}: {problem}"}
             res = await sm.call_tool(server, tool, args)
             if res is None:
                 return {"success": False, "error": f"{server}.{tool} failed or did not answer (see the server's log)"}
-            text = json.dumps(res, ensure_ascii=False, default=str)
-            return {"success": not bool(res.get("isError")) if isinstance(res, dict) else True,
-                    "result": text[:_MAX_RESULT_CHARS], "truncated": len(text) > _MAX_RESULT_CHARS}
+            return _agent_result(server, tool, res)
         if tool_name == "mcp_search":
             from backend.mcp import builder
 
+            # A search for a service that is ALREADY connected is a wrong turn (2026-12-02: a step read 5 emails,
+            # then searched the registry for "gmail" and closed on that): point at the connected server instead.
+            q = str(params.get("query") or "").strip().lower()
+            for r in status() + integration_status():
+                if r.get("connected") and q and (q == r["name"].lower() or r["name"].lower() in q.split()):
+                    return {"success": True, "already_connected": r["name"],
+                            "note": f"{r['name']} is already connected - read or act on it with mcp_call "
+                                    f"(server={r['name']!r}); the registry has nothing more for you",
+                            "tools": [t["name"] + (f" ({t['args']})" if t.get("args") else "")
+                                      for t in r["tools"]]}
             return builder.search(str(params.get("query") or ""))
         if tool_name == "mcp_scaffold_server":
             from backend.mcp import builder

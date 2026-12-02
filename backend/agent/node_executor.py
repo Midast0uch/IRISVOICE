@@ -146,6 +146,14 @@ _CLOSE_ARGS = {
 # this much per call.
 NODE_BLOCK_HEAD = 2500
 
+# Tools whose result IS the step's payload (the data a reply is built from): a connection's answer, a search, a read.
+# Mirrors the kernel's wide-evidence sets (_DER_GATHER_TOOLS / _DER_SEARCH_TOOLS / _DER_READ_TOOLS) plus mcp_call.
+_DATA_TOOLS = frozenset({
+    "mcp_call", "crawler_query", "web_search", "search", "fetch_url", "read_file", "browser_read",
+    "grep_files", "glob_files", "get_rendered_documents", "get_document", "read_document",
+    "get_rendered_document", "recall_research",
+})
+
 # A page with this few marked elements is one the element list cannot carry
 # (canvas, images, charts): the vision model reads the screenshot instead.
 _POOR_DOM_MARKS = 3
@@ -610,6 +618,13 @@ _MALFORMED_HINT = (
 def _target(params: dict) -> str:
     if params.get("purpose") and "code" in params:      # run_python: the step's target is its purpose
         return " ".join(str(params["purpose"]).split())[:80]
+    if params.get("server") and params.get("tool"):     # mcp_call: server.tool + its arguments (2026-12-02: every
+        args = params.get("arguments")                  # MCP call had target "", so different queries looked alike)
+        try:
+            args = json.dumps(args, sort_keys=True, ensure_ascii=False, default=str) if not isinstance(args, str) else args
+        except (TypeError, ValueError):
+            args = str(args)
+        return " ".join(f"{params['server']}.{params['tool']} {args or ''}".split())[:120]
     for key in ("path", "file_path", "command", "pattern", "query", "handle"):
         if params.get(key):
             # one line: a heredoc command split its "- tool target -> ok" action line, so
@@ -1166,6 +1181,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         last_key = last_res_key = None
         return True
     calls: List[Dict[str, Any]] = []
+    # The step's latest DATA result (block text, ref tuple): carried into the step result when the closing batch
+    # has none of its own (see _DATA_TOOLS).
+    last_data: Optional[tuple] = None
     ctx.history = calls  # the same live list: the hooks read the step so far
     ctx.last_result_text = ""
     last_command_failed: Optional[bool] = None
@@ -1279,6 +1297,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             batch_failed = False
             batch_results: List[str] = []
             batch_refs: List[tuple] = []
+            batch_has_data = False
             batch_done = False
             _manifest_only = False       # D5: a passing check closed this batch
             _escalated_now = False       # E2: an escalation was written in this batch
@@ -1486,6 +1505,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 batch_results.append(f"[{name} {_target(params or {})}]\n{content}")
                 batch_refs.append((f"tool_result:{_rid}", name, _target(params or {}))
                                   if _rid else ("", "", ""))
+                if name in _DATA_TOOLS and not failed:
+                    batch_has_data = True
+                    last_data = (batch_results[-1], batch_refs[-1])
                 _blk = _add(TOOL_RESULT, {
                     "role": "tool", "tool_call_id": tc.get("id") or name, "name": name,
                     "content": (f"[ref tool_result:{_rid}]\n" if _rid else "") + content,
@@ -1632,6 +1654,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     # <= 2,144), and one head+tail window over three joined
                     # 9k results dropped the middle one whole (eval r09
                     # conv-810: three searches, the reply said two were missing).
+                    if not batch_has_data and last_data is not None:
+                        # The data came in an EARLIER batch and the closing one only looked elsewhere: keep the
+                        # data (2026-12-02, conv-11844: Gmail returned 5 emails, a stray mcp_search closed the step,
+                        # the synthesis saw no email and replied "only one unread message").
+                        batch_results.insert(0, last_data[0])
+                        batch_refs.insert(0, last_data[1])
                     _share = max(ctx.result_chars // max(1, len(batch_results)),
                                  NODE_BLOCK_HEAD)
                     _blocks = [_b if len(_b) <= _share
