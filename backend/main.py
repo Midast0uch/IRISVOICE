@@ -2593,7 +2593,7 @@ async def api_source_info():
     return source_info()
 
 
-def _source_create_job(job_id: str) -> None:
+def _source_create_job(job_id: str, custom_path: str | None = None) -> None:
     import os as _os
     import subprocess as _subprocess
     from backend import dev_worktree
@@ -2608,7 +2608,17 @@ def _source_create_job(job_id: str) -> None:
             job["error"] = "The IRIS source folder is not a git repository."
             return
         branch = dev_worktree._branch_name()
-        wt = _os.path.join(root, ".iris-worktree")
+        # The user may choose where the isolated checkout lives. Default is a
+        # worktree inside the repo; a custom path must be outside the backend
+        # repo and either empty or an existing worktree/checkout.
+        if custom_path:
+            wt = _os.path.abspath(_os.path.expanduser(custom_path))
+            if _os.path.normcase(wt).startswith(_os.path.normcase(root) + _os.sep):
+                job["state"] = "error"
+                job["error"] = "Choose a folder outside the IRIS install folder."
+                return
+        else:
+            wt = _os.path.join(root, ".iris-worktree")
         # Reuse an existing worktree; otherwise create it with a tracked process
         # so Cancel can kill the git tree instead of just marking the job.
         rc, out, _ = dev_worktree._run_git(["worktree", "list", "--porcelain"], cwd=root)
@@ -2665,7 +2675,8 @@ async def api_source_create():
     job_id = uuid.uuid4().hex[:12]
     with _clone_lock:
         _clone_jobs[job_id] = {"state": "starting", "detail": "Preparing…"}
-    _threading.Thread(target=_source_create_job, args=(job_id,), daemon=True).start()
+    custom = (request.get("path") or "").strip() or None
+    _threading.Thread(target=_source_create_job, args=(job_id, custom), daemon=True).start()
     return {"ok": True, "job": job_id, "state": "starting"}
 
 

@@ -765,6 +765,26 @@ export function DarkGlassDashboard({
     ? `${resolvedFrameSrcGated}${resolvedFrameSrcGated.includes('?') ? '&' : '?'}_r=${browserReloadKey}`
     : undefined
 
+  // The packaged widget's iframe navigation to the backend can fail with
+  // "127.0.0.1 refused to connect" even though fetch works. Render the proxied
+  // HTML via srcDoc instead: the content is fetched with credentials, so the
+  // session cookie still applies, and no iframe navigation is needed.
+  const [frameHtml, setFrameHtml] = useState<string | null>(null)
+  useEffect(() => {
+    if (!activeFrameSrc) { setFrameHtml(null); return }
+    let cancelled = false
+    setFrameHtml(null)
+    ;(async () => {
+      try {
+        const res = await fetch(activeFrameSrc, { credentials: 'include' })
+        if (cancelled || !res.ok) return
+        const html = await res.text()
+        if (!cancelled) setFrameHtml(html)
+      } catch { /* the existing browserIssue probe reports the failure */ }
+    })()
+    return () => { cancelled = true }
+  }, [activeFrameSrc])
+
   useEffect(() => {
     if (!resolvedFrameSrcGated) { setBrowserIssue(null); return }
     let cancelled = false
@@ -2346,9 +2366,10 @@ export function DarkGlassDashboard({
                        className="flex-1 w-full min-h-0 bg-black"
                      />
                    ) : (
-                     <iframe
-                       ref={iframeRef}
-                       src={activeFrameSrc}
+                      <iframe
+                        ref={iframeRef}
+                        srcDoc={frameHtml ?? undefined}
+                        src={frameHtml ? undefined : activeFrameSrc}
                        className="flex-1 w-full border-none bg-white"
                        // REQ-3 AC1/T8: opaque-origin sandbox — NO allow-same-origin
                        // (the proxied/captured content must never read the app's
