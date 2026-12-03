@@ -2,12 +2,28 @@
 
 import logging
 import os
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 
-# In-memory token storage (not persisted — for demo/verification only)
-_github_token: str | None = None
+# The token lives in the OS keyring so a backend restart does not silently
+# disconnect GitHub. It is loaded into memory at import and never written to a
+# repo file or log.
+_KEYRING_SERVICE = "IRIS_GitHub"
+_KEYRING_ACCOUNT = "pat"
+
+
+def _load_saved_token() -> str | None:
+    try:
+        import keyring
+
+        return keyring.get_password(_KEYRING_SERVICE, _KEYRING_ACCOUNT)
+    except Exception:
+        return None
+
+
+_github_token: str | None = _load_saved_token()
 _github_user: dict | None = None
 
 
@@ -15,6 +31,12 @@ def connect_with_pat(token: str) -> dict:
     """Store a GitHub Personal Access Token."""
     global _github_token, _github_user
     _github_token = token
+    try:
+        import keyring
+
+        keyring.set_password(_KEYRING_SERVICE, _KEYRING_ACCOUNT, token)
+    except Exception as exc:
+        logger.warning("[github] could not save token to the OS keyring: %r", exc)
     # Try to fetch user info via GitHub API if requests is available
     try:
         import requests
@@ -103,6 +125,12 @@ def disconnect() -> dict:
     global _github_token, _github_user
     _github_token = None
     _github_user = None
+    try:
+        import keyring
+
+        keyring.delete_password(_KEYRING_SERVICE, _KEYRING_ACCOUNT)
+    except Exception:
+        pass
     return {"status": "ok"}
 
 
