@@ -36,7 +36,7 @@ interface UseFileWatcherOptions {
 // ─────────────────────────────────────────────────────────────────────────────
 const FILES_WS_ENABLED = false
 
-const FILES_WS_URL = `${process.env.NEXT_PUBLIC_WS_URL || 'ws://localhost:8090'}/ws/files`
+const FILES_WS_URL = `${process.env.NEXT_PUBLIC_WS_URL || 'ws://127.0.0.1:8090'}/ws/files`
 
 export function useFileWatcher(options: UseFileWatcherOptions = {}) {
   const { rootPath = '/', onEvent } = options

@@ -37,7 +37,9 @@ function inTauri(): boolean {
  * which is the correct answer everywhere a Next.js server is serving the page.
  */
 export function apiOrigin(): string {
-  return inTauri() ? `http://localhost:${BACKEND_PORT}` : ''
+  // 127.0.0.1, not localhost: the backend binds IPv4 only and Chromium can
+  // resolve localhost to ::1 first (iframe navigation does not fall back).
+  return inTauri() ? `http://127.0.0.1:${BACKEND_PORT}` : ''
 }
 
 /**

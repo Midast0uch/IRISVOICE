@@ -1,6 +1,7 @@
 """GitHub integration stubs for IRIS backend."""
 
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,55 @@ def connect_with_pat(token: str) -> dict:
 def is_connected() -> bool:
     """Return whether a GitHub PAT is stored."""
     return _github_token is not None
+
+
+def get_token() -> Optional[str]:
+    """Return the stored token for local git operations. Never log it."""
+    return _github_token
+
+
+def git_env() -> dict:
+    """Environment for git commands that need credentials.
+
+    The token goes in the environment, never in argv or .git/config, so it is
+    not visible in process lists or left on disk. Used for clone, fetch and
+    push of the selected private repo.
+    """
+    env = dict(os.environ)
+    token = _github_token
+    if token:
+        env["GIT_CONFIG_COUNT"] = "1"
+        env["GIT_CONFIG_KEY_0"] = "http.extraHeader"
+        env["GIT_CONFIG_VALUE_0"] = f"Authorization: Bearer {token}"
+    return env
+
+
+def check_repo_access(full_name: str) -> tuple[bool, str]:
+    """Validate that the stored token can read this repo.
+
+    A fine-grained token is often scoped to one repo while the repo list shows
+    many. Checking first gives the user a plain message instead of a git error.
+    """
+    if not _github_token:
+        return False, "Connect GitHub with a token first."
+    try:
+        import requests
+
+        resp = requests.get(
+            f"https://api.github.com/repos/{full_name}",
+            headers={"Authorization": f"token {_github_token}"},
+            timeout=15,
+        )
+        if resp.status_code == 200:
+            return True, ""
+        if resp.status_code == 404:
+            return False, "That token cannot see this repository. Check its repository access in GitHub."
+        if resp.status_code == 403:
+            return False, "That token is not allowed to read this repository. Check its permissions in GitHub."
+        return False, f"GitHub answered {resp.status_code}. Try reconnecting."
+    except Exception as exc:
+        logger.warning("[github] repo access check failed: %r", exc)
+        return False, "Could not reach GitHub. Check your internet connection."
 
 
 def disconnect() -> dict:

@@ -8,8 +8,15 @@ logger = logging.getLogger("irisvoice")
 
 
 def _get_project_root() -> str:
-    """Return the IRIS project root directory."""
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    """Return the active source checkout, or the backend repo when none is set.
+
+    The launcher's repo selection is stored as active_source_path. Git status,
+    log, commit and push must all target that checkout, not the directory the
+    backend happens to run from.
+    """
+    from backend.source_root import get_source_root
+
+    return get_source_root()
 
 
 def _find_git_root(start_path: str) -> str | None:
@@ -33,12 +40,17 @@ def _get_worktree_path(root: str) -> str:
 def _run_git(args: list[str], cwd: str | None = None) -> tuple[int, str, str]:
     """Run a git command and return (returncode, stdout, stderr)."""
     try:
+        # Credentials come from the in-memory GitHub token via the environment,
+        # never from argv or .git/config, so push works without a token on disk.
+        from backend import github_ops
+
         result = subprocess.run(
             ["git"] + args,
             cwd=cwd or _get_project_root(),
             capture_output=True,
             text=True,
             check=False,
+            env=github_ops.git_env(),
         )
         return result.returncode, result.stdout, result.stderr
     except FileNotFoundError:

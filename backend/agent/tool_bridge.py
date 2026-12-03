@@ -2659,7 +2659,7 @@ class AgentToolBridge:
         if key is None:
             return params, None
         target = os.path.abspath(params[key])
-        if not self._path_under(target, self._DEFAULT_REPO):
+        if not self._path_under(target, self._source_root()):
             return params, None  # the user's own location: write there
         name = os.path.basename(target.rstrip("\\/")) or "the file"
         # A "no" holds for the rest of the turn. Live 2026-10-13: after "Don't
@@ -2709,7 +2709,7 @@ class AgentToolBridge:
         # The answer holds for the rest of this session: later files go there too.
         self.set_session_workdir(session_id, folder)
         moved = dict(params)
-        moved[key] = os.path.join(folder, os.path.relpath(target, self._DEFAULT_REPO))
+        moved[key] = os.path.join(folder, os.path.relpath(target, self._source_root()))
         logger.info("[ToolBridge] session=%s %s -> %s (user's folder)",
                     session_id, tool_name, moved[key])
         return moved, None
@@ -3999,6 +3999,18 @@ class AgentToolBridge:
     # point it at a fixture config without touching the live one.
     _IRIS_CONFIG_PATH: str = os.path.join(_DEFAULT_REPO, "data", "iris_config.json")
 
+    @classmethod
+    def _source_root(cls) -> str:
+        """Active source checkout from the launcher, or the backend repo.
+
+        Read per call: the user can switch repos without restarting the backend.
+        Self-edit worktree routing below deliberately keeps using _DEFAULT_REPO —
+        that mechanism is about editing IRIS itself, not the selected source.
+        """
+        from backend.source_root import get_source_root
+
+        return get_source_root()
+
     def __init_bridge_state__(self) -> None:
         """Per-instance state that must exist even on partially-built bridges."""
         # REQ-4 AC5: session_id → workdir, bound once per turn by the
@@ -4029,7 +4041,7 @@ class AgentToolBridge:
             raw = path_arg(params) if isinstance(params, dict) else ""
             if not raw and isinstance(params, dict):
                 raw = next((params[k] for k in ("repo_path", "cwd", "directory") if isinstance(params.get(k), str) and params[k].strip()), "")
-            target = raw or wd or self._DEFAULT_REPO   # no path: the command runs in the project folder
+            target = raw or wd or self._source_root()   # no path: the command runs in the active source
             folder = target if not os.path.splitext(target)[1] else os.path.dirname(target)
             seen = getattr(self, "_project_seen", None)
             if seen is None:
@@ -4159,7 +4171,7 @@ class AgentToolBridge:
         GET /api/projects reads (REQ-4 AC6). Read per call so a project the
         user just registered is usable on the next turn; the file is tiny.
         """
-        roots = [os.path.normpath(self._DEFAULT_REPO)]
+        roots = [os.path.normpath(self._source_root())]
         try:
             import json
 
@@ -4199,7 +4211,7 @@ class AgentToolBridge:
         a `..` escape becomes an absolute path OUTSIDE the roots and is still
         rejected. It only stops the guard rejecting the project's own folders.
         """
-        base = self._session_workdirs.get(session_id) or self._DEFAULT_REPO
+        base = self._session_workdirs.get(session_id) or self._source_root()
         scope = os.path.normpath(str(raw or base))
         if not os.path.isabs(scope):
             scope = os.path.normpath(os.path.join(base, scope))
@@ -4317,7 +4329,7 @@ class AgentToolBridge:
 
         scope = self._resolve_scope(
             params.get("path") or self._session_workdirs.get(session_id)
-            or self._DEFAULT_REPO,
+            or self._source_root(),
             session_id,
         )
         if not any(self._path_under(scope, root) for root in self._registered_roots()):
@@ -4451,7 +4463,7 @@ class AgentToolBridge:
             params.get("repo_path")
             or params.get("cwd")
             or self._session_workdirs.get(session_id)
-            or self._DEFAULT_REPO,
+            or self._source_root(),
             session_id,
         )
 

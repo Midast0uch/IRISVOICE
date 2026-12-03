@@ -2451,6 +2451,117 @@ async def api_github_repos():
     return {"repos": get_repos()}
 
 
+# ── Select a GitHub repo as the agent's source ───────────────────────────────
+# The launcher offers one click: validate the token can read the repo, find or
+# clone a local checkout in a folder the user can actually see, then point git
+# and the agent's file tools at it. Cloning runs in a thread so the UI can show
+# progress instead of looking frozen.
+
+import threading as _threading
+
+_clone_jobs: dict = {}
+_clone_lock = _threading.Lock()
+
+
+def _clone_repo_job(job_id: str, full_name: str, path: str) -> None:
+    import subprocess as _subprocess
+    from pathlib import Path as _Path
+
+    from backend import github_ops as _gh
+
+    job = _clone_jobs[job_id]
+    try:
+        job["state"] = "cloning"
+        job["detail"] = "Starting clone…"
+        target = _Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        proc = _subprocess.Popen(
+            ["git", "clone", "--progress", f"https://github.com/{full_name}.git", str(target)],
+            stdout=_subprocess.PIPE,
+            stderr=_subprocess.STDOUT,
+            text=True,
+            env=_gh.git_env(),
+        )
+        for line in proc.stdout or []:
+            text = line.rstrip()
+            if text:
+                job["detail"] = text[:200]
+        code = proc.wait()
+        if code != 0:
+            job["state"] = "error"
+            job["error"] = "Clone failed. Check the token's repository access and your internet connection."
+            return
+        cfg = _load_iris_config()
+        cfg["active_source_path"] = str(target)
+        cfg["active_github_repo"] = full_name
+        _save_iris_config(cfg)
+        job["state"] = "done"
+        job["detail"] = "Ready"
+        job["path"] = str(target)
+    except Exception as exc:  # noqa: BLE001 — the job must always reach a terminal state
+        logger.warning("[github] clone job failed: %r", exc)
+        job["state"] = "error"
+        job["error"] = "Could not clone the repository."
+
+
+@app.post("/api/github/select-repo", dependencies=[_require_dev])
+async def api_github_select_repo(request: dict):
+    """Validate access, then find or clone the repo and make it the agent source."""
+    full_name = (request.get("full_name") or "").strip().strip("/")
+    if full_name.count("/") != 1 or any(part in ("", ".", "..") for part in full_name.split("/")):
+        from fastapi import Response as FastAPIResponse
+
+        return FastAPIResponse(
+            content=json.dumps({"error": "Use owner/repo."}),
+            status_code=422,
+            media_type="application/json",
+        )
+    from backend import github_ops as _gh
+
+    ok, reason = _gh.check_repo_access(full_name)
+    if not ok:
+        from fastapi import Response as FastAPIResponse
+
+        return FastAPIResponse(
+            content=json.dumps({"error": reason}),
+            status_code=403,
+            media_type="application/json",
+        )
+
+    from pathlib import Path as _Path
+
+    base = _Path.home() / "Documents" / "IRIS" / "repos"
+    target = base / full_name.split("/")[1]
+    if (target / ".git").is_dir():
+        cfg = _load_iris_config()
+        cfg["active_source_path"] = str(target)
+        cfg["active_github_repo"] = full_name
+        _save_iris_config(cfg)
+        return {"ok": True, "state": "done", "path": str(target), "repo": full_name}
+
+    job_id = uuid.uuid4().hex[:12]
+    with _clone_lock:
+        _clone_jobs[job_id] = {"state": "starting", "detail": "", "path": str(target), "repo": full_name}
+    _threading.Thread(target=_clone_repo_job, args=(job_id, full_name, str(target)), daemon=True).start()
+    return {"ok": True, "state": "starting", "job": job_id, "path": str(target), "repo": full_name}
+
+
+@app.get("/api/github/clone-status", dependencies=[_require_dev])
+async def api_github_clone_status(job: str = ""):
+    """Report clone progress. Never returns credentials."""
+    with _clone_lock:
+        data = dict(_clone_jobs.get(job, {"state": "unknown"}))
+    return data
+
+
+@app.get("/api/source/info", dependencies=[_require_dev])
+async def api_source_info():
+    """Report the active agent source. Never returns credentials."""
+    from backend.source_root import source_info
+
+    return source_info()
+
+
 @app.post("/api/github/ssh-keys/generate", dependencies=[_require_dev])
 async def api_github_ssh_generate(request: dict):
     """Generate a new SSH key pair."""
