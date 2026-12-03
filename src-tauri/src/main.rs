@@ -17,6 +17,7 @@ fn main() {
         .manage(Arc::new(tokio::sync::Mutex::new(ws_client::WsClient::new())))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_dialog::init())
         // v2: register Caducean commands (thin HTTP proxies to Python FastAPI)
         // v3 (Phase 1): register WS client commands (Rust-side WebSocket)
         .invoke_handler(tauri::generate_handler![
