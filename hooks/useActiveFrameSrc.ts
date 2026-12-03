@@ -31,8 +31,14 @@
 
 import { useEffect, useMemo, useState } from "react"
 import type { Tab } from "@/types/iris"
+import { apiUrl } from "@/lib/apiOrigin"
 
-const proxied = (url: string) => `/api/browser/proxy?url=${encodeURIComponent(url)}`
+// An iframe src is NOT a fetch, so the apiOrigin bridge cannot rewrite it.
+// In a packaged Tauri build a relative /api/... resolves against
+// http://tauri.localhost, where no server exists — the frame shows the
+// WebView "page could not load" screen. apiUrl() gives the absolute backend
+// origin in Tauri and stays relative in browser dev / Tailscale.
+const proxied = (url: string) => apiUrl(`/api/browser/proxy?url=${encodeURIComponent(url)}`)
 
 /**
  * Obtain the browser-surface session cookie before any frame loads.
@@ -85,7 +91,7 @@ export function useActiveFrameSrc(args: {
       return undefined
     }
     if (active.captureJobId && active.capturePageNumber != null) {
-      return `/api/browser/capture/${active.captureJobId}/${active.capturePageNumber}`
+      return apiUrl(`/api/browser/capture/${active.captureJobId}/${active.capturePageNumber}`)
     }
     if (active.url) return proxied(active.url)
     return proxied(browserUrl)

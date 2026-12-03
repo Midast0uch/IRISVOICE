@@ -14,10 +14,32 @@
  * a dependency this does not need.
  */
 import { spawnSync } from 'node:child_process'
+import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// Guard: the launcher must not ship mock data. A mock page once showed a
+// "RUNNING" badge and a repo selection that changed nothing, which was
+// mistaken for a working feature. Fail the build if mock-data returns.
+const launcherSrc = path.join(root, 'iris-launcher', 'src')
+const mockFile = path.join(launcherSrc, 'lib', 'mock-data.ts')
+if (existsSync(mockFile)) {
+  console.error('[build-static] iris-launcher/src/lib/mock-data.ts must not exist — mocks are not shipped')
+  process.exit(1)
+}
+const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+  const p = path.join(dir, e.name)
+  return e.isDirectory() ? walk(p) : [p]
+})
+for (const file of walk(launcherSrc)) {
+  if (!/\.tsx?$/.test(file)) continue
+  if (/mock-data|mockRebuildStatus|mockIdentity|mockProjects/.test(readFileSync(file, 'utf8'))) {
+    console.error(`[build-static] mock reference in ${path.relative(root, file)}`)
+    process.exit(1)
+  }
+}
 
 const steps = [
   {
