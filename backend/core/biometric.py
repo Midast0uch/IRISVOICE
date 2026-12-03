@@ -268,6 +268,10 @@ class KeyStorage:
     
     SERVICE_NAME = "IRIS_Memory_Foundation"
     ACCOUNT_NAME = "memory_encryption_key"
+    # A Dilithium3 secret key is 4000 bytes; Windows Credential Manager caps a
+    # blob at 2560 bytes. Store the 48-byte DRBG seed instead and rebuild the
+    # keypair on demand. The 12 recovery words map to this seed.
+    DILITHIUM_ACCOUNT = "dilithium_seed"
     
     @classmethod
     def store_key(cls, key: bytes) -> bool:
@@ -331,6 +335,46 @@ class KeyStorage:
             return True
         except Exception as e:
             logger.error(f"[Biometric] Failed to delete key: {e}")
+            return False
+
+    @classmethod
+    def store_dilithium_seed(cls, seed: bytes) -> bool:
+        """Store the 48-byte Dilithium DRBG seed in the platform keychain."""
+        if len(seed) != 48:
+            raise ValueError("Dilithium seed must be 48 bytes")
+        try:
+            import keyring
+            keyring.set_password(cls.SERVICE_NAME, cls.DILITHIUM_ACCOUNT, seed.hex())
+            logger.info("[Biometric] Dilithium seed stored in platform keychain")
+            return True
+        except Exception as e:
+            logger.error(f"[Biometric] Failed to store Dilithium seed: {e}")
+            return False
+
+    @classmethod
+    def retrieve_dilithium_seed(cls) -> Optional[bytes]:
+        """Return the stored Dilithium seed, or None when none is configured."""
+        try:
+            import keyring
+            value = keyring.get_password(cls.SERVICE_NAME, cls.DILITHIUM_ACCOUNT)
+            if not value:
+                return None
+            seed = bytes.fromhex(value.strip())
+            return seed if len(seed) == 48 else None
+        except Exception as e:
+            logger.error(f"[Biometric] Failed to retrieve Dilithium seed: {e}")
+            return None
+
+    @classmethod
+    def delete_dilithium_seed(cls) -> bool:
+        """Remove the stored Dilithium seed."""
+        try:
+            import keyring
+            keyring.delete_password(cls.SERVICE_NAME, cls.DILITHIUM_ACCOUNT)
+            logger.info("[Biometric] Dilithium seed deleted from platform keychain")
+            return True
+        except Exception as e:
+            logger.error(f"[Biometric] Failed to delete Dilithium seed: {e}")
             return False
 
 
@@ -545,6 +589,61 @@ def derive_key_from_env() -> Optional[bytes]:
     return None
 
 
+# ── Dilithium recovery phrase → DRBG seed → keypair ─────────────────────────
+# A BIP39 12-word phrase is the user-facing recovery secret. It is normalised
+# (lower case, single spaces) and hashed to the 48-byte seed the Dilithium3
+# DRBG needs. The same words always rebuild the same keypair, so the phrase
+# alone can reopen the memory store. The phrase and the seed are never logged.
+
+
+def dilithium_seed_from_phrase(phrase: str) -> bytes:
+    """Return the 48-byte DRBG seed for a BIP39 12-word recovery phrase."""
+    from mnemonic import Mnemonic
+
+    words = " ".join((phrase or "").split()).lower()
+    if not Mnemonic("english").check(words):
+        raise ValueError("not a valid 12-word recovery phrase")
+    return hashlib.sha512(words.encode("utf-8")).digest()[:48]
+
+
+def generate_dilithium_phrase() -> str:
+    """Create a new 12-word BIP39 recovery phrase (returned once to the caller)."""
+    from mnemonic import Mnemonic
+
+    return Mnemonic("english").generate(strength=128)
+
+
+def dilithium_keypair_from_seed(seed: bytes) -> tuple[bytes, bytes]:
+    """Rebuild the Dilithium3 keypair from a 48-byte seed. Returns (public, secret)."""
+    from dilithium_py.dilithium import Dilithium3
+
+    Dilithium3.set_drbg_seed(seed)
+    return Dilithium3.keygen()
+
+
+def dilithium_key_status() -> dict:
+    """Report whether a Dilithium seed is configured. Never returns key material."""
+    env_hex = os.environ.get("IRIS_DILITHIUM_KEY")
+    env_file = os.environ.get("IRIS_DILITHIUM_KEY_FILE")
+    keyring_seed = KeyStorage.retrieve_dilithium_seed()
+    if env_hex or (env_file and os.path.exists(env_file)):
+        source = "env"
+    elif keyring_seed is not None:
+        source = "keyring"
+    else:
+        source = "none"
+    return {"configured": source != "none", "source": source}
+
+
+def import_dilithium_phrase(phrase: str) -> dict:
+    """Validate a recovery phrase, store its seed in the keychain, return the public key."""
+    seed = dilithium_seed_from_phrase(phrase)
+    if not KeyStorage.store_dilithium_seed(seed):
+        raise RuntimeError("could not store the Dilithium seed in the OS keychain")
+    public_key, _secret = dilithium_keypair_from_seed(seed)
+    return {"ok": True, "public_key": public_key.hex()}
+
+
 # ── Post-Quantum Identity (Dilithium) → memory key ───────────────────────────
 # Intended "quantum key unlocks memory" path. iris-launcher generates the
 # Dilithium3 identity keypair; its private key becomes the sole source of the
@@ -584,6 +683,7 @@ def load_dilithium_private_key() -> Optional[bytes]:
     Sources (in order):
       1. IRIS_DILITHIUM_KEY       — hex-encoded private key (env var)
       2. IRIS_DILITHIUM_KEY_FILE  — path to a file with raw key bytes
+      3. OS keychain seed        — stored by the launcher import flow
 
     Returns the raw key bytes, or None when not provided (development mode).
     """
@@ -601,6 +701,17 @@ def load_dilithium_private_key() -> Optional[bytes]:
                 return _f.read()
         except Exception as _e:
             logger.warning("[Biometric] Could not read Dilithium key file: %s", _e)
+    # The keychain seed is only active once the owner switches key_source to
+    # "dilithium". Importing a phrase stores the seed but cannot silently
+    # change the key of a live, passphrase-protected store.
+    if memory_key_source() == "dilithium":
+        _seed = KeyStorage.retrieve_dilithium_seed()
+        if _seed is not None:
+            try:
+                _public, _secret = dilithium_keypair_from_seed(_seed)
+                return _secret
+            except Exception as _e:
+                logger.warning("[Biometric] Could not rebuild Dilithium key from keychain seed: %s", _e)
     return None
 
 

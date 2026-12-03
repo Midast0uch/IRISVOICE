@@ -72,6 +72,8 @@ class MCPClient:
                 # than limit") and the call waited out its bound - an HTML email is ~84 KB (2026-12-02)
                 limit=16 * 1024 * 1024,
                 env=env,
+                # No console window: MCP helpers must not add taskbar buttons.
+                creationflags=getattr(asyncio.subprocess, "CREATE_NO_WINDOW", 0),
             )
             
             logger.info(f"[MCPClient] Started {self.server_name} via stdio")

@@ -448,6 +448,8 @@ class TTSManager:
             try:
                 proc = subprocess.Popen(
                     [sys.executable, "-u", "-m", "backend.audio.tts_worker"],
+                    # No console window: the worker logs to a pipe, not a taskbar button.
+                    creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,

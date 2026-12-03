@@ -92,8 +92,10 @@ if not os.environ.get("IRIS_BACKEND_REEXEC_DONE"):
                 "memory store can be opened." % _venv_py,
                 flush=True,
             )
+            # No console window: a detached helper must not add a taskbar button.
             _proc = subprocess.Popen(
-                [str(_venv_py), str(Path(__file__).resolve()), *sys.argv[1:]]
+                [str(_venv_py), str(Path(__file__).resolve()), *sys.argv[1:]],
+                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
             )
             try:
                 _code = _proc.wait()

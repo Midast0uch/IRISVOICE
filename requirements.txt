@@ -101,3 +101,9 @@ crawl4ai==0.8.9           # Headless web crawler (PINNED: 0.4-era RegexChunking 
 playwright>=1.44.0       # Managed by crawl4ai internally; listed here for explicit version pin
 # Note: after pip install, run once: python -m playwright install chromium
 mss>=9.0,<11
+
+# Post-quantum identity: 12-word recovery phrase -> Dilithium3 keypair -> memory key
+# The 48-byte seed is stored in the OS keychain; the 4000-byte secret key is rebuilt on demand.
+dilithium-py==1.5.1
+pycryptodome>=4.7.0      # AES-256 CTR DRBG for deterministic keygen from the seed
+mnemonic>=0.21          # BIP39 12-word recovery phrase validation and generation

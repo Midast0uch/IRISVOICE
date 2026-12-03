@@ -755,3 +755,65 @@ def memory_unlock(body: UnlockBody, request: Request):
 
     return JSONResponse({"ok": True})
 
+
+# ── Dilithium identity key (recovery phrase -> OS keychain) ──────────────────
+# The phrase is the user's secret. It is accepted over the local API, validated,
+# hashed to a 48-byte seed and stored in the OS keychain. No endpoint returns
+# the seed or the private key; status reports only whether one is configured.
+# Switching key_source to "dilithium" and re-keying the store are separate,
+# explicit steps (see the dilithium-memory-migration runbook).
+
+
+class DilithiumImportBody(BaseModel):
+    phrase: str
+
+
+@router.get("/dilithium/status")
+def dilithium_status():
+    from backend.core.biometric import dilithium_key_status, memory_key_source
+
+    state = dilithium_key_status()
+    state["key_source"] = memory_key_source()
+    if state["configured"] and state["source"] == "keyring":
+        from backend.core.biometric import KeyStorage, dilithium_keypair_from_seed
+
+        seed = KeyStorage.retrieve_dilithium_seed()
+        if seed is not None:
+            public_key, _secret = dilithium_keypair_from_seed(seed)
+            state["public_key"] = public_key.hex()
+    return JSONResponse(state)
+
+
+@router.post("/dilithium/import")
+def dilithium_import(body: DilithiumImportBody):
+    from backend.core.biometric import import_dilithium_phrase
+
+    try:
+        result = import_dilithium_phrase(body.phrase)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    except RuntimeError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+    return JSONResponse(result)
+
+
+@router.post("/dilithium/generate")
+def dilithium_generate():
+    """Create a new recovery phrase, store its seed, return the phrase ONCE."""
+    from backend.core.biometric import (
+        dilithium_keypair_from_seed,
+        dilithium_seed_from_phrase,
+        generate_dilithium_phrase,
+        KeyStorage,
+    )
+
+    phrase = generate_dilithium_phrase()
+    seed = dilithium_seed_from_phrase(phrase)
+    if not KeyStorage.store_dilithium_seed(seed):
+        return JSONResponse(
+            {"ok": False, "error": "could not store the seed in the OS keychain"},
+            status_code=500,
+        )
+    public_key, _secret = dilithium_keypair_from_seed(seed)
+    return JSONResponse({"ok": True, "phrase": phrase, "public_key": public_key.hex()})
+
