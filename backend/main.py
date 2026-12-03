@@ -2534,13 +2534,19 @@ async def api_github_select_repo(request: dict):
                 media_type="application/json",
             )
         if target.exists() and not (target / ".git").is_dir():
-            from fastapi import Response as FastAPIResponse
+            # A non-empty folder is fine: clone into a subfolder named after the
+            # repo. Only refuse if that subfolder itself is already occupied by
+            # something that is not a checkout.
+            if any(target.iterdir()):
+                target = target / full_name.split("/")[1]
+                if target.exists() and not (target / ".git").is_dir() and any(target.iterdir()):
+                    from fastapi import Response as FastAPIResponse
 
-            return FastAPIResponse(
-                content=json.dumps({"error": "That folder exists and is not a git repository. Pick an empty folder or an existing checkout."}),
-                status_code=422,
-                media_type="application/json",
-            )
+                    return FastAPIResponse(
+                        content=json.dumps({"error": "That folder already has files in it. Choose a different folder or an empty one."}),
+                        status_code=422,
+                        media_type="application/json",
+                    )
     else:
         base = _Path.home() / "Documents" / "IRIS" / "repos"
         target = base / full_name.split("/")[1]
@@ -2588,25 +2594,61 @@ async def api_source_info():
 
 
 def _source_create_job(job_id: str) -> None:
+    import os as _os
+    import subprocess as _subprocess
     from backend import dev_worktree
 
     job = _clone_jobs[job_id]
     try:
         job["state"] = "cloning"
         job["detail"] = "Creating an isolated worktree…"
-        info = dev_worktree.setup()
-        if info.get("status") != "ok":
+        root = dev_worktree._find_git_root(dev_worktree._project_root())
+        if not root:
             job["state"] = "error"
-            job["error"] = info.get("error", "Could not create the isolated source.")
+            job["error"] = "The IRIS source folder is not a git repository."
+            return
+        branch = dev_worktree._branch_name()
+        wt = _os.path.join(root, ".iris-worktree")
+        # Reuse an existing worktree; otherwise create it with a tracked process
+        # so Cancel can kill the git tree instead of just marking the job.
+        rc, out, _ = dev_worktree._run_git(["worktree", "list", "--porcelain"], cwd=root)
+        norm_wt = _os.path.normcase(wt).replace("\\", "/")
+        if rc == 0 and norm_wt in out.lower() and _os.path.isdir(wt):
+            job["state"] = "done"
+            job["path"] = wt
+            job["branch"] = branch
+            job["detail"] = "Ready"
+            cfg = _load_iris_config()
+            cfg["active_source_path"] = wt
+            cfg.pop("active_github_repo", None)
+            _save_iris_config(cfg)
+            return
+        job["_created_by_iris"] = not _os.path.isdir(wt)
+        proc = _subprocess.Popen(
+            ["git", "worktree", "add", "-B", branch, wt],
+            cwd=root,
+            stdout=_subprocess.PIPE,
+            stderr=_subprocess.STDOUT,
+            text=True,
+            env=__import__("backend.github_ops", fromlist=["git_env"]).git_env(),
+        )
+        job["_proc"] = proc
+        for line in proc.stdout or []:
+            if line.strip():
+                job["detail"] = line.strip()[:200]
+        code = proc.wait()
+        if code != 0:
+            job["state"] = "error"
+            job["error"] = "Could not create the isolated source."
             return
         cfg = _load_iris_config()
-        cfg["active_source_path"] = info["worktree_path"]
+        cfg["active_source_path"] = wt
         cfg.pop("active_github_repo", None)
         _save_iris_config(cfg)
         job["state"] = "done"
         job["detail"] = "Ready"
-        job["path"] = info["worktree_path"]
-        job["branch"] = info.get("branch")
+        job["path"] = wt
+        job["branch"] = branch
     except Exception as exc:  # noqa: BLE001 — the job must reach a terminal state
         logger.warning("[source] create job failed: %r", exc)
         job["state"] = "error"

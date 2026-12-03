@@ -20,10 +20,15 @@ def _get_project_root() -> str:
 
 
 def _find_git_root(start_path: str) -> str | None:
-    """Walk up from start_path to find a .git directory."""
+    """Walk up from start_path to find a git root.
+
+    A worktree has .git as a FILE (a gitdir link), not a directory. Checking
+    isdir skipped the worktree and walked up to the main repo, so status always
+    showed the main branch instead of the agent's branch.
+    """
     current = start_path
     for _ in range(20):  # safety limit
-        if os.path.isdir(os.path.join(current, ".git")):
+        if os.path.exists(os.path.join(current, ".git")):
             return current
         parent = os.path.dirname(current)
         if parent == current:
