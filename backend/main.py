@@ -2563,12 +2563,24 @@ async def api_github_select_repo(request: dict):
             media_type="application/json",
         )
 
-    if (target / ".git").is_dir():
-        cfg = _load_iris_config()
-        cfg["active_source_path"] = str(target)
-        cfg["active_github_repo"] = full_name
-        _save_iris_config(cfg)
-        return {"ok": True, "state": "done", "path": str(target), "repo": full_name}
+    # The selected repo is a REMOTE for the isolated worktree, not a clone
+    # source. Cloning it would give the agent an empty or different repo
+    # instead of the IRIS source. Create the worktree if needed, point origin
+    # at the selected repo, and push the branch so it exists there too.
+    from backend.source_root import get_source_root as _get_source_root
+
+    source = _get_source_root()
+    job_id = uuid.uuid4().hex[:12]
+    with _clone_lock:
+        _clone_jobs[job_id] = {"state": "starting", "detail": "Preparing…", "path": source, "repo": full_name}
+    _threading.Thread(target=_link_remote_job, args=(job_id, full_name, source), daemon=True).start()
+    return {"ok": True, "state": "starting", "job": job_id, "path": source, "repo": full_name}
+
+    job_id = uuid.uuid4().hex[:12]
+    with _clone_lock:
+        _clone_jobs[job_id] = {"state": "starting", "detail": "Linking the remote…", "path": source, "repo": full_name}
+    _threading.Thread(target=_link_remote_job, args=(job_id, full_name, source), daemon=True).start()
+    return {"ok": True, "state": "starting", "job": job_id, "path": source, "repo": full_name}
 
     job_id = uuid.uuid4().hex[:12]
     with _clone_lock:
@@ -2591,6 +2603,87 @@ async def api_source_info():
     from backend.source_root import source_info
 
     return source_info()
+
+
+def _link_remote_job(job_id: str, full_name: str, source: str) -> None:
+    """Point the isolated worktree's origin at the selected repo and push.
+
+    The worktree already holds the real IRIS source. Linking must never clone
+    the selected repo — that would replace real source with an empty one.
+    """
+    import subprocess as _subprocess
+
+    from backend import github_ops as _gh
+    from backend.source_root import get_source_root as _gsr
+
+    job = _clone_jobs[job_id]
+    try:
+        job["state"] = "cloning"
+        # No isolated source yet? Make one first, in this same job, so the user
+        # gets one click: worktree of the real source, then link the remote.
+        if os.path.normcase(source) == os.path.normcase(str(_REPO_ROOT)):
+            job["detail"] = "Creating an isolated worktree first…"
+            root = _REPO_ROOT
+            from backend import dev_worktree as _dw
+
+            branch = _dw._branch_name()
+            wt = os.path.join(root, ".iris-worktree")
+            rc, out, _ = _dw._run_git(["worktree", "list", "--porcelain"], cwd=root)
+            norm_wt = os.path.normcase(wt).replace("\\", "/")
+            if rc == 0 and norm_wt in out.lower() and os.path.isdir(wt):
+                source = wt
+            else:
+                proc = _subprocess.Popen(["git", "worktree", "add", "-B", branch, wt],
+                                         cwd=root, stdout=_subprocess.PIPE,
+                                         stderr=_subprocess.STDOUT, text=True, env=_gh.git_env())
+                job["_proc"] = proc
+                for line in proc.stdout or []:
+                    if line.strip():
+                        job["detail"] = line.strip()[:200]
+                if proc.wait() != 0:
+                    job["state"] = "error"
+                    job["error"] = "Could not create the isolated source."
+                    return
+                source = wt
+            cfg = _load_iris_config()
+            cfg["active_source_path"] = source
+            _save_iris_config(cfg)
+        job["detail"] = "Linking the remote…"
+        url = f"https://github.com/{full_name}.git"
+        env = _gh.git_env()
+        exists = _subprocess.run(["git", "-C", source, "remote", "get-url", "origin"],
+                                 capture_output=True, text=True, env=env)
+        if exists.returncode == 0:
+            cmd = ["git", "-C", source, "remote", "set-url", "origin", url]
+        else:
+            cmd = ["git", "-C", source, "remote", "add", "origin", url]
+        rc = _subprocess.run(cmd, capture_output=True, text=True, env=env)
+        if rc.returncode != 0:
+            job["state"] = "error"
+            job["error"] = "Could not set the remote on the isolated source."
+            return
+        job["detail"] = "Pushing the branch…"
+        proc = _subprocess.Popen(["git", "-C", source, "push", "-u", "origin", "HEAD"],
+                                 stdout=_subprocess.PIPE, stderr=_subprocess.STDOUT,
+                                 text=True, env=env)
+        job["_proc"] = proc
+        for line in proc.stdout or []:
+            if line.strip():
+                job["detail"] = line.strip()[:200]
+        if proc.wait() != 0:
+            job["state"] = "error"
+            job["error"] = "Push failed. Check the token's repository access."
+            return
+        cfg = _load_iris_config()
+        cfg["active_github_repo"] = full_name
+        _save_iris_config(cfg)
+        job["state"] = "done"
+        job["detail"] = "Linked and pushed"
+        job["repo"] = full_name
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[github] link remote failed: %r", exc)
+        job["state"] = "error"
+        job["error"] = "Could not link the remote."
 
 
 def _source_create_job(job_id: str, custom_path: str | None = None) -> None:

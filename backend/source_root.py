@@ -44,8 +44,13 @@ def source_info() -> dict:
     except Exception:
         cfg = {}
     root = get_source_root()
+    is_backend = os.path.normcase(root) == os.path.normcase(str(_REPO_ROOT))
+    # Only claim a GitHub repo when its checkout actually exists. A cancelled
+    # or deleted clone must not show as ACTIVE SOURCE while the agent is really
+    # using the backend repo.
+    repo = cfg.get("active_github_repo") if not is_backend else None
     return {
         "path": root,
-        "repo": cfg.get("active_github_repo"),
-        "is_backend_repo": os.path.normcase(root) == os.path.normcase(str(_REPO_ROOT)),
+        "repo": repo,
+        "is_backend_repo": is_backend,
     }
