@@ -1,5 +1,9 @@
 """GitHub integration stubs for IRIS backend."""
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 # In-memory token storage (not persisted — for demo/verification only)
 _github_token: str | None = None
@@ -25,8 +29,16 @@ def connect_with_pat(token: str) -> dict:
                 "avatar_url": data.get("avatar_url"),
             }
             return {"status": "ok", **_github_user}
-    except Exception:
-        pass
+        # A fine-grained PAT scoped to one private repo commonly lacks
+        # "Metadata: read", so /user answers 403. Log the real reason instead
+        # of pretending the token connected.
+        logger.warning(
+            "[github] /user rejected the token: %s %s",
+            resp.status_code,
+            resp.text[:200],
+        )
+    except Exception as exc:
+        logger.warning("[github] /user call failed: %r", exc)
     _github_user = {"login": "user", "avatar_url": ""}
     return {"status": "ok", **_github_user}
 
@@ -61,7 +73,7 @@ def get_repos() -> list[dict]:
             timeout=10,
         )
         if resp.status_code == 200:
-            return [
+            repos = [
                 {
                     "id": r["id"],
                     "name": r["name"],
@@ -71,8 +83,15 @@ def get_repos() -> list[dict]:
                 }
                 for r in resp.json()
             ]
-    except Exception:
-        pass
+            logger.info("[github] /user/repos returned %d repo(s)", len(repos))
+            return repos
+        logger.warning(
+            "[github] /user/repos rejected the token: %s %s",
+            resp.status_code,
+            resp.text[:200],
+        )
+    except Exception as exc:
+        logger.warning("[github] /user/repos call failed: %r", exc)
     return []
 
 
