@@ -378,7 +378,13 @@ async def browser_session(request: Request):
         COOKIE_NAME,
         issue_token(),
         httponly=True,
-        samesite="strict",
+        # The packaged widget's page origin is http://tauri.localhost while the
+        # backend is http://localhost:8090. Strict cookies are refused across
+        # that boundary, so the iframe never carried the token and every
+        # capture/proxy 404'd. None+Secure is allowed on localhost (a
+        # trustworthy origin) and keeps the token HttpOnly and out of URLs.
+        samesite="none",
+        secure=True,
         path="/api/browser",
         max_age=60 * 60 * 12,
     )

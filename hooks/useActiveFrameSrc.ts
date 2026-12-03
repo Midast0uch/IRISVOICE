@@ -58,7 +58,10 @@ export function useBrowserSurfaceSession(): number {
   useEffect(() => {
     let cancelled = false
     const mint = () => {
-      fetch("/api/browser/session", { method: "POST", credentials: "same-origin" })
+      // The bridge sends this to http://localhost:8090, a different origin
+      // from the Tauri page (http://tauri.localhost). "same-origin" would
+      // drop the Set-Cookie and every frame would 404.
+      fetch("/api/browser/session", { method: "POST", credentials: "include" })
         .catch(() => undefined)
         // Ready either way: a failure means the frames will show the endpoint's
         // own refusal, which is more honest than rendering nothing forever.
