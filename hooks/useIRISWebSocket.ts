@@ -351,11 +351,17 @@ export function useIRISWebSocket(
   autoConnect: boolean = true,
   onNativeAudioResponse?: (payload: Record<string, unknown>) => void
 ): UseIRISWebSocketReturn {
-  // Compute WebSocket URL based on page hostname (works on localhost AND Tailscale)
-  const resolvedUrl = url ?? (typeof window !== 'undefined'
-    ? (process.env.NEXT_PUBLIC_WS_URL || `ws://${window.location.hostname}:${process.env.NEXT_PUBLIC_BACKEND_PORT || 8090}/ws/iris`)
-    : (process.env.NEXT_PUBLIC_WS_URL || `ws://127.0.0.1:${process.env.NEXT_PUBLIC_BACKEND_PORT || 8090}/ws/iris`))
-  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+  const isTauri = typeof window !== 'undefined'
+    && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)
+  // The webview origin is http://tauri.localhost, which does NOT resolve
+  // outside the webview. The Rust WS client runs outside it, so it must use
+  // loopback. Browser dev and Tailscale keep the page hostname so a phone
+  // still reaches the dev server.
+  const wsHost = isTauri
+    ? '127.0.0.1'
+    : (typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1')
+  const resolvedUrl = url ?? (process.env.NEXT_PUBLIC_WS_URL
+    || `ws://${wsHost}:${process.env.NEXT_PUBLIC_BACKEND_PORT || 8090}/ws/iris`)
 
   // Connection state — SHARED across all hook instances (REQ-4 AC4). Every
   // instance must agree on whether the single shared socket is connected, or
