@@ -2122,7 +2122,38 @@ async def get_projects():
             }
         ]
 
-    return {"projects": projects}
+    return {"projects": projects, "active_project": cfg.get("active_project")}
+
+
+@app.post("/api/projects/active")
+async def set_active_project(request: dict):
+    """Persist the project the user selected in the launcher.
+
+    This records the choice; it does not move the backend's own checkout. The
+    agent's runtime source is the directory the backend was started from.
+    """
+    project_id = request.get("id", "")
+    if not isinstance(project_id, str) or not project_id.strip():
+        from fastapi import Response as FastAPIResponse
+
+        return FastAPIResponse(
+            content=json.dumps({"error": "id required"}),
+            status_code=422,
+            media_type="application/json",
+        )
+    cfg = _load_iris_config()
+    projects = cfg.get("projects") or []
+    if not any(p.get("id") == project_id for p in projects if isinstance(p, dict)):
+        from fastapi import Response as FastAPIResponse
+
+        return FastAPIResponse(
+            content=json.dumps({"error": "unknown project"}),
+            status_code=404,
+            media_type="application/json",
+        )
+    cfg["active_project"] = project_id
+    _save_iris_config(cfg)
+    return {"status": "ok", "active_project": project_id}
 
 
 @app.post("/api/projects")

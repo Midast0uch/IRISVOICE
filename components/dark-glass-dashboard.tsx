@@ -770,7 +770,10 @@ export function DarkGlassDashboard({
     let cancelled = false
     ;(async () => {
       try {
-        const res = await fetch(resolvedFrameSrcGated, { method: 'GET', credentials: 'same-origin' })
+        // The apiOrigin bridge sends this to http://localhost:8090, a different
+        // origin from the Tauri page. "same-origin" drops the surface cookie
+        // and the probe reports a false 404 even when the proxy works.
+        const res = await fetch(resolvedFrameSrcGated, { method: 'GET', credentials: 'include' })
         if (cancelled) return
         if (res.ok) { setBrowserIssue(null); return }
         const reason = res.headers.get('X-Proxy-Error') || ''
