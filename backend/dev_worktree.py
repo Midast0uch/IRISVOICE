@@ -55,11 +55,16 @@ def setup(project_path: str | None = None) -> dict:
     branch = _branch_name()
     wt = os.path.join(root, ".iris-worktree")
 
-    # Check if worktree already exists
-    if os.path.isdir(wt):
-        rc, out, _ = _run_git(["worktree", "list", "--porcelain"], cwd=root)
-        if rc == 0 and wt in out:
-            return {"status": "ok", "worktree_path": wt, "branch": branch}
+    # Reuse an existing worktree if it is registered and on disk. A previous
+    # interrupted creation leaves the branch checked out there; without this
+    # check `git worktree add` fails with "already used by worktree".
+    rc, out, _ = _run_git(["worktree", "list", "--porcelain"], cwd=root)
+    # Git prints forward slashes; wt uses os.path.join. Compare normalised,
+    # or the reuse check never matches on Windows and `worktree add` fails
+    # with "already used by worktree".
+    norm_wt = os.path.normcase(wt).replace("\\", "/")
+    if rc == 0 and norm_wt in out.lower() and os.path.isdir(wt):
+        return {"status": "ok", "worktree_path": wt, "branch": branch}
 
     # Ensure the branch exists (create from current HEAD if not)
     rc, _, _ = _run_git(["rev-parse", "--verify", branch], cwd=root)

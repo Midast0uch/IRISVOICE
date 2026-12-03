@@ -29,8 +29,10 @@ def get_source_root() -> str:
     if not isinstance(path, str) or not path.strip():
         return str(_REPO_ROOT)
     resolved = os.path.normpath(os.path.abspath(os.path.expanduser(path.strip())))
-    # A stale config must never silently redirect the agent to a random folder.
-    if not os.path.isdir(resolved) or not os.path.isdir(os.path.join(resolved, ".git")):
+    # A worktree has .git as a FILE (a gitdir link), a normal clone as a
+    # directory. Accept either. A stale config must never redirect the agent
+    # to a random folder.
+    if not os.path.isdir(resolved) or not os.path.exists(os.path.join(resolved, ".git")):
         return str(_REPO_ROOT)
     return resolved
 

@@ -2474,6 +2474,7 @@ def _clone_repo_job(job_id: str, full_name: str, path: str) -> None:
         job["state"] = "cloning"
         job["detail"] = "Starting clone…"
         target = _Path(path)
+        job["_created_by_iris"] = not target.exists()
         target.parent.mkdir(parents=True, exist_ok=True)
         proc = _subprocess.Popen(
             ["git", "clone", "--progress", f"https://github.com/{full_name}.git", str(target)],
@@ -2482,6 +2483,7 @@ def _clone_repo_job(job_id: str, full_name: str, path: str) -> None:
             text=True,
             env=_gh.git_env(),
         )
+        job["_proc"] = proc
         for line in proc.stdout or []:
             text = line.rstrip()
             if text:
@@ -2583,6 +2585,89 @@ async def api_source_info():
     from backend.source_root import source_info
 
     return source_info()
+
+
+def _source_create_job(job_id: str) -> None:
+    from backend import dev_worktree
+
+    job = _clone_jobs[job_id]
+    try:
+        job["state"] = "cloning"
+        job["detail"] = "Creating an isolated worktree…"
+        info = dev_worktree.setup()
+        if info.get("status") != "ok":
+            job["state"] = "error"
+            job["error"] = info.get("error", "Could not create the isolated source.")
+            return
+        cfg = _load_iris_config()
+        cfg["active_source_path"] = info["worktree_path"]
+        cfg.pop("active_github_repo", None)
+        _save_iris_config(cfg)
+        job["state"] = "done"
+        job["detail"] = "Ready"
+        job["path"] = info["worktree_path"]
+        job["branch"] = info.get("branch")
+    except Exception as exc:  # noqa: BLE001 — the job must reach a terminal state
+        logger.warning("[source] create job failed: %r", exc)
+        job["state"] = "error"
+        job["error"] = "Could not create the isolated source."
+
+
+@app.post("/api/source/create", dependencies=[_require_dev])
+async def api_source_create():
+    """Start an isolated worktree in the background.
+
+    No GitHub token and no download. Worktree creation can take minutes on a
+    large dirty tree, so it runs in a thread and the UI polls clone-status.
+    """
+    job_id = uuid.uuid4().hex[:12]
+    with _clone_lock:
+        _clone_jobs[job_id] = {"state": "starting", "detail": "Preparing…"}
+    _threading.Thread(target=_source_create_job, args=(job_id,), daemon=True).start()
+    return {"ok": True, "job": job_id, "state": "starting"}
+
+
+@app.post("/api/source/cancel", dependencies=[_require_dev])
+async def api_source_cancel(request: dict):
+    """Cancel a running clone or worktree job and clean up only IRIS's folder."""
+    job_id = request.get("job", "")
+    with _clone_lock:
+        job = _clone_jobs.get(job_id)
+        proc = job.get("_proc") if job else None
+    if not job:
+        from fastapi import Response as FastAPIResponse
+
+        return FastAPIResponse(
+            content=json.dumps({"error": "no such job"}),
+            status_code=404,
+            media_type="application/json",
+        )
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+    job["state"] = "cancelled"
+    job["detail"] = "Cancelled"
+    # Only remove a folder IRIS created for this job. Never delete user files.
+    path = job.get("path")
+    if path and job.get("_created_by_iris"):
+        import shutil
+
+        shutil.rmtree(path, ignore_errors=True)
+    return {"ok": True, "state": "cancelled"}
+
+
+@app.post("/api/source/reset", dependencies=[_require_dev])
+async def api_source_reset():
+    """Clear the selected source; the agent returns to the IRIS install folder."""
+    cfg = _load_iris_config()
+    cfg.pop("active_source_path", None)
+    cfg.pop("active_github_repo", None)
+    _save_iris_config(cfg)
+    from backend.source_root import source_info
+
+    return {"ok": True, **source_info()}
 
 
 @app.post("/api/github/ssh-keys/generate", dependencies=[_require_dev])
