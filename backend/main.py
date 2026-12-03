@@ -2516,6 +2516,33 @@ async def api_github_select_repo(request: dict):
             status_code=422,
             media_type="application/json",
         )
+    from pathlib import Path as _Path
+
+    # Validate local input first: a bad folder fails without a network call.
+    chosen = (request.get("path") or "").strip()
+    if chosen:
+        target = _Path(os.path.abspath(os.path.expanduser(chosen)))
+        backend_root = _Path(__file__).resolve().parent.parent
+        if os.path.normcase(str(target)).startswith(os.path.normcase(str(backend_root)) + os.sep):
+            from fastapi import Response as FastAPIResponse
+
+            return FastAPIResponse(
+                content=json.dumps({"error": "Choose a folder outside the IRIS install folder."}),
+                status_code=422,
+                media_type="application/json",
+            )
+        if target.exists() and not (target / ".git").is_dir():
+            from fastapi import Response as FastAPIResponse
+
+            return FastAPIResponse(
+                content=json.dumps({"error": "That folder exists and is not a git repository. Pick an empty folder or an existing checkout."}),
+                status_code=422,
+                media_type="application/json",
+            )
+    else:
+        base = _Path.home() / "Documents" / "IRIS" / "repos"
+        target = base / full_name.split("/")[1]
+
     from backend import github_ops as _gh
 
     ok, reason = _gh.check_repo_access(full_name)
@@ -2528,10 +2555,6 @@ async def api_github_select_repo(request: dict):
             media_type="application/json",
         )
 
-    from pathlib import Path as _Path
-
-    base = _Path.home() / "Documents" / "IRIS" / "repos"
-    target = base / full_name.split("/")[1]
     if (target / ".git").is_dir():
         cfg = _load_iris_config()
         cfg["active_source_path"] = str(target)
