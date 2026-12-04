@@ -8,8 +8,8 @@ cycle ``resilience`` ← ``agent_kernel`` → ``inference.router`` →
 The single most important type here is :class:`RateLimitedError`: it is raised
 when every rate-limit retry attempt is exhausted, and it MUST NOT be caught and
 replaced with a placeholder string by the transport. The DER loop reports it
-honestly (see ``specs/der-loop-integrity-display`` REQ-1 and
-``specs/caducean-phase-scheduler`` REQ-3).
+honestly (see ``docs/specs/der-loop-integrity-display`` REQ-1 and
+``docs/specs/caducean-phase-scheduler`` REQ-3).
 """
 
 from typing import Optional

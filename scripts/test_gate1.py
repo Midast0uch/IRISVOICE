@@ -5,7 +5,7 @@ Run AFTER:
   1. Windows SDK installed (provides rc.exe + mt.exe)
   2. llama-cpp-python rebuilt with CUDA:
        CMAKE_ARGS="-DGGML_CUDA=on" pip install llama-cpp-python --upgrade --force-reinstall
-  3. Backend running:  python start-backend.py
+  3. Backend running:  python scripts/start-backend.py
   4. Frontend running: npm run dev
 
 Usage:
@@ -81,7 +81,7 @@ async def run():
     except Exception as e:
         print(f"  {FAIL} Cannot reach backend: {e}")
         results["G1.1"] = False
-        print("\nAbort — backend not running. Start with: python start-backend.py")
+        print("\nAbort — backend not running. Start with: python scripts/start-backend.py")
         return results
 
     # ── [G1.4] CUDA support ───────────────────────────────────────────────

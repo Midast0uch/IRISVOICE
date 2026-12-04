@@ -133,7 +133,7 @@ class AudioEngine:
             #   - "beep"    : alias for default
             #   - "off"     : no sound
             #   - "<path>"  : path to a WAV file (absolute or relative to repo root)
-            "activation_sound": "liquid-bubble-3000.wav",
+            "activation_sound": "backend/sounds/liquid-bubble-3000.wav",
             "native_audio_enabled": True,
             "native_audio_model": "./models",
         }

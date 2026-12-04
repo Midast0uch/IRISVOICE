@@ -1,4 +1,4 @@
-"""CT-6 + CT-10 (specs/tool-result-envelope Wave 2 gate TG-2).
+"""CT-6 + CT-10 (docs/specs/tool-result-envelope Wave 2 gate TG-2).
 
 CT-6: the session-312 gather gate + URL turn memory survive the refactor —
 the prevention guard EXTENDS the gate path, it never weakens the filter.

@@ -894,7 +894,7 @@ class ApiHttpxTransport:
         headers = {
             "Content-Type": "application/json",
         }
-        # REQ-1 (specs/local-model-lifecycle-sync): never emit `Authorization:
+        # REQ-1 (docs/specs/local-model-lifecycle-sync): never emit `Authorization:
         # Bearer ` with an empty value — httpx rejects it as an illegal header
         # and the kernel crashes with `Illegal header value b'Bearer '`. The
         # router already raises ProviderNotReadyError(missing_api_key) before

@@ -1,7 +1,7 @@
 """Behavioral: with fewer than 2 sessions in EVERY domain, behaviour is the
 pooled gate — preserving current (pre-REQ-3) behaviour (REQ-3 AC3).
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-3 AC3.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-3 AC3.
 
 D-4: pooled runs first and per-domain gating can only ADD rejections. When
 no domain has >=2 held-out sessions, per-domain iteration must not run at

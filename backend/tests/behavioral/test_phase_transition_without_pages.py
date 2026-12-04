@@ -4,7 +4,7 @@ long crawl produces a card update even when ZERO pages were ever fetched.
 Before the fix, `tool_bridge.py`'s CRAWLER_PHASE branch only cached the phase
 label so it could ride on the NEXT `CRAWLER_PAGE_FETCHED` event. A crawl that
 never fetches a page (the Edge Case explicitly named in
-specs/phase-2-instrument/requirements.md REQ-4: "Crawl returns zero pages ->
+docs/specs/phase-2-instrument/requirements.md REQ-4: "Crawl returns zero pages ->
 phases still emitted") therefore produced zero TASK_PROGRESS events at all —
 the card sat frozen.
 

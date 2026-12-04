@@ -1,4 +1,4 @@
-"""Contract tests for the Bearer fail-closed guard (specs/local-model-lifecycle-sync
+"""Contract tests for the Bearer fail-closed guard (docs/specs/local-model-lifecycle-sync
 REQ-1) and provider health truth (REQ-2).
 
 CT-4 — `ApiHttpxTransport` never emits `Authorization: Bearer ` (empty value);

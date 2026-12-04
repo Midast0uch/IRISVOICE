@@ -1,4 +1,4 @@
-"""T14 (specs/vision-browser-stage REQ-14): non-interference contracts.
+"""T14 (docs/specs/vision-browser-stage REQ-14): non-interference contracts.
 
 Two facts were TRUE in audit but UNPINNED — exactly the kind of guarantee
 that rots silently:

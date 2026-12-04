@@ -5,7 +5,7 @@ Standing CDD harness for Phase 2 — The Instrument.
 Run on every build:  python scripts/validate_display_coherence.py
 Exits non-zero if any assertion fails.
 
-Asserts (from specs/phase-2-instrument/design.md "Standing CDD harness"):
+Asserts (from docs/specs/phase-2-instrument/design.md "Standing CDD harness"):
   1. CT-I1..CT-I7 hold.
   2. Exactly one TaskListCard render site exists.
   3. For a replayed websearch trace: `description` of every step is
@@ -25,7 +25,7 @@ landed rather than being satisfied by page events (design.md).
 Assertions 3, 4 and 5 replay real trace data through the ACTUAL
 `useTaskProgress` reducer (not a Python re-implementation of it) — this
 script shells out to `npx jest` against a transient, throwaway test file
-written under `__tests__/` for the duration of the run and deleted
+written under `tests/frontend/` for the duration of the run and deleted
 immediately after, win or lose. This is the only way to exercise real
 TSX/hook logic from a Python harness without reimplementing it (which would
 violate "assert the effect, never the computation").
@@ -147,7 +147,7 @@ def _run_jest_replay():
     tmp_path.write_text(_JEST_HARNESS_SOURCE, encoding="utf-8")
     try:
         proc = subprocess.run(
-            ["npx", "jest", "--config", "jest.config.frontend.cjs", "--json",
+            ["npx", "jest", "--config", "tests/jest.config.frontend.cjs", "--json",
              str(tmp_path)],
             cwd=str(ROOT), capture_output=True, text=True, timeout=120,
             shell=(sys.platform == "win32"),

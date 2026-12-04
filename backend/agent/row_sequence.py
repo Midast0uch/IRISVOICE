@@ -1,6 +1,6 @@
 """Backend-owned monotonic ordering key for task-card rows.
 
-specs/der-ground-truth/ REQ-17 (T28/T29). The ONE authority for render order.
+docs/specs/der-ground-truth/ REQ-17 (T28/T29). The ONE authority for render order.
 
 THE PROBLEM THIS REPLACES
 -------------------------

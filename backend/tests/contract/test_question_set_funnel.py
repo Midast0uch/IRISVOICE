@@ -1,6 +1,6 @@
 """Contract tests — T3 (REQ-5 multi-question, REQ-6 one answer funnel).
 
-specs/task-card-v2-liquid-ink. Covers:
+docs/specs/task-card-v2-liquid-ink. Covers:
   - REQ-5 AC1/AC2: a question set of N questions is rendered/pending together.
   - REQ-5 AC5 / REQ-6 edge case: each question resolves INDEPENDENTLY through
     the same funnel — answering one leaves the others pending.

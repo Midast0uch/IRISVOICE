@@ -1,4 +1,4 @@
-"""T4a (REQ-4 AC1/AC5) — specs/task-card-v2-liquid-ink: PROOF that the card
+"""T4a (REQ-4 AC1/AC5) — docs/specs/task-card-v2-liquid-ink: PROOF that the card
 store is REACHED from real kernel emit sites, not merely exercised directly.
 
 T4 built ``ConversationContextStore.save_card`` /

@@ -5,7 +5,7 @@ to the browser session) + REQ-11 AC1 (frame publishing for the live iframe
 mirror) + REQ-16 AC3/AC6 (session instrumentation, run identifier in every log
 line).
 
-Design (specs/vision-browser-websearch/design.md, D1):
+Design (docs/specs/vision-browser-websearch/design.md, D1):
   - The real browser lives SERVER-SIDE. The Playwright driver + Chromium
     PROCESS are POOLED and shared across sessions (``backend/vision/
     browser_pool.py``, started lazily once, closed by its own idle watchdog)

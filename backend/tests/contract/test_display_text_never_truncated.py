@@ -177,7 +177,7 @@ class TestCardsAreForArtifactsNotConversation:
 
 
 class TestShowPresenceIsTheSoleCardTrigger:
-    """specs/reply-surface-contract REQ-2 / REQ-14 AC1-AC3 — CT-3 (task T7).
+    """docs/specs/reply-surface-contract REQ-2 / REQ-14 AC1-AC3 — CT-3 (task T7).
 
     A card appears IFF the agent produced a ``show`` artifact — never because
     the reply was long, never because it looked structural, never because of

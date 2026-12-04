@@ -1,7 +1,7 @@
 """T6-PRE (SAFETY): copy data/memory.db to a timestamped backup OUTSIDE the
 repo and verify the copy opens with the expected row counts.
 
-Requirement (specs/der-dag-inversion/tasks.md T6-PRE): before ANY schema
+Requirement (docs/specs/der-dag-inversion/tasks.md T6-PRE): before ANY schema
 change, copy `data/memory.db` to a timestamped backup OUTSIDE the repo and
 verify the copy opens and returns the expected row counts (memory_chain = 1825
 at time of writing). This database holds the user's real cross-conversation

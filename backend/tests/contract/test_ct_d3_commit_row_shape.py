@@ -1,6 +1,6 @@
 """CT-D3: commit row shape.
 
-Spec: specs/phase-6-der-integrity/design.md Testing Strategy > Contract table,
+Spec: docs/specs/phase-6-der-integrity/design.md Testing Strategy > Contract table,
 row CT-D3. "(state, action, verified_label) present for every executed
 action; action == 'reasoning' when tool is None."
 

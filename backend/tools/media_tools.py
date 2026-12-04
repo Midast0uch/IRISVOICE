@@ -10,7 +10,7 @@ All heavy I/O (HTTP to the Phonon-2 server, ffmpeg subprocess, vision calls)
 is isolated behind small injectable helpers so the logic is unit-testable
 without a live server, ffmpeg binary, or vision model.
 
-Wave 1 (specs/phonon2-d1-model-swap REQ-3 AC3.2): this was the Parakeet
+Wave 1 (docs/specs/phonon2-d1-model-swap REQ-3 AC3.2): this was the Parakeet
 :8765 service's one REST consumer; it now rides the SAME Phonon-2 fermion
 server the voice pipeline streams to, so the retired engine has no caller.
 """

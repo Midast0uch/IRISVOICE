@@ -1,4 +1,4 @@
-"""CT (specs/clm-memory T1.2, CLM-1 AC2): every direct-path block carries a Ref.
+"""CT (docs/specs/clm-memory T1.2, CLM-1 AC2): every direct-path block carries a Ref.
 
 Pins:
 (a) ``retrieve_context_chunks(with_meta=True)`` returns the row id (``"id"``)

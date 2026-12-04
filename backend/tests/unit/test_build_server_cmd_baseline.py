@@ -6,7 +6,7 @@ which added `--mmproj <path>` when the caller supplies a projector, and T4
 (REQ-6), which mirrors this function's `--fit off` fix in vision_provider.py,
 have a concrete "before" to diff against.
 
-BASELINE GAP (specs/unified-vision-routing/tasks.md, Wave 0): zero tests
+BASELINE GAP (docs/specs/unified-vision-routing/tasks.md, Wave 0): zero tests
 referenced _build_server_cmd before this file.
 
 UPDATED BY T8 (REQ-4, 2026-08-18): `_build_server_cmd` gained a fourth

@@ -34,7 +34,7 @@ class RoleBinding:
         instance_id: References a ``ProviderInstance.id`` in the registry.
         model_override: Optional per-role model name override.
         selected_at: Epoch of the last EXPLICIT user selection that produced
-            this binding (specs/model-selection-authority T1). 0.0 =
+            this binding (docs/specs/model-selection-authority T1). 0.0 =
             pre-migration / seeded without a timestamp. Persisted in
             iris_config role_bindings entries and compared at boot
             (newer record wins). Additive — old configs load as 0.0.

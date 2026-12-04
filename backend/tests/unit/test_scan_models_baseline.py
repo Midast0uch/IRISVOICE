@@ -7,7 +7,7 @@ mmproj-*.gguf is excluded from scan_models results and attached to its base
 model instead, as has_vision / mmproj_path / mmproj_size_gb (matched by
 normalized stem — see LocalModelManager._normalize_stem_for_vision_match).
 
-BASELINE GAP (specs/unified-vision-routing/tasks.md, Wave 0): the existing
+BASELINE GAP (docs/specs/unified-vision-routing/tasks.md, Wave 0): the existing
 weak test (backend/tests/behavioral/test_local_model_load.py:163) only asserts
 each entry has path/filename/loaded. Nothing pinned the projector rows T1
 removed, so this file closes that gap — now pinning the NEW behavior instead

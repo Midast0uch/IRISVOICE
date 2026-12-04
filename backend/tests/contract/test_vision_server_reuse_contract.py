@@ -1,6 +1,6 @@
 """Contract tests for borrowed vision-server discovery (2026-08-27).
 
-specs/vision-single-server (2026-09-18): the standalone llama-server spawn
+docs/specs/vision-single-server (2026-09-18): the standalone llama-server spawn
 path is DELETED. Tier 3 is borrow-ONLY. These tests now pin the borrow
 semantics themselves: text-only candidates are rejected, verified multimodal
 candidates are reused, no spawn surface exists to fall through to, and a
@@ -212,7 +212,7 @@ class TestDisableNeverTouchesProcesses:
         assert vl._reused_vision_base_url is None
 
     def test_no_process_control_surface_exists(self):
-        """specs/vision-single-server REQ-2: there is no owned server to stop
+        """docs/specs/vision-single-server REQ-2: there is no owned server to stop
         and no idle watchdog — the symbols are GONE (structurally impossible
         for disable() to kill a shared server, not just conventionally safe)."""
         for sym in (
@@ -427,7 +427,7 @@ class TestVisionModelPin:
 
 # ---------------------------------------------------------------------------
 # C9 — the shared local model server auto-enters the candidate set ONLY when
-# it is actually running with vision loaded (specs/vision-single-server: this
+# it is actually running with vision loaded (docs/specs/vision-single-server: this
 # is now the primary tier-3 source).
 # ---------------------------------------------------------------------------
 

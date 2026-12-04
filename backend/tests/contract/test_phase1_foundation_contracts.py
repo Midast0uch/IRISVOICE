@@ -212,7 +212,7 @@ def test_encoder_provider_registered_embedding_not_chat_bound():
     assert inst.id not in bound_ids
 
 
-# T1.5 guard (specs/phase-1-foundation/tasks.md): no bare ("<provider>", "", N)
+# T1.5 guard (docs/specs/phase-1-foundation/tasks.md): no bare ("<provider>", "", N)
 # provider-wide fallback above the conservative default may ever be added to
 # _KNOWN_CONTEXT_WINDOWS. A bare substring ("") matches EVERY model from that
 # provider, so a high value here is a guess applied to models that may not
@@ -239,7 +239,7 @@ def test_no_raised_provider_default():
     value here is a guess applied to models that may not have that window. The
     DER budget is derived from this number (REQ-1 AC4), so guessing high means
     steps keep issuing while every call silently truncates — the first entry in
-    the silent-failure table in specs/PHASES.md.
+    the silent-failure table in docs/specs/PHASES.md.
 
     Guards every provider, with NO exceptions: a cerebras-only check passes
     while ("groq", "", 128_000) walks straight in, and an allow-list just

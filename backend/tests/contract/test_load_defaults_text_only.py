@@ -1,4 +1,4 @@
-"""CONTRACT CHANGE (specs/vision-single-server, 2026-09-18): this file used
+"""CONTRACT CHANGE (docs/specs/vision-single-server, 2026-09-18): this file used
 to pin the TEXT-ONLY load default ("the local model is the brain; vision is
 a separate server on 18181"). That separation no longer exists — the spawn
 path was deleted and the local model server IS the vision server. The new
@@ -126,7 +126,7 @@ def _run(coro):
 
 class TestWSBoundaryAttachDefault:
     def test_absent_with_projector_loads_with_attachment(self, monkeypatch):
-        """specs/vision-single-server: the local server IS the vision server,
+        """docs/specs/vision-single-server: the local server IS the vision server,
         so an unspecified load must attach the projector — the default."""
         gateway, mgr = _gateway_and_mgr(monkeypatch)
 

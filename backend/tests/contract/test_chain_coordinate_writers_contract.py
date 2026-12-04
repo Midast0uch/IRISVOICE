@@ -1,6 +1,6 @@
 """Contract CT-K1: every Immortus chain writer stores a REAL coordinate or NULL.
 
-Spec: specs/research-memory-chain-browser REQ-4 AC4.1 / task K1.
+Spec: docs/specs/research-memory-chain-browser REQ-4 AC4.1 / task K1.
   A chain row's coords_from / coords_to are ``format_coords`` output or None -
   never ``rest:...`` / ``thread:...`` pseudo values, a Python list, an empty
   string, or ``0.00,0.00,0.00,0.00`` standing in for "unknown".

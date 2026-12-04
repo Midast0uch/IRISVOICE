@@ -1354,7 +1354,7 @@ class EpisodicStore:
         _since_t, _until_t = _ts_text(since), _ts_text(until)
         _bounded = bool(_since_t or _until_t or tool_name)
 
-        # REACH (specs/memory-recall-reach REQ-1): the rows scored are the 1,000
+        # REACH (docs/specs/memory-recall-reach REQ-1): the rows scored are the 1,000
         # nearest by fingerprint across EVERY row the filter allows, plus the newest
         # 50 the old path saw. Before, only the newest 200 were scored (research
         # recall: 200 of 1,777 summaries). None = the index is warming or failed:

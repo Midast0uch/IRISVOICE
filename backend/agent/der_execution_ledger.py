@@ -7,7 +7,7 @@ failures, and tracks the resumable task lifecycle — deliberately SEPARATE from
 - ``memory.TaskRecord`` (terminal task HISTORY; this module owns LIVE lifecycle),
 - the ``der_commits`` table (verified-count learning ledger; linked, not copied).
 
-Design decisions honored (specs/long-horizon-der-execution/design.md):
+Design decisions honored (docs/specs/long-horizon-der-execution/design.md):
 - D1  ledger over physics veto — completion/retry come from here, not u/xi
 - D2  stable action identity — ``action_key`` is a deterministic normalized
       digest, never Python's process-randomized ``hash()``

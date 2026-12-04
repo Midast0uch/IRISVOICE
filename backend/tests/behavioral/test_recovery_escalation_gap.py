@@ -5,7 +5,7 @@ This is the post-spec form of the old gap test. The old version pinned
 `der-loop-integrity-display` REQ-10 (emit TASK_BLOCKED + ask_user after the
 graft budget is exhausted). That spec was deleted — its folder no longer
 exists and `phase-6-der-integrity` (the successor) has no REQ-10. The
-long-horizon spec (specs/long-horizon-der-execution) supersedes it:
+long-horizon spec (docs/specs/long-horizon-der-execution) supersedes it:
 
 - REQ-4 (D4): classify failures BEFORE split. Provider/transport/envelope
   failures (transient, unavailable, invalid args, empty, permanent) are

@@ -1,7 +1,7 @@
 """Behavioral tests — T15 (REQ-6): click, voice, and free-text answers all
 resolve through the SAME answer funnel (first-wins + parked-source resume).
 
-specs/task-card-v2-liquid-ink. Drives the REAL `AskUserTool`:
+docs/specs/task-card-v2-liquid-ink. Drives the REAL `AskUserTool`:
 
   - click/option-select  -> the gateway's `question_response` branch calls
                             `tool.resolve_answer(question_id, answer)`

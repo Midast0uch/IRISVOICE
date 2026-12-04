@@ -1,6 +1,6 @@
 """Contract: the isolation headers the browser surface serves.
 
-specs/in-app-browser-surface REQ-2 AC2, REQ-3 AC1/AC4/AC5.
+docs/specs/in-app-browser-surface REQ-2 AC2, REQ-3 AC1/AC4/AC5.
 
 WHY THIS FILE EXISTS. The first implementation shipped a CSP containing
 ``frame-ancestors 'none'``, ``base-uri 'none'`` and ``script-src 'none'``. Each

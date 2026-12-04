@@ -129,7 +129,7 @@ answers (`turn.start.client_ref` = the user message id the composer sent).
 The moves were pure: the moved JSX is line-for-line identical to the old code (compared
 whitespace-insensitively). Guards that pinned code to `chat-view.tsx` read the shell plus its
 timeline files as one source since the split (owner-approved 2026-10-06; assertions
-unchanged): `__tests__/components/chat-view-surface.contract.test.ts`,
+unchanged): `tests/frontend/components/chat-view-surface.contract.test.ts`,
 `backend/tests/contract/test_one_task_card_render_site.py`. New files in `components/chat/`
 are triaged in the CT-10 guard (`cardChassis.coverage.test.tsx`, `NON_CARD_ALLOWLIST`).
 
@@ -152,12 +152,12 @@ are triaged in the CT-10 guard (`cardChassis.coverage.test.tsx`, `NON_CARD_ALLOW
   density (8 threads × 200 parts), parts after end, bus routing per event family, other
   conversations never leak in, generated TS current, both producers wired (the wiring guards
   failed on the old code).
-- `__tests__/turns/turnStore.test.ts` (13): replays of emitter-produced fixtures + the filing
+- `tests/frontend/turns/turnStore.test.ts` (13): replays of emitter-produced fixtures + the filing
   rules.
-- `__tests__/turns/turnView.replay.test.tsx` (12): each fixture replayed and rendered in
+- `tests/frontend/turns/turnView.replay.test.tsx` (12): each fixture replayed and rendered in
   **personal and developer** mode — error visible with Retry, recovered error, cancelled,
   reasoning only while running; timeline placement.
-- Fixtures: `__tests__/fixtures/turns/*.json` from `scripts/gen_turn_replay_fixtures.py`
+- Fixtures: `tests/frontend/fixtures/turns/*.json` from `scripts/gen_turn_replay_fixtures.py`
   (scripted through the real emitter; replace with `IRIS_TURN_RECORD_DIR` recordings).
 
 ## 6. How the approved design maps onto this (Phase 4 and reply-surface B–D)
@@ -205,7 +205,7 @@ its output by default. All of it stops under `prefers-reduced-motion`. The CSS l
 
 Parity: the GUI matrix and the ANSI export (`renderBlueprintCellMatrixCLI`, kept for terminal
 export and logs) render from the same `taskCardToMatrixProps`; a test asserts the same rows,
-order and verbs. Guards: `__tests__/matrix/liveMatrix.test.tsx` (15; the TaskCardEntry guard
+order and verbs. Guards: `tests/frontend/matrix/liveMatrix.test.tsx` (15; the TaskCardEntry guard
 fails on the old `<pre>`).
 
 The rest of the approved design landed the same day: the spine (§9), the composer, the
@@ -219,7 +219,7 @@ in-turn interactions (§10), the header (§11), strands and diffs on the backend
   first and only sends the legacy frame when no turn is open (counted in `_UNROUTED`, logged);
   `lib/turns/legacyBridge.ts` replays each turn part and turn end as the message the views read,
   so cards, matrix, asks, notices, the reply bubble and its TTS highlight all still work
-  (`__tests__/turns/*` 35 tests; `backend/tests/contract/test_turn_protocol_contract.py` 32).
+  (`tests/frontend/turns/*` 35 tests; `backend/tests/contract/test_turn_protocol_contract.py` 32).
   STILL LEGACY (allowed fallback — a frame sent with no turn open): web research summary,
   `/run` quick replies inside a live turn, `dev_cli` capability block, `dev_abort`, terminal
   error, the voice user echo. `/run`'s quick replies are the one seam: the turn ends `ok` with
@@ -279,12 +279,12 @@ none). Hover or focus shows a card: `ref` = the ref addresses (each a link when 
 task card scrolls to `[data-card-id]`, artifact opens the lens, strand calls `onOpenStrand`),
 `author` = "From <author>", `helper` = "Reported back from <strand>" (`data-knot-from`), plus the
 turn's first words and time. Click = `onChipClick` (the chips' scroll + highlight). Tab reaches
-knots, Enter jumps, Esc closes. Guard: `__tests__/fixes/knotHover.test.tsx`.
+knots, Enter jumps, Esc closes. Guard: `tests/frontend/fixes/knotHover.test.tsx`.
 
 **One thinking line (2026-10-06).** The turn's reasoning shows once: developer = the matrix THK line
 (card action only when the turn has no reasoning); personal = `thinking · <sentence>` under the running
 step of the card. `TurnParts` skips its own line when the turn has a card (`hasCard`); a turn without a
-card keeps it. Guard: `__tests__/fixes/thinkingPlacement.test.tsx`.
+card keeps it. Guard: `tests/frontend/fixes/thinkingPlacement.test.tsx`.
 
 **Chips on the spine.** The conversation chips (`ConversationChips`, composer footer) moved to
 the gutter, the left 30 px of the timeline: hover (or keyboard focus) lists the turns, the
@@ -293,8 +293,8 @@ turns in view are highlighted, a knot shows "from outside", click calls `handleC
 `conversationChips`, `handleChipClick` or `messagesContainerRef`. `ConversationChips.tsx` is
 no longer rendered (kept in the CT-10 allowlist).
 
-Guards: `__tests__/spine/spineModel.test.ts` (detour math, knot rules, chips in view, scrub),
-`__tests__/spine/spineGutter.test.tsx` (hover list, click, drag, canvas frame, reduced motion,
+Guards: `tests/frontend/spine/spineModel.test.ts` (detour math, knot rules, chips in view, scrub),
+`tests/frontend/spine/spineGutter.test.tsx` (hover list, click, drag, canvas frame, reduced motion,
 structure: no chips in the composer, no second Xur in the matrix).
 
 ## 9a. The composer (built 2026-10-06)
@@ -330,11 +330,11 @@ Both modes: a tray (`RefTray`: the `to @iris` chip, the picked `#` chips, a hint
   `backend/tests/contract/test_stop_turn_contract.py`.
 - **No mic button.** Voice stays wake-word.
 
-Guards: `__tests__/composer/composer.test.tsx` (both modes, whole `ChatWing`), `__tests__/refs/composerSigns.test.tsx` (`@` / `#` lists, chips, payload, stays-text rules).
+Guards: `tests/frontend/composer/composer.test.tsx` (both modes, whole `ChatWing`), `tests/frontend/refs/composerSigns.test.tsx` (`@` / `#` lists, chips, payload, stays-text rules).
 
 ## 10. In-turn interactions: ±, the lens, asks (built 2026-10-06)
 
-Look: `iris-strands.html` (`.dfx`, `.lens`, diff review, `.receipt`). Tests: `__tests__/turnui/*`
+Look: `iris-strands.html` (`.dfx`, `.lens`, diff review, `.receipt`). Tests: `tests/frontend/turnui/*`
 (driven through the real `Timeline` from turn parts and card data shaped like the backend's).
 
 | Piece | Where | Notes |
@@ -376,7 +376,7 @@ the requirement); decide which side moves.
   with `clipPath: inset(-14px 0 0 0)` (was `overflow:hidden`, which cut the aperture), as in
   the dashboard wing.
 
-Guards: `__tests__/header/*` (orbit from a mocked `fetchThreads`, never `fetchConversations`;
+Guards: `tests/frontend/header/*` (orbit from a mocked `fetchThreads`, never `fetchConversations`;
 filter; pinned on lower loops; rename; create strand with tags; switch; every old control in
 `◉`; aperture → spotlight handler; no render loop with no active conversation).
 

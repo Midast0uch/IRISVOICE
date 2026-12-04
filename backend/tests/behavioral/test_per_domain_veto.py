@@ -1,7 +1,7 @@
 """Behavioral: a proposal that passes POOLED but fails in one domain with
 >=2 held-out sessions is REJECTED (REQ-3 AC1/AC2).
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-3.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-3.
 
 Drives the REAL `OuterTuner.run_once()` end to end — not a hand-built
 per-domain helper — because REQ-3's whole point is that `run_once` must

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-REAL-BACKEND e2e harness for specs/model-selection-authority (T7/T8).
+REAL-BACKEND e2e harness for docs/specs/model-selection-authority (T7/T8).
 
 Run:  python scripts/validate_model_selection_e2e_real.py
 Exits non-zero if any assertion fails.

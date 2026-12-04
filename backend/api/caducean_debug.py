@@ -580,7 +580,7 @@ async def caducean_debug() -> dict[str, Any]:
     """Live Caducean state for manual verification. Read-only.
 
     Poll this while driving the app by hand to confirm the flag-off components
-    actually engage when enabled. See `docs/CADUCEAN_LIVE_TEST_PLAN.md`.
+    actually engage when enabled. See `docs/architecture/CADUCEAN_LIVE_TEST_PLAN.md`.
     """
     return {
         "flags": _flags(),

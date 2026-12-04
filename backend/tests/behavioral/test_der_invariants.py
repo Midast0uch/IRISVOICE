@@ -1,6 +1,6 @@
 """Phase 3 tests — Invariant Suite (G1-G5 enforcement + System Invariant).
 
-Validates D3.1-D3.3 of docs/DER_COUPLED_ACTION_CYCLE_SPEC.md:
+Validates D3.1-D3.3 of docs/architecture/DER_COUPLED_ACTION_CYCLE_SPEC.md:
   G1 : stub/placeholder result -> FAILED (never silently VERIFIED)
   G2 : honest feedback (no false success edge on veto/failure)
   G3 : termination bounded (split refused when work_units exhausted / MAX_DEPTH)

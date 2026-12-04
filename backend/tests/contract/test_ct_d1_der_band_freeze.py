@@ -1,6 +1,6 @@
 """CT-D1: DER band freeze.
 
-Spec: specs/phase-6-der-integrity/design.md Testing Strategy > Contract table,
+Spec: docs/specs/phase-6-der-integrity/design.md Testing Strategy > Contract table,
 row CT-D1. "0.8/0.3 and the three label strings unchanged — this phase
 consumes labels, never changes how they are produced."
 

@@ -1,6 +1,6 @@
 """Wave 0 baseline (T0c) — capture/proxy served HTML AS IS.
 
-specs/vision-browser-stage REQ-10 (T7) adds a transform-scale pass so wide
+docs/specs/vision-browser-stage REQ-10 (T7) adds a transform-scale pass so wide
 fixed-layout pages SHRINK to the frame width instead of being clipped by the
 existing `overflow-x: hidden` cap. This file pins today's bytes so the delta
 is provable:

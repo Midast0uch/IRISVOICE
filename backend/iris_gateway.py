@@ -274,11 +274,11 @@ class IRISGateway:
         # Tier-3 vision provider — the borrow-only HTTP client. Tier 1/2
         # (a vision-capable brain/tool provider) are checked first in
         # `_resolve_vision_availability`; this is the shared multimodal
-        # server when borrowed, else unavailable (specs/vision-single-server).
+        # server when borrowed, else unavailable (docs/specs/vision-single-server).
         self._vision_provider = LFMVLProvider()
         self._logger.info(
             "[IRISGateway] Vision provider initialized (borrow-only; no "
-            "standalone vision server is spawned — specs/vision-single-server)"
+            "standalone vision server is spawned — docs/specs/vision-single-server)"
         )
 
         # Initialize model cache for lazy loading (5 minute TTL)
@@ -439,7 +439,7 @@ class IRISGateway:
         # The browser_pool's own idle watchdog reclaims memory when unused, so
         # no boot-time warm-up is needed or wanted.
 
-        # VISION PREWARM REMOVED (specs/vision-single-server, 2026-09-18):
+        # VISION PREWARM REMOVED (docs/specs/vision-single-server, 2026-09-18):
         # there is no owned vision server to warm. Tier 3 borrows the shared
         # multimodal server on demand; borrow discovery runs in milliseconds,
         # so pre-warming pays nothing and the 18181 spawn path is deleted.
@@ -876,7 +876,7 @@ class IRISGateway:
                 )
 
             elif msg_type == "get_vision_status":
-                # REQ-5 (specs/vision-browser-stage): seed the lifecycle chip
+                # REQ-5 (docs/specs/vision-browser-stage): seed the lifecycle chip
                 # on frontend mount/refresh — transitions alone miss a page
                 # reload, so the chip would stay hidden until the NEXT
                 # transition. Truthful snapshot: warm when the endpoint
@@ -2501,7 +2501,7 @@ class IRISGateway:
         # later via _CallbackChain (its own design anticipates a gateway
         # callback already being here), so registration order is safe.
         voice_handler.set_state_callback(self._on_voice_state)
-        # Wave 1 (specs/phonon2-d1-model-swap REQ-1 AC1.1): interim STT
+        # Wave 1 (docs/specs/phonon2-d1-model-swap REQ-1 AC1.1): interim STT
         # hypotheses stream to the UI while the user speaks. The handler
         # calls this from the Phonon-2 reader thread ~2x/s; the broadcast
         # hops to the main loop, best-effort only.
@@ -3666,7 +3666,7 @@ class IRISGateway:
                     # already spoke its sentences is NOT repeated in full.
                     #
                     # Stage B (2026-10-05): the decision engine no longer gates
-                    # this backstop (it was specs/tool-decision-engine REQ-12
+                    # this backstop (it was docs/specs/tool-decision-engine REQ-12
                     # AC12.4). It asked the Oracle "speak"/"silent" on a constant
                     # frame, a different question from the one the `narration`
                     # calibration rows measure, scored inline on a reply thread.
@@ -9280,7 +9280,7 @@ class IRISGateway:
                 "load_progress_percent": None,
                 "error_message": None
                 if available
-                else "No shared multimodal vision server available — load a projector-backed model on the local server or configure a multimodal provider (specs/vision-single-server).",
+                else "No shared multimodal vision server available — load a projector-backed model on the local server or configure a multimodal provider (docs/specs/vision-single-server).",
                 "model_name": "lfm2.5-vl-3b",
                 "quantization_enabled": False,
                 "is_available": available,
@@ -9847,7 +9847,7 @@ class IRISGateway:
         model_path = payload.get("model_path", "")
         profile = payload.get("profile", "balanced")
         custom_params = payload.get("custom_params", {})
-        # specs/vision-single-server (2026-09-18): the standalone vision server
+        # docs/specs/vision-single-server (2026-09-18): the standalone vision server
         # is gone — the local model server IS the vision server. Loading a
         # model that has a projector therefore means loading it WITH the
         # projector by default ("vision and text together"). Opting out needs
@@ -10235,7 +10235,7 @@ class IRISGateway:
                 await self._handle_get_available_models(session_id, client_id, {})
                 import time as _time
 
-                # REQ-7 (specs/local-model-lifecycle-sync): observable terminal
+                # REQ-7 (docs/specs/local-model-lifecycle-sync): observable terminal
                 # log so a replay harness can count loads and confirm convergence.
                 self._logger.info(
                     "[LocalModel] loaded session=%s model=%s loaded=True",
@@ -10322,7 +10322,7 @@ class IRISGateway:
             )
             await mgr.unload_model()
 
-            # REQ-7 (specs/local-model-lifecycle-sync): observable terminal log
+            # REQ-7 (docs/specs/local-model-lifecycle-sync): observable terminal log
             # so a replay harness can count unloads and confirm convergence.
             self._logger.info(
                 "[LocalModel] unloaded session=%s loaded=False", session_id
@@ -10368,7 +10368,7 @@ class IRISGateway:
                         f"[iris_local] Removed local provider(s) {_local_ids} "
                         f"from registry (session {session_id})"
                     )
-                    # REQ-4 (specs/model-selection-authority): a binding held on
+                    # REQ-4 (docs/specs/model-selection-authority): a binding held on
                     # an unloaded local model must fall back LOUDLY to the last
                     # API provider — never a dead binding, never a silent
                     # rebind. The role table is process-wide, so rebinding here
@@ -10443,7 +10443,7 @@ class IRISGateway:
             # provider immediately instead of at the next system_status tick.
             await self._broadcast_inference_snapshot(session_id)
 
-            # REQ-4 (specs/model-selection-authority): a local model that was
+            # REQ-4 (docs/specs/model-selection-authority): a local model that was
             # serving a role unloaded mid-session — surface the loud fallback
             # to the USER, not just the log. The frontend renders this as a
             # visible flag + message (silent fallback is forbidden).
@@ -10473,7 +10473,7 @@ class IRISGateway:
                     "payload": {"loaded": False, "model_path": None, "profile": None},
                 },
             )
-            # REQ-3 (specs/local-model-lifecycle-sync): broadcast the unload
+            # REQ-3 (docs/specs/local-model-lifecycle-sync): broadcast the unload
             # status to the WHOLE session, not just the initiator. The load
             # path already broadcasts (iris_gateway.py:9042-9045); without the
             # symmetric broadcast here, a Tauri/browser socket that did NOT
@@ -11625,7 +11625,7 @@ class IRISGateway:
                 self._vision_loop = None
 
     async def _handle_get_vision_status(self, session_id: str, client_id: str) -> None:
-        """REQ-5 AC3 (specs/vision-browser-stage): truthful lifecycle snapshot
+        """REQ-5 AC3 (docs/specs/vision-browser-stage): truthful lifecycle snapshot
         for chip seeding on mount/refresh. warm = endpoint answers; cold =
         nothing listening. Best-effort, never raises."""
         state = "cold"
@@ -11663,7 +11663,7 @@ class IRISGateway:
             pass
 
     def _on_vision_lifecycle(self, state: str = "", reason: str = "", trigger: str = "") -> None:
-        """REQ-5 (specs/vision-browser-stage): provider lifecycle transition
+        """REQ-5 (docs/specs/vision-browser-stage): provider lifecycle transition
         (cold|spawning|warm|error) -> vision_status broadcast. Called on
         provider threads; hops to the event loop. Never raises."""
         loop = getattr(self, "_vision_loop", None)
@@ -11703,7 +11703,7 @@ class IRISGateway:
     ) -> None:
         """Resolve the shared multimodal server for this UI's vision toggle.
 
-        specs/vision-single-server: this handler NEVER spawns or kills a
+        docs/specs/vision-single-server: this handler NEVER spawns or kills a
         process. "Enabled" means: a borrowable multimodal endpoint exists;
         status reflects that resolution. "Disabled" clears the local reuse
         selection (the shared server belongs to its owner and keeps running).

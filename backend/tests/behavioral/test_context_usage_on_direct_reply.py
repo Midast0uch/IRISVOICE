@@ -1,4 +1,4 @@
-"""Behavioral test (specs/phase-5-switcher, REQ-6 AC1) — 'Fails today' per
+"""Behavioral test (docs/specs/phase-5-switcher, REQ-6 AC1) — 'Fails today' per
 design.md's original framing, describing the gap BEFORE the Wave 9 fix
 (`self._emit_context_usage()` calls in `process_text_message`, agent_kernel.py
 ~:4433 direct / ~:6160 DER) landed. Recorded here as a standing behavioral

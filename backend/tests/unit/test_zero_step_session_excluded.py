@@ -1,6 +1,6 @@
 """Unit test: a zero-step held-out session is NEUTRAL, not 1.0 (REQ-2 AC6, D-1).
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-2 AC6.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-2 AC6.
 
 D-1: counting a fresh (zero-executed-step) session as 1.0 is exactly the
 dead-branch behaviour this phase repairs (`vf_sum += 1.0 if vc == 0 else 1.0`

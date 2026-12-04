@@ -1,4 +1,4 @@
-"""REQ-4 (specs/oracle-native-decision-surface): the decision type is DECLARED.
+"""REQ-4 (docs/specs/oracle-native-decision-surface): the decision type is DECLARED.
 
 d1's two answer shapes have different readouts, so the type is a property of the
 DECISION POINT, never inferred. The `len(options) == 2` heuristic is deleted

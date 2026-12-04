@@ -109,7 +109,7 @@ def test_resident_worker_detection_with_fakes(monkeypatch):
 
     fake_iter = [
         _FakeProc(111, ["python", "-m", "backend.crawler.crawl_worker", "--serve", "900"]),
-        _FakeProc(222, ["python", "start-backend.py"]),
+        _FakeProc(222, ["python", "scripts/start-backend.py"]),
         _FakeProc(333, ["python", "-m", "backend.crawler.crawl_worker", "params.json"]),
     ]
 

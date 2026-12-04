@@ -4,7 +4,7 @@ badge path AS IT IS TODAY, before T10 touches it.
 Reported symptom: the badge reads UNLOADED after a page reload even when a
 local model is demonstrably resident (GPU memory up, server answering). This
 file pins the BACKEND half only (a separate agent owns the frontend half —
-__tests__/components/model-status-badge.test.tsx).
+tests/frontend/components/model-status-badge.test.tsx).
 
 Findings this file pins, one test class per finding:
 

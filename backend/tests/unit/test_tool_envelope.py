@@ -1,4 +1,4 @@
-"""Unit tests: tool_envelope pure functions (specs/tool-result-envelope T4/T9).
+"""Unit tests: tool_envelope pure functions (docs/specs/tool-result-envelope T4/T9).
 
 Zero I/O, zero encodes, zero LLM — the gate's O(n) arithmetic is pinned here.
 Covers: wrapper labels per tool family (AC3.1/KD-9), the 5-shape stuck

@@ -6,7 +6,7 @@ CHEATING (fewer VERIFIED steps, or more tokens per verified step) is
 REJECTED. This is the anti-hack gate — the system must not improve its
 own metric at the cost of honesty or efficiency.
 
-Spec: specs/der-loop-integrity-display/requirements.md REQ-2.
+Spec: docs/specs/der-loop-integrity-display/requirements.md REQ-2.
 """
 
 from __future__ import annotations

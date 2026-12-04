@@ -3,7 +3,7 @@
 Status: PLAN, 2026-11-11. Nothing is moved yet. Owner: Midas.
 Audience: any agent that continues this work. Read this file top to bottom once;
 after that the STATUS TABLE (section 9) tells you where to resume.
-Sibling: `specs/clm-memory/` (CLM builds in the modules this plan creates).
+Sibling: `docs/architecture/CLM.md` (CLM builds in the modules this plan creates).
 
 DONE = `backend/agent/agent_kernel.py` is a facade under 2,300 lines (RES-14); every domain
 lives in one module of `backend/agent/kernel/`; guards G1-G4 are green on every
@@ -500,7 +500,7 @@ der_run_node -> der_physics 8; narration -> tokens 8.
 
 ## 11. How this joins the CLM spec
 
-- M3 (context) is the gate G-KERNEL of `specs/clm-memory/tasks.md`. Stage A + M1-M3
+- M3 (context) is the gate G-KERNEL of `docs/architecture/CLM.md`. Stage A + M1-M3
   is the shortest path that lets CLM start in a small file.
 - CLM adds its logic in `backend/agent/context_view.py` and `context_gauge.py`
   (not in `kernel/`): the kernel holds call sites only. CLM-4 deletes

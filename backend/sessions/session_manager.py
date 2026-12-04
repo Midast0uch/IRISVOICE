@@ -96,7 +96,7 @@ class SessionManager:
         # Recency pointer: the most recently active session. Used by the wake-word
         # handler to bind "Hey Iris" to the user's current conversation thread even
         # at startup (before any manual trigger). Updated on create / associate /
-        # activity. See specs/der-streaming-wakeword-session (REQ-1, REQ-2).
+        # activity. See docs/specs/der-streaming-wakeword-session (REQ-1, REQ-2).
         self.last_active_session_id: Optional[str] = None
         self._cleanup_task: Optional[asyncio.Task] = None
         self._shutdown: bool = False

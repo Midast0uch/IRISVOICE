@@ -1,4 +1,4 @@
-"""In-app browser surface endpoints (specs/in-app-browser-surface).
+"""In-app browser surface endpoints (docs/specs/in-app-browser-surface).
 
 Two content paths, one sandboxed HTTP serving mechanism (T2 decision):
 
@@ -193,7 +193,7 @@ async def capture_replay(job_id: str, page_number: int, request: Request):
     from backend.proxy.view_agent import inject_view_agent, inject_view_scaler
 
     html = inject_view_agent(html, nonce=nonce)
-    # REQ-10 (specs/vision-browser-stage T7): fit-to-width scaler — wide
+    # REQ-10 (docs/specs/vision-browser-stage T7): fit-to-width scaler — wide
     # fixed-layout pages SCALE to the frame instead of being clipped by the
     # fit style's overflow cap. Same nonce, same idempotency rules.
     html = inject_view_scaler(html, nonce=nonce)
@@ -335,7 +335,7 @@ async def fetch_proxy(
     from backend.proxy.view_agent import inject_view_agent, inject_view_scaler
 
     anchored = inject_view_agent(anchored, nonce=nonce)
-    # REQ-10 (specs/vision-browser-stage T7): fit-to-width scaler, same rules.
+    # REQ-10 (docs/specs/vision-browser-stage T7): fit-to-width scaler, same rules.
     anchored = inject_view_scaler(anchored, nonce=nonce)
     return HTMLResponse(
         content=anchored,

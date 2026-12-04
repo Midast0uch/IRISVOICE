@@ -1,6 +1,6 @@
 """CT-D5: GuardResult shape.
 
-Spec: specs/phase-6-der-integrity/design.md Testing Strategy > Contract table,
+Spec: docs/specs/phase-6-der-integrity/design.md Testing Strategy > Contract table,
 row CT-D5. "`live` and `passed` are distinct fields; `live=False` can never
 imply `passed=True`."
 

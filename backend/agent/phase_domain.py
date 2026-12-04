@@ -1,6 +1,6 @@
 """Phase domain — one spawnable instance of the Caducean concurrency model.
 
-Design: docs/architecture/PHASE_DOMAINS.md. Model: docs/CADUCEAN_CONCURRENCY_MODEL.md.
+Design: docs/architecture/PHASE_DOMAINS.md. Model: docs/architecture/CADUCEAN_CONCURRENCY_MODEL.md.
 
 A ``PhaseDomain`` is a "black box" any use case instantiates to let MANY
 operations run at the same time without clashing and without a race: every

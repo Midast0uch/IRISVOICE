@@ -1,4 +1,4 @@
-"""BT-4..BT-5 (specs/tool-result-envelope Wave 5 gate TG-5).
+"""BT-4..BT-5 (docs/specs/tool-result-envelope Wave 5 gate TG-5).
 
 Behavioral: drive the REAL finalize path with a kernel whose heavy
 collaborators are stubbed, replaying the conv-102 trajectory (one wiki seed
@@ -25,7 +25,7 @@ from backend.agent.tool_envelope import evaluate_streak
 
 @pytest.fixture(autouse=True)
 def _no_real_decision_engine(monkeypatch):
-    """B8 (specs/phonon2-d1-model-swap REQ-13 AC13.1): this test must NEVER
+    """B8 (docs/specs/phonon2-d1-model-swap REQ-13 AC13.1): this test must NEVER
     load the real decision backend. Since the shadow scoring moved to the
     lane, the real model loading on a lane thread hit the pytest
     INTERNALERROR ("Bad file descriptor") in 15-25% of runs (hit repeatedly

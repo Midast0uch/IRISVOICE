@@ -160,7 +160,7 @@ function ensureThreadMirror() {
   window.addEventListener("iris:new_conversation", () => _emitActiveConvId(undefined))
 }
 
-// ── Shared WebSocket connection (REQ-4 AC4, specs/local-model-lifecycle-sync) ──
+// ── Shared WebSocket connection (REQ-4 AC4, docs/specs/local-model-lifecycle-sync) ──
 // Multiple useIRISWebSocket instances (NavigationContext, orbit-node,
 // useInferenceState) each opened their OWN WebSocket as client="iris", and the
 // backend keeps only the LAST-connected socket (ws_manager.py replaces the
@@ -571,7 +571,7 @@ export function useIRISWebSocket(
       clearTimeout(reconnectTimeoutRef.current)
       reconnectTimeoutRef.current = null
     }
-    // REQ-4 AC4 (specs/local-model-lifecycle-sync): decrement the shared-socket
+    // REQ-4 AC4 (docs/specs/local-model-lifecycle-sync): decrement the shared-socket
     // refcount. Only tear down the connection when the LAST consumer unmounts —
     // a single instance unmounting must not close the socket the others use.
     _sharedRefcount = Math.max(0, _sharedRefcount - 1)
@@ -638,7 +638,7 @@ export function useIRISWebSocket(
 
 // ─── connect ─────────────────────────────────────────────────────────────
   const connect = useCallback(async () => {
-    // REQ-4 AC4 (specs/local-model-lifecycle-sync): reuse the SHARED socket if
+    // REQ-4 AC4 (docs/specs/local-model-lifecycle-sync): reuse the SHARED socket if
     // it is already open — do NOT open a second socket for this instance. That
     // churn (each instance opening client="iris", the backend keeping only the
     // last) evicted sockets mid-turn and dropped frames. Elect this instance as
@@ -1423,7 +1423,7 @@ export function useIRISWebSocket(
         if (process.env.NODE_ENV !== 'production') {
           console.log("[IRIS WebSocket] Vision status:", payload)
         }
-        // REQ-5 (specs/vision-browser-stage): forward for surface consumers
+        // REQ-5 (docs/specs/vision-browser-stage): forward for surface consumers
         // (VisionLifecycleChip) that live outside this hook's React tree.
         // Covers BOTH lifecycle transitions AND the get_vision_status seed.
         if (typeof window !== 'undefined') {
@@ -1629,7 +1629,7 @@ export function useIRISWebSocket(
         } else {
           status = 'unloaded'
         }
-        // REQ-5 (specs/local-model-lifecycle-sync): sync the resident model
+        // REQ-5 (docs/specs/local-model-lifecycle-sync): sync the resident model
         // PATH alongside the status so the dashboard's Local Model card shows
         // the loaded GGUF, not just a LOADED badge. `model_path` is present on
         // load success and the get_local_model_status pull (mgr.get_status());

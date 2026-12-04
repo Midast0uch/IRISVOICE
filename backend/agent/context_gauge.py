@@ -1,4 +1,4 @@
-"""The one token gauge (CLM-4, specs/clm-memory).
+"""The one token gauge (CLM-4, docs/specs/clm-memory).
 
 Plain picture: a ruler that is a little wrong, plus a habit of checking it
 against the server's own count after every call. The ruler is the router's

@@ -314,7 +314,7 @@
 > stale `cerebras` key and every planning call 401'd. Same bug class the 2026-08-16 comment
 > at `main.py:687` describes; the stamp fix reintroduced a weaker form of it.
 
-> **2026-10-09 (specs/oracle-native-decision-surface, Waves 0-6 ALL COMMITTED): the
+> **2026-10-09 (docs/architecture/oracle.md, Waves 0-6 ALL COMMITTED): the
 > d1 surface is rebuilt. In one line: d1 now answers in its OWN named readout,
 > the identity keys on readout+criteria, the state is structured (images
 > declared), the sampled rung exists, an outcome-join labels rows, per-job
@@ -322,7 +322,7 @@
 > §0/§19 (the 2026-10-05/01 state) or REQ-20's retired one-question letter, this
 > note wins. Commits: W0 `c1ce03b9`, W1 `c4b49fee`, W2 `e02fec98`, W3 `c375e15f`,
 > W4 `89956385`, W5 `ab3f0735`, W6 `4df192c6`; the measured record is
-> `specs/oracle-native-decision-surface/VERIFY.md`; pins: `pin_208c91542f5b`
+> `docs/architecture/oracle.md`; pins: `pin_208c91542f5b`
 > (W0), `pin_e3cf92296718` (W1), `pin_ad5318b0e63e` (W2),
 > `pin_b480f896b79f` (W3), `pin_8345e29e25b2` (W4), `pin_5df98dd6fb33` (W5),
 > `pin_88041e0e1fe6` (W6).
@@ -380,7 +380,7 @@
 > is restated: one run = one state, answering that state's questions, when the
 > transport can.
 >
-> **2026-10-08 (specs/phonon2-d1-model-swap, Waves 3-5): the resident backend is
+> **2026-10-08 (docs/architecture/model-routing.md, Waves 3-5): the resident backend is
 > d1-3B** (`d1-3b-ad-q4_k_m`, a JEV-style System One decision model) served
 > BORROW-ONLY by the shared llama-server :8082 — the same server vision uses.
 > `backend/agent/decision_backend_d1.py` implements decide() on the Decision
@@ -1339,7 +1339,7 @@ tensor 'output.weight' has invalid ggml type 143. should be in [0, 43)
 ```
 
 A standard quant (Q4_K_M, Q3_K_M, and so on) loads fine. See  
-`.install_prismml.bat` and the rebuild note in the graph for the ternary path.
+`scripts/build/.install_prismml.bat` and the rebuild note in the graph for the ternary path.
 
 ## 14. The parity reference — why a row that looks complete is not scoreable
 
@@ -1881,7 +1881,7 @@ LFM2-350M-Extract build (`llama-cpp-python`, `softmax_tau=0.5` sharpening, an
 the model is GLiNER2.5-Decide via ONNX, the sharpening is deleted, the pass mark  
 is 0.40 keyed by backend identity, there are fifteen consumers, and the head  
 cache has no meaning for an encoder. The history lives in  
-`specs/tool-decision-engine-improvements/` and in the commits, not here.
+`docs/architecture/tool-decision-engine-improvements.md` and in the commits, not here.
 
 ---
 

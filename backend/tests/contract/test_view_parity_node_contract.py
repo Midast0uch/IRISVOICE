@@ -1,4 +1,4 @@
-"""CT-1 for the DER node path and synthesis (specs/clm-memory T1.3): view parity.
+"""CT-1 for the DER node path and synthesis (docs/specs/clm-memory T1.3): view parity.
 
 Sibling of ``test_view_parity_contract.py`` (the direct path). While no edit has
 happened, the list the model receives through the view is the list the old

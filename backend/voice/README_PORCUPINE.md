@@ -41,7 +41,7 @@ pip install pvporcupine>=3.0.0
 Custom wake word models (`.ppn` files) should be placed in:
 
 ```
-IRISVOICE/models/wake_words/
+models/wake_words/
 ```
 
 The default custom wake word is:
@@ -133,7 +133,7 @@ detector.cleanup()
    - Download the `.ppn` model file
 
 5. **Deploy Model**:
-   - Place the `.ppn` file in `IRISVOICE/models/wake_words/`
+   - Place the `.ppn` file in `models/wake_words/`
    - Update configuration to use the new wake word
 
 ### Naming Convention
@@ -206,7 +206,7 @@ Continue listening
 **Problem**: Custom wake word model not found.
 
 **Solution**:
-1. Verify `.ppn` file is in `IRISVOICE/models/wake_words/`
+1. Verify `.ppn` file is in `models/wake_words/`
 2. Check file name matches the expected pattern
 3. Ensure file permissions allow reading
 

@@ -1,6 +1,6 @@
 """Phonon-2 live streaming STT client (CPU) — replaces the Parakeet seam.
 
-Spec: specs/phonon2-d1-model-swap (REQ-1, Wave 1). Owner decision 2026-10-08:
+Spec: docs/specs/phonon2-d1-model-swap (REQ-1, Wave 1). Owner decision 2026-10-08:
 Phonon-2 runs in its LIVE STREAMING mode (WS /v1/audio/stream; interim
 hypotheses ~0.35 s, ~2/s updates, final at ~0.7 s silence or a 30 s cap) —
 streaming is what replaces Parakeet inside the audio pipeline.
@@ -51,7 +51,7 @@ logger = logging.getLogger("phonon2_stream")
 # same convention as parakeet_sherpa.py:42.
 _PROJECT_DIR = Path(__file__).resolve().parents[2]
 
-# Retirement record (C2, specs/phonon2-d1-model-swap REQ-11): Parakeet was the
+# Retirement record (C2, docs/specs/phonon2-d1-model-swap REQ-11): Parakeet was the
 # STT engine until 2026-10-08. The greppable flag lives in voice_command.py;
 # this module is its replacement and shares the same seam.
 DEFAULT_PORT = int(os.environ.get("IRIS_PHONON2_PORT", "8766"))

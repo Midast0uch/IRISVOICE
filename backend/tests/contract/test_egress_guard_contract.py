@@ -1,6 +1,6 @@
 """Contract: SSRF egress guard (T4a).
 
-specs/in-app-browser-surface REQ-5 AC1-AC5.
+docs/specs/in-app-browser-surface REQ-5 AC1-AC5.
 
 THIS FILE DID NOT EXIST when the feature was reported complete. A PiN recorded
 "20 adversarial tests pass (tests/contract/test_egress_guard_contract.py).

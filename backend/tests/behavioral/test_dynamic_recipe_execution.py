@@ -1,6 +1,6 @@
 """Behavioral tests: recipe materialization + episodic graph reuse.
 
-REQ-7 (specs/tool-decision-engine-improvements), T9/T10.
+REQ-7 (docs/specs/tool-decision-engine-improvements), T9/T10.
 
   AC7.4  a VALIDATED recipe materializes into DER QueueItems in topological
          order, with dependency edges and {{step.output}} bindings intact.

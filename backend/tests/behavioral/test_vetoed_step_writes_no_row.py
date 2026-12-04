@@ -1,7 +1,7 @@
 """Behavioral: a vetoed action that never executed writes NO commit row
 (REQ-1 edge case / CT-D4).
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-1 edge cases:
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-1 edge cases:
 "Vetoed action, never executed -> no commit row. Honest, not a lie."
 design.md Testing Strategy > Contract table, row CT-D4.
 

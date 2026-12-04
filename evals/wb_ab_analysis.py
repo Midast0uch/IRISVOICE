@@ -17,7 +17,7 @@ result files]}. Sources, joined on conversation_id:
                                 "escalated", and the per-node close line
                                 "[workbench] conv=.. step=.. scripts=N exploring=M wait_s=X"
 
-The pass bar (specs/clm-memory/design.md "Round 4") reads these rows per cohort: medians
+The pass bar (docs/specs/clm-memory/design.md "Round 4") reads these rows per cohort: medians
 per task-run unless the row says total.
 """
 import argparse

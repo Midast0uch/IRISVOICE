@@ -117,7 +117,13 @@ def test_session_sets_an_httponly_cookie_and_never_leaks_the_token_in_the_body(c
     raw = r.headers.get("set-cookie", "")
     assert ba.COOKIE_NAME in raw
     assert "HttpOnly" in raw, "page script in the frame must not be able to read it"
-    assert "strict" in raw.lower()
+    # SameSite=None + Secure, not Strict. The packaged widget's page origin is
+    # http://tauri.localhost while the backend is http://localhost:8090. A
+    # Strict cookie is refused across that origin split, so the iframe never
+    # carried the token and every capture/proxy 404'd (fix 692b1058, 2026-12-02).
+    # SameSite=None requires Secure, which the handler also sets.
+    assert "samesite=none" in raw.lower()
+    assert "secure" in raw.lower()
 
 
 # ── Key separation ────────────────────────────────────────────────────────

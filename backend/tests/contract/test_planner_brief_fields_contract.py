@@ -1,5 +1,5 @@
 """Contract: the planner writes each step's BRIEF (inputs, outputs, check,
-approach, tools) in the SAME planner call (CLM-11 T7.13, specs/clm-memory/design.md
+approach, tools) in the SAME planner call (CLM-11 T7.13, docs/specs/clm-memory/design.md
 Round 3), asks for it only with IRIS_WORKBENCH=1, and the five fields reach the
 node's QueueItem. A step without them runs as before.
 

@@ -112,7 +112,7 @@ class DerPhysicsMixin:
         (scorer.expand, the mycelium coordinate-graph mechanism), NOT DER
         "COMPRESS" (a physics recommendation code, int 1), NOT DCP message
         pruning, and NOT mcm_compress (external build tooling). See the REQ-19
-        vocabulary table in specs/long-horizon-der-execution/design.md.
+        vocabulary table in docs/specs/long-horizon-der-execution/design.md.
 
         Bands (reconciles D2.3 with the split decision):
           |u| < U_SPLIT (0.5)   -> unresolved/oscillating -> split WIDE (3)

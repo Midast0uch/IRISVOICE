@@ -3,7 +3,7 @@
 REQ-3 (P6.2) added a per-domain gating breakdown (`domains_present` /
 `domain_gating`) to `_outer_loop()` (`backend/api/caducean_debug.py`). The
 endpoint is documented -- in its own module docstring -- as STRICTLY
-side-effect free, and `docs/CADUCEAN_LIVE_TEST_PLAN.md` tells testers they can
+side-effect free, and `docs/architecture/CADUCEAN_LIVE_TEST_PLAN.md` tells testers they can
 poll it as often as they like. `_domain_gating_report()` mirrors
 `OuterTuner.run_once()`'s per-domain iteration (`_domain_groups`,
 `_score_proposal`, `_evaluate_guards`, `_deciding_guard`) but must NEVER call

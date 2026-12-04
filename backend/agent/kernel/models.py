@@ -608,7 +608,7 @@ class ModelsMixin:
             # mean what it says.
             if getattr(self, "_swarm_enabled", False):
                 if reasoning_model or tool_execution_model or model_provider:
-                    # Swarm-defer seam (specs/model-selection-authority T4b):
+                    # Swarm-defer seam (docs/specs/model-selection-authority T4b):
                     # a switch arriving while swarm is active is RECORDED as a
                     # timestamped intent (in-memory on the router + visible in
                     # the snapshot + persisted by the gateway), never silently

@@ -1,5 +1,5 @@
 """Replay recorded node conversations through the REAL node loop + CLM view, offline
-(specs/clm-memory design.md "Standing harness": the TG-2 first step; CLAUDE.md
+(docs/specs/clm-memory design.md "Standing harness": the TG-2 first step; CLAUDE.md
 hidden-failures rule 2 - replay before you switch).
 
     python scripts/validate_view_replay.py logs/clm_dumps_w2_off [more dump dirs]

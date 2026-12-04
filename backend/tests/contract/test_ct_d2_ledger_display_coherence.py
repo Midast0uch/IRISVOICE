@@ -1,6 +1,6 @@
 ﻿"""CT-D2: ledger <-> display coherence.
 
-Spec: specs/phase-6-der-integrity/design.md Testing Strategy > Contract table,
+Spec: docs/specs/phase-6-der-integrity/design.md Testing Strategy > Contract table,
 row CT-D2. "The `verified_label` in the ledger matches the status shown to
 the user for the same step (Phase 2)."
 

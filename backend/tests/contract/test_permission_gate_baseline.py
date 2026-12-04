@@ -1,4 +1,4 @@
-"""PERMISSION MODE BINDING — specs/task-card-v2-liquid-ink.
+"""PERMISSION MODE BINDING — docs/specs/task-card-v2-liquid-ink.
 
 Pins the CORRECTED behavior after T20 (2026-08-19, session 240). The
 user-reported symptom "the permission gate has never once asked me" was

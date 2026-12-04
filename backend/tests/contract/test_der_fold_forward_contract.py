@@ -14,7 +14,7 @@ Pins the split-gate invariant at the REAL ``_der_finalize_step`` boundary
   - ``queue.mark_complete`` runs exactly once per step regardless of label
     (AC4) — there is no same-step retry
 
-Spec: specs/long-horizon-der-execution/requirements.md REQ-13.
+Spec: docs/specs/long-horizon-der-execution/requirements.md REQ-13.
 """
 from types import SimpleNamespace
 from unittest.mock import patch

@@ -1,4 +1,4 @@
-"""UT-2 (specs/vision-browser-stage REQ-10 / T7): inject_view_scaler.
+"""UT-2 (docs/specs/vision-browser-stage REQ-10 / T7): inject_view_scaler.
 
 Covers the acceptance edges from requirements.md REQ-10 and tasks.md T7:
 nonce-tagged output (AC3 — a bare script is CSP-dead), idempotent

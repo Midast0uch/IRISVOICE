@@ -1,7 +1,7 @@
 """Summarise logs/stackdump.log — where did the time go?
 
 The backend writes an in-process thread dump every N seconds when started with
-IRIS_STACK_DUMP_S=N (start-backend.py). This prints, per dump inside a time
+IRIS_STACK_DUMP_S=N (scripts/start-backend.py). This prints, per dump inside a time
 window, every thread that is inside IRIS code, innermost frames first — so a
 stall shows up as the same frames repeating across consecutive dumps.
 

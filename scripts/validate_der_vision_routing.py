@@ -2,7 +2,7 @@
 
 Sibling of scripts/validate_der_integrity.py, validate_der_telemetry.py and
 validate_der_tool_resolution.py. Replays the four vision-tier permutations
-from specs/unified-vision-routing/design.md's Testing Strategy through the
+from docs/specs/unified-vision-routing/design.md's Testing Strategy through the
 FULL stack on every run, so a future edit cannot silently collapse the
 hierarchy back to "always spawn the server".
 

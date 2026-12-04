@@ -1,6 +1,6 @@
 """Standing CDD harness — Phase 6: DER Integrity + Self-Tuning outer loop.
 
-Spec: specs/phase-6-der-integrity/design.md "Standing CDD harness" (9
+Spec: docs/specs/phase-6-der-integrity/design.md "Standing CDD harness" (9
 assertions) + tasks.md T5.3.
 
 This harness repairs a guard that APPEARS to work. Before this phase,

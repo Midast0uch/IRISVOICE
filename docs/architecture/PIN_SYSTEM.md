@@ -100,18 +100,22 @@ store.list_checkpoints_for_file(file_path, limit) -> [Pin]
 ### `Pin.to_markdown()`
 
 Every pin renders as a self-contained Markdown block. The recall decoder uses this
-when injecting pins into Phase A context:
+when injecting pins into Phase A context. The paths inside the block are the
+pin's own `_files` list, so they can name any file the pin was filed against:
 
 ```markdown
 ## OAuth PKCE notes
 _type: `decision`_
 _tags: `auth`, `oauth`_
-_files: `src/auth/pkce.py`_
+_files: `src/auth/pkce.py`
 
 # PKCE flow
 
 1. Client generates code verifier...
 ```
+
+(The `src/auth/pkce.py` above is an illustrative example, not a path in this
+repository. The app's own pin store lives in `backend/memory/pin_store.py`.)
 
 ---
 

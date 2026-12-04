@@ -1,7 +1,7 @@
 """The event alphabet of IRIS memory (docs/Design/EVENT_TAXONOMY.md, owner-approved 2026-09-30).
 
 Layer 1 - ALPHABET: closed lattices. NEVER widen them: node chains hash sequences
-written in this alphabet (specs/wormhole-aperture REQ-46 AC7), so a widened value
+written in this alphabet (docs/specs/wormhole-aperture REQ-46 AC7), so a widened value
 set silently invalidates every stored chain. Their sizes are pinned by
 backend/tests/unit/test_event_alphabet.py. Three lattices are REUSED from code
 that already owns them, never re-modelled here:
@@ -224,7 +224,7 @@ def quantize_state(sigma: Optional[str]) -> Optional[Tuple[int, int, int, int]]:
 
     x and y are step COUNTS, so they never enter raw (a raw count makes every step a new
     address). They enter as the STATE they imply: the topological charge
-    Q = (x - y) / (x + y + 1) (docs/CADUCEAN_TECHNICAL_OVERVIEW.md section 5), binned
+    Q = (x - y) / (x + y + 1) (docs/architecture/CADUCEAN_TECHNICAL_OVERVIEW.md section 5), binned
     in 5, and the work volume x + y on a log2 scale, capped. xi is binned to eighths of a
     turn, u to quarters on [-1, 1]. None when the coordinate is unknown or not finite
     (Wormhole REQ-1 edge case: written unhashed, logged, counted)."""

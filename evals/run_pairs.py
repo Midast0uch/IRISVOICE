@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Two coding tasks at the SAME time - the multi-session coupling gate.
 
-docs/CADUCEAN_LIVE_TEST_PLAN.md T4 + T8: coupling (IRIS_COUPLING_ENABLED) nudges each
+docs/architecture/CADUCEAN_LIVE_TEST_PLAN.md T4 + T8: coupling (IRIS_COUPLING_ENABLED) nudges each
 concurrent session's Caducean state; one session cannot couple, and the normal eval
 runs one task at a time. This runs the coding tasks in PAIRS (both concurrently), with
 the runner's own workdir, turn and hidden-test code (run_evals.py), so pass/reply_s are

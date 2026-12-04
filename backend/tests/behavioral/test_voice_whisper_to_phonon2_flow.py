@@ -1,7 +1,7 @@
 """Behavioral test: whisper serves utterance 1, the Phonon-2 stream takes over.
 
 Replaces test_voice_whisper_to_parakeet_flow.py (Wave 1,
-specs/phonon2-d1-model-swap). Same INTENT on the new seam (REQ-1 AC1.2/AC1.5):
+docs/specs/phonon2-d1-model-swap). Same INTENT on the new seam (REQ-1 AC1.2/AC1.5):
 
   1. Utterance 1 (server cold / stream never opened): ``_finalize_via_phonon2``
      returns "" so the ``_run_transcription`` fallback routes the utterance to

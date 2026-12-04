@@ -1,4 +1,4 @@
-"""Contract: `ProviderInstance.vision_loaded` is additive (specs/unified-
+"""Contract: `ProviderInstance.vision_loaded` is additive (docs/specs/unified-
 vision-routing T2, REQ-1).
 
 `vision_loaded` records whether a projector was ACTUALLY attached at load

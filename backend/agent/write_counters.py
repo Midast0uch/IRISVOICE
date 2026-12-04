@@ -1,6 +1,6 @@
 """Named counters for swallowed write-path failures.
 
-specs/der-ground-truth/ REQ-13 (silent-failure policy), used first by REQ-5/T1.
+docs/specs/der-ground-truth/ REQ-13 (silent-failure policy), used first by REQ-5/T1.
 
 WHY THIS EXISTS
 ---------------

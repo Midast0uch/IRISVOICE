@@ -471,10 +471,10 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
         self._tool_mode: str = "auto"  # auto | ask_first | disabled
 
         # Launcher mode: "personal" (default) or "developer"
-        # Developer mode injects PROJECT.md into every system prompt so the
+        # Developer mode injects docs/PROJECT.md into every system prompt so the
         # local agent has full codebase context and can modify source files.
         self._launcher_mode: str = "personal"
-        # cached PROJECT.md content
+        # cached docs/PROJECT.md content
         self._developer_context: Optional[str] = None
 
         # â”€â”€ Model context window registry â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -927,7 +927,7 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
         # OpenRouter, which fronts models from 4k to 2M windows. A blanket
         # 32_000 meant an 8k-window model got a budget sized for 32k, so DER
         # kept issuing steps while every call silently truncated (REQ-2 AC6,
-        # the exact case row 1 of the silent-failure table in specs/PHASES.md
+        # the exact case row 1 of the silent-failure table in docs/specs/PHASES.md
         # describes). This was briefly grandfathered into an allow-list in
         # test_no_raised_provider_default; that was wrong and has been
         # reverted â€” the guard now admits no exceptions. An unlisted
@@ -938,7 +938,7 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
         # _context_window_overrides (highest precedence, REQ-2 AC3).
         # Open question: the correct long-term fix is resolving OpenRouter's
         # window from its API metadata (authoritative, REQ-2 AC2) rather than
-        # any table guess â€” see specs/phase-1-foundation/requirements.md OQ.
+        # any table guess â€” see docs/specs/phase-1-foundation/requirements.md OQ.
         # LM Studio / IRIS Local â€” common local models
         ("lmstudio", "lfm-2-8b", 32_768),
         ("lmstudio", "llama-3", 8_192),
@@ -1015,7 +1015,7 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
     # Known vision-capable API models. Keyed (provider_id, model_substring),
     # mirroring _KNOWN_CONTEXT_WINDOWS's shape and matching rule directly
     # above: substring match is case-insensitive, first match wins. Sibling
-    # table for specs/unified-vision-routing REQ-1 AC2 â€” this is DATA only,
+    # table for docs/specs/unified-vision-routing REQ-1 AC2 â€” this is DATA only,
     # not a raise site. A model id that matches no row here is simply absent
     # from the table; the "unknown -> False" behaviour of REQ-1 AC5 is owned
     # by supports_vision() (backend/agent/inference/router.py), which must
@@ -1110,7 +1110,7 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
 
 
     def _get_developer_context(self) -> str:
-        """Load and cache the PROJECT.md developer context string.
+        """Load and cache the docs/PROJECT.md developer context string.
 
         Returns empty string if the file cannot be found (non-fatal).
         """
@@ -1118,17 +1118,17 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
             return self._developer_context
         import pathlib
 
-        # Walk up from this file's location to find PROJECT.md
+        # Walk up from this file's location to find docs/PROJECT.md
         here = pathlib.Path(__file__).parent
         for _ in range(6):
-            candidate = here / "PROJECT.md"
+            candidate = here / "docs/PROJECT.md"
             if candidate.exists():
                 self._developer_context = candidate.read_text(encoding="utf-8")
                 logger.info(f"[AgentKernel] Loaded developer context from {candidate}")
                 return self._developer_context
             here = here.parent
         logger.warning(
-            "[AgentKernel] PROJECT.md not found â€” developer context unavailable"
+            "[AgentKernel] docs/PROJECT.md not found â€” developer context unavailable"
         )
         self._developer_context = ""
         return ""
@@ -1340,7 +1340,7 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
 
 
 
-    # â”€â”€ REQ-5 (specs/dag-node-execution-model): bounded mid-execution
+    # â”€â”€ REQ-5 (docs/specs/dag-node-execution-model): bounded mid-execution
     # amendment â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     # The executing graph may be EXTENDED between steps based on outcomes
     # already observed (AC1). Planner-driven ONLY (design D6) â€” a node

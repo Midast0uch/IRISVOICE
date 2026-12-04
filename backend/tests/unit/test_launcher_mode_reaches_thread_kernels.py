@@ -3,7 +3,7 @@ kernel that actually serves a conversation.
 
 set_launcher_mode is only called on the "default" kernel; every conversation
 kernel starts with _launcher_mode="personal" and nothing copied the mode over.
-So the developer block (PROJECT.md, worktree, ladder) never reached a real
+So the developer block (docs/PROJECT.md, worktree, ladder) never reached a real
 thread. The prompt now follows the persisted mode. Fails on the old code.
 """
 
@@ -18,7 +18,7 @@ def _thread_kernel():
     kernel = AgentKernel.__new__(AgentKernel)
     kernel._personality = None
     kernel._launcher_mode = "personal"  # what every conversation kernel starts with
-    kernel._developer_context = MARKER  # cached PROJECT.md stand-in
+    kernel._developer_context = MARKER  # cached docs/PROJECT.md stand-in
     kernel.session_id = "sess"
     return kernel
 

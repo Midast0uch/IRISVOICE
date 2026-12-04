@@ -3,7 +3,7 @@ DER Constants
 File: IRISVOICE/backend/agent/der_constants.py
 
 All DER loop constants in one place.
-Source: specs/director_mode_system.md (Req 35) + bootstrap/GOALS.md Step 1.5
+Source: docs/specs/director_mode_system.md (Req 35) + bootstrap/GOALS.md Step 1.5
 
 Gate 1 Step 1.5
 """
@@ -289,7 +289,7 @@ EML_EXPLORE = 1.5
 EML_VERIFY = 1.0
 
 
-# ── Tool-result envelope: streak + grade constants (specs/tool-result-envelope,
+# ── Tool-result envelope: streak + grade constants (docs/specs/tool-result-envelope,
 #    REQ-5 / REQ-3; design.md Data Models) ────────────────────────────────────
 # Constants-ONLY tuning per REQ-7 — thresholds are tuned from the REQ-7
 # counters after the first live run, never by editing logic.
@@ -308,7 +308,7 @@ STREAK_GATE_MAX_FIRES = 2
 LOAD_BEARING_VETO = True
 
 
-# ── Tool-result envelope Wave 5: ledger + deadlines (specs/tool-result-envelope,
+# ── Tool-result envelope Wave 5: ledger + deadlines (docs/specs/tool-result-envelope,
 #    REQ-8..REQ-12; design.md amendment Data Models) ──────────────────────────
 # Constants-ONLY tuning — all starting points UNVERIFIED, tuned from the
 # REQ-12 counters after the first live re-probe, never by editing logic.
@@ -387,7 +387,7 @@ DEPTH_EXCLUDED_TASK_CLASSES = ("question", "greeting", "simple_command")
 EXPECTED_DEPTH_MIN_TOKENS = 400
 
 
-# ── Goal contract & DAG coverage (specs/goal-contract-coverage, T3; REQ-3/REQ-7)
+# ── Goal contract & DAG coverage (docs/specs/goal-contract-coverage, T3; REQ-3/REQ-7)
 # Constants-ONLY tuning — all starting points UNVERIFIED, tuned from the
 # REQ-7 counters after the first live run, never by editing logic.
 

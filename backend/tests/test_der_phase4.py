@@ -1,6 +1,6 @@
 """Phase 4 tests — Outer Loop (AIDE^2 on compaction signal).
 
-Validates D4.0-D4.4 of docs/DER_COUPLED_ACTION_CYCLE_SPEC.md:
+Validates D4.0-D4.4 of docs/architecture/DER_COUPLED_ACTION_CYCLE_SPEC.md:
   D4.0 : record_session_exit + caducean_session_exits ledger (hooked on exit)
   D4.1c: domain column on caducean_trajectories + get_trajectories(domain=)
   D4.2 : OuterTuner.run_once proposes ONE change, applies if it improves

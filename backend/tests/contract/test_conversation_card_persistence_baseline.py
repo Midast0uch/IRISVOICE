@@ -1,4 +1,4 @@
-"""BASELINE — Wave 0, specs/task-card-v2-liquid-ink.
+"""BASELINE — Wave 0, docs/specs/task-card-v2-liquid-ink.
 
 Pinned behavior as of 2026-08-19. Originally asserted that NO card state was
 persisted anywhere. INVERTED BY T4 (REQ-4 AC1, landed 2026-08-19): card

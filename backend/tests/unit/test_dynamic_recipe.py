@@ -1,6 +1,6 @@
 """Unit tests: dynamic composite recipe synthesis + pre-flight validation.
 
-REQ-7 (specs/tool-decision-engine-improvements), T8.
+REQ-7 (docs/specs/tool-decision-engine-improvements), T8.
 
   AC7.1  the Brain synthesizes a recipe as a DAG of steps carrying data
          bindings ({{step_id.output}}), dependency edges, and target kinds.

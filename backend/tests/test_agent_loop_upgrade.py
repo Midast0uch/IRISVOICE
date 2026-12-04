@@ -1,6 +1,6 @@
 """
 Integration tests for Agent Loop Upgrade + DER Loop wiring
-Source: specs/agent_loop_design.md + specs/agent_loop_tasks..md (Task 7.2)
+Source: docs/specs/agent_loop_design.md + docs/specs/agent_loop_tasks..md (Task 7.2)
 Gate 1 Step 1.7 acceptance criteria.
 
 Key requirements:

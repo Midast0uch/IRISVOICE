@@ -1,4 +1,4 @@
-"""CT-1 (specs/unified-vision-routing/design.md Testing Strategy):
+"""CT-1 (docs/specs/unified-vision-routing/design.md Testing Strategy):
 `supports_vision` returns a bool for EVERY `ProviderKind` member, and a
 future/unrecognised kind must return False rather than raise.
 

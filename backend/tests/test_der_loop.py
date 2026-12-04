@@ -1,6 +1,6 @@
 """
 Tests for der_loop.py — ReviewVerdict, QueueItem, DirectorQueue, Reviewer
-Source: specs/agent_loop_tasks..md Task 1.3 (inline verify) + Task 7.2 (unit tests)
+Source: docs/specs/agent_loop_tasks..md Task 1.3 (inline verify) + Task 7.2 (unit tests)
 Gate 1 Step 1.1 acceptance criteria.
 
 Run: python -m pytest backend/tests/test_der_loop.py -v

@@ -131,7 +131,7 @@ llama.cpp-prismml-src/
 # Turbopack honours .gitignore, so these entries are what actually keeps model
 # weights and virtualenvs out of the build scan. The old next.config.mjs
 # webpack `watchOptions.ignored` regex that used to do this never ran under
-# Next 16 — see specs/dev-cli-ide/GATE0-FINDINGS.md.
+# Next 16 — see docs/specs/dev-cli-ide/GATE0-FINDINGS.md.
 #
 # NOTE: models/wake_words/ is deliberately NOT ignored — the Porcupine
 # hey-iris .ppn is tracked and required at runtime. Only the weights go.
@@ -156,7 +156,7 @@ llama.cpp-prismml/server.zip
 # Agent git worktrees (temporary work copies)
 .claude/worktrees/
 
-# Turn recordings (IRIS_TURN_RECORD_DIR) - raw dev captures; fixtures go to __tests__/fixtures/turns
+# Turn recordings (IRIS_TURN_RECORD_DIR) - raw dev captures; fixtures go to tests/frontend/fixtures/turns
 data/turn_recordings/
 
 # sherpa-onnx keyword model, downloaded 2026-10-26 for the wake word comparison (not adopted)
@@ -218,7 +218,6 @@ models/kws/
 /b
 /w
 /y
-/[[]input removed due to failed tool call]
 
 # simulated Oracle traffic (scripts/bench_tool_safety.py regenerates it)
 data/oracle_bench/
@@ -244,3 +243,72 @@ data/mcp_servers_src/
 
 # the Tauri/static build's real Next cache (docs/plans/2026-12-02-pending/tauri_build.sh); .next itself is the dev junction
 .next-build/
+
+# ── Repo cleanup 2026-12-03 ─────────────────────────────────────────────────
+# The retired bootstrap store. .mcm/coordinates.db supersedes it (the bootstrap
+# copy was last written 2026-06-13 and held 16 pins against .mcm's 1660).
+/bootstrap/
+
+# Another agent tool's scratch directory (tracked by mistake until 2026-12-03).
+/.zcode/
+
+# The OpenCode scratch directory. It held probe scripts, PNG screenshots and
+# JSON dumps that were committed by mistake until 2026-12-03.
+/.opencode/tmp/
+
+# CMake build output for the native core. The tracked copy held a compiled
+# .pyd, .exe, .obj and .lib plus machine-specific paths in CMakeCache.txt.
+backend/native/build/
+backend/native/build-*/
+backend/native/e_sqlcipher.dll
+backend/native/*.dll.bak-*
+
+# Runtime narration logs. The backend writes these on every turn; 891 of them
+# were tracked until 2026-12-03.
+backend/data/narration_logs/
+backend/data/terminal_history/
+backend/data/tts_dumps/
+
+# Provider config backups. The live file holds provider api_key values, so the
+# dated copies must never enter the repo either (the exact-name rule above
+# only covered data/iris_config.json).
+data/iris_config.json.*
+
+# Browser crawl captures and runtime shadow data.
+data/har/
+data/captures/
+data/oracle_route_shadow*.jsonl
+data/route_shadow.jsonl
+data/der_ledger/
+data/tts_voice_cache/
+data/tts_dumps/
+data/landmark_merge_undo-*.json
+data/memory.db.pre-ssd-*.enc
+data/memory_config.json.bak-*
+data/memory_compact.db-journal
+data/.reindex_state.json
+data/.migration_complete
+
+# Scratch scripts and eval backups.
+scripts/_tmp_*
+evals/*.bak-*
+evals/traffic/manifest_*.jsonl.bak
+
+# Build output of the bundled llama-server (the tracked runtime stays).
+llama.cpp-prismml/bin/*.dll
+llama.cpp-prismml/bin/*.json
+llama.cpp-prismml/bin/*.node
+llama.cpp-prismml/bin-bak-*/
+
+# Local agent-tooling config and skills. These are developer-machine settings
+# for Claude Code and OpenCode, not application files. The app's own runtime
+# skills live in backend/agent/skills/ and stay tracked.
+/.claude/
+/.opencode/
+
+# The agent worktree the launcher creates for the "agent source" flow.
+.iris-worktree/
+
+# Kernel-split bookkeeping and the MCM pruning plugin's state file.
+.kernel_move_ledger.json
+.mcm_prune_last.json

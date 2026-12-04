@@ -311,7 +311,7 @@ its rationale are inlined as a comment at the exact guard).
 `("openrouter", "", 32_000)` was a substring fallback with an empty substring, so it matched *any*
 OpenRouter model regardless of that model's real window — an 8k-window model inherited a budget
 sized for 32k and silently truncated on every call (the exact case REQ-2 AC6 / the silent-failure
-table in `specs/PHASES.md` describes). Removed 2026-07-29, with no replacement row
+table in `docs/architecture/CADUCEAN_ARCHITECTURE.md` describes). Removed 2026-07-29, with no replacement row
 (`agent_kernel.py:944-960`). An unlisted OpenRouter model now falls through to the conservative
 `8_192` default, tagged `source="default"` so it is visible. The comment records the correct
 long-term fix as an open question: resolving OpenRouter's real window from its `/models` metadata
@@ -327,7 +327,7 @@ instead raised `AttributeError` out of it. Fixed by using the module-level `logg
 
 ## 6. Model-selection authority (timestamps over heuristics)
 
-**as-built 2026-09-03 · specs/model-selection-authority**
+**as-built 2026-09-03 · docs/architecture/model-routing.md**
 
 The recurring "I picked X and it went back to Y" revert had two root causes, both
 guesses that were wrong in opposite directions depending on which record was actually
@@ -452,6 +452,6 @@ run on a harness that was never watched go red is not evidence (the same standar
    chokepoint feeds into.
 2. This document §1-§3 — the chokepoint and the identity key it carries.
 3. This document §4-§5 — the provider collection and context-window resolution.
-4. `specs/phase-1-foundation/` and `specs/phase-5-switcher/` — the requirements these sections
+4. `docs/architecture/CADUCEAN_ARCHITECTURE.md` and `docs/architecture/CADUCEAN_ARCHITECTURE.md` — the requirements these sections
    implement.
-5. `specs/model-selection-authority/` — the timestamped authority mechanism in §6.
+5. `docs/architecture/model-routing.md` — the timestamped authority mechanism in §6.

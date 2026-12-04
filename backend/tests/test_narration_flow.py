@@ -13,7 +13,7 @@ This is the behavioral twin of the unit/contract narration tests
 (test_physics_narration.py, test_narration_contract.py) — it
 exercises the full flow, not isolated functions.
 
-Spec: specs/der-loop-integrity-display/requirements.md (REQ-7, AC5-AC8).
+Spec: docs/specs/der-loop-integrity-display/requirements.md (REQ-7, AC5-AC8).
 """
 
 from __future__ import annotations

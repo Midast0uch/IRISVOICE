@@ -1,5 +1,5 @@
 """Unit tests for `AgentKernel._resolve_card_identity` / `_register_card`
-(REQ-3, T2) — specs/task-card-v2-liquid-ink.
+(REQ-3, T2) — docs/specs/task-card-v2-liquid-ink.
 
 Covers the three branches of the resolution rule plus the two hardening
 requirements the design calls out:

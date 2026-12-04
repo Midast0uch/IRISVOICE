@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vision-driven live gate for the decision engine (specs/tool-decision-engine
+"""Vision-driven live gate for the decision engine (docs/specs/tool-decision-engine
 REQ-14). Drives the RUNNING app through the UI and validates what the surfaces
 actually did against what the ledger says the engine decided.
 

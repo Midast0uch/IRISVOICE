@@ -1,4 +1,4 @@
-"""Behavioral: websearch gather-loop termination (specs/long-horizon-der-execution).
+"""Behavioral: websearch gather-loop termination (docs/specs/long-horizon-der-execution).
 
 Drives the REAL ToolDecisionBox + REAL kernel gather-sanction closure
 (REQ-3 AC3/AC4) through a gather -> synthesize task. Emergent property per

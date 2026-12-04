@@ -1,7 +1,7 @@
 """Unit test: `tokens_per_verified` is non-zero and varies with the batch
 (REQ-2 AC4).
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-2 AC4.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-2 AC4.
 
 This is the direct regression test for the SECOND dead branch:
 `tpv_sum += (tt / vc) if vc > 0 else 0.0` in outer_loop.py:137 was always

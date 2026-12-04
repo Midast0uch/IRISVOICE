@@ -172,7 +172,7 @@ _ANSWER_MARKER_RE = re.compile(
 )
 
 
-# CLM CT-8 (specs/clm-memory): the view's own marks - a set-aside slip, the
+# CLM CT-8 (docs/specs/clm-memory): the view's own marks - a set-aside slip, the
 # gauge line and its reminder, a result's [ref ...] head, the "full text:"
 # note in a cut mark - are for the model. A reply that copies one never shows
 # or speaks it.

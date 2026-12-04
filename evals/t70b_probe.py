@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T7.0b probe - which start level does a small tool model need? (specs/clm-memory/tasks.md).
+"""T7.0b probe - which start level does a small tool model need? (docs/specs/clm-memory/tasks.md).
 
 Ten brief-to-script tasks with checks, on each small model, at level 0 and level 1:
   - level 0: the brief is contract + approach only (the model has not seen the data).

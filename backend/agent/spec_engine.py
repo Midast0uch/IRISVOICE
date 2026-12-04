@@ -6,7 +6,7 @@ Produces spec documents when the Director is in SPEC mode.
 Simple tasks  → single lightweight doc
 Complex tasks → full three-doc set (design + requirements + tasks)
 
-Source: specs/director_mode_system.md
+Source: docs/specs/director_mode_system.md
 Gate 1 Step 1.4
 """
 

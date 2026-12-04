@@ -1,5 +1,5 @@
 """Behavioral: the agent really clicks and types in the in-app browser
-(specs/websearch-vision-browser B1-B3, REQ-4 / REQ-5).
+(docs/specs/websearch-vision-browser B1-B3, REQ-4 / REQ-5).
 
 Drives the REAL stack — ``browser_tools`` -> ``BrowserSession`` -> Playwright
 Chromium — against a LOCAL static fixture page (no network). Nothing here stubs

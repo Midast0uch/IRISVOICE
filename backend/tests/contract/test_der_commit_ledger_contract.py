@@ -6,7 +6,7 @@ contract gated the write on VERIFIED, which starved the failure-learning
 channel (edge miss-scoring, AVOID headers). The contract now pins the
 label column so a FAILED step is recorded, not silently dropped.
 
-Spec: specs/der-loop-integrity-display/requirements.md REQ-1.
+Spec: docs/specs/der-loop-integrity-display/requirements.md REQ-1.
 """
 
 from __future__ import annotations

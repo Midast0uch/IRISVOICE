@@ -1,4 +1,4 @@
-"""Standing CDD harness — specs/dag-node-execution-model REQ-1..REQ-9.
+"""Standing CDD harness — docs/specs/dag-node-execution-model REQ-1..REQ-9.
 
 Replays a fixed set of failure→recovery trajectories through the REAL runner
 and router, asserting BOTH the routes taken and the routes correctly NOT

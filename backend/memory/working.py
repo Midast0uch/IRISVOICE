@@ -21,7 +21,7 @@ class ContextManager:
     3. task_anchor - Current task description (never compressed)
     4. working_history - Rolling conversation history (compressed at 80%)
 
-    There is deliberately NO live-tool-output zone. specs/agent_loop_design.md
+    There is deliberately NO live-tool-output zone. docs/specs/agent_loop_design.md
     once prescribed an `active_tool_state` anchor zone for step results; the
     DER loop writes them to working_history instead (agent_kernel.py, "WORKING
     MEMORY: accumulate findings for later steps"), which excerpts and compresses

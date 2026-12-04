@@ -2,7 +2,7 @@
 REQ-3 contract: rerank returns a distinguishable re-query state and the
 orchestrator escalates on it instead of citing empty passages.
 
-Pins specs/vision-browser-websearch/requirements.md REQ-3:
+Pins docs/specs/vision-browser-websearch/requirements.md REQ-3:
 
   AC1  distinguish "no passages produced" from "all below threshold" as
        separate return states

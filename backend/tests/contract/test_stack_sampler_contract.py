@@ -19,7 +19,7 @@ _ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_no_entry_point_uses_the_native_watchdog():
-    for rel in ("start-backend.py", "backend/audio/tts_worker.py", "backend/main.py"):
+    for rel in ("scripts/start-backend.py", "backend/audio/tts_worker.py", "backend/main.py"):
         src = (_ROOT / rel).read_text(encoding="utf-8", errors="replace")
         code = "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
         assert "dump_traceback_later(" not in code, rel

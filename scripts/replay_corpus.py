@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay the whole trace corpus in one command.
 
-specs/der-ground-truth/ REQ-8 (T16/T17).
+docs/specs/der-ground-truth/ REQ-8 (T16/T17).
 
     python scripts/replay_corpus.py
     python scripts/replay_corpus.py --dir tests/traces

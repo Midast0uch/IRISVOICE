@@ -223,7 +223,7 @@ async def lifespan(app: FastAPI):
         from backend.utils.port_checker import resolve_ports as _pc_resolve
 
         _cfg = _pc_load()
-        # specs/vision-single-server: no vision port — tier 3 borrows the
+        # docs/specs/vision-single-server: no vision port — tier 3 borrows the
         # shared multimodal server; there is no IRIS-owned vision listener.
         _ports = _pc_resolve("0.0.0.0", {
             "backend": _cfg.ports.backend_port,
@@ -355,7 +355,7 @@ async def lifespan(app: FastAPI):
         # WHAT THIS UNDOES: REQ-1 AC1.2's ~4.2 GB idle footprint. It is now the
         # owner's to accept (TTS already holds 1-2 GB resident by the same
         # decision); the engine idles out after 20 min and respawns.
-        # PHONON-2 WARMS AT BOOT (Wave 1, specs/phonon2-d1-model-swap): the
+        # PHONON-2 WARMS AT BOOT (Wave 1, docs/specs/phonon2-d1-model-swap): the
         # fermion server (STT engine, CPU) is spawned in a SUBPROCESS during
         # startup, so the first utterance streams instead of falling back to
         # whisper. Same rationale as the retired Parakeet boot warm it replaces
@@ -423,7 +423,7 @@ async def lifespan(app: FastAPI):
             "non-blocking); faster-whisper remains the final fallback only"
         )
 
-        # WAVE 2 (specs/phonon2-d1-model-swap T2.5): the TOOL model server —
+        # WAVE 2 (docs/specs/phonon2-d1-model-swap T2.5): the TOOL model server —
         # a second llama-server (port 8091) hosting the local LFM2.5-2.6B for
         # the tool_execution role, while reasoning stays on hosted Mercury
         # and d1 holds the shared :8082 server (vision + Oracle). Warmed at
@@ -914,7 +914,7 @@ async def lifespan(app: FastAPI):
             _thinking_style = _inf.get("thinking_style", "")
             _response_length = _inf.get("response_length", "")
             _tool_mode = _inf.get("tool_mode", "")
-            # Authority stamps (specs/model-selection-authority T3/REQ-3):
+            # Authority stamps (docs/specs/model-selection-authority T3/REQ-3):
             # the flat provider record and the role_bindings record share one
             # clock (T1/T2). Newer record wins at boot, either direction.
             def _epoch(v: object) -> float:
@@ -1092,7 +1092,7 @@ async def lifespan(app: FastAPI):
             )
 
         app.state.ready = True
-        # The owner's standard is <= 5 min. The epoch is set in start-backend.py
+        # The owner's standard is <= 5 min. The epoch is set in scripts/start-backend.py
         # and survives the venv re-exec; fall back to the lifespan start when the
         # process was launched another way (tests, uvicorn CLI).
         try:
@@ -1264,7 +1264,7 @@ async def lifespan(app: FastAPI):
 
         asyncio.create_task(_warm_embedding_service())
 
-        # specs/tool-decision-engine AC1.1: pre-warm the decision engine so the
+        # docs/specs/tool-decision-engine AC1.1: pre-warm the decision engine so the
         # FIRST turn pays no lazy-load spike (session-344 ledger showed 32-37 s
         # cold-start outliers on the first decision after every backend restart).
         # A no-op when the engine is not configured (missing model file — the
@@ -1443,7 +1443,7 @@ async def lifespan(app: FastAPI):
         server_manager = get_server_manager()
         server_manager.stop_all_servers()
 
-        # Free the in-process decision engine context (specs/tool-decision-engine
+        # Free the in-process decision engine context (docs/specs/tool-decision-engine
         # REQ-7 AC7.4). Ordered with the model teardown, not after it.
         try:
             from backend.agent.decision_engine import shutdown_decision_engine

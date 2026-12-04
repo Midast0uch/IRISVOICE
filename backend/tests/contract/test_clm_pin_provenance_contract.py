@@ -1,4 +1,4 @@
-"""CT-10 + CLM-3 (specs/clm-memory Wave 3): a model's note is a pin with provenance.
+"""CT-10 + CLM-3 (docs/specs/clm-memory Wave 3): a model's note is a pin with provenance.
 
 - T3.1: a note the model writes while it sets results aside is stored through
   PinStore as pin_type model_summary with author:model, and derives_from links

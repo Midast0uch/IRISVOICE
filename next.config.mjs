@@ -90,7 +90,7 @@ const nextConfig = {
   // inserting a console.log as the function's first statement and running a
   // full build: the marker never printed. Its comment claimed it still applied
   // to production builds; that was false. Removed rather than left as a lie —
-  // see specs/dev-cli-ide/GATE0-FINDINGS.md (G0-10).
+  // see docs/specs/dev-cli-ide/GATE0-FINDINGS.md (G0-10).
   //
   // Turbopack honours .gitignore, so heavy directories are excluded THERE, not
   // here. models/gguf, venv, .venv and llama.cpp were added to .gitignore for

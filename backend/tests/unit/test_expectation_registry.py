@@ -14,7 +14,7 @@ The fix follows the shape the project already validates for FAILURE
   Layer 2 — REGISTRY    : which bar judges a tool, as DATA.
   Layer 3 — UNCLASSIFIED: unregistered tools are COUNTED, never silently judged.
 
-The closedness of Layer 1 is not a style choice: specs/wormhole-aperture requires
+The closedness of Layer 1 is not a style choice: docs/specs/wormhole-aperture requires
 a closed categorical address it may hash but never re-derive (aperture REQ-32
 AC2), and it already keys retrieval on FAULTLINE's `(retryable × blame ×
 info_state)`. This suite pins that contract so a future change cannot quietly

@@ -1,6 +1,6 @@
 """Unit tests: DER execution-attempt ledger (REQ-2, REQ-4, REQ-9).
 
-Spec: specs/long-horizon-der-execution/
+Spec: docs/specs/long-horizon-der-execution/
 Design decisions honored: D1 (ledger over physics veto), D2 (stable action
 identity), D4 (failure taxonomy), D6 (failure is information), D7 (revisioned
 idempotent transitions), D8 (persistence gates terminal state).

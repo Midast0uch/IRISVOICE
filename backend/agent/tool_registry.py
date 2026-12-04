@@ -124,7 +124,7 @@ def register_tool(spec: ToolSpec) -> ToolSpec:
     return spec
 
 
-# ── Node metadata (REQ-2, specs/dag-node-execution-model) ─────────────────
+# ── Node metadata (REQ-2, docs/specs/dag-node-execution-model) ─────────────────
 # The registry carries OPTIONAL node metadata. A tool that never declares a
 # NodeSpec behaves exactly as it does today (REQ-7 AC1 — strangler-fig); a
 # declared node gains routable outcomes, artifact types, and advertised
@@ -1391,7 +1391,7 @@ def register_builtin_tools() -> None:
             category="web", executor="crawler", requires_internet=True, parallel_safe=False,
             critical=True, long_running=True,
         ),
-        # REQ-4 (specs/websearch-vision-browser): the agent drives ONE live page in the
+        # REQ-4 (docs/specs/websearch-vision-browser): the agent drives ONE live page in the
         # in-app browser. These are for INTERACTION (log in, fill a form, click
         # through, use a site's own search, a page that only works in a browser) —
         # reading a page's text is `search` / `crawler_query`. parallel_safe stays

@@ -10,8 +10,10 @@ from datetime import datetime, time
 
 logger = logging.getLogger("notification_manager")
 
-# Default sound file (used for both activation and notifications)
-DEFAULT_SOUND_FILE = "liquid-bubble-3000.wav"
+# Default sound file (used for both activation and notifications).
+# _resolve_sound_path() joins this with the repo root, so the path is
+# repo-relative rather than a bare filename.
+DEFAULT_SOUND_FILE = "backend/sounds/liquid-bubble-3000.wav"
 
 
 def _resolve_sound_path(path_or_name: str) -> Optional[str]:
@@ -19,13 +21,15 @@ def _resolve_sound_path(path_or_name: str) -> Optional[str]:
     # Already absolute
     if os.path.isabs(path_or_name) and os.path.isfile(path_or_name):
         return path_or_name
-    # Try project root (IRISVOICE/liquid-bubble-3000.wav)
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    candidate = os.path.join(project_root, path_or_name)
+    # Repo root: this file is backend/customize/notifications.py, so three
+    # dirnames reach C:\dev\IRISVOICE. The old two-dirname version stopped at
+    # backend/ and never found a repo-root sound file.
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    candidate = os.path.join(repo_root, path_or_name)
     if os.path.isfile(candidate):
         return candidate
-    # Try backend/sounds/
-    candidate = os.path.join(project_root, "backend", "sounds", path_or_name)
+    # Bare filename: look in the sounds folder.
+    candidate = os.path.join(repo_root, "backend", "sounds", path_or_name)
     if os.path.isfile(candidate):
         return candidate
     return None

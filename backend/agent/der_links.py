@@ -179,7 +179,7 @@ class DerLinkWriter:
             return False
 
     def link_derives_from(self, new_step_id: str, prior_step_id: str, session_id: str = "") -> bool:
-        """Goal-contract forward amendment (specs/goal-contract-coverage T8).
+        """Goal-contract forward amendment (docs/specs/goal-contract-coverage T8).
 
         Canonical direction: source=new contract state, target=prior (frozen)
         state, predicate ``derives_from`` (ontology.md §3b rule 3, REQ-24).

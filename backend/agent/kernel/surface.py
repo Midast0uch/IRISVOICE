@@ -605,7 +605,7 @@ class SurfaceMixin:
             #
             # `_last_render_emitted` is set at the actual emit above, so this
             # asks "did a card really render?" rather than assuming one did.
-            # Bubble = the agent's `speak` line (specs/reply-surface-contract
+            # Bubble = the agent's `speak` line (docs/specs/reply-surface-contract
             # REQ-3 / T3): the card owns the content, the bubble carries the
             # conversational line â€” never an excerpt of the card body. Only
             # when the emit itself failed does the full show content fall
@@ -2364,7 +2364,7 @@ class SurfaceMixin:
         bubble_source: str,
         card_suppressed_reason: Optional[str] = None,
     ) -> None:
-        """Per-turn surface decision log (specs/reply-surface-contract REQ-9).
+        """Per-turn surface decision log (docs/specs/reply-surface-contract REQ-9).
 
         One structured line per reply: the lane chosen (plain / card /
         card_plus_summary), whether a `show` payload was present, and where
@@ -2392,7 +2392,7 @@ class SurfaceMixin:
         turn_id: str,
         chunk_callback=None,
     ) -> None:
-        """Speak-first progressive reply (specs/reply-surface-contract REQ-13
+        """Speak-first progressive reply (docs/specs/reply-surface-contract REQ-13
         AC1/AC3, task T18).
 
         The bubble and TTS must NOT wait for the document. So the agent's

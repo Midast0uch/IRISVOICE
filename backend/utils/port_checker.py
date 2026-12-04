@@ -59,7 +59,7 @@ def resolve_ports(
     wanted : dict
         Service-name → preferred-port mapping, e.g.
         {"backend": 8090, "brain": 18182}.
-        (specs/vision-single-server: there is no vision port anymore.)
+        (docs/specs/vision-single-server: there is no vision port anymore.)
 
     Returns
     -------

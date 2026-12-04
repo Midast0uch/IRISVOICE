@@ -4,7 +4,7 @@ Generate the frontend fixture snapshot of `backend/agent/tool_registry.py`.
 
 REQ-14 (T8a) — the verb registry (`lib/cards/verbRegistry.ts`) is TypeScript
 and cannot import a Python module, so the CT-6 guard test
-(`__tests__/cards/verbRegistry.test.ts`) reads a checked-in JSON fixture
+(`tests/frontend/cards/verbRegistry.test.ts`) reads a checked-in JSON fixture
 instead of the live registry.
 
 KNOWN SEAM: this fixture is a SNAPSHOT, not a live read. If a tool is added,
@@ -50,7 +50,7 @@ def main() -> None:
         "_source": "backend/agent/tool_registry.py:get_all_specs()",
         "_note": (
             "Snapshot, not live. Re-run this script after any tool_registry.py "
-            "change. See CT-6 (specs/task-card-v2-liquid-ink) for why this "
+            "change. See CT-6 (docs/specs/task-card-v2-liquid-ink) for why this "
             "fixture exists."
         ),
         "tool_count": len(tools),

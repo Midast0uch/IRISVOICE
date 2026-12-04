@@ -1,4 +1,4 @@
-"""BT-4 + CLM-5 (specs/clm-memory Wave 4) on the node path, small window.
+"""BT-4 + CLM-5 (docs/specs/clm-memory Wave 4) on the node path, small window.
 
 - AC3: the task's dead ends (memory_cases.dead_ends, written by record_step on
   a repeated failure) reach the step as a bounded DEAD ENDS section - absent,

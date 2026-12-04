@@ -1,7 +1,7 @@
 """Contract: a sub-loop split's re-emitted `task:start` labels the CHILD
 steps it just produced, and only those steps.
 
-specs/task-card-v2-liquid-ink REQ-1 AC8 — tasks.md T2b.
+docs/specs/task-card-v2-liquid-ink REQ-1 AC8 — tasks.md T2b.
 
 T8's `CardChassis` exports `ChassisBranchBadge`, which renders
 `↳ {branchLabel}`. `branchLabel` is free text supplied by the backend — the

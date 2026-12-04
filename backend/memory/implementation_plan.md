@@ -1,4 +1,4 @@
-# Implementation Plan — IRISVOICE Hybrid C++ Core Memory Engine (Certified Blueprint)
+# Implementation Plan â€” IRISVOICE Hybrid C++ Core Memory Engine (Certified Blueprint)
 
 This document is the certified, comprehensive engineering blueprint to implement the **IRISVOICE Hybrid C++ Core Engine with Caducean Attention Governor and Universal Auto-Recording**. 
 
@@ -117,13 +117,13 @@ The Caducean models the agent's attention vector as a particle moving in a poten
 
 ```
                 F(u) Potential Landscape
-                      ▲
-                      │     Compression Forces (u > 0.05)
-                   ┌──┴──┐  ─────────────────────────► COMPRESS
-                   │  u  │
-             ◄─────┴──┬──┴─────► u (Velocity Offset)
-         EXPAND       │
-  Exploration Forces  ▼
+                      â–²
+                      â”‚     Compression Forces (u > 0.05)
+                   â”Œâ”€â”€â”´â”€â”€â”  â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â–º COMPRESS
+                   â”‚  u  â”‚
+             â—„â”€â”€â”€â”€â”€â”´â”€â”€â”¬â”€â”€â”´â”€â”€â”€â”€â”€â–º u (Velocity Offset)
+         EXPAND       â”‚
+  Exploration Forces  â–¼
 ```
 
 #### State Parameters:
@@ -183,7 +183,7 @@ The live EML signal is used to govern the 4D speculative routing parameters in C
 
 ## 5. Layer-by-Layer Database Schema Migrations
 
-#### [NEW] [001_swarm_and_security_migration.sql](file:///c:/Users/midas/Desktop/IRISVOICE/backend/memory/migrations/001_swarm_and_security_migration.sql)
+#### [NEW] [001_swarm_and_security_migration.sql](file:///c:/Users/midas/Desktop/backend/memory/migrations/001_swarm_and_security_migration.sql)
 ```sql
 -- Migration 001: Modernized Memory, Immortus, and Security Schema
 
@@ -231,7 +231,7 @@ The C++ core files live in the Tauri backend workspace under `src-tauri/src/iris
 
 ### 6.1 FFI C-Interface Definition
 
-#### [MODIFY] [iris_core.h](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/iris_core.h)
+#### [MODIFY] [iris_core.h](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/iris_core.h)
 ```cpp
 /*
  * IRISVOICE FFI Core C-Interface Header
@@ -299,7 +299,7 @@ IRIS_API void immortus_chain_keep_latest(const char* thread_id, int threshold);
 
 To prevent SQLite lockouts during concurrent writes, C++ utilizes a dedicated worker thread with a task queue to execute all transactions serially.
 
-#### [NEW] [db_manager.h](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/db_manager.h)
+#### [NEW] [db_manager.h](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/db_manager.h)
 ```cpp
 /*
  * SQLCipher Secure Async Connection Pool & Writer Queue
@@ -330,7 +330,7 @@ public:
     
     // Pre-keyed read connection pool: connections are opened and PBKDF2-keyed once
     // at init time, then recycled via acquire/release with zero per-call overhead.
-    // ALWAYS use ReadGuard for automatic release — never call acquire/release directly.
+    // ALWAYS use ReadGuard for automatic release â€” never call acquire/release directly.
     sqlite3* acquire_read_connection();
     void release_read_connection(sqlite3* db);
     
@@ -381,7 +381,7 @@ private:
 #endif // DB_MANAGER_H
 ```
 
-#### [NEW] [db_manager.cpp](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/db_manager.cpp)
+#### [NEW] [db_manager.cpp](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/db_manager.cpp)
 ```cpp
 /*
  * Database Thread Serialization & SQLCipher API Setup
@@ -462,7 +462,7 @@ sqlite3* DBManager::open_connection() {
     sqlite3_exec(db, "PRAGMA journal_mode=WAL;", nullptr, nullptr, nullptr);
     sqlite3_exec(db, "PRAGMA foreign_keys=ON;", nullptr, nullptr, nullptr);
     sqlite3_exec(db, "PRAGMA synchronous=NORMAL;", nullptr, nullptr, nullptr);
-    // Bound page cache to 512 pages × 4KB = 2MB per connection (4 pool × 2MB = 8MB total max)
+    // Bound page cache to 512 pages Ã— 4KB = 2MB per connection (4 pool Ã— 2MB = 8MB total max)
     sqlite3_exec(db, "PRAGMA cache_size=-2000;", nullptr, nullptr, nullptr); // negative = KiB
     
     return db;
@@ -575,7 +575,7 @@ void DBManager::run_writer_loop() {
 void DBManager::init_read_pool() {
     // Pre-open and pre-key READ_POOL_SIZE connections at init time.
     // SQLCipher PBKDF2 key derivation (64,000 rounds) runs ONCE per connection here,
-    // not on every read call. Total init cost: ~200ms × 4 = ~800ms (amortized at startup).
+    // not on every read call. Total init cost: ~200ms Ã— 4 = ~800ms (amortized at startup).
     for (size_t i = 0; i < READ_POOL_SIZE; ++i) {
         sqlite3* conn = open_connection();
         if (conn) {
@@ -594,7 +594,7 @@ void DBManager::drain_read_pool() {
 
 sqlite3* DBManager::acquire_read_connection() {
     std::unique_lock<std::mutex> lock(read_pool_mutex);
-    // Wait until a connection is available (bounded wait — pool is never empty for long)
+    // Wait until a connection is available (bounded wait â€” pool is never empty for long)
     read_pool_cv.wait(lock, [this]() { return !read_pool.empty(); });
     sqlite3* conn = read_pool.back();
     read_pool.pop_back();
@@ -613,7 +613,7 @@ void DBManager::release_read_connection(sqlite3* db) {
 
 ### 6.3 Caducean Attention Reasoner
 
-#### [NEW] [caducean.h](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/caducean.h)
+#### [NEW] [caducean.h](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/caducean.h)
 ```cpp
 /*
  * Circular Attention Governor Math Engine (Caducean)
@@ -657,7 +657,7 @@ private:
 #endif // CADUCEAN_H
 ```
 
-#### [NEW] [caducean.cpp](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/caducean.cpp)
+#### [NEW] [caducean.cpp](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/caducean.cpp)
 ```cpp
 /*
  * Caducean Math Calculations (Continuous Energy Field)
@@ -723,12 +723,12 @@ void Caducean::update(const std::string& session_id, int action, double balance)
 
 ### 6.4 In-Memory Zero-Trust Regex Sanitizer
 
-Scrubs API keys, connection strings, and certificates in-memory in C++ before event records are passed to SQLCipher. Uses **Google RE2** (`re2/re2.h`) which guarantees **linear-time matching** via DFA execution — no backtracking, no catastrophic performance on any input. This eliminates ReDoS as a vector entirely.
+Scrubs API keys, connection strings, and certificates in-memory in C++ before event records are passed to SQLCipher. Uses **Google RE2** (`re2/re2.h`) which guarantees **linear-time matching** via DFA execution â€” no backtracking, no catastrophic performance on any input. This eliminates ReDoS as a vector entirely.
 
-#### [NEW] [security_sanitizer.h](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/security_sanitizer.h)
+#### [NEW] [security_sanitizer.h](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/security_sanitizer.h)
 ```cpp
 /*
- * High-Performance Log & Stream Sanitizer (RE2 — Linear-Time Guaranteed)
+ * High-Performance Log & Stream Sanitizer (RE2 â€” Linear-Time Guaranteed)
  * File: src-tauri/src/iris_core/security_sanitizer.h
  */
 #ifndef SECURITY_SANITIZER_H
@@ -754,7 +754,7 @@ private:
     
     std::vector<Rule> security_rules;
     // Storage truncation limit applied AFTER sanitization (not before).
-    // RE2 processes the full payload in O(n) regardless of size — no cap needed for CPU.
+    // RE2 processes the full payload in O(n) regardless of size â€” no cap needed for CPU.
     // Truncation only bounds what gets written to SQLCipher, preserving the audit trail.
     static constexpr size_t MAX_STORED_BYTES = 65536; // 64KB max stored per event
 };
@@ -762,10 +762,10 @@ private:
 #endif // SECURITY_SANITIZER_H
 ```
 
-#### [NEW] [security_sanitizer.cpp](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/security_sanitizer.cpp)
+#### [NEW] [security_sanitizer.cpp](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/security_sanitizer.cpp)
 ```cpp
 /*
- * In-Memory Security Sanitization — RE2 Linear-Time Engine
+ * In-Memory Security Sanitization â€” RE2 Linear-Time Engine
  * File: src-tauri/src/iris_core/security_sanitizer.cpp
  *
  * RE2 guarantees O(n) matching regardless of pattern complexity or input content.
@@ -781,7 +781,7 @@ SecuritySanitizer::SecuritySanitizer() {
     opts.set_case_sensitive(false);
     opts.set_log_errors(false);
     
-    // API keys & Secret tokens — anchored character classes, no nested quantifiers
+    // API keys & Secret tokens â€” anchored character classes, no nested quantifiers
     security_rules.push_back({
         std::make_unique<re2::RE2>("(?:api_key|secret|token|passwd|password)\\s{0,4}[:=]\\s{0,4}['\"]?([a-zA-Z0-9_\\-]{16,128})['\"]?", opts),
         "[REDACTED_SECURITY_BOUNDARY]"
@@ -797,13 +797,13 @@ SecuritySanitizer::SecuritySanitizer() {
         "[REDACTED_SECURITY_BOUNDARY]"
     });
     
-    // Private SSH keys & certificates — bounded content length
+    // Private SSH keys & certificates â€” bounded content length
     security_rules.push_back({
         std::make_unique<re2::RE2>("-----BEGIN [A-Z ]{1,30} PRIVATE KEY-----[^-]{1,16384}-----END [A-Z ]{1,30} PRIVATE KEY-----", opts),
         "[REDACTED_SECURITY_BOUNDARY]"
     });
     
-    // DB connection strings — bounded segments, no open-ended [^@]+
+    // DB connection strings â€” bounded segments, no open-ended [^@]+
     security_rules.push_back({
         std::make_unique<re2::RE2>("[a-zA-Z0-9]{1,16}://[a-zA-Z0-9_]{1,64}:[^@\\s]{1,256}@[a-zA-Z0-9_.\\-]{1,253}:[0-9]{1,5}/[a-zA-Z0-9_]{1,64}", opts),
         "[REDACTED_SECURITY_BOUNDARY]"
@@ -818,7 +818,7 @@ SecuritySanitizer& SecuritySanitizer::get_instance() {
 std::pair<std::string, bool> SecuritySanitizer::sanitize_payload(const std::string& raw_payload) {
     if (raw_payload.empty()) return {"", false};
     
-    // RE2 guarantees O(n) on any input size — no pre-scan cap needed.
+    // RE2 guarantees O(n) on any input size â€” no pre-scan cap needed.
     // Sanitize the FULL payload first so secrets are never stored, then truncate for storage.
     std::string scrubbed = raw_payload;
     bool modified = false;
@@ -831,7 +831,7 @@ std::pair<std::string, bool> SecuritySanitizer::sanitize_payload(const std::stri
     }
     
     // Post-sanitization storage bound: truncate to MAX_STORED_BYTES if oversized.
-    // The full payload was already scrubbed — no secrets survive past this point.
+    // The full payload was already scrubbed â€” no secrets survive past this point.
     if (scrubbed.size() > MAX_STORED_BYTES) {
         scrubbed.resize(MAX_STORED_BYTES);
         scrubbed.append("...[TRUNCATED]");
@@ -848,7 +848,7 @@ std::pair<std::string, bool> SecuritySanitizer::sanitize_payload(const std::stri
 
 ### 6.5 Universal Event Ingestion
 
-#### [NEW] [event_ingestor.h](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/event_ingestor.h)
+#### [NEW] [event_ingestor.h](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/event_ingestor.h)
 ```cpp
 /*
  * Universal Event Recorder Logic with Spill-to-Memory Ring Buffer
@@ -892,7 +892,7 @@ private:
 #endif // EVENT_INGESTOR_H
 ```
 
-#### [NEW] [event_ingestor.cpp](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/event_ingestor.cpp)
+#### [NEW] [event_ingestor.cpp](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/event_ingestor.cpp)
 ```cpp
 /*
  * Event Record Insertion & Self-Contained UUID Generation
@@ -986,7 +986,7 @@ int EventIngestor::record(
 
 ### 6.6 Main C++ Gateway Entry Point & EML Engine
 
-#### [NEW] [iris_core.cpp](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/iris_core.cpp)
+#### [NEW] [iris_core.cpp](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/iris_core.cpp)
 ```cpp
 /*
  * Main C++ FFI Gateway Entry & EML Engine Implementation
@@ -1087,7 +1087,7 @@ IRIS_API double calculate_eml(const char* session_id, double* out_x, double* out
         if (sqlite3_step(stmt) == SQLITE_ROW) node_count = sqlite3_column_int(stmt, 0);
         sqlite3_finalize(stmt);
     }
-    // ReadGuard destructor releases connection here — no manual release needed
+    // ReadGuard destructor releases connection here â€” no manual release needed
     
     // EML v2 Calculations
     double L = static_cast<double>(landmark_count);
@@ -1172,7 +1172,7 @@ IRIS_API void immortus_chain_keep_latest(const char* thread_id, int threshold) {
 
 The FFI loader handles safe fallbacks to prevent backend crashes if the library fails to link. In addition to catching errors, it implements a **Pure Python Fallback Engine** so that if the C++ library fails to load or experiences a crash, the application falls back transparently to pure Python database operations.
 
-#### [NEW] [iris_ffi.py](file:///c:/Users/midas/Desktop/IRISVOICE/backend/gateway/iris_ffi.py)
+#### [NEW] [iris_ffi.py](file:///c:/Users/midas/Desktop/backend/gateway/iris_ffi.py)
 ```python
 """
 IRISVOICE Python-C++ FFI Bridge
@@ -1362,7 +1362,7 @@ def _python_fallback_ingest_event(session_id: str, domain: str, event_type: str,
 
 Modify the WebSocket Manager to automatically capture file writes and command outcomes (tests), logging them directly to `system_events` via the FFI library:
 
-#### [MODIFY] [backend/ws_manager.py](file:///c:/Users/midas/Desktop/IRISVOICE/backend/ws_manager.py)
+#### [MODIFY] [backend/ws_manager.py](file:///c:/Users/midas/Desktop/backend/ws_manager.py)
 Inject the event interceptor callback immediately inside the command execution path:
 ```python
 # Ingest commands (CLI executes / Pytest exits)
@@ -1390,7 +1390,7 @@ async def observe_command_execution(session_id: str, command: str, exit_code: in
 
 Drive step fetching dynamically by asking the C++ Caducean FFI for target actions, prioritizing expansion steps during explorative turns and compression steps during consolidations:
 
-#### [MODIFY] [backend/agent/der_loop.py](file:///c:/Users/midas/Desktop/IRISVOICE/backend/agent/der_loop.py)
+#### [MODIFY] [backend/agent/der_loop.py](file:///c:/Users/midas/Desktop/backend/agent/der_loop.py)
 ```python
 # Around Line 65: next_ready() prioritizer logic
     def next_ready(self, session_id: str) -> Optional[QueueItem]:
@@ -1412,7 +1412,7 @@ Drive step fetching dynamically by asking the C++ Caducean FFI for target action
         
         # 0 = EXPAND (Prioritize exploration steps: file edits, directory creation)
         # 1 = COMPRESS (Prioritize verification steps: pytest, unit checks, git commits)
-        # 2 = CONTINUE (Neutral state — pick standard chronological order)
+        # 2 = CONTINUE (Neutral state â€” pick standard chronological order)
         
         if target_action in (0, 1):
             target_domain = "expand" if target_action == 0 else "compress"
@@ -1441,7 +1441,7 @@ Drive step fetching dynamically by asking the C++ Caducean FFI for target action
 
 The C++ Core Engine uses standard CMake directives to compile and link SQLCipher and RE2 natively on all operating systems.
 
-#### [NEW] [CMakeLists.txt](file:///c:/Users/midas/Desktop/IRISVOICE/src-tauri/src/iris_core/CMakeLists.txt)
+#### [NEW] [CMakeLists.txt](file:///c:/Users/midas/Desktop/src-tauri/src/iris_core/CMakeLists.txt)
 ```cmake
 cmake_minimum_required(VERSION 3.15)
 project(iris_core LANGUAGES C CXX)
@@ -1494,7 +1494,7 @@ endif()
 
 To compile the Python backend using PyInstaller and ensure that the newly compiled `iris_core` shared library is correctly bundled inside the final executable binary, modify your PyInstaller spec file to explicitly declare the library dependency:
 
-#### [MODIFY] [iris-backend.spec](file:///c:/Users/midas/Desktop/IRISVOICE/iris-backend.spec)
+#### [MODIFY] [scripts/build/iris-backend.spec](scripts/build/iris-backend.spec)
 ```python
 # Add the iris_core binary under the binaries list
 a = Analysis(

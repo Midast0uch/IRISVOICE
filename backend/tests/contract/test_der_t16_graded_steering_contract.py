@@ -16,7 +16,7 @@ derivation — no stubbing of the width decision):
     remaining work units. DER_MAX_CYCLES / DER_EMERGENCY_STOP are safety
     rails only (asserted present in der_constants, not used here as gates).
 
-Spec: specs/der-dag-inversion/requirements.md REQ-4 AC1-AC3.
+Spec: docs/specs/der-dag-inversion/requirements.md REQ-4 AC1-AC3.
 """
 
 from __future__ import annotations

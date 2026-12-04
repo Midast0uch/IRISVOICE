@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """validate_ontology_schema.py — REQ-22 AC2 (T23): version-check the ontology
-document (specs/der-dag-inversion/ontology.md) against the LIVE code schema.
+document (docs/specs/der-dag-inversion/ontology.md) against the LIVE code schema.
 
 The ontology is the canonical reference for any agent; drift between the doc
 and the code is a silent trust break. This script reads the declared sets

@@ -1,4 +1,4 @@
-"""CT-5 (specs/unified-vision-routing/design.md Testing Strategy) — REVISED
+"""CT-5 (docs/specs/unified-vision-routing/design.md Testing Strategy) — REVISED
 session 268 (pin_8e40f54a98dc): the local model on port 8082 is the BRAIN and
 loads TEXT-ONLY by default; vision is served separately by the 18181 vision
 server (LFM2.5-VL-3B). The original CT-5 contract ("absent with_projector =
@@ -118,7 +118,7 @@ def _run(coro):
 
 class TestWSHandlerBackCompat:
     def test_payload_without_with_projector_defers_to_manager(self, monkeypatch):
-        """CONTRACT CHANGE (specs/vision-single-server, 2026-09-18): the
+        """CONTRACT CHANGE (docs/specs/vision-single-server, 2026-09-18): the
         18181 vision server is gone, so the old "brain defaults text-only —
         vision lives elsewhere" rule is dead. A payload with no
         `with_projector` key must NOT force text-only: the gw omits the kwarg,
@@ -139,7 +139,7 @@ class TestWSHandlerBackCompat:
         _, kwargs = mgr.calls[0]
         assert kwargs.get("with_projector", None) is not False, (
             "absent with_projector in the payload must NOT become an explicit "
-            "False anymore — vision attaches by default (specs/vision-single-server)"
+            "False anymore — vision attaches by default (docs/specs/vision-single-server)"
         )
 
     def test_explicit_opt_out_still_reaches_the_manager(self, monkeypatch):

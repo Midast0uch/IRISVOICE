@@ -98,5 +98,5 @@ def test_the_request_reaches_the_keeper_once(keeper_dir, monkeypatch):
 
 def test_the_keeper_restarts_with_the_venv_python():
     src = (ROOT / "scripts" / "backend_watchdog.py").read_text(encoding="utf-8")
-    assert '"--",\n           str(PYTHON), "start-backend.py"' in src
-    assert '"python", "start-backend.py"' not in src
+    assert '"--",\n           str(PYTHON), "scripts/start-backend.py"' in src
+    assert '"python", "scripts/start-backend.py"' not in src

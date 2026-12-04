@@ -1,6 +1,6 @@
 """CT: REQ-19 AC5 — Session Coupling isolation from memory-writing mechanisms.
 
-Spec: specs/long-horizon-der-execution/requirements.md REQ-19 (AC5).
+Spec: docs/specs/long-horizon-der-execution/requirements.md REQ-19 (AC5).
 Task: T36.
 
 Pins the REQ-19 vocabulary boundary: Session Coupling (coupled_registry.py)

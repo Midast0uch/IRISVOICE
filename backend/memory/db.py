@@ -522,7 +522,7 @@ def open_encrypted_memory(db_path: str, biometric_key: bytes):
         if _REQUIRE_ENCRYPTION:
             raise ImportError(
                 "sqlcipher3 not installed and IRIS_MEMORY_ENCRYPTION=1. "
-                "See docs/MEMORY_SETUP.md for platform-specific instructions."
+                "See docs/architecture/MEMORY_SETUP.md for platform-specific instructions."
             )
         global _sqlcipher_warned
         if not _sqlcipher_warned:

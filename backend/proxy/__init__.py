@@ -1,1 +1,1 @@
-"""In-app browser fetch proxy + egress guard (specs/in-app-browser-surface)."""
+"""In-app browser fetch proxy + egress guard (docs/specs/in-app-browser-surface)."""

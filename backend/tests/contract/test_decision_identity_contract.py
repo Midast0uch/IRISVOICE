@@ -1,6 +1,6 @@
 """Wave 3 (REQ-2): the decision identity is ``model_id|readout_mode|criteria_hash``.
 
-THE CONTRACT (specs/oracle-native-decision-surface, TG-3)
+THE CONTRACT (docs/specs/oracle-native-decision-surface, TG-3)
   * AC2.1 ``decision_identity`` composes the three parts; the retired letter
     readout is nameable as ``letters`` (the name the d1-3B rows carry) so
     historical rows address a real identity instead of silently matching the

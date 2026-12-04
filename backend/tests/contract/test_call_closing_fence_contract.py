@@ -1,4 +1,4 @@
-"""REQ-10 (specs/oracle-native-decision-surface) - the `call_closing` fences.
+"""REQ-10 (docs/specs/oracle-native-decision-surface) - the `call_closing` fences.
 
 The owner's concern: *"the agent stops its work early thinking it's done and not
 adhering to the goal contract... it messes up the DER-DAG."* The concern is not

@@ -1,4 +1,4 @@
-"""T7a (REQ-4 AC2/AC4/AC5) — specs/task-card-v2-liquid-ink: the read half of
+"""T7a (REQ-4 AC2/AC4/AC5) — docs/specs/task-card-v2-liquid-ink: the read half of
 the T4/T4a write path.
 
 T4/T4a persist cards into ``conversation_cards`` (write path: complete,

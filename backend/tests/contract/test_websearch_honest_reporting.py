@@ -1,7 +1,7 @@
 """
 CT-5 (T5, REQ-15): honest reporting of fetch outcomes.
 
-Spec: specs/vision-browser-websearch/requirements.md REQ-15, design.md CT-5.
+Spec: docs/specs/vision-browser-websearch/requirements.md REQ-15, design.md CT-5.
 
   AC1  WHEN a research call produces no usable page THEN THE SYSTEM SHALL
        report the tool result as a failure (success=False) — never success=True.

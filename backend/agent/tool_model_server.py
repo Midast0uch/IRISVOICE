@@ -1,6 +1,6 @@
 """Tool model server — a second managed llama-server for the tool_execution role.
 
-Wave 2 (specs/phonon2-d1-model-swap, T2.5, owner decision 2026-10-08): the
+Wave 2 (docs/specs/phonon2-d1-model-swap, T2.5, owner decision 2026-10-08): the
 Brain's two roles bind independently (oracle.md 13.1) — reasoning stays on
 the hosted Inception Mercury; tool execution moves to the LOCAL
 LFM2.5-2.6B-QAD-Q4_0 (1.59 GB, the only 2.6B build on disk; the pin's

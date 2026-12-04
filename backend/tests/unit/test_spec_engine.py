@@ -1,6 +1,6 @@
 """
 Tests for spec_engine.py — SpecOutput, SpecEngine
-Source: specs/director_mode_system.md (Req 31) + agent_loop_tasks.md verify block
+Source: docs/specs/director_mode_system.md (Req 31) + agent_loop_tasks.md verify block
 Gate 1 Step 1.4 acceptance criteria.
 
 Key requirements:

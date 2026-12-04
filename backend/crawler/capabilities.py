@@ -723,7 +723,7 @@ async def _browser_pool_fetch_one_on_host(url, goal, job_id, page_offset, on_pro
 
 
 # Registry (REQ-6 AC3: dispatch reads CAPABILITIES, never hard-coded backends).
-# REQ-2 AC4 (specs/dag-node-execution-model, T11): the registry is a FACADE
+# REQ-2 AC4 (docs/specs/dag-node-execution-model, T11): the registry is a FACADE
 # over the unified tool registry — every capability registered here ALSO
 # declares its NodeSpec (artifact types + advertised recovery) in
 # backend.agent.tool_registry, so the parallel node-registry mechanism is

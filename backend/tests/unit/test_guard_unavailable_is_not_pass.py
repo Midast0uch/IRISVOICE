@@ -1,7 +1,7 @@
 """Unit test: a guard with a missing input reports `live=False`, and the
 proposal is NOT accepted on it (REQ-6 AC5, D-3).
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-6 AC5.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-6 AC5.
 
 This is the exact conflation that hid the original bug for months:
 `tokens_per_verified` had no input and reported PASS; `verified_fraction`

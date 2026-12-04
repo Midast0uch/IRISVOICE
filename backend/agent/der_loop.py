@@ -10,7 +10,7 @@ Phase 3 additions (Agentic Mode):
   - Mode is dynamically decided, can escalate/de-escalate mid-task
   - _decide_mode() considers task_class, confidence, message length, budget
 
-Source: specs/agent_loop_design.md
+Source: docs/specs/agent_loop_design.md
 Gate 1 Step 1.1
 """
 
@@ -191,7 +191,7 @@ class NodeRecord:
     # informed by branch X" is a lookup (REQ-20 relationship filters) instead
     # of a table scan.
     committed_decision: bool = False
-    # Goal contract (specs/goal-contract-coverage, T2) — the task node's
+    # Goal contract (docs/specs/goal-contract-coverage, T2) — the task node's
     # required-fact set. required_facts is the FLOOR (immutable to the agent);
     # ceiling_facts are agent discoveries (never blocking); covered_facts is
     # the VERIFIED subset of required; blocked_facts carries
@@ -264,7 +264,7 @@ class QueueItem:
     # Defaults to None for non-split-created steps (every existing call site
     # is unaffected — the field is only populated by _split_step, T41).
     node_record: Optional[NodeRecord] = None  # REQ-3 T8: EVERY node carries its memory record
-    # specs/tool-result-envelope T5: the write-time envelope (REQ-1 AC1.2).
+    # docs/specs/tool-result-envelope T5: the write-time envelope (REQ-1 AC1.2).
     # Stays Optional so pre-envelope items in flight degrade per AC2.1's edge
     # case (fall back to existing bounded evidence). Stamped ONCE at the
     # finalize site — never re-derived per consumer.
@@ -1299,7 +1299,7 @@ class Reviewer:
             return None
 
     def _build_review_prompt(self, item, completed_steps, gradient_warnings, active_contracts):
-        # T8 (specs/tool-result-envelope REQ-4 AC1.1): completed steps render
+        # T8 (docs/specs/tool-result-envelope REQ-4 AC1.1): completed steps render
         # their envelope LINE (status + wrapper + summary) when one exists —
         # the Reviewer's INPUTS are envelope views, never the raw result.
         # ReviewVerdict semantics are LOCKED unchanged (AC4.4).
@@ -1323,7 +1323,7 @@ class Reviewer:
             f"NEXT STEP TO REVIEW:\n"
             f"  Step {item.step_number}: {item.description}\n"
             f"  Tool: {item.tool or 'none'}\n\n"
-            # T4.3 (specs/phonon2-d1-model-swap REQ-8 AC8.1, B3): the old
+            # T4.3 (docs/specs/phonon2-d1-model-swap REQ-8 AC8.1, B3): the old
             # question asked ONLY about conflicts, and most steps conflict
             # with nothing — so the incumbent answered "pass" 96% of the
             # time and the reference was one-class (nothing can be fit

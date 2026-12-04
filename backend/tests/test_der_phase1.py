@@ -1,6 +1,6 @@
 """Phase 1 tests — memory-coupled acting prompt + single runtime tool resolver.
 
-Validates D1.1–D1.6 of docs/DER_COUPLED_ACTION_CYCLE_SPEC.md:
+Validates D1.1–D1.6 of docs/architecture/DER_COUPLED_ACTION_CYCLE_SPEC.md:
   F1 fixed : evidence block present in acting prompt
   F6 fixed : exactly ONE tool-resolution authority; regex override deleted
   No hand-holding: planner output has no `tool` field

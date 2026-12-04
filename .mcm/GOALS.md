@@ -9,7 +9,7 @@ checklists and incident history live there; do not plan from its status lines.
 there → the app-testing skill (`.opencode/skills/app-testing/SKILL.md`, Mode A) before you
 validate anything.
 
-Status vocabulary used below (same rule as `docs/CADUCEAN_ARCHITECTURE.md`): **VERIFIED**
+Status vocabulary used below (same rule as `docs/architecture/CADUCEAN_ARCHITECTURE.md`): **VERIFIED**
 (measured in a live run or a test that can fail, with the evidence named) · **CARRIED** (copied
 from the archive, NOT re-verified since 2026-09-24) · **OPEN**.
 
@@ -121,7 +121,7 @@ These ship TOGETHER (owner): they are one valve seen from two sides and they lea
   github.com/facebookresearch/context-language-models): the live context window shrinks and
   stretches back on demand - the model edits a live VIEW, the record stays append-only,
   placeholders carry the address to re-expand. Decides what LEAVES the window. Replaces DCP.
-- WORMHOLE + APERTURE + NODE CHAINS (`specs/wormhole-aperture/`, Draft, not implemented, partly
+- WORMHOLE + APERTURE + NODE CHAINS (`docs/specs/wormhole-aperture/`, Draft, not implemented, partly
   stale - nodes changed; refresh against the code first): Stage A Wormhole (state hash of quantized
   Sigma + domains -> hex neighbours -> hyperedges with Beta-Bernoulli posteriors; cause and outcome
   lattices as recall axes, REQ-46), Stage B Aperture (single-slot, boundary-claimed delivery -
@@ -129,7 +129,7 @@ These ship TOGETHER (owner): they are one valve seen from two sides and they lea
   are events; variants from proven pivots). Node chains are the proof that curation worked.
 - SHARED FOUNDATION (build and MEASURE first): the event alphabet `docs/Design/EVENT_TAXONOMY.md`
   (closed lattices; owner review pending) + Wave E typed events and the landmark policy
-  (`specs/research-memory-chain-browser/` D9, built 2026-09-30) + a meaningful Sigma (REQ-8,
+  (`docs/architecture/RECALL_AS_COGNITION.md` D9, built 2026-09-30) + a meaningful Sigma (REQ-8,
   built; live eval guard pending). How well the aperture works is decided by how well events and
   landmarks are curated (owner) - measure curation quality (EVENT_TAXONOMY section 8) before
   Stage A-C build on it.
@@ -153,7 +153,7 @@ Three rules decide whether it works - keep the design compatible with them now:
    `recurrence` evidence, and becomes a landmark only after it passes LOCALLY (test, completion,
    user). Otherwise one bad or malicious peer spreads a false "verified fix" to everyone.
 3. TRUST PER SOURCE: score each peer by how often its shared fixes held up locally - the same
-   Beta-Bernoulli machinery that scores a recall (specs/wormhole-aperture REQ-4).
+   Beta-Bernoulli machinery that scores a recall (docs/specs/wormhole-aperture REQ-4).
 
 ### 7c. LATER (after the developer-mode CLI design): IRIS builds upon itself (owner, 2026-10-01)
 

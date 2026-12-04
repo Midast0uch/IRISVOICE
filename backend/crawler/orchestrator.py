@@ -133,7 +133,7 @@ def _should_escalate_fresh_failure(verdict) -> bool:
     with (see `_FRESH_FAILURE_ESCALATE_REASONS` above for the full
     rationale).
 
-    REQ-2 AC4 / T13 (specs/dag-node-execution-model): the AUTHORITATIVE
+    REQ-2 AC4 / T13 (docs/specs/dag-node-execution-model): the AUTHORITATIVE
     answer now comes from advertisement — fetch.vision's NodeSpec declares
     which reasons it recovers (BT-12 pins the set). This predicate is kept
     as the fast-path guard the dispatch path uses BEFORE the router call;
@@ -615,7 +615,7 @@ class CrawlOrchestrator:
         discovery_attempted = False
         discovered_urls: set[str] = set()
         if not plan.urls:
-            # T13 (specs/dag-node-execution-model): the discovery trigger is
+            # T13 (docs/specs/dag-node-execution-model): the discovery trigger is
             # advertisement-driven. "Planner gave zero URLs" IS the NO_CANDIDATES
             # failure; the router picks the node that advertises recovery
             # (search_discovery). No hand-written discovery branch lives here
@@ -781,7 +781,7 @@ class CrawlOrchestrator:
             # Re-plan with broader query
             plan = await self._plan(broader_query)
             if not plan.urls and not discovery_attempted:
-                # T13 (specs/dag-node-execution-model): the BROADENED re-plan
+                # T13 (docs/specs/dag-node-execution-model): the BROADENED re-plan
                 # came back empty — the planner itself is the failure, so
                 # re-planning again would re-fail identically. Same
                 # advertisement-driven discovery as the top-level path (AC7:
@@ -1508,7 +1508,7 @@ class CrawlOrchestrator:
                         # crawl_cap.fetch_one with wholesale forwarding + TypeError
                         # fallback; kept upstream filtered _forward (fixes "3/1"
                         # overlay reset + wrong capture slot of 2026-08-11).
-                        # T13 (specs/dag-node-execution-model): the fresh-failure
+                        # T13 (docs/specs/dag-node-execution-model): the fresh-failure
                         # escalation branch is REPLACED by an advertisement
                         # consultation — fetch.vision's NodeSpec declares it
                         # recovers CHALLENGE/EMPTY/TOO_SHORT, and the router picks
@@ -2272,7 +2272,7 @@ class CrawlOrchestrator:
         used to start at page 1 under the shared job_id, so URL 4's frames
         overwrote URL 1's captured page and the panel served the wrong bytes.
 
-        ``escalated`` (specs/vision-browser-stage REQ-8): stamped onto every
+        ``escalated`` (docs/specs/vision-browser-stage REQ-8): stamped onto every
         action payload so the frontend's "notice" beat fires only when vision
         took over from a FAILED crawl — a raced session is not an escalation.
         """
@@ -2319,7 +2319,7 @@ class CrawlOrchestrator:
             vision_cap, url, query, job_id, _emit, page_offset=page_offset,
             escalated=True,
         )
-        # REQ-9 AC1/AC4 (specs/dag-node-execution-model, T18): every recovery
+        # REQ-9 AC1/AC4 (docs/specs/dag-node-execution-model, T18): every recovery
         # node execution is logged with node name + typed reason + duration +
         # task identifier, so the executed graph is reconstructable from the
         # log alone. Off the critical path — logging failure never propagates.

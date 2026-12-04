@@ -1,6 +1,6 @@
 """CDP screencast takeover transport (REQ-13, REQ-14, REQ-15, REQ-16).
 
-Design D5 (specs/vision-browser-e2e-reliability): takeover drives the SESSION,
+Design D5 (docs/specs/vision-browser-e2e-reliability): takeover drives the SESSION,
 not a copy. The pooled Chromium is headless, each context carries a spoofed UA,
 and wall clearance (a CAPTCHA token, a pending 2FA, a login session) lives in
 the session that must be cleared -- a separate browser cannot deliver that state

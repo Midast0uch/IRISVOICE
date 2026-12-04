@@ -1,7 +1,7 @@
 """
 REQ-4 contract: challenge detection on the PRIMARY Playwright path.
 
-Pins specs/vision-browser-websearch/requirements.md REQ-4:
+Pins docs/specs/vision-browser-websearch/requirements.md REQ-4:
 
   AC1  challenge detection applies to the primary crawl4ai/Playwright path,
        not only the plain-HTTP fallback (grep -c "challenge" crawler_engine.py

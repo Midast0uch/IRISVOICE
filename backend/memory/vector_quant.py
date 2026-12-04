@@ -1,4 +1,4 @@
-"""The compact recall forms of a chunk vector (specs/memory-recall-reach REQ-4 AC1).
+"""The compact recall forms of a chunk vector (docs/specs/memory-recall-reach REQ-4 AC1).
 
 Today a chunk's vector is 4,096 bytes of float32 - 52% of the store. Two smaller
 forms say the same thing for recall:

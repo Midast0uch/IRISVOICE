@@ -12,7 +12,7 @@ restart-per-block driver (measured 2026-11-17):
      per task for TTS to finish speaking; reply_s is captured BEFORE the drain and
      browser cohorts render no documents. Saves ~2 h over a 240-run gate.
 
-The bar and cohorts are in specs/clm-memory/design.md "Round 6 / Live gate".
+The bar and cohorts are in docs/specs/clm-memory/design.md "Round 6 / Live gate".
 
 Usage (run DETACHED - a full gate is ~3-4 h):
     python evals/wb_gate_driver.py --reps 5
@@ -52,7 +52,7 @@ COHORT_TASKS = {
     "browser_data": [f"d{i:02d}" for i in range(1, 5)],
 }
 ARMS = ("off", "on")  # the arm flag 0 / 1 (--arm-flag, default IRIS_WORKBENCH)
-# CLM TG-2 (specs/clm-memory tasks.md): the no-regression cohort of every CLM gate
+# CLM TG-2 (docs/specs/clm-memory tasks.md): the no-regression cohort of every CLM gate
 # (coding 8 + research 10 + memory 3, the T0.1 cohort, evals/results/20261111-175400)
 # plus the `context` group (x01-x07), with IRIS_CLM_OFFLOAD flipped per arm.
 NAMED_COHORTS = {

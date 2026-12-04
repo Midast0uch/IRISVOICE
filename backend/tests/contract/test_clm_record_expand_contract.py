@@ -1,5 +1,5 @@
 """CT-2 (durable resolver) + CT-3 (expand by reference) + CT-4 (events on the lane)
-for the CLM Wave 2 wiring (specs/clm-memory): the kernel's node hooks write a long
+for the CLM Wave 2 wiring (docs/specs/clm-memory): the kernel's node hooks write a long
 tool result to the chat record, the reference resolves to the WHOLE text, and
 recall_memory(expand=<ref>) returns it byte for byte, one page at a time, or a
 NAMED failure - never an empty block.

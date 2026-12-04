@@ -5,7 +5,7 @@ relationship (link-store predicate) — the relevant neighborhood instead of
 the whole graph. Zero-hit queries WIDEN one level at a time and log the
 winning scope (REQ-20 AC2), never silently return zero.
 
-Semantics pinned by the ontology doc (specs/der-dag-inversion/ontology.md):
+Semantics pinned by the ontology doc (docs/specs/der-dag-inversion/ontology.md):
 
   - Filters are AND-ed at each level: relationship AND node_type AND
     topic_domain AND execution_domain.

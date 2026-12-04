@@ -114,7 +114,7 @@ def build_inference_snapshot(router: Any) -> Dict[str, Any]:
         snap["local_model_status"] = None
         snap["local_model_message"] = ""
 
-    # Swarm-defer seam flag (specs/model-selection-authority T4b/REQ-2): the
+    # Swarm-defer seam flag (docs/specs/model-selection-authority T4b/REQ-2): the
     # timestamped intent recorded while swarm was active, or None. The swarm
     # spec owns applying it; this surface only guarantees visibility.
     # Best-effort like the local-model probe above — never blocks the rest.

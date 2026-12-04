@@ -259,7 +259,7 @@ _CRASH_MARKS = ("Windows fatal exception", "Fatal Python error")
 
 
 def notify_last_crash(log_path: Path = CRASH_LOG, tail_bytes: int = 262_144) -> Optional[Dict[str, Any]]:
-    """At start: did the LAST run crash? start-backend.py appends "=== backend start <ts> pid <n> ===" per
+    """At start: did the LAST run crash? scripts/start-backend.py appends "=== backend start <ts> pid <n> ===" per
     start and faulthandler appends a fatal dump under it. The block before this process's header (or the
     last block when this process wrote none, e.g. a bare uvicorn start) holding a fatal mark = a crash ->
     one "error" row, keyed by that block's header, so a restart never repeats it. Reads only the tail."""

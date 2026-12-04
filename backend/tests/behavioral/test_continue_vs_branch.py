@@ -1,6 +1,6 @@
 """Behavioral tests — T15 (REQ-3 continue-vs-branch, REQ-4 rehydration).
 
-specs/task-card-v2-liquid-ink. Drives the REAL `AgentKernel._resolve_card_identity`
+docs/specs/task-card-v2-liquid-ink. Drives the REAL `AgentKernel._resolve_card_identity`
 (no stub — a bare kernel instance carries all the state the method needs) and the
 REAL card persistence path (`ConversationContextStore.save_card` /
 `get_cards_for_conversation`, plus the kernel's own `_persist_card_snapshot`

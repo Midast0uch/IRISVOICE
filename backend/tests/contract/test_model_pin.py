@@ -7,7 +7,7 @@ threshold measured on the previous model.
 This is the guard behind REQ-22 AC22.1 (thresholds are distribution-specific)
 and REQ-31 AC31.4 (a moved configuration marks thresholds stale).
 
-Wave 5 (specs/phonon2-d1-model-swap T5.3): re-pointed from the GLiNER ONNX
+Wave 5 (docs/specs/phonon2-d1-model-swap T5.3): re-pointed from the GLiNER ONNX
 backend to d1 on the shared llama-server. The INTENT is unchanged — the
 identity a calibration row records must be the identity the engine reports,
 and it must be VARIANT-DERIVED (the quant IS the identity: AD-Q4_K_M is not

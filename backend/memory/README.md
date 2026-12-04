@@ -190,7 +190,7 @@ The Caducean Engine v2 acts as the **mitochondrial governor** of the Mycelium me
 
 ## Installation
 
-See [MEMORY_SETUP.md](../../docs/MEMORY_SETUP.md) for detailed installation instructions.
+See [MEMORY_SETUP.md](../../docs/architecture/MEMORY_SETUP.md) for detailed installation instructions.
 
 ## Key Design Decisions
 

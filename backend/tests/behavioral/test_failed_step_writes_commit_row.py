@@ -1,7 +1,7 @@
 ﻿"""Behavioral: a FAILED step writes a commit row with miss-scoring and an
 'avoided' learning signal (REQ-1 AC4).
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-1 AC4.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-1 AC4.
 
 Drives the REAL `AgentKernel._der_finalize_step` (same harness pattern as
 CT-D2) for a step whose verification is forced to FAILED, and asserts:

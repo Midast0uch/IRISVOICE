@@ -9,7 +9,7 @@ They are scripted, not captured from a live run: to replace one with a real
 recording, run the app with IRIS_TURN_RECORD_DIR=<dir>, then convert the
 <turn_id>.jsonl it writes with ``--from-jsonl <file> <name>``.
 
-Output: __tests__/fixtures/turns/<name>.json  ({"name", "source", "messages"}).
+Output: tests/frontend/fixtures/turns/<name>.json  ({"name", "source", "messages"}).
 """
 
 from __future__ import annotations

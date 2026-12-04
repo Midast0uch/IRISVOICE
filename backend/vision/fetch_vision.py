@@ -2,14 +2,14 @@
 
 Composes the Wave-2 pieces into one goal-directed fetch capability:
   - BrowserSession (T8): persistent Playwright page, bounded by SessionBounds
-  - no lease (specs/vision-single-server): the shared multimodal server is
+  - no lease (docs/docs/specs/vision-single-server): the shared multimodal server is
     someone else's process and stays warm on its own
   - frame extraction (T12a): triage-before-extract, bounded by max_extractions
   - page_is_usable (T1): vision-derived text is NOT trusted by virtue of being
-    vision-derived — it goes through the same predicate as crawl content
+    vision-derived â€” it goes through the same predicate as crawl content
 
 Outcome contract (REQ-6 AC5): the settled DOM is handed back via
-FetchOutcome.settled_dom so a fetch.crawl pass can run on it — the reversal
+FetchOutcome.settled_dom so a fetch.crawl pass can run on it â€” the reversal
 edge that makes `crawl -> vision -> crawl` a normal traversal. Wall detection
 feeds T14 (REQ-7): CAPTCHA / LOGIN / PAYWALL are returned in FetchOutcome.wall.
 """
@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass, field as dc_field
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional
 
-if TYPE_CHECKING:  # pragma: no cover — typing only, zero runtime cost
+if TYPE_CHECKING:  # pragma: no cover â€” typing only, zero runtime cost
     from backend.core_models import GoalAnatomy
 
 from backend.crawler.capabilities import FetchCapability, FetchOutcome, WallKind
@@ -34,7 +34,7 @@ from backend.crawler.usability import (
     UsabilityVerdict,
     page_is_usable,
 )
-# specs/vision-single-server: no lease API anymore — the shared multimodal
+# docs/docs/specs/vision-single-server: no lease API anymore â€” the shared multimodal
 # server stays up on its owner's watch; borrow discovery never idles it down.
 from backend.vision.action_allowlist import evaluate_task_guardrails
 from backend.vision.browser_session import (
@@ -191,7 +191,7 @@ class ActionTrajectory:
             last = self._steps[-1]
             lines.append(
                 f"Negative constraint: do NOT repeat {last.action!r} on "
-                f"{last.target!r} — the last {streak} action(s) made no "
+                f"{last.target!r} â€” the last {streak} action(s) made no "
                 f"visible progress."
             )
         if self.should_terminate:
@@ -220,7 +220,7 @@ def _make_session(session_cls, job_id, url, goal, bounds, page_offset: int):
             ):
                 return session_cls(job_id, url, goal, bounds, page_offset=page_offset)
             logger.warning(
-                "[fetch.vision] session_cls %s takes no page_offset — frames for "
+                "[fetch.vision] session_cls %s takes no page_offset â€” frames for "
                 "job_id=%s will number from 1 and may overwrite another URL's capture",
                 getattr(session_cls, "__name__", session_cls), job_id,
             )
@@ -245,7 +245,7 @@ class FetchVisionCapability(FetchCapability):
         self._bounds = bounds or SessionBounds()
         self._provider_singleton = None
 
-    # ── FetchCapability ───────────────────────────────────────────────────
+    # â”€â”€ FetchCapability â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     async def available(self) -> bool:
         """True when the vision provider resolves AND a browser session could
@@ -286,20 +286,20 @@ class FetchVisionCapability(FetchCapability):
         page_offset: int = 0,
     ) -> FetchOutcome:
         """Run the goal-directed action loop for one URL, bounded by
-        SessionBounds. Always returns a FetchOutcome — never raises.
+        SessionBounds. Always returns a FetchOutcome â€” never raises.
 
         ``on_action`` (REQ-11 AC4) receives one payload per performed action so
         the panel can annotate its existing animation surface. It is an OPTIONAL
         keyword: the FetchCapability protocol is a 3-positional-arg call, so
         fetch.crawl and fetch.vision stay interchangeable (REQ-6 AC1). It is a
-        per-call parameter rather than instance state on purpose — the capability
+        per-call parameter rather than instance state on purpose â€” the capability
         singleton is shared across concurrent runs, and an emitter stored on it
         would cross-wire their events.
 
         ``page_offset`` is this URL's reserved block of the job's CAPTURE address
         space, and it is a CORRECTNESS fix, not a cosmetic one. A session
         publishes one capture per distinct frame, numbering from 1, into the
-        SHARED job_id directory — so an escalation on URL 4 overwrote the crawl
+        SHARED job_id directory â€” so an escalation on URL 4 overwrote the crawl
         captures of URLs 1, 2, 3 and the panel served URL 4's frames under URL
         1's tab. Wrong bytes presented as evidence is worse than a 404. Also a
         per-call parameter: concurrent dispatch runs several sessions at once,
@@ -307,7 +307,7 @@ class FetchVisionCapability(FetchCapability):
         """
         t0 = time.monotonic()
         bounds = self._bounds
-        # REQ-26 AC26.1–26.3 (T39): structured goals ride the union. Text edges
+        # REQ-26 AC26.1â€“26.3 (T39): structured goals ride the union. Text edges
         # keep the string protocol (GoalAnatomy.__str__ IS to_prompt); the
         # REQ-20 gate evaluates the goal's own guardrails (defaults for str).
         if isinstance(goal, str):
@@ -317,7 +317,7 @@ class FetchVisionCapability(FetchCapability):
             try:
                 _render = getattr(goal, "to_prompt", None)
                 _goal_text = _render() if callable(_render) else str(goal)
-            except Exception:  # noqa: BLE001 — rendering never breaks the loop
+            except Exception:  # noqa: BLE001 â€” rendering never breaks the loop
                 _goal_text = ""
             _guards = list(getattr(goal, "guardrails", None) or []) or [
                 "NO_PURCHASE", "DOMAIN_BOUND",
@@ -343,7 +343,7 @@ class FetchVisionCapability(FetchCapability):
                     duration_ms=int((time.monotonic() - t0) * 1000),
                 )
 
-            # ── action loop (REQ-7): suggest -> guard -> act -> wall check ──
+            # â”€â”€ action loop (REQ-7): suggest -> guard -> act -> wall check â”€â”€
             trajectory = ActionTrajectory()
             # REQ-9 AC3 (T7): ONE observation per settled state. `_current_frame`
             # is the settled frame for the CURRENT decision; it is captured
@@ -370,11 +370,11 @@ class FetchVisionCapability(FetchCapability):
                     # T11 (REQ-10 AC1): a user-solvable wall (CAPTCHA/login)
                     # is offered to the panel BEFORE parking. request_takeover
                     # is a no-op (returns False) for paywalls, missing ask
-                    # tooling, timeouts, and unresolved walls — so the old
+                    # tooling, timeouts, and unresolved walls â€” so the old
                     # park path still handles everything it used to.
                     try:
                         _cleared = await session.request_takeover(wall)
-                    except Exception as _tk_exc:  # noqa: BLE001 — takeover must
+                    except Exception as _tk_exc:  # noqa: BLE001 â€” takeover must
                         # never break the loop; fall through to the old park.
                         logger.info("[fetch.vision] takeover failed: %s", _tk_exc)
                         _cleared = False
@@ -388,12 +388,12 @@ class FetchVisionCapability(FetchCapability):
                 # REQ-9 AC3 (T7): capture the settled frame ONCE for this
                 # decision (lazily; it is refreshed only after an action that
                 # changed the page). Both the suggestion below and any later
-                # reuse in this iteration share this ONE capture — no second
+                # reuse in this iteration share this ONE capture â€” no second
                 # screenshot for the same settled state.
                 if _current_frame is None:
                     try:
                         _current_frame = await session.screenshot()
-                    except Exception:  # noqa: BLE001 — a lost frame is not fatal
+                    except Exception:  # noqa: BLE001 â€” a lost frame is not fatal
                         _current_frame = None
                 suggestion = await self._suggest_action(
                     session, _goal_text, job_id,
@@ -401,7 +401,7 @@ class FetchVisionCapability(FetchCapability):
                 )
                 action = self._map_action(suggestion)
                 if action is None:
-                    # Model said error/unknown — settle and hand back.
+                    # Model said error/unknown â€” settle and hand back.
                     logger.info(
                         "[fetch.vision] job_id=%s url=%s stop-loop step=%d suggestion=%r (REQ-7)",
                         job_id, url, step, suggestion,
@@ -436,7 +436,7 @@ class FetchVisionCapability(FetchCapability):
                          "url": url},
                         {"url": url},
                     )
-                except Exception:  # noqa: BLE001 — gate never breaks the loop
+                except Exception:  # noqa: BLE001 â€” gate never breaks the loop
                     _gate = None
                 if _gate is not None and not _gate.allowed:
                     trajectory.record(
@@ -452,7 +452,7 @@ class FetchVisionCapability(FetchCapability):
 
                 # REQ-4 (T6): termination is decided by MEASURED PROGRESS, not
                 # by a repeated action KIND. The former `repeats` list and its
-                # "3 identical kinds = stuck" stop are REMOVED — a long page is
+                # "3 identical kinds = stuck" stop are REMOVED â€” a long page is
                 # legitimately scroll-dominated, so a kind-repeat heuristic
                 # stops exactly the sessions it should keep. The post-action
                 # visual delta recorded onto the trajectory (below) is the
@@ -476,7 +476,7 @@ class FetchVisionCapability(FetchCapability):
                     # degraded capture never falsely stalls the loop.
                     try:
                         _post = await session.screenshot()
-                    except Exception:  # noqa: BLE001 — a lost frame is not progress
+                    except Exception:  # noqa: BLE001 â€” a lost frame is not progress
                         _post = None
                     _delta = visual_delta(_current_frame, _post)
                     trajectory.record(
@@ -486,7 +486,7 @@ class FetchVisionCapability(FetchCapability):
                     )
                     if _post is not None:
                         _current_frame = _post
-                    # REQ-10 AC1 (T4): per-step tuning signal — the action
+                    # REQ-10 AC1 (T4): per-step tuning signal â€” the action
                     # cadence (kind + step index) AND the measured no-progress
                     # delta + streak. Off the critical path.
                     record_stage(
@@ -496,7 +496,7 @@ class FetchVisionCapability(FetchCapability):
                         streak=trajectory.no_progress_streak(),
                     )
                     # REQ-11 AC4: announce the action so the panel can annotate
-                    # it. Best-effort — a failing emitter must never break the
+                    # it. Best-effort â€” a failing emitter must never break the
                     # loop (REQ-16 AC7: instrumentation is off the critical path).
                     if on_action is not None:
                         try:
@@ -521,7 +521,7 @@ class FetchVisionCapability(FetchCapability):
                             # REQ-16 AC7: fold in the best-effort cursor point
                             # BrowserSession captured for this action (click/
                             # type -> x/y/viewport_w/viewport_h; scroll ->
-                            # scroll_dx/scroll_dy). Read via getattr — fakes in
+                            # scroll_dx/scroll_dy). Read via getattr â€” fakes in
                             # the contract tests do not set this attribute, and
                             # its absence must never break emission.
                             point = getattr(session, "last_action_point", None)
@@ -529,7 +529,7 @@ class FetchVisionCapability(FetchCapability):
                                 payload.update(point)
                             # The session publishes a capture per distinct frame,
                             # but nothing told the panel WHERE. Without the
-                            # address those frames were written and never read —
+                            # address those frames were written and never read â€”
                             # the built-but-never-reached shape this codebase
                             # keeps producing. getattr: fakes do not set it.
                             _frame = getattr(session, "current_capture_page", None)
@@ -552,14 +552,14 @@ class FetchVisionCapability(FetchCapability):
             else:
                 # REQ-4 AC4 (T6): the hard step bound is the outer limit. Reached
                 # only when every step made progress and the loop ran out of
-                # iterations — recorded distinctly from a stall.
+                # iterations â€” recorded distinctly from a stall.
                 _termination_cause = "max_steps"
 
-            # ── extraction (T12a): triage-before-extract, bounded ──
+            # â”€â”€ extraction (T12a): triage-before-extract, bounded â”€â”€
             # SessionVisionAdapter binds the SESSION (frames + scrolling) and
             # the PROVIDER (VLM calls) into the single object
             # extract_page_frames expects (backend/vision/
-            # session_vision_adapter.py) — this call site used to pass
+            # session_vision_adapter.py) â€” this call site used to pass
             # `session` positionally into extract_page_frames' `provider`
             # parameter AND `provider=` as a keyword, a guaranteed
             # `TypeError: got multiple values for argument 'provider'` that
@@ -570,7 +570,7 @@ class FetchVisionCapability(FetchCapability):
                 try:
                     adapter = SessionVisionAdapter(session, provider)
                     frames = await extract_page_frames(adapter, _goal_text, bounds)
-                except Exception as exc:  # noqa: BLE001 — non-fatal: the
+                except Exception as exc:  # noqa: BLE001 â€” non-fatal: the
                     # session still returns its settled DOM below. WARNING
                     # (not info) + url/job_id: this exact failure ran silent
                     # in production for weeks because it logged at info and
@@ -580,7 +580,7 @@ class FetchVisionCapability(FetchCapability):
                         job_id, url, exc,
                     )
 
-            # ── settled-DOM handback (REQ-6 AC5) + page build ──
+            # â”€â”€ settled-DOM handback (REQ-6 AC5) + page build â”€â”€
             settled_dom = await session.settle()
             vision_text = "\n\n".join(f.text for f in frames if f.text).strip()
             page = self._build_page(url, settled_dom, vision_text)
@@ -597,7 +597,7 @@ class FetchVisionCapability(FetchCapability):
                 actions_taken=actions,
                 duration_ms=int((time.monotonic() - t0) * 1000),
             )
-        except Exception as exc:  # noqa: BLE001 — capability must never raise
+        except Exception as exc:  # noqa: BLE001 â€” capability must never raise
             logger.warning("[fetch.vision] job_id=%s url=%s error: %s", job_id, url, exc)
             return FetchOutcome(
                 url=url, capability=self.name, page=None,
@@ -623,14 +623,14 @@ class FetchVisionCapability(FetchCapability):
                 termination=_termination_cause,
             )
 
-    # ── internals ─────────────────────────────────────────────────────────
+    # â”€â”€ internals â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     def _get_provider(self):
         """Resolve the vision serving client through the ONE resolver (REQ-1).
 
         Before this, the browser path constructed the tier-3 ``LFMVLProvider``
         directly (via ``get_vision_provider``), so a bound multimodal brain/tool
-        was silently ignored and tier 3 was always used — the confirmed REQ-1
+        was silently ignored and tier 3 was always used â€” the confirmed REQ-1
         defect. ``resolve_vision_client()`` is the same single source of vision
         serving every other consumer uses, and it preserves the method surface
         (``analyze_screen`` / ``read_text`` / ``suggest_action`` /
@@ -638,9 +638,9 @@ class FetchVisionCapability(FetchCapability):
 
         Degrades exactly as before on failure (REQ-1 AC3): a resolver that
         raises ``VisionModelUnavailable`` (or any other error) yields ``None``,
-        which callers already read as "vision unavailable" — never a raise into
-        the crawl/vision hot path. Specs/vision-single-server: there is no
-        owned tier-3 server and no lease — the resolver's tier-3 client borrows
+        which callers already read as "vision unavailable" â€” never a raise into
+        the crawl/vision hot path. docs/specs/vision-single-server: there is no
+        owned tier-3 server and no lease â€” the resolver's tier-3 client borrows
         the shared multimodal server.
         """
         if self._provider is not None:
@@ -651,7 +651,7 @@ class FetchVisionCapability(FetchCapability):
 
                 _resolution, client = resolve_vision_client()
                 self._provider_singleton = client
-            except Exception as exc:  # noqa: BLE001 — degrade, never raise (REQ-1 AC3)
+            except Exception as exc:  # noqa: BLE001 â€” degrade, never raise (REQ-1 AC3)
                 logger.info("[fetch.vision] provider init failed: %s", exc)
                 self._provider_singleton = None
         return self._provider_singleton
@@ -666,7 +666,7 @@ class FetchVisionCapability(FetchCapability):
 
         REQ-3 (T5): the recent `ActionTrajectory` window and its no-repeat
         constraint are fed into the prompt as ADDITIONAL CONTEXT (a separate
-        `trajectory` argument, never folded into `goal` — the goal stays the
+        `trajectory` argument, never folded into `goal` â€” the goal stays the
         objective, so goal-propagation callers are unaffected). The window is
         rendered by `ActionTrajectory.format_prompt()`; an EMPTY window sends
         the un-augmented baseline (REQ-3 edge), and a formatting failure falls
@@ -677,7 +677,7 @@ class FetchVisionCapability(FetchCapability):
 
         REQ-9 AC3 (T7): when the caller already captured the settled-state frame
         it passes it as `img` and this method does NOT take a second screenshot
-        for the same decision — one observation per settled state serves the
+        for the same decision â€” one observation per settled state serves the
         suggestion.
         """
         provider = self._get_provider()
@@ -689,7 +689,7 @@ class FetchVisionCapability(FetchCapability):
             try:
                 if len(trajectory) > 0:
                     _traj_text = trajectory.format_prompt()
-            except Exception as exc:  # noqa: BLE001 — fall back to baseline (AC4)
+            except Exception as exc:  # noqa: BLE001 â€” fall back to baseline (AC4)
                 logger.info("[fetch.vision] trajectory format failed: %s", exc)
                 _traj_text = ""
         try:
@@ -702,13 +702,13 @@ class FetchVisionCapability(FetchCapability):
             # reaches _ensure_vision_server_running, whose readiness loop sleeps
             # 0.5s x 60 = up to THIRTY SECONDS, followed by a blocking httpx
             # call with a 30s timeout. Called inline from this already-running
-            # event loop it froze the whole backend — WebSocket, TTS and all —
+            # event loop it froze the whole backend â€” WebSocket, TTS and all â€”
             # which is the "app stopped responding when the vision server
             # launched" observed live on 2026-08-11. SessionVisionAdapter
             # already dispatches every provider call this way; this was the one
             # provider call that had been left on the loop.
             #
-            # REQ-8 AC1 (T4): time the MODEL INFERENCE stage (the await only —
+            # REQ-8 AC1 (T4): time the MODEL INFERENCE stage (the await only â€”
             # the screenshot above is timed by the session as its own stage).
             _inf_t0 = time.monotonic()
             if _traj_text and self._provider_accepts_trajectory(provider):
@@ -743,7 +743,7 @@ class FetchVisionCapability(FetchCapability):
             return any(
                 p.kind is inspect.Parameter.VAR_KEYWORD for p in _params.values()
             )
-        except Exception:  # noqa: BLE001 — undecidable means "don't pass it"
+        except Exception:  # noqa: BLE001 â€” undecidable means "don't pass it"
             return False
 
     def _map_action(self, suggestion: dict) -> Optional[VisionAction]:
@@ -787,7 +787,7 @@ class FetchVisionCapability(FetchCapability):
         """Build PageData for the outcome. Vision text wins when present and
         usable; otherwise a light strip of the settled DOM is the fallback so
         page_is_usable can judge it (REQ-17 AC5: vision text is not trusted by
-        provenance — it is judged by the same predicate)."""
+        provenance â€” it is judged by the same predicate)."""
         import re
 
         def _strip(html: str) -> str:

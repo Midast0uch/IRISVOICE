@@ -128,7 +128,7 @@ _PROJECT_ROOT = os.path.dirname(
 )
 
 
-# ── STT engine retirement record (C2, specs/phonon2-d1-model-swap REQ-11) ──
+# ── STT engine retirement record (C2, docs/specs/phonon2-d1-model-swap REQ-11) ──
 # Parakeet (sherpa-onnx GPU ASR) was RETIRED 2026-10-08 and replaced by
 # Phonon-2 live streaming on CPU (backend/audio/phonon2_stream.py). The
 # ParakeetTranscriber class that lived here is deleted; the standalone

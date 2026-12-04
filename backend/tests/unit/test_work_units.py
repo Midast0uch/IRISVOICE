@@ -4,7 +4,7 @@ REQ-3 replaces the flat `work_units -= len(children)` debit with a debit
 proportional to the step's MEASURED token cost: `max(1, tokens // AVG_STEP_COST)`.
 A step always costs >=1 unit; the budget never goes negative.
 
-Spec: specs/der-loop-integrity-display/requirements.md REQ-3.
+Spec: docs/specs/der-loop-integrity-display/requirements.md REQ-3.
 """
 
 from __future__ import annotations

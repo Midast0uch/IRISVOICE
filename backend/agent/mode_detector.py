@@ -7,7 +7,7 @@ Slash commands are deterministic overrides — always win.
 Inference is keyword-based with Mycelium context weighting.
 Falls back to IMPLEMENT when uncertain — doing beats asking.
 
-Source: specs/director_mode_system.md
+Source: docs/specs/director_mode_system.md
 Gate 1 Step 1.2
 """
 

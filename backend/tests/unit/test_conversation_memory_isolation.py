@@ -5,7 +5,7 @@ Regression guard for the cross-thread contamination bug: a NEW conversation
 must NOT inherit message history from another thread in the same session.
 Previously ConversationMemory was keyed only by session_id, so every thread
 in a session shared one conversation.json (the leak reported against
-specs/session-conversation-switching).
+docs/specs/session-conversation-switching).
 """
 import os
 

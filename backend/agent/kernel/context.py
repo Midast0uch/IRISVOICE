@@ -663,7 +663,7 @@ class ContextMixin:
         """Set the launcher mode ('personal' or 'developer').
 
         In developer mode the agent's system prompt is augmented with
-        PROJECT.md so the local model has full codebase context and can
+        docs/PROJECT.md so the local model has full codebase context and can
         read/write source files, run git commands, and commit to
         ``iris-agent-dev``.
         """
@@ -693,7 +693,7 @@ class ContextMixin:
         """Return the full system prompt for the current launcher mode.
 
         Personal mode: personality system prompt only.
-        Developer mode: personality prompt + PROJECT.md appended so the
+        Developer mode: personality prompt + docs/PROJECT.md appended so the
         agent always knows the codebase layout and must commit to
         ``iris-agent-dev``.
         """
@@ -765,7 +765,7 @@ class ContextMixin:
                 )
 
             # The blocks above describe the IRIS repo ("full access to the
-            # IRISVOICE source", PROJECT.md, the iris-agent branch). When the
+            # IRISVOICE source", docs/PROJECT.md, the iris-agent branch). When the
             # turn is bound to ANOTHER project folder they point the planner at
             # the wrong codebase, so they are replaced by that folder.
             _project = self._bound_external_project()

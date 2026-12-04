@@ -1,5 +1,5 @@
 """Unit tests for T5 (`supports_vision`) and T6 (`resolve_vision_provider`),
-specs/unified-vision-routing REQ-1, REQ-2, REQ-9, Decisions Locked 8.
+docs/specs/unified-vision-routing REQ-1, REQ-2, REQ-9, Decisions Locked 8.
 
 No network, no GPU, no real model loads — every `ProviderInstance` is faked
 and every external dependency (`_find_vision_model`, `get_hardware_info`,
@@ -249,7 +249,7 @@ class TestResolveVisionProviderHierarchy:
         router.roles.bind("reasoning", "cohere")
         router.roles.bind("tool_execution", "deepseek")
 
-        # specs/vision-single-server: tier 3 borrows an already-running,
+        # docs/specs/vision-single-server: tier 3 borrows an already-running,
         # verified multimodal server; there is no spawn and no on-disk ladder.
         monkeypatch.setattr(
             "backend.tools.vision_provider._discover_reusable_vision_server",
@@ -266,7 +266,7 @@ class TestResolveVisionProviderHierarchy:
         assert res.mmproj_path is None
 
     def test_fallback_raises_when_no_shared_server(self, monkeypatch):
-        """specs/vision-single-server REQ-1 AC3: with no borrowed multimodal
+        """docs/specs/vision-single-server REQ-1 AC3: with no borrowed multimodal
         server, tier 3 fails LOUDLY (VisionModelUnavailable) — the spawn path
         that would have made this return a soft VisionResolution is deleted."""
         from backend.tools.vision_provider import VisionModelUnavailable
@@ -405,7 +405,7 @@ class TestResolveVisionProviderLease:
         assert res.takes_lease is False
 
     def test_fallback_takes_no_lease(self, monkeypatch):
-        """specs/vision-single-server: tier 3 is borrow-only — the shared
+        """docs/specs/vision-single-server: tier 3 is borrow-only — the shared
         multimodal server is never ours, so the fallback takes NO lease
         (there is no owned process left that an idle-stop could kill)."""
         _no_op_free_vram(monkeypatch)

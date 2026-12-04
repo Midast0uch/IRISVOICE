@@ -1,4 +1,4 @@
-"""Contract test CT-S1 (specs/phase-5-switcher/design.md).
+"""Contract test CT-S1 (docs/specs/phase-5-switcher/design.md).
 
 "`ContextPillProps`: Four props, same names and types (REQ-3 AC1)."
 (Five since 2026-11-23: "band", owner request - see FROZEN_PROPS.)

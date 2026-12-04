@@ -1,6 +1,6 @@
 """Unit test: `is_shallow_verified` depth-threshold logic (REQ-5 AC1/AC3).
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-5 AC1/AC3.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-5 AC1/AC3.
 
 A VERIFIED step below expected depth for its task class is flagged; one at or
 above expected depth (or in an intentionally excluded task class, AC3) is not.

@@ -118,7 +118,7 @@ def _restart(reason: str) -> bool:
     env.setdefault("IRIS_ORACLE_SAMPLE_FRACTION", "0.5")
     # the .venv Python, never "python" on PATH: only .venv has sqlcipher3 for the encrypted app store
     cmd = [str(PYTHON), str(MANAGER), "start", "--detach", "backend", "--",
-           str(PYTHON), "start-backend.py"]
+           str(PYTHON), "scripts/start-backend.py"]
     print(f"[watchdog] restarting the backend ({reason})", flush=True)
     try:
         proc = subprocess.run(cmd, cwd=str(REPO_ROOT), env=env,

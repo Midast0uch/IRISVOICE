@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Standing CDD harness for specs/local-model-lifecycle-sync.
+Standing CDD harness for docs/specs/local-model-lifecycle-sync.
 
 Run on every build:  python scripts/validate_local_model_lifecycle.py
 Exits non-zero if any assertion fails.

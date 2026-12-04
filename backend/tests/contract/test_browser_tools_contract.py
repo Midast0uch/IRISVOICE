@@ -1,5 +1,5 @@
 """Contract: the live-browser tools and their event shape
-(specs/websearch-vision-browser B2/B4, REQ-4 / REQ-5).
+(docs/specs/websearch-vision-browser B2/B4, REQ-4 / REQ-5).
 
 Boundaries pinned here, all producer-side (no browser, no network):
   * tool registry  -> the LLM sees browser_open / browser_observe / browser_act with

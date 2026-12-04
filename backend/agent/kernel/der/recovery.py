@@ -439,7 +439,7 @@ class DerRecoveryMixin:
         except Exception:
             pass
 
-        # â”€â”€ T9 (specs/tool-result-envelope REQ-5): stuck-streak gate at the
+        # â”€â”€ T9 (docs/specs/tool-result-envelope REQ-5): stuck-streak gate at the
         # step boundary, in front of the same replan machinery. Skipped when
         # the user just steered (a fresh revision replaced the plan â€” the
         # gate re-evaluates at the NEXT boundary) or when stopping.
@@ -485,7 +485,7 @@ class DerRecoveryMixin:
         _session: str,
         budget_deadline: Optional[float] = None,
     ) -> bool:
-        """T9 (specs/tool-result-envelope REQ-5 AC5.1â€“AC5.5): the stuck-streak
+        """T9 (docs/specs/tool-result-envelope REQ-5 AC5.1â€“AC5.5): the stuck-streak
         gate, evaluated at the step boundary IN FRONT of the existing replan
         machinery. O(envelope count) arithmetic (AC5.5) â€” the LLM replan
         inside ``_der_apply_steering`` is paid ONLY when the gate fires.
@@ -1199,7 +1199,7 @@ class DerRecoveryMixin:
                 break
         return "stop"
 
-    # â”€â”€ REQ-4 (specs/dag-node-execution-model): outcome-driven routing â”€â”€â”€â”€â”€
+    # â”€â”€ REQ-4 (docs/specs/dag-node-execution-model): outcome-driven routing â”€â”€â”€â”€â”€
     # The DER seam the node model adds: when a step fails with a typed reason,
     # consult the router BEFORE the graft/split handler. A recovery node that
     # advertises the reason runs in place of the failing node â€” no branch is
@@ -1582,7 +1582,7 @@ class DerRecoveryMixin:
         # graft path that assigns tools directly. Children carry tool=None and
         # resolve via the single resolver (explorer.propose) when executed, so
         # there is exactly ONE tool-assignment authority (F6 / System Invariant).
-        # D4/REQ-4 (specs/long-horizon-der-execution): classify the failure
+        # D4/REQ-4 (docs/specs/long-horizon-der-execution): classify the failure
         # BEFORE recursive fan-out at the FAILURE site too. The finalize site
         # classifies, but this handler previously split on ANY critical
         # failure â€” a rate-limited crawl (transient) or an empty URL list
@@ -1884,7 +1884,7 @@ class DerRecoveryMixin:
                     )
             except Exception as _graft_exc:
                 logger.warning("[DER] critical-failure split failed: %s", _graft_exc)
-        # â”€â”€ REQ-5 (specs/long-horizon-der-execution): honest partial finalization â”€â”€
+        # â”€â”€ REQ-5 (docs/specs/long-horizon-der-execution): honest partial finalization â”€â”€
         # When the recovery budget is exhausted, the task does NOT block on a
         # TASK_BLOCKED card / ask_user QuestionCard (that escalation came from
         # the deleted der-loop-integrity-display REQ-10; the long-horizon spec
@@ -1937,7 +1937,7 @@ class DerRecoveryMixin:
                 # RECOMMENDATION â€” a physics action code that increments the
                 # failure accumulator y. It COMPACTS NOTHING. See the REQ-19
                 # canonical-vocabulary table in
-                # specs/long-horizon-der-execution/design.md (row 3) â€” it is
+                # docs/specs/long-horizon-der-execution/design.md (row 3) â€” it is
                 # NOT Node Condense, NOT DCP message pruning, NOT mcm_compress.
                 ffi_caducean_update(_session, 1, 1.0)
             except Exception:

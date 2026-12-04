@@ -480,7 +480,7 @@ def superseded_flips(
     measured at; when the deployed backend/cap/variant differs, the flip must
     be re-validated (or reverted to shadow) rather than silently standing.
 
-    REQ-2 (specs/oracle-native-decision-surface) adds the READOUT to the
+    REQ-2 (docs/specs/oracle-native-decision-surface) adds the READOUT to the
     compared scalars and the CRITERIA to the comparison: a flip measured under
     the retired letter readout, or under criteria that have since been edited,
     cannot stand (AC2.3). `criteria_hash_of(cid)` supplies the DEPLOYED criteria

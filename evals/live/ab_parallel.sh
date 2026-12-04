@@ -7,7 +7,7 @@ TASK=$1; RUNS=$2; shift 2
 for ARM in "$@"; do
   python scripts/iris_process_manager.py stop >/dev/null 2>&1
   export IRIS_DER_PARALLEL=$ARM IRIS_STACK_DUMP_S=4
-  python scripts/iris_process_manager.py start --detach backend -- python start-backend.py >/dev/null 2>&1
+  python scripts/iris_process_manager.py start --detach backend -- python scripts/start-backend.py >/dev/null 2>&1
   for i in $(seq 1 150); do
     [ "$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/health)" = "200" ] && break; sleep 5
   done

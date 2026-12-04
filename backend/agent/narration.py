@@ -110,7 +110,7 @@ _HEARTBEAT_INTERVAL_S = 25
 _TOOL_VERB = {
     "crawler_query": "reading",
     "web_search": "searching",
-    # specs/in-app-browser-surface: open_url routes the in-app browser panel.
+    # docs/specs/in-app-browser-surface: open_url routes the in-app browser panel.
     # Without an entry here it fell through to "working on that" while the
     # panel visibly showed a page loading — the spoken line and the visible
     # surface disagreed about what was happening.

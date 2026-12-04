@@ -94,7 +94,7 @@ interface DarkGlassDashboardProps {
 
 const ACCENT_COLOR = '#00d4aa';
 
-// REQ-11 (specs/vision-browser-stage, T12): ONE source of truth for the
+// REQ-11 (docs/specs/vision-browser-stage, T12): ONE source of truth for the
 // browser panel's chrome heights. browserChromeInset and the rendered rows
 // both read these — a mismatch drifts the overlay's orb centring and top-wash
 // depth (the inset feeds BrowserNavigationOverlay).
@@ -689,7 +689,7 @@ export function DarkGlassDashboard({
   //    NOTE: the hook emits the trace itself on every transition — do NOT also
   //    wire emitTrace into the overlay's onStateChange or each transition is
   //    recorded twice.
-  //    REQ-7 (specs/vision-browser-stage): seeded from CrawlProvider so a
+  //    REQ-7 (docs/specs/vision-browser-stage): seeded from CrawlProvider so a
   //    panel mounted MID-RUN shows the current state immediately. The seed is
   //    memoized on run identity only (OPT GATE: derivation never re-runs per
   //    render beyond these four values changing).
@@ -856,7 +856,7 @@ export function DarkGlassDashboard({
     if (!isContentless) setActiveTabId(msg.id)
   }, [])
 
-  // ── REQ-15 (specs/vision-browser-stage, T12b): ONE Live Reading surface ──
+  // ── REQ-15 (docs/specs/vision-browser-stage, T12b): ONE Live Reading surface ──
   // The old behavior opened a NEW TAB per fetched page AND auto-activated it —
   // the viewport already jumped page-to-page while the strip accumulated
   // history duplicating the PlanCard's source list. Now: one stable tab whose
@@ -1222,7 +1222,7 @@ export function DarkGlassDashboard({
     // nothing is actually listening naturally reconciles to UNLOADED even if
     // the config still claims "loaded".
     if (sendMessage) sendMessage('get_local_model_status', {});
-    // REQ-5 (specs/vision-browser-stage): seed the vision lifecycle chip on
+    // REQ-5 (docs/specs/vision-browser-stage): seed the vision lifecycle chip on
     // mount/reconnect — transitions alone miss a page reload.
     if (sendMessage) sendMessage('get_vision_status', {});
 
@@ -1269,7 +1269,7 @@ export function DarkGlassDashboard({
     const handleLocalModelStatus = (event: CustomEvent) => {
       const status = event.detail?.status;
       if (typeof status !== 'string') return;
-      // REQ-5 (specs/local-model-lifecycle-sync): sync the resident model path
+      // REQ-5 (docs/specs/local-model-lifecycle-sync): sync the resident model path
       // alongside the status so the Local Model card shows the loaded GGUF,
       // not just a LOADED badge. `model_path` is '' on unload (clear) and
       // undefined when the payload carried no path (leave unchanged).
@@ -2049,7 +2049,7 @@ export function DarkGlassDashboard({
     <div className="flex-1 overflow-y-auto p-0">
        {activeSubApp === 'browser' ? (
           <div className="w-full h-full p-1.5">
-          {/* REQ-11 (specs/vision-browser-stage, T12): p-4/md:px-10 -> p-1.5.
+          {/* REQ-11 (docs/specs/vision-browser-stage, T12): p-4/md:px-10 -> p-1.5.
               The browser viewport is the star of this surface — inherited
               padding wasted ~15% of the wing's width on margins at every
               spotlight size. Scoped to THIS branch only; no other sub-app's
@@ -2297,7 +2297,7 @@ export function DarkGlassDashboard({
                       >
                         <ExternalLink size={14} className="text-white/50" />
                       </button>
-                      {/* REQ-5 (specs/vision-browser-stage, T10): lifecycle
+                      {/* REQ-5 (docs/specs/vision-browser-stage, T10): lifecycle
                           chip lives INSIDE the address bar, flush right —
                           user-resolved placement (it previously floated over
                           the card corner and overlapped the buttons). */}

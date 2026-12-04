@@ -26,7 +26,7 @@ record_observation):
     coordinates are nearest the step's final Σ position (coords_to) — the
     step's selection is the agent's, the record is the system's.
 
-Spec: specs/der-dag-inversion/requirements.md REQ-5 AC1-AC4, AC6.
+Spec: docs/specs/der-dag-inversion/requirements.md REQ-5 AC1-AC4, AC6.
 """
 
 from __future__ import annotations

@@ -568,7 +568,7 @@ The design is complete; the largest remaining gains are in the **data the design
 2. ~~Recall events do not name the claim they delivered~~ — done 2026-10-27 (§10.4: `RECALL_USED` per claim used).
 3. **Recall reached only the newest 200 chunks of its filter** — reach done 2026-10-27 (S128: fingerprints, recall@10
    0.90-0.975 vs exact search); honest vectors, exact words, compression, budgets and memory-native ranking are
-   specified in `specs/memory-recall-reach/` and measured by `evals/memory_bench.py`.
+   specified in `docs/architecture/RECALL_AS_COGNITION.md` and measured by `evals/memory_bench.py`.
 4. **The timeline holds the newest 48 threads**; any other conversation opens from a claim or a pin (2026-11-23). Older beads on the
    helix itself still wait for loading by scroll.
 5. ~~The galaxy does not yet show health, layers, membrane and immune response~~ — done 2026-11-23 (§3.2).
@@ -616,9 +616,9 @@ Status: ANALYSIS + PROPOSAL for owner review, 2026-10-18. Read-only throughout: 
 live store on 2026-10-18 unless marked *code-read* (found by reading code, not run) or
 *UNVERIFIED*. Part I of this file is the interface that shows this memory.
 
-Sources: `docs/CADUCEAN_ARCHITECTURE.md`, `docs/CADUCEAN_TECHNICAL_OVERVIEW.md`,
+Sources: `docs/architecture/CADUCEAN_ARCHITECTURE.md`, `docs/architecture/CADUCEAN_TECHNICAL_OVERVIEW.md`,
 `docs/Design/EVENT_TAXONOMY.md`, `docs/Design/CLM_MYCELIUM_DESIGN_BRIEF.md`,
-`specs/wormhole-aperture/`, `specs/der-dag-inversion/ontology.md`,
+`docs/specs/wormhole-aperture/`, `docs/architecture/DER_DAG.md`,
 `backend/memory/mycelium/*.py`, `backend/memory/event_alphabet.py`,
 `backend/agent/caducean_trajectory.py`, `backend/gateway/iris_ffi.py`.
 
@@ -773,7 +773,7 @@ One closed gate near the root starves everything below it:
 
 1. **Are sectors hashed?** EVENT_TAXONOMY:54 says not; `event_alphabet.py:203` and Wormhole REQ-1
    hash them.
-2. **Two sector registries**: `spaces.py:89-103` vs `docs/Mycellium Specifications.md:889-903`
+2. **Two sector registries**: `spaces.py:89-103` vs `docs/architecture/Mycellium Specifications.md:889-903`
    (different keys). The code list is the live one; the spec is stale.
 3. **"Landmark" has three definitions** (activation-12 "never decays" in the Mycelium guide; a
    proven claim in the taxonomy; demotable/stale in CLM). The proven-claim definition is the one
@@ -921,7 +921,7 @@ those steps really all expansion, or is the classifier missing consolidating cal
    structure and place in the system are verified.
 3. Growth speeds (alphabet never, spaces deliberately, sectors organically, labels as data): AGREED.
 4. Make the seed live first: AGREED.
-5. Change the event address, and build whatever else makes `specs/wormhole-aperture` easier to
+5. Change the event address, and build whatever else makes `docs/specs/wormhole-aperture` easier to
    implement later: APPROVED.
 
 ## F10. Work order (approved 2026-10-18) — each item carries its scope bound
@@ -1032,7 +1032,7 @@ opens honestly.
 
 ## F12. Kyudo — the self-cleaning security of the memory (analysis, 2026-10-19)
 
-Source: `Mycellium Kyudo Layer Guide.md` (v1.0, March 2026; partly stale, the concepts hold).
+Source: `docs/architecture/Mycellium Kyudo Layer Guide.md` (v1.0, March 2026; partly stale, the concepts hold).
 Kyudo is **one mechanism with two names**: the channel a source arrives on sets how much it may
 write, how fast its signal fades, which context zone it reaches, and whether it can become
 permanent. Precision and security are the same property; the decay system *is* the security

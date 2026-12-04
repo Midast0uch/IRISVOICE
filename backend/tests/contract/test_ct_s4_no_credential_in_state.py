@@ -1,4 +1,4 @@
-"""Contract test CT-S4 (specs/phase-5-switcher/design.md).
+"""Contract test CT-S4 (docs/specs/phase-5-switcher/design.md).
 
 "`/api/inference/state`: No credential or fragment anywhere in the payload
 (REQ-2 AC8)."

@@ -205,7 +205,7 @@ class TestVetoOrderInTheGatherHint:
         src = kernel_function_source("_get_tool_box")
         veto = src.index("if self._turn_is_bounded_content_ask():")
         steering = src.index(
-            "REQ-3 AC4 / REQ-5 (specs/long-horizon-der-execution)"
+            "REQ-3 AC4 / REQ-5 (docs/specs/long-horizon-der-execution)"
         )
         assert veto < steering, (
             "a bounded turn has no gathered evidence to read, so the veto must "

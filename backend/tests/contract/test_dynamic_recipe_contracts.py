@@ -1,6 +1,6 @@
 """Contract tests: artifact kinds across recipe edges.
 
-REQ-7 (specs/tool-decision-engine-improvements), T8.
+REQ-7 (docs/specs/tool-decision-engine-improvements), T8.
 
   AC7.2  every node's declared ``produces`` artifact kind satisfies the
          downstream consumer's declared ``consumes`` — validated BEFORE

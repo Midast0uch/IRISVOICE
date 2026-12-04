@@ -54,7 +54,7 @@ UX_MAP: Dict[str, UXMapping] = {
         "click/type carry x + y (normalised 0..1 viewport fractions) + "
         "viewport_w + viewport_h; scroll carries scroll_dx + scroll_dy instead "
         "of a point (a point would drift as the page scrolls under it). "
-        "escalated (specs/vision-browser-stage REQ-8): true when this session "
+        "escalated (docs/specs/vision-browser-stage REQ-8): true when this session "
         "took over from a FAILED crawl — the frontend plays a one-shot "
         "'notice' beat only on escalation, never for raced sessions. "
         "Coordinates are reconstructed from the Playwright DOM target's "

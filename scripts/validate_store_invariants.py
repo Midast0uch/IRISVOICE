@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Store invariant suite — does the application store contradict itself?
 
-specs/der-ground-truth/ REQ-6 (T11) + its anti-vacuity self-test (T12).
+docs/specs/der-ground-truth/ REQ-6 (T11) + its anti-vacuity self-test (T12).
 
     python scripts/validate_store_invariants.py
     python scripts/validate_store_invariants.py --db data/memory.db
@@ -224,7 +224,7 @@ def inv_coupling_substrate(conn: sqlite3.Connection) -> Result:
     if n == 0:
         return Result("coupling_substrate_written", FAIL, offending=nodes,
                       detail=f"{nodes} nodes and ZERO edges - the posterior substrate "
-                             "specs/wormhole-aperture builds on has never been "
+                             "docs/specs/wormhole-aperture builds on has never been "
                              "written (T1/T8)")
     return Result("coupling_substrate_written", PASS, detail=f"{n} edges / {nodes} nodes")
 

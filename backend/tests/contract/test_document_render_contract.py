@@ -90,7 +90,7 @@ class TestWebResultCaptureContract:
 
 
 class TestPrismCardIdentity:
-    """CT-7 (specs/reply-surface-contract REQ-10, task T23): prism cards carry
+    """CT-7 (docs/specs/reply-surface-contract REQ-10, task T23): prism cards carry
     a stable card_id in addition to the document_id store key. The card_id is
     minted once at emit and reused across updates and reformats; an unknown
     card_id is inert — never an error (AC5)."""

@@ -1,4 +1,4 @@
-"""Unit tests: Phonon-2 streaming STT seam (Wave 1, specs/phonon2-d1-model-swap).
+"""Unit tests: Phonon-2 streaming STT seam (Wave 1, docs/specs/phonon2-d1-model-swap).
 
 Replaces test_voice_command_parakeet.py (both copies), which pinned the
 retired ParakeetTranscriber seam. Same INTENT, new engine: timing fields,

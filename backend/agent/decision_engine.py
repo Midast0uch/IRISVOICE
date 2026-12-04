@@ -1,7 +1,7 @@
 """Calibrated decision engine — ORACLE (Jev/RLCD pattern reproduction).
 
-Spec: specs/tool-decision-engine-improvements (REQ-21, REQ-22, REQ-25, REQ-26);
-specs/phonon2-d1-model-swap (Wave 3/5 — the d1 backend).
+Spec: docs/specs/tool-decision-engine-improvements (REQ-21, REQ-22, REQ-25, REQ-26);
+docs/specs/phonon2-d1-model-swap (Wave 3/5 — the d1 backend).
 
 NAME vs KEY (read this before renaming anything). ``Oracle`` is the engine's
 DISPLAY name — what a human reads in logs, telemetry and the UI. The technical
@@ -115,7 +115,7 @@ CONSUMERS: Tuple[str, ...] = (
     # blended back).
     "web_intent",
     # `retry_same` REMOVED as a declared consumer (Wave 4 T4.5,
-    # specs/phonon2-d1-model-swap REQ-12 AC12.2 / oracle.md §11.5): it never
+    # docs/specs/phonon2-d1-model-swap REQ-12 AC12.2 / oracle.md §11.5): it never
     # had a row of its own — its data rides `recovery_strategy` as the
     # `retry_same_offered` field, so the declaration was a consumer that
     # could never move. The MENU option and the field stay (AC12.3); only
@@ -389,7 +389,7 @@ def oracle_job(consumer_id: str) -> OracleJob:
 
 
 # ── Consumer criteria (REQ-19) ─────────────────────────────────────────────
-# Wave 5 (specs/phonon2-d1-model-swap T5.3): this machinery MOVED here from
+# Wave 5 (docs/specs/phonon2-d1-model-swap T5.3): this machinery MOVED here from
 # decision_backend_onnx.py, which is deleted with the rest of the GLiNER
 # backend. The registry is backend-agnostic — the d1 backend reads the
 # registered instruction (the Decision Index `instructions` field), and
@@ -1061,7 +1061,7 @@ def _current_backend_identity(
         model = ""
     if not model:
         try:
-            # Wave 3 (specs/phonon2-d1-model-swap): the declared backend is d1;
+            # Wave 3 (docs/specs/phonon2-d1-model-swap): the declared backend is d1;
             # the identity is variant-derived from the served GGUF filename, and
             # constructing the backend does NOT load anything or touch the
             # server (same cheap-construction rule GlinerOnnx had).
@@ -2090,7 +2090,7 @@ _INFER_THREAD_PREFIX = "iris-decision-inference"
 # ---------------------------------------------------------------------------
 # Oracle phase participation (flag IRIS_ORACLE_PHASE, default OFF)
 # ---------------------------------------------------------------------------
-# Spec: specs/oracle-phase-concurrency. Design: docs/architecture/PHASE_DOMAINS.md.
+# Spec: docs/specs/oracle-phase-concurrency. Design: docs/architecture/PHASE_DOMAINS.md.
 # With the flag on, `decide` takes NO engine lock: it passes the Oracle's own
 # phase domain (a participant per "{session}:{consumer_id}", priority classes
 # bypass, fail-open) and then runs its own single-question session run, several
@@ -2374,7 +2374,7 @@ class DecisionEngine:
         try:
             factory = self._backend_factory
             if factory is None:
-                # Wave 3 (specs/phonon2-d1-model-swap T3.1): the resident
+                # Wave 3 (docs/specs/phonon2-d1-model-swap T3.1): the resident
                 # decision backend is d1 on the shared llama-server (d1-2B
                 # since 2026-11-01). The GLiNER ONNX backend is RETIRED from
                 # construction (its code and history stay until the T5.3

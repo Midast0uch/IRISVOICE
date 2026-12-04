@@ -8,9 +8,9 @@ growing tool-result history. It builds on the context machinery described in
 This document describes the code as it is on branch `kernel-split-2026-11-11`. The specs
 are the source for intent and measurement; the code is the source for names.
 
-- Requirements: [`specs/clm-memory/requirements.md`](../../specs/clm-memory/requirements.md) (CLM-0 .. CLM-11)
-- Design (decisions, rounds, ripple map): [`specs/clm-memory/design.md`](../../specs/clm-memory/design.md)
-- Tasks and measured results: [`specs/clm-memory/tasks.md`](../../specs/clm-memory/tasks.md)
+- Requirements: [`docs/architecture/CLM.md`](../../docs/architecture/CLM.md) (CLM-0 .. CLM-11)
+- Design (decisions, rounds, ripple map): [`docs/architecture/CLM.md`](../../docs/architecture/CLM.md)
+- Tasks and measured results: [`docs/architecture/CLM.md`](../../docs/architecture/CLM.md)
 - Kernel layout (where node code lives): [`KERNEL_DECOMPOSITION.md`](./KERNEL_DECOMPOSITION.md)
 - Execution model these plug into: [`DER_DAG.md`](./DER_DAG.md)
 
@@ -331,7 +331,7 @@ elsewhere; escalations <= 10 % of code nodes with median <= 10 s; scripts per co
 
 ## 3. Measured results
 
-Source: `specs/clm-memory/tasks.md`, "TG-7 v2 cloud, STAGE 1" (2026-11-16 14:02-17:58,
+Source: `docs/architecture/CLM.md`, "TG-7 v2 cloud, STAGE 1" (2026-11-16 14:02-17:58,
 commit `d4d494de`): context x01-x04 + noise x05 + data c46-c52, `IRIS_WORKBENCH` 0/1
 interleaved x5 (60 task-runs per arm), deepseek-v4.1-flash in both roles, developer mode.
 Result files `evals/results/20261116-{142816,144824,151350,153432,160021,162425,164920,171014,173826,175749}.json`.

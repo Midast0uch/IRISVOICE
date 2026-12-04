@@ -41,7 +41,7 @@ USER_LABELS: Dict[str, str] = {
     "new_request": "GOAL_SET",
 }
 USER_INSTRUCTION = (
-    # T4.3 (specs/phonon2-d1-model-swap REQ-8 AC8.2, B3): the old question
+    # T4.3 (docs/specs/phonon2-d1-model-swap REQ-8 AC8.2, B3): the old question
     # conflated two dimensions (relation to the previous turn AND goal
     # setting), and the reference collapsed onto one class (2.4% minority).
     # One boundary per option forces each class to be reachable.

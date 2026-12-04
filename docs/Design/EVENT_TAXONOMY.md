@@ -4,7 +4,7 @@ Status: PROPOSAL FOR OWNER REVIEW, 2026-09-30 (session 64237209). The alphabet (
 one irreversible part: review it before anything is built on it. Supersedes the coding-only list
 of spec `research-memory-chain-browser` D9 (BUG/ATTEMPT/DEAD_END/FIX/VERIFIED_FIX/LESSON become
 labels of the `problem` family). Read with `docs/architecture/FAULTLINE.md`,
-`specs/wormhole-aperture/requirements.md` (REQ-11, REQ-17-25, REQ-46 AC7 and its 7 open
+`docs/specs/wormhole-aperture/requirements.md` (REQ-11, REQ-17-25, REQ-46 AC7 and its 7 open
 questions) and `docs/Design/CLM_MYCELIUM_DESIGN_BRIEF.md`.
 
 ## 1. Why this has to be right now

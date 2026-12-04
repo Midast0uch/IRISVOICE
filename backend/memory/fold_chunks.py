@@ -1,4 +1,4 @@
-"""Fold near-duplicate chunks of one strand (specs/memory-recall-reach REQ-4 AC2).
+"""Fold near-duplicate chunks of one strand (docs/specs/memory-recall-reach REQ-4 AC2).
 
 The insert path already refuses a chunk that is >= 0.92 cosine from one of the
 newest 50 of its (session, chunk_type) - ``_FRAG_DEDUP_THRESHOLD``. That guard

@@ -3504,7 +3504,7 @@ class LocalModelManager:
                         #   * the server showed ~0 CPU and NO GPU allocation,
                         #   * every DER turn that needed a model call wedged.
                         # errors="replace" makes a stray byte a U+FFFD instead of
-                        # a dead reader. Same pattern start-backend.py already
+                        # a dead reader. Same pattern scripts/start-backend.py already
                         # uses for its own streams.
                         encoding="utf-8",
                         errors="replace",
@@ -4690,7 +4690,7 @@ def kill_orphan_servers() -> None:
     except Exception:  # noqa: BLE001 — the default port is the fallback
         pass
 
-    # Wave 2 (specs/phonon2-d1-model-swap T2.5): the tool model server's port,
+    # Wave 2 (docs/specs/phonon2-d1-model-swap T2.5): the tool model server's port,
     # resolved the same way so the sweep's spare-rule tracks the configured
     # port, not a hardcoded number.
     _tool_port = 8091
@@ -4716,7 +4716,7 @@ def kill_orphan_servers() -> None:
                             or f":{_sidecar_port}" in _cmd):
                         _spared += 1          # the embedding sidecar — leave it
                         continue
-                    # Wave 2 (specs/phonon2-d1-model-swap T2.5): the TOOL model
+                    # Wave 2 (docs/specs/phonon2-d1-model-swap T2.5): the TOOL model
                     # server is also a llama-server.exe by image name
                     # (backend/agent/tool_model_server.py, --port 8091, the
                     # local LFM2.5-2.6B for the tool_execution role). Same

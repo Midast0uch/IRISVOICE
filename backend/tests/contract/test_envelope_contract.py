@@ -1,4 +1,4 @@
-"""CT-1..CT-5, CT-9 (specs/tool-result-envelope Wave 2 gate TG-2).
+"""CT-1..CT-5, CT-9 (docs/specs/tool-result-envelope Wave 2 gate TG-2).
 
 Contract pins over the envelope shape, prompt surfaces, reviewer contract,
 error-shape mapping, event vocabulary, and the no-new-persistence rule.

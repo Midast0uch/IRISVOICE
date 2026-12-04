@@ -1,4 +1,4 @@
-"""click_safety consumer - shadow-first (specs/research-memory-chain-browser W2, AC7.4).
+"""click_safety consumer - shadow-first (docs/specs/research-memory-chain-browser W2, AC7.4).
 
 The click-safety gate (``agent/tools/click_safety.py``: rules -> Brain judge ->
 ask the user) decides every browser action today. The Oracle scores the SAME

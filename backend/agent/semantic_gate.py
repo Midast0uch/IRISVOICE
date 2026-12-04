@@ -26,7 +26,7 @@ upstream (they are pinned by ``scripts/validate_ontology_schema.py`` against
 the provenance test (T13) asserts it matches the CI pin.
 
 ``FOLLOWUP_SIM_THRESHOLD`` (REQ-4 continuation alignment) is an INITIAL value
-per the Decisions Locked in specs/semantic-logic-gate/; it changes only against
+per the Decisions Locked in docs/specs/semantic-logic-gate/; it changes only against
 the measured T13 benchmark numbers, with the reason written in a comment next
 to the number.
 """
@@ -261,7 +261,7 @@ def _prior_task_context(context) -> bool:
 # Explicit tool-request prefixes (REQ-1 AC5 / ask_first policy).
 TOOL_PREFIXES = ("tool:", "run:", "execute:", "plan:")
 
-# ── REQ-24 (specs/reply-surface-contract) — bounded-ask markers ────────────
+# ── REQ-24 (docs/specs/reply-surface-contract) — bounded-ask markers ────────────
 # A fresh-data / time marker means the user WANTS current facts: the ask stays
 # a research ask and keeps the crawl lane (REQ-24 AC3).
 FRESH_DATA_MARKERS = (
@@ -558,7 +558,7 @@ def is_bounded_content_ask(text: str) -> bool:
     LCD displays for me", "explain how recursion works", "write a short note
     about sleep". A bounded ask must NOT silently enter the research loop:
     the model answers from its own trained knowledge, or from a light recall
-    read (specs/reply-surface-contract REQ-24 AC1).
+    read (docs/specs/reply-surface-contract REQ-24 AC1).
 
     Returns True ONLY when every one of these holds:
       * not empty / whitespace,

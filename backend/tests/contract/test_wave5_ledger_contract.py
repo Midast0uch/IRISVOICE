@@ -1,4 +1,4 @@
-"""CT-11..CT-16 (specs/tool-result-envelope Wave 5 gate TG-5).
+"""CT-11..CT-16 (docs/specs/tool-result-envelope Wave 5 gate TG-5).
 
 Contract pins for the ledger/chooser/identity/deadline/recovery instruments:
 envelope sources bounds + pointers-only ledger, exclusion filtering, guard on
@@ -246,7 +246,7 @@ def test_ct15_deadline_mapping_per_family():
     from backend.agent.agent_kernel import AgentKernel
 
     # AMENDED 2026-09-26: the gather deadline is 240s, not the spec's original
-    # 150s — specs/tool-result-envelope T18 recorded that triple as
+    # 150s — docs/specs/tool-result-envelope T18 recorded that triple as
     # "150/60/90s UNVERIFIED", and measurement resolved it. Two live crawls
     # died at 157-159s (at the finish line), so `der_constants.py` raised
     # DEADLINE_CRAWL_S to 240 with the reason written in place; the sibling

@@ -701,7 +701,7 @@ class TurnMixin:
         _headers = {
             "Content-Type": "application/json",
         }
-        # REQ-1 (specs/local-model-lifecycle-sync): never emit `Authorization:
+        # REQ-1 (docs/specs/local-model-lifecycle-sync): never emit `Authorization:
         # Bearer ` with an empty value â€” httpx rejects it as an illegal header
         # and the kernel crashes with `Illegal header value b'Bearer '`. The
         # router raises ProviderNotReadyError(missing_api_key) before this
@@ -2742,7 +2742,7 @@ class TurnMixin:
                             "rationale": "web-intent (memory pre-filter)",
                         }
 
-                # REQ-3 AC4 / REQ-5 (specs/long-horizon-der-execution): once the
+                # REQ-3 AC4 / REQ-5 (docs/specs/long-horizon-der-execution): once the
                 # task has committed web evidence (>=1 crawl), steer SYNTHESIS
                 # goals toward READING the gathered documents instead of
                 # re-gathering. Advisory only â€” _apply_pre_filter keeps the
@@ -2812,7 +2812,7 @@ class TurnMixin:
             except Exception:
                 return None
 
-        # specs/tool-decision-engine: inject the resident calibrated decision
+        # docs/specs/tool-decision-engine: inject the resident calibrated decision
         # engine (injected, not lazily global â€” unit suites run engine-free for
         # determinism; the engine degrades to legacy path when its model is
         # absent, AC1.3). Wiring lives here so the box stays snapshot-free.

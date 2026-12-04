@@ -1,4 +1,4 @@
-"""Contract tests: decision engine seams (specs/tool-decision-engine).
+"""Contract tests: decision engine seams (docs/specs/tool-decision-engine).
 
 CT-DE-1  DecisionScore shape + Decision.meta channel shape.
 CT-DE-2  Kernel seam invariance: every engine routing outcome resolves to

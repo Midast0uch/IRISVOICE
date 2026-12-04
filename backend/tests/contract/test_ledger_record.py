@@ -1,6 +1,6 @@
 """Contract test for AC5.3: async ledger event recording.
 
-specs/tool-decision-engine-improvements REQ-5 AC5.3:
+docs/specs/tool-decision-engine-improvements REQ-5 AC5.3:
     THE SYSTEM SHALL record the shared image buffer to the event ledger
     asynchronously off the critical thread.
 

@@ -1,4 +1,4 @@
-"""Contract test CT-S3 (specs/phase-5-switcher/design.md).
+"""Contract test CT-S3 (docs/specs/phase-5-switcher/design.md).
 
 "`context:usage` shape parity: DER-path and direct-path events have the same
 shape and the same denominator (REQ-6 AC2)."

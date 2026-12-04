@@ -16,7 +16,7 @@
  *
  * == Running ==
  *   npm run dev                     # start Next.js on :3000
- *   npx playwright test --config playwright.e2e.config.ts
+ *   npx playwright test --config tests/playwright.e2e.config.ts
  *
  * @module test_voice_to_chat
  */

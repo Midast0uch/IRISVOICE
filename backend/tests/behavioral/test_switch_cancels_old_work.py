@@ -1,5 +1,5 @@
 """
-Behavioral tests for cross-thread cancellation (specs/session-conversation-switching).
+Behavioral tests for cross-thread cancellation (docs/specs/session-conversation-switching).
 
 BT-3 (REQ-6): switching mid-work sets the OLD thread's _cancel_requested flag.
 BT-4 (REQ-8): sync_state re-bind to a different thread cancels the previously-active one.

@@ -1,6 +1,6 @@
 """
 Tests for interpreter.py — ResolutionEncoder, CoordinateInterpreter, BehavioralPredictor
-Source: specs/agent_loop_design.md + bootstrap/GOALS.md Step 1.9
+Source: docs/specs/agent_loop_design.md + bootstrap/GOALS.md Step 1.9
 
 Key requirements:
   - encode_with_resolution({}) does not raise

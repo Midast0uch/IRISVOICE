@@ -3,7 +3,7 @@
 Tests error-envelope classification, idempotency no-double-execute, per-tool
 retry budget + dedup, and split-scoped identity (graft not penalized).
 
-Spec: specs/der-tool-resolution-blackbox/
+Spec: docs/specs/der-tool-resolution-blackbox/
 """
 
 from __future__ import annotations

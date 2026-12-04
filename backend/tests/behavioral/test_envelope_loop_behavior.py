@@ -1,4 +1,4 @@
-"""BT-1..BT-3 (specs/tool-result-envelope Wave 2/3 gate TG-2/TG-3).
+"""BT-1..BT-3 (docs/specs/tool-result-envelope Wave 2/3 gate TG-2/TG-3).
 
 Behavioral: drive the REAL finalize path and the REAL streak gate with a
 kernel whose heavy collaborators are stubbed, and assert EMERGENT properties:

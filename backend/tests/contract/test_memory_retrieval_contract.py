@@ -1,6 +1,6 @@
 """Contract tests: memory/document retrieval behavior (REQ-7).
 
-Spec: specs/long-horizon-der-execution/
+Spec: docs/specs/long-horizon-der-execution/
 - Repeated read-only document access must not be treated as a duplicate
   side-effect (the dispatcher exempts idempotent read tools).
 - Missing memory interface must degrade safely (no AttributeError poisoning a

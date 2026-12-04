@@ -1,6 +1,6 @@
 """Contract: `task:start` carries a revision origin.
 
-specs/long-horizon-der-execution REQ-14 (AC1/AC5) — tasks.md T23.
+docs/specs/long-horizon-der-execution REQ-14 (AC1/AC5) — tasks.md T23.
 
 `task:start` is the frontend's merge-by-id plan channel
 (useTaskProgress.ts:210-227): a second `task:start` for the same task_id
@@ -113,7 +113,7 @@ class TestTaskStartRevisionOrigin:
         }
         # NOTE: a fourth origin, "amendment", exists in agent_kernel.py and is not
         # in this docstring's vocabulary. Left as found — correcting that belongs
-        # to specs/long-horizon-der-execution, not here. The three below still
+        # to docs/specs/long-horizon-der-execution, not here. The three below still
         # pass through unchanged, which is what this loop asserts.
         for origin in ("initial", "sub_loop_split", "user_steering"):
             assert AgentKernel._task_start_payload(

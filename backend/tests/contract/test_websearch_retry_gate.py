@@ -1,7 +1,7 @@
 """
 REQ-2 contract: the broaden-and-retry gate reads page_is_usable.
 
-Pins specs/vision-browser-websearch/requirements.md REQ-2:
+Pins docs/specs/vision-browser-websearch/requirements.md REQ-2:
 
   AC1  gate on page_is_usable, not `error is None`
   AC2  no usable page -> broaden the query and re-run Plan->Fetch exactly once

@@ -90,22 +90,20 @@ These are heavy prerequisites. The hook + panel code has been written
 and the TypeScript types are correct. The actual browser verification
 should be done by a frontend developer with the dev environment set up.
 
-## File Locations (when this branch merges)
+## File Locations
 
-The new files in `app/hooks/` and `app/components/` will need to be
-**copied or merged** into the active sandbox worktree:
-- `.git/worktrees/iris-agent-sandbox/hooks/useCaducean.ts` (new)
-- `.git/worktrees/iris-agent-sandbox/components/CaduceanDebugPanel.tsx` (new)
-- The voice integration changes (2 minimal touches) — in the
-  relevant chat-view / TTS / VAD components
+The Phase 6 files are in the tree:
+- `app/hooks/useCaducean.ts`
+- `app/components/CaduceanDebugPanel.tsx`
 
-A separate small PR can do this copy once the active sandbox worktree
-is ready to accept v2 changes.
+The earlier plan to copy them into a sandbox worktree
+(`.git/worktrees/iris-agent-sandbox/`) is obsolete. That worktree is gone and
+the merge already happened.
 
 ## What Was NOT Done in Phase 6
 
-- Did not modify `.git/worktrees/iris-agent-sandbox/components/chat-view.tsx`
-  because that file is in a different worktree (sandbox isolation).
+- Did not modify the sandbox worktree's `components/chat-view.tsx`
+  because that file was in a different worktree (sandbox isolation).
 - Did not run a browser-based E2E test (no Next.js dev server in this env).
 - Did not add a "real-time WebSocket broadcast" (Option B in plan) —
   deferred to v3 per the plan.

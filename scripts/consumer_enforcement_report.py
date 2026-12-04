@@ -450,7 +450,7 @@ def thresholds_by_consumer(
         if loaded:
             backend_id, identity_source = loaded, "loaded engine"
         else:
-            # Wave 5 (specs/phonon2-d1-model-swap): the declared backend is
+            # Wave 5 (docs/specs/phonon2-d1-model-swap): the declared backend is
             # d1 on the shared llama-server — constructing it loads nothing
             # and touches no server. The identity is what the ROWS carry:
             # model_id (the readout-tagged id, e.g. 'd1-2b-q4_k_m+systemone')
@@ -463,7 +463,7 @@ def thresholds_by_consumer(
             identity_source = "declared d1 variant"
     except Exception:  # noqa: BLE001 — identity is best-effort, never fatal
         pass
-    # REQ-2 (specs/oracle-native-decision-surface AC2.1): the DECISION IDENTITY
+    # REQ-2 (docs/specs/oracle-native-decision-surface AC2.1): the DECISION IDENTITY
     # is `model|readout_mode|criteria_hash(consumer)`. The config carries:
     #   * `engine_id`  - the BARE MODEL id, which a row's `engine` field holds
     #     and which `load_rows` filters on, and what `EngineConfig.backend_id`

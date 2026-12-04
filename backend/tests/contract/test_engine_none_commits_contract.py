@@ -7,7 +7,7 @@ the model was asked a second time with the tool schemas bound, and it named
 ``list_directory``: a full workspace browse for a file that does not exist. A
 correct "no tool needed" answer could not stop the step.
 
-The rule this pins (specs/tool-decision-engine OQ-2, AC3.2):
+The rule this pins (docs/specs/tool-decision-engine OQ-2, AC3.2):
   * NONE at or above threshold AND a goal with no gather/action signal -> REASON;
   * NONE below threshold -> escalate (unchanged);
   * NONE on a goal that carries an action/gather signal -> escalate (unchanged,

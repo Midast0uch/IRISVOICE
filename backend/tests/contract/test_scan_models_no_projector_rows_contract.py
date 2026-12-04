@@ -1,4 +1,4 @@
-"""CT-2 (specs/unified-vision-routing/design.md Testing Strategy): a
+"""CT-2 (docs/specs/unified-vision-routing/design.md Testing Strategy): a
 permanent guard against the bug actually observed live — 3 of 18
 `/api/models` rows were CLIP projectors (`mmproj-*.gguf`) offered as
 loadable brains. `scan_models()` must NEVER emit an entry whose filename

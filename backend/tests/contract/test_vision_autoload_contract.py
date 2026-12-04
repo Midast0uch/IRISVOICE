@@ -1,5 +1,5 @@
 """P3 auto-provision contract (session-342, owner decision; spec
-specs/vision-single-server REQ-4 AC4).
+docs/specs/vision-single-server REQ-4 AC4).
 
 Pins the ONLY lawful auto-load: the shared single-slot server has NO resident
 model. A resident model — ours or an externally started one — is never

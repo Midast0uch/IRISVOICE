@@ -89,7 +89,7 @@ none recomputes it.
   sanitization (no double-processing of user-authored HTML).
 - **Where:** `components/chat/RichDocument.tsx`, `components/chat/MermaidDiagram.tsx`,
   `components/chat/chat-view.tsx`, `DocumentPanel.tsx`; `package.json` pins
-  `dompurify ^3.4.11`; `__tests__/components/trust-routing.test.tsx`.
+  `dompurify ^3.4.11`; `tests/frontend/components/trust-routing.test.tsx`.
 - **Why:** Untrusted web HTML/diagrams must be neutralized before they reach the
   DOM. Gating on `trust` (not `trusted`) means authored content is never
   silently stripped, while scraped content is always cleaned.

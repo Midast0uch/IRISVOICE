@@ -261,7 +261,7 @@ def _der_post_step(self, item, step_result, step_success, verdict, _phase, *,
             _tcol.stamp(getattr(item, "step_id", None), _turn_id, False)
         except Exception:  # noqa: BLE001 - a label never blocks a settle
             logger.debug("[DER] tool_choice retry stamp failed")
-        # REQ-4 (specs/dag-node-execution-model): before the graft
+        # REQ-4 (docs/specs/dag-node-execution-model): before the graft
         # handler runs, consult the node router. A recovery node that
         # advertises this failure's reason executes in place of the
         # failing node; a recovered step finalizes normally below
@@ -407,7 +407,7 @@ class DerFinalizeMixin:
         coords_from: Optional[str],
         coords_to: Optional[str],
     ) -> None:
-        """specs/tool-result-envelope T6 (REQ-1 AC1.2): build the envelope
+        """docs/specs/tool-result-envelope T6 (REQ-1 AC1.2): build the envelope
         ONCE at the finalize site, alongside the node-record stamping
         (outcome/expected_output/fraction/coords all in scope). raw_ref =
         doc-store id ONLY (AC1.3 â€” Pacman chunk ids are async and never
@@ -1083,7 +1083,7 @@ class DerFinalizeMixin:
         # transport/provider failures (AC2); _split_step stays reachable for
         # genuine unclassified semantic failure (AC3).
         if not step_success and not item.is_subloop and _verified == "FAILED":
-            # D4/REQ-4 (specs/long-horizon-der-execution): classify the failure
+            # D4/REQ-4 (docs/specs/long-horizon-der-execution): classify the failure
             # BEFORE recursive fan-out. Transport/provider/envelope failures
             # (timeout, rate-limit, unavailable tool, bad args, empty result,
             # auth) are recorded as failure evidence and must NOT split the
@@ -1401,7 +1401,7 @@ class DerFinalizeMixin:
         else:
             queue.mark_complete(item.step_id)
 
-        # â”€â”€ T6/T8/T10 (specs/long-horizon-der-execution REQ-5/REQ-9) â”€â”€â”€â”€â”€â”€
+        # â”€â”€ T6/T8/T10 (docs/specs/long-horizon-der-execution REQ-5/REQ-9) â”€â”€â”€â”€â”€â”€
         # D8: persistence gates terminal state. Close the execution-attempt in
         # the ledger and persist BEFORE emitting the terminal task:learning
         # event. A persistence failure is exposed honestly (warning) and the
@@ -1563,7 +1563,7 @@ class DerFinalizeMixin:
                             _verified, 0.0
                         )
                     _rec.verified_fraction = _vf
-                    # â”€â”€ Goal contract T5 (specs/goal-contract-coverage,
+                    # â”€â”€ Goal contract T5 (docs/specs/goal-contract-coverage,
                     # REQ-2/REQ-3) â”€â”€ mark coverage from the settled node's
                     # outcome + result (VERIFIED + term match, set union),
                     # stamp C onto the task node's verified_fraction, log
@@ -1802,7 +1802,7 @@ class DerFinalizeMixin:
             )
         except Exception as _lane_exc:
             loud_error(_lane_exc, "der_physics_submit")
-        # â”€â”€ specs/tool-result-envelope T6 (REQ-1 AC1.2): build the
+        # â”€â”€ docs/specs/tool-result-envelope T6 (REQ-1 AC1.2): build the
         # envelope ONCE at the finalize site. Extracted into its own
         # method so an upstream caducean failure can never skip
         # envelope construction (AC1.4: the envelope ALWAYS exists â€”
@@ -1829,7 +1829,7 @@ class DerFinalizeMixin:
             )
 
         # â”€â”€ WORKING MEMORY: accumulate findings for later steps â”€â”€
-        # T7 (specs/tool-result-envelope REQ-2 AC2.1): append the envelope
+        # T7 (docs/specs/tool-result-envelope REQ-2 AC2.1): append the envelope
         # LINE (status + summary + wrapper labels + raw_ref doc id) for EVERY
         # settled step INCLUDING failures â€” the old site appended a raw
         # _smart_excerpt for successes only, silently skipping failures,
@@ -2202,7 +2202,7 @@ class DerFinalizeMixin:
 
             from backend.agent.der_constants import ExecutionMode
 
-            # Build a summary of what was done â€” T8 (specs/tool-result-envelope
+            # Build a summary of what was done â€” T8 (docs/specs/tool-result-envelope
             # REQ-2 AC2.2 / REQ-4 AC4.2): BOTH halves render envelope views
             # only. The old done_summary half appended the FULL raw i.result
             # for the last 10 steps (the conv-99 leak); it is now capped to

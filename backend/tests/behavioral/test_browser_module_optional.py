@@ -1,6 +1,6 @@
 """Behavioral: the browser surface is an OPTIONAL module (T14/T15).
 
-specs/in-app-browser-surface REQ-6 AC1/AC2/AC4, plus the acceptance-gate
+docs/specs/in-app-browser-surface REQ-6 AC1/AC2/AC4, plus the acceptance-gate
 properties from REQ-3/REQ-5 that must hold together rather than in isolation.
 
 WHY THIS FILE EXISTS. T14 and T15 were both reported complete and neither

@@ -1,4 +1,4 @@
-"""CT-4 (specs/unified-vision-routing/design.md Testing Strategy): pins the
+"""CT-4 (docs/specs/unified-vision-routing/design.md Testing Strategy): pins the
 EXACT break seen live — the MODEL STATUS badge stayed UNLOADED forever
 after a successful load because the WS handler's payload was written into
 `fieldValues.local_model` while the field is declared, in `data/cards.ts`,

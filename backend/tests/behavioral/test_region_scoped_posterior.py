@@ -18,7 +18,7 @@ for region A, and still picks run_command first for region B.
 This test is the reason REQ-26 exists: a single global score cannot express
 "a tool that works in one region and fails in another".
 
-Spec: specs/der-dag-inversion/requirements.md REQ-26 AC6, T41b.
+Spec: docs/specs/der-dag-inversion/requirements.md REQ-26 AC6, T41b.
 """
 
 from __future__ import annotations

@@ -32,7 +32,7 @@ import { fileURLToPath } from 'url';
 import fc from 'fast-check';
 
 // TEST-HARNESS UPGRADE (not an assertion change): `import.meta` is a syntax
-// error under jest.config.backend.cjs's CommonJS babel transform, so this suite
+// error under tests/jest.config.backend.cjs's CommonJS babel transform, so this suite
 // died at parse time ("Cannot use 'import.meta' outside a module") and never ran
 // one assertion. Assertions below are untouched.
 const __moduleDir = typeof __dirname !== 'undefined'

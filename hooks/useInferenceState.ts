@@ -152,7 +152,7 @@ export function useInferenceState() {
     return () => window.removeEventListener('iris:provider_added', handler as EventListener);
   }, []);
 
-  // REQ-4 (specs/local-model-lifecycle-sync): re-fetch the inference snapshot
+  // REQ-4 (docs/specs/local-model-lifecycle-sync): re-fetch the inference snapshot
   // on every WS reconnect. The WS `request_state` push exists but depends on
   // `peek_active_kernel` (iris_gateway.py:7235) which can return None → empty
   // snapshot; REST `/api/inference/state` (main.py:1828) reads the shared

@@ -1,4 +1,4 @@
-"""Contract (specs/reply-surface-contract REQ-17, task T29 — CT-13): the
+"""Contract (docs/specs/reply-surface-contract REQ-17, task T29 — CT-13): the
 single-document body read.
 
 The hydration list stays metadata-only (AC4, CT-DOC-1 untouched); this handler

@@ -1,4 +1,4 @@
-"""Contract: model selection authority (specs/model-selection-authority T5).
+"""Contract: model selection authority (docs/specs/model-selection-authority T5).
 
 Pins every boundary the three writers share so a future edit breaks the
 interface first, loudly:

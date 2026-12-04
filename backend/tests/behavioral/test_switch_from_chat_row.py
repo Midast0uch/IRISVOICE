@@ -1,4 +1,4 @@
-"""Behavioral test (specs/phase-5-switcher, REQ-2 AC5, REQ-4 AC4).
+"""Behavioral test (docs/specs/phase-5-switcher, REQ-2 AC5, REQ-4 AC4).
 
 "Select a model in the switcher; the binding takes effect and the settings
 panel shows the same active model."

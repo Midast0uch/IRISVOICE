@@ -1,7 +1,7 @@
 """Behavioral: each of the three compound-gate guards can reject INDEPENDENTLY
 (REQ-2 AC7). THE ACCEPTANCE TEST FOR PHASE 6.
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-2 AC7.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-2 AC7.
 
 Parametrized over all THREE guards. For each one: construct a proposal that
 IMPROVES the other two and DEGRADES exactly the one under test, then assert

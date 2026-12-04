@@ -12,7 +12,7 @@
   AC4  : node type + both domain axes ride the chain row (memory_chain)
          shape-agnostically (a pre-T19 store writes NULL, never fails)
 
-Spec: specs/der-dag-inversion/requirements.md REQ-18.
+Spec: docs/specs/der-dag-inversion/requirements.md REQ-18.
 """
 
 from __future__ import annotations

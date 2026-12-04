@@ -1,6 +1,6 @@
 """Phase 2 tests — Emergent Shape (growth-width split/execute, physics-driven).
 
-Validates D2.1–D2.4 of docs/DER_COUPLED_ACTION_CYCLE_SPEC.md:
+Validates D2.1–D2.4 of docs/architecture/DER_COUPLED_ACTION_CYCLE_SPEC.md:
   F2 fixed : execution-tree shape emerges from live (u,xi), not mode
   F3 fixed : recovery uses the SAME _split_step operator (no separate graft)
   MAX_DEPTH cap, DER_MAX_GRAFTS cap, work_units from live context window,

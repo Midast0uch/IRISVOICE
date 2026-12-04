@@ -1,6 +1,6 @@
 """GROUND TRUTH REQ-9 / REQ-10 — every run records WHY it stopped.
 
-specs/der-ground-truth/ T18/T19/T21/T22. Headless: no network, no TTS, no model,
+docs/specs/der-ground-truth/ T18/T19/T21/T22. Headless: no network, no TTS, no model,
 no GUI, no developer-mode session (REQ-10 AC5).
 
 The property under test is not "the loop stops" — it already does, via eight-plus

@@ -1,4 +1,4 @@
-"""Behavioral test (specs/phase-5-switcher, REQ-6 AC3).
+"""Behavioral test (docs/specs/phase-5-switcher, REQ-6 AC3).
 
 "WHEN the user switches conversation threads THEN THE SYSTEM SHALL reflect
 that thread's usage, not the previous thread's."

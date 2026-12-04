@@ -1,4 +1,4 @@
-"""Contract test CT-S2 (specs/phase-5-switcher/design.md).
+"""Contract test CT-S2 (docs/specs/phase-5-switcher/design.md).
 
 "Settings selector filter: `ModelInferenceSection` still excludes non-chat
 purposes (Phase 4 REQ-6 AC3 not regressed)."

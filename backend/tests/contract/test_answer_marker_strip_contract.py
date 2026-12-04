@@ -1,6 +1,6 @@
 """Contract: the reply never shows the prompt's ANSWER: label (reply surface).
 
-Live 2026-10-06, recorded in __tests__/fixtures/turns/recorded_personal_ok.json:
+Live 2026-10-06, recorded in tests/frontend/fixtures/turns/recorded_personal_ok.json:
 the [RESPONSE FORMAT] prompt block teaches the reply format with a literal
 "ANSWER:" label (agent_kernel.py), and the model copied the label into its
 reply — the streamed delta, the final text AND the spoken line all started

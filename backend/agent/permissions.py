@@ -218,7 +218,15 @@ class ApprovalClass(str, enum.Enum):
 # so the tier and the approval class can never drift (CT-12: a tool the
 # registry calls destructive must never be UNGATED or pre-approvable).
 _ALWAYS_ASK_TOOLS = set(_DESTRUCTIVE_TOOLS)
-_SESSION_APPROVABLE_TOOLS = CapabilitySet._REPO_TOOLS - _ALWAYS_ASK_TOOLS
+# The file-write tools live in CapabilitySet._FILE_WRITE_TOOLS, not
+# _REPO_TOOLS (f437f01f moved them so personal mode may write files while the
+# destructive file operations keep their gate). approval_class() still calls
+# them SESSION_APPROVABLE, so the pre-approval list must include them too -
+# otherwise get_approvable_tools() and approval_class() disagree about the
+# same tool.
+_SESSION_APPROVABLE_TOOLS = (
+    CapabilitySet._REPO_TOOLS | CapabilitySet._FILE_WRITE_TOOLS
+) - _ALWAYS_ASK_TOOLS
 
 
 def approval_class(tool_name: str) -> ApprovalClass:

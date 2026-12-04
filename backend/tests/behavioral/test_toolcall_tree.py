@@ -3,7 +3,7 @@
 Verifies nodes are collected, the tree emits on collapse, and the pre-filter
 can retrieve succeeded tools for repeated goals.
 
-Spec: specs/der-tool-resolution-blackbox/ REQ-13
+Spec: docs/specs/der-tool-resolution-blackbox/ REQ-13
 """
 
 from __future__ import annotations

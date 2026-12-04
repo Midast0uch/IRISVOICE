@@ -1,4 +1,4 @@
-"""BT-2 (specs/clm-memory Wave 2, T2.3 + T2.4): a DER node on a SMALL window.
+"""BT-2 (docs/specs/clm-memory Wave 2, T2.3 + T2.4): a DER node on a SMALL window.
 
 The harness guarantees, with a model that never edits its own context: ten reads
 of 7,000 characters on an 8,000-token window. Without the CLM hooks the input

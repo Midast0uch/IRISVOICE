@@ -3,7 +3,7 @@ step's ``verified_label``, driven through the REAL
 ``AgentKernel._der_finalize_step`` (same harness pattern as
 test_failed_step_writes_commit_row.py).
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-1 AC2, AC3, AC4.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-1 AC2, AC3, AC4.
 
 The gap this file closes: the commit ledger (REQ-1 AC1) already wrote a row
 for every VERIFIED/UNVERIFIED/FAILED step, but nothing fed that label into

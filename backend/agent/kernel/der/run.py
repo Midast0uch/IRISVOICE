@@ -512,7 +512,7 @@ class DerRunMixin:
                 depends_on=list(step.depends_on or []),
                 parallel_safe=is_parallel_safe(step.tool),
                 objective_anchor=plan.original_task,
-                # T5 (specs/tool-result-envelope): planner-declared
+                # T5 (docs/specs/tool-result-envelope): planner-declared
                 # criticality rides the queue item â€” intent only until the
                 # finalize site confirms it (AC1.6).
                 declared_criticality=getattr(step, "criticality", "supporting") or "supporting",
@@ -580,7 +580,7 @@ class DerRunMixin:
                      "titles": [" ".join(str(getattr(st, "description", "") or "").split())[:80] for st in (plan.steps or [])[:6]]},
         )
 
-        # â”€â”€ Goal contract T4 (specs/goal-contract-coverage, REQ-1) â”€â”€
+        # â”€â”€ Goal contract T4 (docs/specs/goal-contract-coverage, REQ-1) â”€â”€
         # Build the deterministic required-fact set once per turn, validate
         # the plan against it (an omission is re-added by construction â€” the
         # deterministic set stands alone â€” and logged with the fact text),
@@ -1533,12 +1533,12 @@ class DerRunMixin:
         # honest terminal state the ledger just recorded.
         #
         # backend/memory/card_footprint.py was implemented for
-        # specs/task-card-v2-liquid-ink REQ-11 and then never called: the module
+        # docs/specs/task-card-v2-liquid-ink REQ-11 and then never called: the module
         # has ZERO production importers, and save_card_footprint /
         # get_card_footprint appear in exactly one file - their own. So
         # semantic_entries holds 0 rows and no card has ever been addressable
         # by id across conversations. This is the call site it was waiting for,
-        # and it unblocks specs/wormhole-aperture REQ-34, which reads footprints
+        # and it unblocks docs/specs/wormhole-aperture REQ-34, which reads footprints
         # as a chain-extraction source.
         # C5: written by the turn-end job on the memory lane (below); the card
         # id is captured now because the next turn may change it.

@@ -3,7 +3,7 @@
 Status: verified against the code at commit `e9059e33` + the speed changes of
 2026-10-05 (branch `feat/agent-multi-step-tool-execution`). Line numbers drift;
 search by the function name. `K` = `backend/agent/agent_kernel.py`.
-Related: `docs/CADUCEAN_ARCHITECTURE.md` (physics), `docs/CADUCEAN_CONCURRENCY_MODEL.md`
+Related: `docs/architecture/CADUCEAN_ARCHITECTURE.md` (physics), `docs/architecture/CADUCEAN_CONCURRENCY_MODEL.md`
 (lanes, fold-back), `docs/architecture/oracle.md`, `docs/architecture/PHASE_DOMAINS.md`
 (its Execution row is stale — see §9), `docs/audits/2026-09-29/PROGRESS.md` (Standards).
 

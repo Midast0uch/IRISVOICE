@@ -1,4 +1,4 @@
-"""Fill the compact recall forms of stored chunks (specs/memory-recall-reach REQ-4 AC1).
+"""Fill the compact recall forms of stored chunks (docs/specs/memory-recall-reach REQ-4 AC1).
 
 Every chunk already written carries a 4,096-byte float vector. This pass reads
 it once and writes the 128-byte fingerprint and the 1,024-byte int8 code

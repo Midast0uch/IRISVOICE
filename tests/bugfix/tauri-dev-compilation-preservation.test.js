@@ -35,7 +35,7 @@ const execAsync = promisify(exec);
 
 // TEST-HARNESS UPGRADE (not an assertion change): this file used
 // `fileURLToPath(import.meta.url)` to derive its own directory. jest runs it
-// through jest.config.backend.cjs, whose @babel/preset-env targets the current
+// through tests/jest.config.backend.cjs, whose @babel/preset-env targets the current
 // node in COMMONJS — and `import.meta` is a syntax error in CJS, so the whole
 // suite died at parse time with "Cannot use 'import.meta' outside a module".
 // The suite never ran at all; it was reported as a failure without executing a

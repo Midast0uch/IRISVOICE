@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export recorded DER sessions as replayable trace files.
 
-specs/der-ground-truth/ REQ-7 (T15).
+docs/specs/der-ground-truth/ REQ-7 (T15).
 
     python scripts/export_der_traces.py --list
     python scripts/export_der_traces.py --session <id> --out tests/traces/

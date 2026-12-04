@@ -3,7 +3,7 @@
 Pins the public interface of Decision, DecisionKind, DispatchResult, and
 ToolDecisionBox so that schema drifts are caught at the boundary.
 
-Spec: specs/der-tool-resolution-blackbox/ REQ-3
+Spec: docs/specs/der-tool-resolution-blackbox/ REQ-3
 """
 
 from __future__ import annotations

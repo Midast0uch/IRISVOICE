@@ -1,6 +1,6 @@
 """Behavioral: websearch task completes end-to-end with the encoder ABSENT.
 
-specs/long-horizon-der-execution REQ-10 (AC1-AC4) — tasks.md T22 / T32.
+docs/specs/long-horizon-der-execution REQ-10 (AC1-AC4) — tasks.md T22 / T32.
 This is the TOP-LEVEL ACCEPTANCE GATE for the REQ-10-REQ-18 extension:
 
     evidence gathered -> verification reached -> synthesis reached ->
@@ -27,7 +27,7 @@ The drive is REAL end-to-end through the production success path:
                                   no split (REQ-13 fold-forward guard)
   - ``_der_synthesize_success_outcome``  real REQ-12 success synthesis
   - ``_process_structured_response``     real show-presence surface routing
-                                  (specs/reply-surface-contract REQ-2)
+                                  (docs/specs/reply-surface-contract REQ-2)
 
 NOTE (2026-09-21, reply-surface-contract T1): this drive used to END on an
 auto-rendered prism card (length/zone heuristic, plain synthesis >= 300 chars
@@ -353,7 +353,7 @@ class TestWebsearchCompletesWithoutEncoder:
         assert synth != step_result, "synthesized, not raw concatenation"
 
         # ── 5. SURFACE: plain synthesis renders NO card (REQ-2, successor) ──
-        # `show`-presence is the sole card trigger (specs/reply-surface-contract
+        # `show`-presence is the sole card trigger (docs/specs/reply-surface-contract
         # REQ-2 / REQ-14 AC3). A >= 300-char plain synthesis with no `show`
         # payload emits NO DOCUMENT_RENDER and lands FULL in the bubble. (This
         # step formerly pinned the deleted length/zone auto-render: one prism

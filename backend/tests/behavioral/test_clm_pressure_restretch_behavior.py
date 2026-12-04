@@ -1,4 +1,4 @@
-"""BT-1 + BT-3 (specs/clm-memory design.md "Testing Strategy"), through the real loop.
+"""BT-1 + BT-3 (docs/specs/clm-memory design.md "Testing Strategy"), through the real loop.
 
 BT-1: a node at 8x context pressure (24 reads of 9,600 chars on an 8,000-token
 window, ~8.2x) with the REAL kernel CLM hooks (_clm_node_hooks: the chat-record

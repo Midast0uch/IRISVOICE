@@ -16,7 +16,7 @@ Provides:
   a local embedding model; if unavailable, falls back to the graded
   F1 token-overlap scorer (always available).
 
-REQ-11 (specs/long-horizon-der-execution): the fallback is GRADED — F1 of
+REQ-11 (docs/specs/long-horizon-der-execution): the fallback is GRADED — F1 of
 token precision/recall — not binary substring containment. The algorithm
 was chosen from measured data against the labeled 11-case probe at
 backend/tests/data/verification_probe.json: F1 is the only candidate that

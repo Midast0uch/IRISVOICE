@@ -1,4 +1,4 @@
-"""BASELINE — Wave 0, specs/task-card-v2-liquid-ink.
+"""BASELINE — Wave 0, docs/specs/task-card-v2-liquid-ink.
 
 Pins behavior as of 2026-08-19, including the defects the baseline was
 written to characterize. T1 (REQ-3) has now landed and INVERTED this file:

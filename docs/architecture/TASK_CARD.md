@@ -1,8 +1,8 @@
 # TASK CARD — The Execution Surface, Backend to GUI to CLI
 
 **Status:** Current as of 2026-08-23 · **Say "TASK CARD" to reference this architecture.**
-**Related:** `specs/task-card-v2-liquid-ink/` (the card's own spec) ·
-`specs/der-ground-truth/` Part 5 (the ordering/counter fixes documented here) ·
+**Related:** `docs/architecture/TASK_CARD.md` (the card's own spec) ·
+`docs/specs/der-ground-truth/` Part 5 (the ordering/counter fixes documented here) ·
 `docs/architecture/FAULTLINE.md` (typed outcomes the card renders)
 
 ---
@@ -96,7 +96,7 @@ bridged to the DOM as one `iris:task_update` CustomEvent
 `card_id` is **stable for a task's whole life and survives conversation
 boundaries.** That is what makes card footprints
 (`backend/memory/card_footprint.py`, written at the DER terminal state)
-retrievable by ID alone, and it is what `specs/wormhole-aperture/` REQ-34 uses as
+retrievable by ID alone, and it is what `docs/specs/wormhole-aperture/` REQ-34 uses as
 its cross-conversation provenance spine.
 
 **Contract-locked (CT-CARD-1).** Do not make `card_id` derive from content, from a
@@ -235,7 +235,7 @@ Work through this in order. Most past defects were a skipped step here.
 13. Write the test so it **fails on the old code**. A fixture where every row ties
     on the same key passes either way — that accident is what let the original bug
     ship green.
-14. Run `npx jest --config jest.config.frontend.cjs -w 2` (the default worker count
+14. Run `npx jest --config tests/jest.config.frontend.cjs -w 2` (the default worker count
     starves on some machines and a worker dies with `exitCode=143`).
 
 ---
@@ -244,14 +244,14 @@ Work through this in order. Most past defects were a skipped step here.
 
 | Suite | Pins |
 |---|---|
-| `__tests__/contract/emitterContract.test.ts` | The BACKEND's obligations (E1–E5) — asserted independently of any renderer |
-| `__tests__/hooks/useTaskProgress.ordering.test.tsx` | Rows render in the order work happened; counter/ring coherence |
-| `__tests__/hooks/useTaskProgress.density.test.tsx` | Finished rows retain summaries; detail lands on the row that owns it; phase-verb lock |
-| `__tests__/cli/cliCardParity.test.ts` | GUI and CLI derive the same sequence and progress |
-| `__tests__/hooks/useTaskProgress.card-contract.test.tsx` | Session-247 reducer contract — **additive-only, never weakened** (CT-GT-6) |
-| `__tests__/cards/verbRegistry.test.ts`, `memoryRegistry.test.ts` | Shared registry shapes |
-| `__tests__/cli/CLITaskProgressRenderer*.test.ts` | Width, Unicode, padding, wall closure |
-| `__tests__/fixtures/cardTraces.ts` | Real captured wire frames as DATA, for renderer-independent validation |
+| `tests/frontend/contract/emitterContract.test.ts` | The BACKEND's obligations (E1–E5) — asserted independently of any renderer |
+| `tests/frontend/hooks/useTaskProgress.ordering.test.tsx` | Rows render in the order work happened; counter/ring coherence |
+| `tests/frontend/hooks/useTaskProgress.density.test.tsx` | Finished rows retain summaries; detail lands on the row that owns it; phase-verb lock |
+| `tests/frontend/cli/cliCardParity.test.ts` | GUI and CLI derive the same sequence and progress |
+| `tests/frontend/hooks/useTaskProgress.card-contract.test.tsx` | Session-247 reducer contract — **additive-only, never weakened** (CT-GT-6) |
+| `tests/frontend/cards/verbRegistry.test.ts`, `memoryRegistry.test.ts` | Shared registry shapes |
+| `tests/frontend/cli/CLITaskProgressRenderer*.test.ts` | Width, Unicode, padding, wall closure |
+| `tests/frontend/fixtures/cardTraces.ts` | Real captured wire frames as DATA, for renderer-independent validation |
 
 **Why the emitter contract exists at all:** the reducer suite replays real captured
 traces and asserts what the card does with them. If the backend sent a malformed
@@ -267,6 +267,6 @@ live card rendered out of order, because **not one assertion checked order.**
   pre-T4, no terminal frame) — kept deliberately as regression fixtures of that
   condition, not as failures to fix.
 - `memoryRegistry.recall` renders the Wormhole vocabulary but nothing emits those
-  fields yet. It is the designated seam for `specs/wormhole-aperture/` REQ-15.
+  fields yet. It is the designated seam for `docs/specs/wormhole-aperture/` REQ-15.
 - Card rendering of newly-registered FAULTLINE labels is a designed path that has
   **never been exercised** (`FAULTLINE.md` §8).

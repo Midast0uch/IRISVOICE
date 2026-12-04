@@ -8,7 +8,7 @@ JSON arguments in the OpenAI shape - IRIS reads nothing else (inference/transpor
 and the llama-server's tool-call parser, which only a real request shows. This sends three
 requests and prints, per request, whether the call came back structured and whether its
 `path` is the one the prompt named (the 2.6B model invented paths in the 2026-10-08 live
-test, specs/phonon2-d1-model-swap/VERIFY.md T2.5). It also prints the server's real n_ctx
+test, docs/specs/phonon2-d1-model-swap/VERIFY.md T2.5). It also prints the server's real n_ctx
 (GET /props), the number the router's window must agree with.
 
 Exit 0 when every probe returned a structured, correct call; 1 otherwise. Read-only against

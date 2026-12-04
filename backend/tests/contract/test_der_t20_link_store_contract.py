@@ -11,7 +11,7 @@
   AC4  : REQ-5 coupling edges land in the SAME store (one store, no second
          edge store) — relevant_to written only for actually-surfaced branches
 
-Spec: specs/der-dag-inversion/requirements.md REQ-19.
+Spec: docs/specs/der-dag-inversion/requirements.md REQ-19.
 """
 
 from __future__ import annotations

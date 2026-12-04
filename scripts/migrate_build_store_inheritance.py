@@ -1,6 +1,6 @@
 """One-shot, offline inheritance migration: BUILD store -> application schema.
 
-REQ-2b AC2 (specs/der-dag-inversion): brings the BUILD coordinate graph
+REQ-2b AC2 (docs/specs/der-dag-inversion): brings the BUILD coordinate graph
 (`.mcm/coordinates.db`) to the application's schema so the "same schema, no
 migration" hand-off at completion is TRUE rather than aspirational.
 

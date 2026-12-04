@@ -1,6 +1,6 @@
 """CT-VETO-1: the execution-policy veto is applied WHERE THE MENU IS BUILT.
 
-specs/phonon2-d1-model-swap REQ-10 (T4.1, B5). The measured bypass class: a
+docs/specs/phonon2-d1-model-swap REQ-10 (T4.1, B5). The measured bypass class: a
 vetoed tool reached a route that never saw the set — the legacy/propose path
 built the Brain's function schemas from the UNFILTERED list, so the Brain
 could pick a vetoed tool and the guard fired only AFTER the wasted call.

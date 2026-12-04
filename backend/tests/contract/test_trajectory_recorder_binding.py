@@ -1,6 +1,6 @@
 """CT: REQ-20 trajectory-recorder binding — application store, not build memory.
 
-Spec: specs/long-horizon-der-execution/requirements.md REQ-20.
+Spec: docs/specs/long-horizon-der-execution/requirements.md REQ-20.
 Task: T38 — application-store write assertion test.
 
 What this pins:

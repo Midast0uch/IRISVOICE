@@ -1,6 +1,6 @@
 """d1 decision backend — the Oracle's scoring engine via llama.cpp.
 
-Wave 3 (specs/phonon2-d1-model-swap, T3.1/T3.2). Replaces GLiNER2.5-Decide
+Wave 3 (docs/specs/phonon2-d1-model-swap, T3.1/T3.2). Replaces GLiNER2.5-Decide
 ONNX as the resident decision backend (the ONNX module is retired with the
 rest of GLiNER at T5.3 — deleted 2026-10-08; the spec registry it hosted moved into decision_engine).
 
@@ -41,7 +41,7 @@ The DECISION TYPE comes from the consumer's declaration (`declared_type`), never
 from inference (AC4.3). Only the ``guard`` job declares an image. An UNDECLARED
 consumer scores nothing (AC1.6).
 
-SERVING (borrow-only, specs/vision-single-server): the shared llama-server
+SERVING (borrow-only, docs/specs/vision-single-server): the shared llama-server
 (LocalModelManager.PORT, default 8082) must ALREADY host the d1 GGUF —
 the same server vision uses. This module never spawns or restarts
 anything. The truthful identity check is /v1/models naming the d1 build

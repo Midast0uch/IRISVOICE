@@ -7,7 +7,7 @@ would pass against that bug (1.0 == 1.0 looks fine in isolation); this test is
 parametrized over SEVERAL DISTINCT held-out batches and asserts the computed
 value takes more than one value AND matches the real ratio for each batch.
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-2 AC5.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-2 AC5.
 """
 
 from __future__ import annotations

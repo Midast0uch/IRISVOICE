@@ -86,7 +86,7 @@ def test_stub_is_failed(monkeypatch):
 
 def test_verified_fraction(monkeypatch):
     k = _load_kernel_module(monkeypatch)
-    # REQ-11 (specs/long-horizon-der-execution): the fallback is the graded
+    # REQ-11 (docs/specs/long-horizon-der-execution): the fallback is the graded
     # F1 token-overlap scorer, not binary substring containment. Both
     # assertions present with extra result tokens -> recall 1.0 each,
     # precision penalized -> 0.5 (graded, still honest partial credit).

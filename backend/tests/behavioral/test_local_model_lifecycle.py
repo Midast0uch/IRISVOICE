@@ -1,5 +1,5 @@
 """Behavioral: local-model lifecycle convergence through the REAL gateway
-handlers (specs/local-model-lifecycle-sync REQ-3/REQ-4/REQ-5).
+handlers (docs/specs/local-model-lifecycle-sync REQ-3/REQ-4/REQ-5).
 
 B-1 — Unload converges without a refresh: after `_handle_unload_local_model`,
       the router registry loses the `local:*` provider, the manager reports

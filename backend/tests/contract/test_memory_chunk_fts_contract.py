@@ -1,6 +1,6 @@
 """REQ-3 contract: exact words are a first-class recall path.
 
-Wave 3 of specs/memory-recall-reach. Measured 2026-10-27: the store had no FTS
+Wave 3 of docs/specs/memory-recall-reach. Measured 2026-10-27: the store had no FTS
 object at all, so a path, an error string or a name was found only when the
 embedding happened to place it near the query. These tests drive the real index,
 the real triggers and the real ``retrieve_context_chunks`` wiring.

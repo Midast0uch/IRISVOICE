@@ -1,5 +1,5 @@
 """The event alphabet is CLOSED (docs/Design/EVENT_TAXONOMY.md, owner-approved
-2026-09-30). Node chains hash sentences written in it (specs/wormhole-aperture
+2026-09-30). Node chains hash sentences written in it (docs/specs/wormhole-aperture
 REQ-46 AC7): widening a lattice silently corrupts every stored chain. These
 tests pin the sizes; changing one is a BREAKING decision for the owner, never a
 fix to make a test pass."""

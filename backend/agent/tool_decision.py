@@ -5,7 +5,7 @@ Single interface the DER loop calls for step execution.  Router-agnostic:
 all provider selection flows through InferenceRouter role bindings
 (reasoning / tool_execution).  Never reads model/swarm snapshots directly.
 
-Spec: specs/der-tool-resolution-blackbox/
+Spec: docs/specs/der-tool-resolution-blackbox/
   REQ-3 (encapsulated box), REQ-4 (TOOL/REASON/FAIL decisions),
   REQ-5 (structured logging), REQ-6 (failure → DER recovery),
   REQ-7 (per-step failure detection).
@@ -70,7 +70,7 @@ def _evidence_prior_component(evidence: Optional[dict]) -> Dict[str, Any]:
     """REQ-28 AC28.1/AC28.2/AC28.8 (T43): the per-candidate prior evidence block.
 
     Ships UNPOPULATED. No caller supplies `evidence["prior"]` within this
-    spec's scope (`specs/wormhole-aperture/` is not implemented), so the block
+    spec's scope (`docs/specs/wormhole-aperture/` is not implemented), so the block
     is `{}` and behaviour is byte-identical to today (AC28.1 edge).
 
     Shape — per candidate, SCOPED, never a bare global score (AC28.2/AC28.8)::
@@ -296,7 +296,7 @@ _FILE_CHANGE_TOOLS = frozenset(
 )
 
 
-# specs/tool-decision-engine REQ-16: exact-token triggers for vision relevance.
+# docs/specs/tool-decision-engine REQ-16: exact-token triggers for vision relevance.
 # Keeps 'view' OUT and 'screenshot' IN — a sighted decision must be earned.
 # REQ-3 (T3): the isolated token "what's" is REMOVED — it falsely fired on
 # factual search queries ("what's the capital of France" routed to a vision
@@ -515,7 +515,7 @@ class Decision:
     source: str = ""  # "llm" | "memory" | "engine" | "fail"
     error: Optional[str] = None  # populated when kind == FAIL
 
-    # specs/tool-decision-engine REQ-9 AC9.1: decision-engine provenance rides
+    # docs/specs/tool-decision-engine REQ-9 AC9.1: decision-engine provenance rides
     # every decision the engine participated in (route: engine / memory-fallback
     # / escalated); None on pure-legacy decisions. **Property, not a dataclass
     # field**: test_tool_decision_contract.py::TestDecisionShape pins the field
@@ -697,7 +697,7 @@ class ToolDecisionBox:
         # order. Two consecutive identical entries means a third identical
         # attempt must escalate instead of being grafted.
         self._recovery_failures: Dict[str, list] = {}
-        # specs/tool-decision-engine: resident decision engine (Jev-pattern
+        # docs/specs/tool-decision-engine: resident decision engine (Jev-pattern
         # calibrated Choice). Injected or lazily resolved from the module
         # singleton; disabled entirely by use_decision_engine=False.
         self._decision_engine: Any = decision_engine
@@ -811,7 +811,7 @@ class ToolDecisionBox:
         """Role that converts a step description into a tool call."""
         return "tool_execution" if self._bindings_differ() else "reasoning"
 
-    # ── Decision engine (specs/tool-decision-engine REQ-1..3, REQ-13) ────────
+    # ── Decision engine (docs/specs/tool-decision-engine REQ-1..3, REQ-13) ────────
 
     _DE_DELEGATE = "DELEGATE"  # engine says: below its pay grade
     _DE_NONE = "NONE"          # engine says: no tool applies
@@ -1488,7 +1488,7 @@ class ToolDecisionBox:
         conversation_id: str = "",
         failure: Optional[dict] = None,
     ) -> Decision:
-        """Engine-first resolution (specs/tool-decision-engine REQ-2/3/4).
+        """Engine-first resolution (docs/specs/tool-decision-engine REQ-2/3/4).
 
         Order: engine Choice over the pre-filtered candidates → memory fallback
         → legacy single-shot generation ladder (which is the escalation path).
@@ -2143,7 +2143,7 @@ class ToolDecisionBox:
         # enforced below even if the model proposes a vetoed tool anyway.
         _vetoed: set[str] = set((memory_hint or {}).get("veto") or [])
 
-        # T4.1 (specs/phonon2-d1-model-swap REQ-10 AC10.1, B5): the veto is
+        # T4.1 (docs/specs/phonon2-d1-model-swap REQ-10 AC10.1, B5): the veto is
         # applied WHERE THE MENU IS BUILT — every route inherits it. The
         # engine menu filters at composition (below) and the memory
         # fallbacks refuse vetoed picks; the LEGACY/propose route built the
@@ -2217,7 +2217,7 @@ class ToolDecisionBox:
                 tools=_fn_tools,
                 temperature=0.2,
             )
-            # REQ-4 (specs/tool-decision-engine, session-342 E5): the planner
+            # REQ-4 (docs/specs/tool-decision-engine, session-342 E5): the planner
             # died cleanly on an EMPTY completion ("[TOOL_DECISION_FAIL]
             # Empty response from Ollama") because this path had no retry while
             # the synthesis path had one. One bounded retry, no loop; the retry

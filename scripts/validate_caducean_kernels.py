@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Standing CDD harness for `specs/caducean-kernel-unification/`.
+"""Standing CDD harness for `docs/specs/caducean-kernel-unification/`.
 
 Joins `validate_der_integrity.py`, `validate_der_tool_resolution.py`, and
 `validate_phase_scheduler.py`. Asserts the eight properties from that spec's

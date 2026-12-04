@@ -1,6 +1,6 @@
 """
 Tests for mode_detector.py — AgentMode, ModeDetector, ModeResult, ComplexityLevel
-Source: specs/director_mode_system.md
+Source: docs/specs/director_mode_system.md
 Gate 1 Step 1.2 acceptance criteria.
 
 Manual verify requirements (from GOALS.md):

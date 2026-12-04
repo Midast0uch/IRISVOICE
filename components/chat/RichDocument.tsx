@@ -89,7 +89,7 @@ interface RichDocumentProps {
     status?: "planned" | "reading" | "read" | "blocked" | "parked"
     discovered?: boolean
     reason?: string
-    /** REQ-15 (specs/vision-browser-stage): capture provenance — when present
+    /** REQ-15 (docs/specs/vision-browser-stage): capture provenance — when present
      * the row offers an in-app "view" that pins the Live Reading surface to
      * the exact bytes the agent read (iris:view_source). */
     jobId?: string

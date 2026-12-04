@@ -1,4 +1,4 @@
-"""Behavioral test (specs/phase-5-switcher, REQ-4 AC5).
+"""Behavioral test (docs/specs/phase-5-switcher, REQ-4 AC5).
 
 "AFTER a restart THE SYSTEM SHALL show persisted bindings and persisted
 providers."

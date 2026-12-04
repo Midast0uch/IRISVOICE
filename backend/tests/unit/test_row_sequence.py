@@ -1,6 +1,6 @@
 """GROUND TRUTH REQ-17 / REQ-13 — the backend-owned row ordering key.
 
-specs/der-ground-truth/ T28/T29. Pure unit tests: no app, no DB, no network.
+docs/specs/der-ground-truth/ T28/T29. Pure unit tests: no app, no DB, no network.
 
 The property that matters is MEMOIZATION. Allocation order must equal emit order
 (so a row created between planner steps sorts between them), while re-emitting an

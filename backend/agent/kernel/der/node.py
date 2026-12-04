@@ -27,7 +27,7 @@ from backend.agent.kernel.base import (
     _step_evidence_cap,
     logger,
 )
-# -- CLM Wave 2 (specs/clm-memory): the node's record / window / event hooks --
+# -- CLM Wave 2 (docs/specs/clm-memory): the node's record / window / event hooks --
 # One flag. Unset = NodeContext gets None/0 and the node runs byte for byte as
 # before (proven by the parity harnesses). Module level so a stand-in kernel
 # that binds only _der_run_node still reaches them (CLAUDE.md STAND-INS).
@@ -1916,7 +1916,7 @@ class DerNodeMixin:
             pass
 
     def _der_pre_dispatch_guard(self, item: "QueueItem") -> Optional[Dict[str, Any]]:
-        """T6B (specs/tool-result-envelope REQ-2/REQ-3 AC3.3, KD-10): the
+        """T6B (docs/specs/tool-result-envelope REQ-2/REQ-3 AC3.3, KD-10): the
         pre-dispatch HARD-RULE guard â€” prevention decides, the envelope
         testifies. Runs BEFORE a tool call is paid for; reads turn memory
         (seen dispatches + crawled URLs) and the wall ledger ONLY â€” adds no

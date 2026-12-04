@@ -1,6 +1,6 @@
 """CT-1..CT-10 — boundary pins for the DAG Node Execution Model.
 
-specs/dag-node-execution-model design.md Testing Strategy. Every contract here
+docs/specs/dag-node-execution-model design.md Testing Strategy. Every contract here
 pins a boundary the recursive-operator seam could silently cross; CT-4's
 caller-existence pins are the highest-value (this codebase produced 19
 built-but-never-called mechanisms while delivering the websearch spec — a test

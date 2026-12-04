@@ -210,7 +210,7 @@ def test_tier1_brain_serves_via_consumer_with_no_spawn(monkeypatch):
 
 def test_resolve_vision_provider_propagates_vision_model_unavailable(monkeypatch):
     """REQ-3 AC4 ("fail loudly") must reach resolve_vision_provider()'s own
-    caller. specs/vision-single-server: with nothing borrowable, tier 3 raises
+    caller. docs/specs/vision-single-server: with nothing borrowable, tier 3 raises
     VisionModelUnavailable — never a clean empty resolution, never a spawn."""
     monkeypatch.setattr(
         LocalModelManager, "get_hardware_info",

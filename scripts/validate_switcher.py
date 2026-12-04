@@ -5,7 +5,7 @@ Standing CDD harness for Phase 5 — Model Switcher + ContextPill.
 Run on every build:  python scripts/validate_switcher.py
 Exits non-zero if any assertion fails.
 
-Asserts (from specs/phase-5-switcher/design.md "Standing CDD harness"):
+Asserts (from docs/specs/phase-5-switcher/design.md "Standing CDD harness"):
   1. CT-S1..CT-S5 hold.
   2. No `/api/inference/state` response contains a credential or fragment.
   3. The switcher's candidate list contains no provider with `purpose != "chat"`.
@@ -197,13 +197,13 @@ def main() -> int:
     print("== Assertion 7: every removed guard still blocks a send (Enter) ==")
     _input_row_test = ROOT / "__tests__" / "InputRow.test.tsx"
     if not _input_row_test.exists():
-        check("__tests__/InputRow.test.tsx exists", False)
+        check("tests/frontend/InputRow.test.tsx exists", False)
     else:
         _jest_result = subprocess.run(
-            ["npx", "jest", "__tests__/InputRow.test.tsx", "--silent"],
+            ["npx", "jest", "tests/frontend/InputRow.test.tsx", "--silent"],
             cwd=str(ROOT), capture_output=True, text=True, shell=True,
         )
-        check("__tests__/InputRow.test.tsx passes (Send absent, Enter guarded)",
+        check("tests/frontend/InputRow.test.tsx passes (Send absent, Enter guarded)",
               _jest_result.returncode == 0,
               (_jest_result.stdout[-1200:] + _jest_result.stderr[-800:]))
 

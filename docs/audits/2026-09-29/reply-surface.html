@@ -123,7 +123,7 @@ pre.code{background:var(--panel);border:1px solid var(--line);border-radius:10px
 <div class="analogy" id="status-2026-10-05">
   <h3>Status 2026-10-05 (from MCM pins, PROGRESS and commits)</h3>
   <ul>
-    <li><b>Done:</b> R5 security part — every HTML artifact now renders in a sandboxed iframe (no same-origin; web HTML sanitized with no scripts; agent HTML scripts isolated; injected CSP blocks network, forms and navigation). Guard: <code>__tests__/components/html-artifact-sandbox.test.tsx</code>. R1 crash fixed earlier (<code>a21b641c</code>).</li>
+    <li><b>Done:</b> R5 security part — every HTML artifact now renders in a sandboxed iframe (no same-origin; web HTML sanitized with no scripts; agent HTML scripts isolated; injected CSP blocks network, forms and navigation). Guard: <code>tests/frontend/components/html-artifact-sandbox.test.tsx</code>. R1 crash fixed earlier (<code>a21b641c</code>).</li>
     <li><b>Partial:</b> R3 (titles from the first heading, pre-audit), R7 (ask once per session, scoped to the thread; no in-turn receipt).</li>
     <li><b>Done (Phase A, <code>c2be0c5e</code>):</b> <code>create_artifact</code> is the one door to a card (title, kind, summary required; stored on the real document store; survives reload); <code>{speak, show}</code> converts to it; the markdown demotion, fallback mint, backend failed-search rule, web-format question (R6) and <code>render_document</code> (R1) are gone; the prompt states the 4-line rule (R2). Left: <code>screenshot_page_tool</code> emits its own image card; the frontend copy of the failed-search rule in <code>chat-view.tsx</code>.</li>
     <li><b>Open:</b> R4, R8, R9, R10, Phase B (compact cards, receipts), Phase C rest (theme tokens, auto height for web HTML, open in browser surface), Phase D.</li>
@@ -177,7 +177,7 @@ pre.code{background:var(--panel);border:1px solid var(--line);border-radius:10px
 <p><b>Known side effect of this rule (found 2026-10-07, fixed).</b> Teaching the reply as a
 literal <code>ANSWER:</code> label made models sometimes copy the label into the reply itself -
 the streamed delta, the final text and the spoken line all began "ANSWER: ..." (recorded in
-<code>__tests__/fixtures/turns/recorded_personal_ok.json</code>). The rule text is unchanged; the
+<code>tests/frontend/fixtures/turns/recorded_personal_ok.json</code>). The rule text is unchanged; the
 reply exit now strips one leading label from the display text and the spoken line
 (<code>artifact_policy.strip_leading_answer_marker</code> -&gt;
 <code>AgentKernel._finalize_response</code>, guarded by

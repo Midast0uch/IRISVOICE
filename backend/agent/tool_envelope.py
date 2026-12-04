@@ -2,7 +2,7 @@
 ToolResultEnvelope — write-time wrapper for every DER tool result.
 File: IRISVOICE/backend/agent/tool_envelope.py
 
-Source: specs/tool-result-envelope/ (REQ-1, REQ-3, REQ-5, REQ-8, REQ-9, REQ-11;
+Source: docs/specs/tool-result-envelope/ (REQ-1, REQ-3, REQ-5, REQ-8, REQ-9, REQ-11;
 KD-3, KD-7, KD-8, KD-9, KD-11, KD-14, KD-15)
 
 THE DEAL (design.md Context): every tool result arrives in the loop already
@@ -277,7 +277,7 @@ class ToolResultEnvelope:
 #
 #   LAYER 1 — DIMENSIONS: the closed, invariant questions every judgement
 #             answers. Hardcoded and CLOSED for the same reason FAULTLINE's
-#             triple is: specs/wormhole-aperture requires the dimension set to
+#             triple is: docs/specs/wormhole-aperture requires the dimension set to
 #             be a closed categorical address that it may HASH but never
 #             re-derive or re-model (aperture REQ-32 AC2, which already keys
 #             retrieval on FAULTLINE's `(retryable × blame × info_state)`).
@@ -945,7 +945,7 @@ def evaluate_streak(
       * N consecutive wrappers with novelty repeat/empty OR match mismatched
       * N consecutive idling wrappers (success + new + matched, fraction unmoved)
       * timeouts count exactly like empties (AC11.4 — a hang is a dry run)
-      * goal-contract stall (specs/goal-contract-coverage REQ-3 AC3.4/CT-GC5):
+      * goal-contract stall (docs/specs/goal-contract-coverage REQ-3 AC3.4/CT-GC5):
         task coverage C below 1.0 and EITHER unmoved across N settled nodes
         OR the dimensionless progress ratio rho = dC/(g*ds) below the stall
         rate. Patience shrinks as the gap grows — fail on no-progress, never

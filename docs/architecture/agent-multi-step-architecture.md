@@ -3,7 +3,7 @@
 > Date: 2026-07-06
 > Branch: `feat/agent-multi-step-tool-execution`
 > Status: Design validated. Implementation plan in `docs/plans/2026-07-06-agent-multi-step-tool-execution.md`.
-> Builds on: `docs/architecture/agent-multi-step-gaps.md`, `docs/DER_LOOP_MYCELIUM.md`, `docs/PACMAN.md`
+> Builds on: `docs/architecture/agent-multi-step-gaps.md`, `docs/architecture/DER_LOOP_MYCELIUM.md`, `docs/architecture/PACMAN.md`
 > Foundation: Audio pipeline solidified (Domain 2 verified), DER loop operational, Mycelium memory active, Caducean engine wired.
 
 ---
@@ -848,7 +848,7 @@ These are the things that cause "works in isolation, breaks when layers combine"
 ## 15. References
 
 - Gap analysis: `docs/architecture/agent-multi-step-gaps.md`
-- DER loop + Mycelium: `docs/DER_LOOP_MYCELIUM.md`
-- Pacman context metabolism: `docs/PACMAN.md`
+- DER loop + Mycelium: `docs/architecture/DER_LOOP_MYCELIUM.md`
+- Pacman context metabolism: `docs/architecture/PACMAN.md`
 - Timing/sync pipeline: `docs/plans/timing-sync-pipeline-overlap.md`
 - Implementation plan: `docs/plans/2026-07-06-agent-multi-step-tool-execution.md`

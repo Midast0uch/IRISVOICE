@@ -1,13 +1,13 @@
 """Contract: the vision server is never owned, so it is never killed.
 
-specs/vision-single-server REQ-2: the standalone llama-server spawn path is
+docs/specs/vision-single-server REQ-2: the standalone llama-server spawn path is
 DELETED. This file used to pin the owned-server lease lifecycle (lease blocks
 idle-stop; stop kills only the tracked PID). Those concepts no longer exist —
 the guards that remain are STRUCTURAL: the module contains no lease symbols
 and no process-kill surface at all, and the borrowed server is cleared from
 the reuse selection rather than stopped.
 
-The tier lease semantics (Decisions Locked 8 of specs/unified-vision-routing)
+The tier lease semantics (Decisions Locked 8 of docs/specs/unified-vision-routing)
 still apply to tiers 1/2; tier 3 is now explicitly lease-free.
 """
 
@@ -92,7 +92,7 @@ class TestTakesLeaseFollowsLocalVsRemoteAtEveryTier:
         assert res.takes_lease is True
 
     def test_fallback_tier3_takes_no_lease(self, monkeypatch):
-        """specs/vision-single-server: tier 3 is borrow-only; the shared
+        """docs/specs/vision-single-server: tier 3 is borrow-only; the shared
         multimodal server is never ours, so takes_lease is False."""
         monkeypatch.setattr("backend.agent.inference.router._free_vram_gb", lambda: 4.0)
         router = _router_with()

@@ -235,18 +235,21 @@ The core infrastructure implements comprehensive error handling:
 
 ## Testing
 
-Core infrastructure tests are located in `tests/unit/`:
+Core infrastructure tests live in `backend/tests/`. The unit suite is in
+`backend/tests/unit/`, the boundary pins are in `backend/tests/contract/`, and
+the full-loop checks are in `backend/tests/behavioral/`.
 
-- `test_websocket_manager.py`: WebSocket connection and message routing
-- `test_session_manager.py`: Session lifecycle and isolation
-- `test_state_manager.py`: State management and persistence
+Examples that exercise `backend/core`:
+
+- `backend/tests/contract/test_idle_tracker_turn_busy.py`: turn-busy state
+- `backend/tests/contract/test_der_pause_resume_ack.py`: pause/resume acknowledgement
+- `backend/tests/contract/test_der_steering_channels.py`: steering channels
+- `backend/tests/behavioral/test_mycelium_proxies.py`: proxy behaviour end to end
 
 Run tests:
 ```bash
-cd IRISVOICE
-pytest tests/unit/test_websocket_manager.py -v
-pytest tests/unit/test_session_manager.py -v
-pytest tests/unit/test_state_manager.py -v
+pytest backend/tests/contract/test_idle_tracker_turn_busy.py -v
+pytest backend/tests/behavioral/test_mycelium_proxies.py -v
 ```
 
 ## Requirements
@@ -271,4 +274,4 @@ After setting up the core infrastructure, the next tasks are:
 4. **Task 6**: Implement dual-LLM agent system
 5. **Task 12**: Implement voice pipeline infrastructure
 
-See `.kiro/specs/irisvoice-backend-integration/tasks.md` for the complete implementation plan.
+See `.kiro/docs/architecture/agent-multi-step-architecture.md` for the complete implementation plan.

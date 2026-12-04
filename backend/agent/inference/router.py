@@ -99,7 +99,7 @@ def _key_fingerprint(api_key: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Vision capability resolution (specs/unified-vision-routing T5/T6)
+# Vision capability resolution (docs/specs/unified-vision-routing T5/T6)
 # ---------------------------------------------------------------------------
 
 # REQ-1 AC4 / edge case: an unreachable Ollama daemon must never block vision
@@ -963,7 +963,7 @@ class InferenceRouter:
             )
             return resolution
 
-        # Tier 3 — shared-server BORROW (specs/vision-single-server). There is
+        # Tier 3 — shared-server BORROW (docs/specs/vision-single-server). There is
         # no spawned llama-server anymore: tier 3 resolves to a verified
         # multimodal server that is ALREADY RUNNING (the shared local model
         # server hosting a projector-backed model, or a configured
@@ -1039,7 +1039,7 @@ class InferenceRouter:
                     "ok": False, "provider": "", "model": "",
                     "error": f"No provider instance for role '{role}'",
                 }
-            # REQ-1 (specs/local-model-lifecycle-sync): an API provider with no
+            # REQ-1 (docs/specs/local-model-lifecycle-sync): an API provider with no
             # credential is NOT ready — report it as such so the frontend can
             # render an actionable `missing_api_key` reason instead of the
             # transport crashing on an empty Bearer header.
@@ -1123,7 +1123,7 @@ class InferenceRouter:
         get_rate_meter().ensure_window(_quota_id, metered(inst))
 
         if kind == ProviderKind.API:
-            # REQ-1 (specs/local-model-lifecycle-sync): an API provider with no
+            # REQ-1 (docs/specs/local-model-lifecycle-sync): an API provider with no
             # stored credential must fail CLOSED with a typed error BEFORE a
             # transport is built — otherwise ApiHttpxTransport emits
             # `Authorization: Bearer ` (empty) and httpx crashes with
@@ -1132,7 +1132,7 @@ class InferenceRouter:
             # dashboards and a stray space becomes `Bearer  <key>` → 401).
             api_key = (inst.api_key or get_secret(inst.id) or "").strip()
             if not api_key:
-                # REQ-7 (specs/local-model-lifecycle-sync): observable — log the
+                # REQ-7 (docs/specs/local-model-lifecycle-sync): observable — log the
                 # missing key so a replay harness can count how often a keyless
                 # API provider is bound, then fail closed with a typed error.
                 logger.info(

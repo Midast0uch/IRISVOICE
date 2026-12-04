@@ -1,4 +1,4 @@
-"""CT-2 (specs/clm-memory design, Testing Strategy; CLM-2 AC1-AC3, AC5) - the
+"""CT-2 (docs/specs/clm-memory design, Testing Strategy; CLM-2 AC1-AC3, AC5) - the
 offload core, pure and unwired (Wave 2, T2.1 + T2.2).
 
 - The gate refuses: an unreadable ref, an incomplete unit, a protected unit,

@@ -162,7 +162,7 @@ def backfill(conn, *, dry_run: bool = True, episodes: bool = False) -> dict:
     return rep
 
 
-# -- L1 live: the writer and the reader (CLM-5 AC7, specs/clm-memory T4.4) ---------
+# -- L1 live: the writer and the reader (CLM-5 AC7, docs/specs/clm-memory T4.4) ---------
 # Before 2026-11-22 L1 had no live writer (only backfill, offline) and no reader:
 # its newest row was 2026-11-01 while chunks grew by ~18k (requirements.md
 # "Inherited Ground" finding 1). note_chunks keeps a thread's row current as its

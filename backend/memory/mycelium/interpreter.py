@@ -6,7 +6,7 @@ ResolutionEncoder   — Tier 3 failure + resolution headers
 CoordinateInterpreter — stub for later phase
 BehavioralPredictor — stub for later phase
 
-Source: specs/agent_loop_design.md
+Source: docs/specs/agent_loop_design.md
 Gate 1 Step 1.9
 """
 

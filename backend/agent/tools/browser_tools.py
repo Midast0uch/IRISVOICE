@@ -1,6 +1,6 @@
-"""`browser_open` / `browser_observe` / `browser_act` — the agent drives a real page.
+"""`browser_open` / `browser_observe` / `browser_act` â€” the agent drives a real page.
 
-Specs/websearch-vision-browser REQ-4 / REQ-5, design D6. The agent gets ONE live
+docs/specs/websearch-vision-browser REQ-4 / REQ-5, design D6. The agent gets ONE live
 Playwright page per conversation, built on ``BrowserSession`` (no second browser
 class): ``browser_open`` loads a URL, ``browser_observe`` lists what can be
 clicked or typed into (Set-of-Marks), ``browser_act`` does it with real mouse and
@@ -66,7 +66,7 @@ _LINKS_JS = (
 # Round 6 gate-gap fix (2026-11-19): the old selector was
 # `article || main || body`. On a LIST page (books.toscrape.com, 20
 # `<article class=product_pod>` cards, no `<main>`) it returned ONLY THE FIRST
-# card - "A Light in the ... £51.77" (48 chars). The tool model could not see
+# card - "A Light in the ... Â£51.77" (48 chars). The tool model could not see
 # the other 19 prices, so it spent 3-6 scripts re-opening, re-reading and
 # inspecting before it could compute a top-5 total. browser_observe already
 # handles this case (browser_session._OBSERVE_JS): an <article> counts as the
@@ -138,7 +138,7 @@ class _BrowserRuntime:
         self.loop()
         return await get_browser_host().run(coro, timeout)
 
-    # ── session lifecycle (loop thread only) ────────────────────────────────
+    # â”€â”€ session lifecycle (loop thread only) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
     async def close_entry(self, conv: str, reason: str) -> None:
         """Close one conversation's session and tell the panel the run is over.
@@ -174,7 +174,7 @@ class _BrowserRuntime:
                         continue
                     if now - entry.last_used > _IDLE_TTL_S:
                         await self.close_entry(conv, "idle")
-            except Exception as exc:  # noqa: BLE001 — the reaper must not die
+            except Exception as exc:  # noqa: BLE001 â€” the reaper must not die
                 logger.debug("[browser_tools] reaper: %s", exc)
 
 
@@ -241,7 +241,7 @@ def _https_first(url: str) -> str:
 
 
 async def _egress_error(url: str) -> str:
-    """Why the egress guard refuses ``url``, or "" — the same gate the crawler and
+    """Why the egress guard refuses ``url``, or "" â€” the same gate the crawler and
     screenshot_page use, so this tool is no way around it."""
     try:
         from backend.proxy.egress_guard import EgressRefused, acheck_url
@@ -252,7 +252,7 @@ async def _egress_error(url: str) -> str:
     except EgressRefused as refused:
         logger.info("[browser_tools] egress refused %s: %s", url, refused)
         return "that address is not allowed"
-    except Exception as exc:  # noqa: BLE001 — a guard error must not open the gate
+    except Exception as exc:  # noqa: BLE001 â€” a guard error must not open the gate
         logger.warning("[browser_tools] egress guard errored for %s: %s", url, exc)
         return "could not verify that address"
     return ""
@@ -287,7 +287,7 @@ _vision_state: Dict[str, Any] = {"at": 0.0, "value": False, "probing": False}
 def _vision_probe_thread() -> None:
     try:
         value = _vision_live_sync()
-    except Exception as exc:  # noqa: BLE001 — no vision is the safe answer
+    except Exception as exc:  # noqa: BLE001 â€” no vision is the safe answer
         logger.debug("[browser_tools] vision probe failed: %s", exc)
         value = False
     with _vision_lock:
@@ -330,7 +330,7 @@ def _label(mark: Optional[dict]) -> str:
     return f'{mark.get("role", "element")} "{mark.get("name", "")}"'.strip()
 
 
-# ── public tool entry points (any loop) ────────────────────────────────────
+# â”€â”€ public tool entry points (any loop) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 async def browser_open(conversation_id: str, url: str, emit: Optional[Emit] = None) -> Dict[str, Any]:
@@ -606,7 +606,7 @@ def handoff_hint(urls: Any) -> str:
     )
 
 
-# ── loop-thread implementations ────────────────────────────────────────────
+# â”€â”€ loop-thread implementations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def _touch(conv: str, emit: Optional[Emit]) -> Optional[_Entry]:
@@ -649,7 +649,7 @@ async def _do_open(conv: str, url: str, emit: Optional[Emit]) -> Dict[str, Any]:
         )
         try:
             await session.open()
-        except Exception as exc:  # noqa: BLE001 — open() released what it held
+        except Exception as exc:  # noqa: BLE001 â€” open() released what it held
             await session.close()
             return _fail(f"browser unavailable: {str(exc)[:200]}")
         if not session.available():

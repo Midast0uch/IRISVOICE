@@ -1,4 +1,4 @@
-"""CLM-7 AC3 + CLM-8 AC4 (specs/clm-memory T5.2): one report script for the counter set.
+"""CLM-7 AC3 + CLM-8 AC4 (docs/specs/clm-memory T5.2): one report script for the counter set.
 
 The view's decisions reach logs/clm_baseline.jsonl as `event` rows (values only, on the
 instrument lane, only with IRIS_CLM_BASELINE=1), and evals/context_report.py turns

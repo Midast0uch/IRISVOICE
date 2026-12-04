@@ -2,7 +2,7 @@
 
 Status: **FINAL DESIGN** - owner decisions 2026-11-22 (§7 resolved, §8-§10). Nothing here is
 built yet; the build order is §6. Where an earlier section and §8-§10 differ, §8-§10 win. It extends
-`MEMORY-INTERFACE.md` (the final interface design) and `specs/clm-memory/` (CLM, the live view of
+`MEMORY-INTERFACE.md` (the final interface design) and `docs/architecture/CLM.md` (CLM, the live view of
 the model's context). Every visual below is tied to a real value; nothing is decoration.
 
 The owner's asks (2026-11-22):

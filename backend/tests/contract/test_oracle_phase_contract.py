@@ -1,6 +1,6 @@
 """Contract tests: Oracle decisions under the Caducean phase model (P2).
 
-Spec: specs/oracle-phase-concurrency (REQ-1, REQ-2). Design:
+Spec: docs/specs/oracle-phase-concurrency (REQ-1, REQ-2). Design:
 docs/architecture/PHASE_DOMAINS.md. Flag: IRIS_ORACLE_PHASE (default OFF).
 
 Pins, with a stub backend that can be held mid-run:

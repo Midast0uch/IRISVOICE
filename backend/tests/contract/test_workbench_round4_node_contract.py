@@ -1,4 +1,4 @@
-"""Round 4 (specs/clm-memory/design.md "Round 4", W0 + W1 + the node part of D6), through the
+"""Round 4 (docs/specs/clm-memory/design.md "Round 4", W0 + W1 + the node part of D6), through the
 REAL `_der_run_node` + a real Workbench worker (fixtures of test_workbench_repair_contract).
 
 D1  the Brain repair call is cheap and sighted: reasoning_effort="low", call_kind "wb_repair";

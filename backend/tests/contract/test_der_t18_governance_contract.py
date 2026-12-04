@@ -17,7 +17,7 @@ Drives the REAL ``_der_record_governance`` helper + the REAL
 ``TurnMetrics.to_log_line`` (real instance); the step-context wiring is
 verified through the real kernel attribute the helper maintains.
 
-Spec: specs/der-dag-inversion/requirements.md REQ-6.
+Spec: docs/specs/der-dag-inversion/requirements.md REQ-6.
 """
 
 from __future__ import annotations

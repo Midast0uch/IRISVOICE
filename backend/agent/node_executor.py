@@ -256,7 +256,7 @@ class NodeContext:
     # run side by side with its siblings (no side effect, no exclusive
     # resource). None = every batch runs in order.
     parallel_ok: Optional[Callable[[str, dict], bool]] = None
-    # REQ-10 (specs/oracle-native-decision-surface): a closing-claim MEASUREMENT
+    # REQ-10 (docs/specs/oracle-native-decision-surface): a closing-claim MEASUREMENT
     # hook the kernel installs. The loop only ever WRITES to it: a claim is
     # recorded after the claiming call's result is known, and each exit REPORTS
     # its label (the label IS the exit - the loop never reads anything back, so
@@ -467,7 +467,7 @@ def _clip(text: str, limit: int, ref: str = "") -> str:
 
 
 # CLM Wave 2 in-node shrink: the share of the window kept free below the
-# router's reserve. THE BAR (specs/clm-memory/tasks.md Wave 1): the margin is
+# router's reserve. THE BAR (docs/specs/clm-memory/tasks.md Wave 1): the margin is
 # never smaller than the gauge's measured |p95| error (17.8-18.0 % on 433 live
 # calls), so 0.20 - an estimate that is 20 % low still fits the window.
 _SHRINK_MARGIN = 0.20

@@ -6,7 +6,7 @@ structural events (split/collapse). The log is the tuning instrument
 for the narration policy — if silence isn't logged, trigger-frequency
 analysis is impossible.
 
-Spec: specs/der-loop-integrity-display/requirements.md REQ-9.
+Spec: docs/specs/der-loop-integrity-display/requirements.md REQ-9.
 """
 
 from __future__ import annotations

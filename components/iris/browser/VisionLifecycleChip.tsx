@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * VisionLifecycleChip — REQ-5 (specs/vision-browser-stage, T10).
+ * VisionLifecycleChip — REQ-5 (docs/specs/vision-browser-stage, T10).
  *
  * Renders the vision server's lifecycle truth (cold | spawning | warm |
  * error) as a compact dot + label in the browser panel. Consumes the

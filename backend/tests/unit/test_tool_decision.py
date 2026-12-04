@@ -3,7 +3,7 @@
 Uses pure lambda mocks — no external mocking library.
 Verifies TOOL/REASON/FAIL on faked router outputs and RC1 validation.
 
-Spec: specs/der-tool-resolution-blackbox/
+Spec: docs/specs/der-tool-resolution-blackbox/
 """
 
 from __future__ import annotations

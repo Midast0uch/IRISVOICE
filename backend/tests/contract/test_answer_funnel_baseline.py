@@ -1,4 +1,4 @@
-"""BASELINE — Wave 0, specs/task-card-v2-liquid-ink.
+"""BASELINE — Wave 0, docs/specs/task-card-v2-liquid-ink.
 
 Originally pinned behavior as of 2026-08-19, including the funnel-bypass
 defect: the gateway's `question_response` branch called

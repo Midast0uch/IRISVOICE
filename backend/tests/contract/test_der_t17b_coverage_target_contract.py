@@ -25,7 +25,7 @@ self-defeating), recorded, and the assertion fails if a later regression
 drops coverage below it — e.g. silently pre-selecting ONE candidate by score
 (AC1 violation) drives coverage toward 0 when >=2 existed.
 
-Spec: specs/der-dag-inversion/requirements.md REQ-5 AC5.
+Spec: docs/specs/der-dag-inversion/requirements.md REQ-5 AC5.
 """
 
 from __future__ import annotations

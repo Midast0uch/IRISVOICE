@@ -6,7 +6,7 @@ single end-to-end ``duration_ms`` on ``FetchOutcome`` and a coarse
 guesswork, so this module is the ONE place a stage duration or a tuning
 counter is emitted.
 
-Design (specs/vision-browser-e2e-reliability/design.md, Data Models):
+Design (docs/specs/vision-browser-e2e-reliability/design.md, Data Models):
   - ``StageTiming(run_id, stage, duration_ms)`` -- one measured stage.
 
 Contract (REQ-8 AC3, REQ-10 AC3): instrumentation is OFF the critical path.

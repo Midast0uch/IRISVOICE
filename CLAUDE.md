@@ -19,8 +19,9 @@ You are working on **IRIS Voice**, a voice-controlled desktop assistant.
 
 Read `.mcm/GOALS.md` for the objective, completion condition, gates and domain status, then
 `docs/audits/2026-09-29/PROGRESS.md` (START HERE = current work order; Standards = what must not
-regress). `bootstrap/GOALS.md` is retired (archived as `.mcm/GOALS-archive-2026-09-24.md`, stale);
-`bootstrap/coordinates.db` is no longer used.
+regress). The `bootstrap/` folder was removed on 2026-12-03: its roadmap is archived as
+`.mcm/GOALS-archive-2026-09-24.md` (stale) and `.mcm/coordinates.db` supersedes its
+`coordinates.db`.
 
 ---
 
@@ -438,7 +439,7 @@ reads 10-20x slower); a harness "LEAK" note can be your own edits during the run
 READING THIS CODEBASE — PHASE MODEL, PHYSICS, LANES (foundational, 2026-09-30)
 
 IRIS is not a request/response harness. Read changes through these rules
-(docs/CADUCEAN_ARCHITECTURE.md, docs/CADUCEAN_CONCURRENCY_MODEL.md):
+(docs/architecture/CADUCEAN_ARCHITECTURE.md, docs/architecture/CADUCEAN_CONCURRENCY_MODEL.md):
   - ONE OPERATOR, FOUR SCALES: the DER loop (step, sub-loop, session, outer tuning) is one
     recursive fan-out/fold-back. Bugs live in the seams between scales.
   - ANSWER PATH vs SIDE LANES: the reply waits only for plan -> node work -> verification

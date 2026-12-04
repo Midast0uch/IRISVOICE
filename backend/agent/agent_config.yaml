@@ -20,7 +20,7 @@ models:
   #   executor → any ~1B tool-call model at Q4_K_M  (~1 GB VRAM)
   # Select actual model names in the IRIS Settings → Configure → Models card.
   - id: "oracle"
-    # Wave 3 (specs/phonon2-d1-model-swap T3.1/T3.2): the resident decision
+    # Wave 3 (docs/specs/phonon2-d1-model-swap T3.1/T3.2): the resident decision
     # backend is the d1 build on the shared llama-server (backend/agent/
     # decision_backend_d1.py; borrow-only — the server must already host the
     # d1 GGUF, the same server vision uses). The GLiNER ONNX directory below

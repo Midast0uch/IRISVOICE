@@ -10,7 +10,7 @@ Components:
   - Phonon-2            : live streaming STT on CPU (fermion server,
                           backend/audio/phonon2_stream.py) — replaced the
                           retired Parakeet ASR (2026-10-08,
-                          specs/phonon2-d1-model-swap)
+                          docs/specs/phonon2-d1-model-swap)
 """
 
 from .engine import AudioEngine, VoiceState, get_audio_engine

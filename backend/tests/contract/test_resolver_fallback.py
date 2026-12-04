@@ -7,7 +7,7 @@ unparseable, NON-research goal must fall back to kind="reasoning"
 may resolve to crawler_query. This guards the audit finding that
 non-research unparseable output was wrongly routed to the crawler.
 
-Spec: specs/der-loop-integrity-display/requirements.md REQ-5.
+Spec: docs/specs/der-loop-integrity-display/requirements.md REQ-5.
 """
 
 from __future__ import annotations

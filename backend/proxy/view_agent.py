@@ -173,7 +173,7 @@ def inject_view_agent(html_str: str, nonce: str | None = None) -> str:
     return html_str + injected
 
 
-# ── Fit-to-width scaler (specs/vision-browser-stage REQ-10, T7) ─────────────
+# ── Fit-to-width scaler (docs/specs/vision-browser-stage REQ-10, T7) ─────────────
 # The fit style above CAPS wide content (max-width + overflow-x hidden) — a
 # 1600px fixed table inside a ~500px frame gets CLIPPED, not shrunk, which is
 # exactly "you can never see the whole page in width". This script adds the

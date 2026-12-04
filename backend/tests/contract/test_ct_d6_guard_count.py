@@ -1,6 +1,6 @@
 """CT-D6: guard count.
 
-Spec: specs/phase-6-der-integrity/design.md Testing Strategy > Contract table,
+Spec: docs/specs/phase-6-der-integrity/design.md Testing Strategy > Contract table,
 row CT-D6. "The debug endpoint reports live_guards == 3 with an empty
 dead-guard list."
 

@@ -69,7 +69,7 @@ The full audio pipeline — wake word → VAD → STT → LLM → TTS → audio 
   | **Total (whisper path)** | **0** | **~95 MB** | — |
 
 ### 🤖 AI Agent System
-- **Oracle Decision Engine (d1-3B)**: A JEV-style System One decision model (LiquidAI d1-3B) that scores every candidate option in ONE forward pass and returns a calibrated probability distribution — instead of sending tool selection through a second LLM call that sometimes produces malformed JSON (or nothing). Served borrow-only by the shared llama-server (:8082, the same server vision uses); answers are read from the logits at a single answer slot using d1's native question shapes (a calibrated yes/no "noul" for boolean consumers, letter-coded choice menus otherwise). Measured p50 139 ms per decision. The engine runs in SHADOW by default (it logs answers but doesn't act until measured tooling flips `IRIS_DECISION_ENFORCE`): scripts/fit_oracle_calibration.py fits per-consumer thresholds from the ledger, and scripts/consumer_enforcement_report.py reports the bar (≥100 distinct rows, precision ≥0.90, ECE ≤0.05). Consumers share ONE calibrated scorer — the core ones: tool_choice (step → tool pick + fallback), presentation (when a Prism card opens), narration (when TTS speaks). See docs/architecture/oracle.md + specs/phonon2-d1-model-swap/**.
+- **Oracle Decision Engine (d1-3B)**: A JEV-style System One decision model (LiquidAI d1-3B) that scores every candidate option in ONE forward pass and returns a calibrated probability distribution — instead of sending tool selection through a second LLM call that sometimes produces malformed JSON (or nothing). Served borrow-only by the shared llama-server (:8082, the same server vision uses); answers are read from the logits at a single answer slot using d1's native question shapes (a calibrated yes/no "noul" for boolean consumers, letter-coded choice menus otherwise). Measured p50 139 ms per decision. The engine runs in SHADOW by default (it logs answers but doesn't act until measured tooling flips `IRIS_DECISION_ENFORCE`): scripts/fit_oracle_calibration.py fits per-consumer thresholds from the ledger, and scripts/consumer_enforcement_report.py reports the bar (≥100 distinct rows, precision ≥0.90, ECE ≤0.05). Consumers share ONE calibrated scorer — the core ones: tool_choice (step → tool pick + fallback), presentation (when a Prism card opens), narration (when TTS speaks). See docs/architecture/oracle.md + docs/architecture/model-routing.md**.
 - **Flexible Inference**: Brain model via the shared llama-server (port 8082) or a remote OpenAI-compatible API — select in Settings. Vision and the Oracle ride the same shared server (d1-3B + its vision projector, boot-loaded on the GPU at startup).
 - **MTP Speculative Decoding (1.5-3× speedup)**: Multi-Token Prediction for compatible GGUF models (e.g. Qwopus3.6-27B-MTP). Auto-detected from tensor names, routed to compiled `llama-server --spec-type draft-mtp`. Configurable `--spec-draft-n-max` (1-6) and acceptance-rate logging. Non-MTP models fall back transparently to in-process inference.
 - **Tool Execution**: Dedicated tool-calling model handles structured tool calls; main LLM handles reasoning and conversation
@@ -87,7 +87,7 @@ The full audio pipeline — wake word → VAD → STT → LLM → TTS → audio 
   - **ConversationKernel** wraps the existing voice pipeline (no parallel VAD/TTS) — phase-driven turn-taking, halt-on-violation, and TTS chunk sizing banded by `|u|` (`U_SPLIT` / `U_CONVERGED`) against live EML balance
   - **Multi-session coupling** via `CoupledTrajectoryRegistry` — continuous `align_force` on the `ξ` difference with an order-independent symmetry breaker, so each coupled pair yields exactly one nucleus and one barrier. Winding numbers are non-degenerate (`execution 1.0 / voice 1.581 / research 3.0`), making both the rational and irrational branches reachable. **Ships disabled** — `IRIS_COUPLING_ENABLED=1` to activate.
   - **Kill switch:** `IRIS_CADUCEAN_V2_DISABLED=1` env var disables v2 entirely (one-line rollback)
-  - See the [architecture blueprint](./docs/CADUCEAN_ARCHITECTURE.md) for how these fit together, and [`CADUCEAN_TECHNICAL_OVERVIEW.md`](./docs/CADUCEAN_TECHNICAL_OVERVIEW.md) §13 for the as-built audit
+  - See the [architecture blueprint](./docs/architecture/CADUCEAN_ARCHITECTURE.md) for how these fit together, and [`CADUCEAN_TECHNICAL_OVERVIEW.md`](./docs/architecture/CADUCEAN_TECHNICAL_OVERVIEW.md) §13 for the as-built audit
 - **Caducean Phase Scheduler + inference rate-limit hardening**: a scheduling layer owned by the Caducean engine that keeps any number of work sources from converging on the same instant — without any loop knowing another exists.
   - **Rate-limit hardening (always on):** `429` retries now actually sleep, honor `Retry-After`, and raise a typed `RateLimitedError` instead of returning a fabricated reply. Max HTTP attempts per step dropped from 9 to 3, and concurrent step fan-out is bounded by a semaphore.
   - **Anti-phase coupling:** registrants repel each other in phase (negative-K Kuramoto) so work spreads into a stream instead of arriving as a burst. Volume is regulated through the *same* mechanism — amplitude modulates effective angular velocity — rather than a separate counter.
@@ -196,8 +196,8 @@ Execution is a **physics-governed, memory-backed DAG**:
 - **Safety.** 512 MB per worker, 768 MB total (private bytes on Windows), at most 2 live workers, idle end after 10 min, declared outputs spilled to the record, personal mode refuses the IRIS repo, and a personal-mode worker and its children run at Windows Low integrity.
 - **Flags, all on in `.env.example`:** `IRIS_WORKBENCH=1` (code mode), `IRIS_WB_TWO_CALL=1` (two-call mode) and `IRIS_CLM_OFFLOAD=1` (context set-aside and re-stretch). `0` turns one off. `IRIS_CLM_BASELINE=1` + `IRIS_CLM_DUMP_DIR` write per-call measurement rows. Measure with `evals/wb_ab_analysis.py` (A/B) and `evals/wb_gate_driver.py` (gates).
 - **The context pill** in the chat footer is a rubber band hung on the model switcher: it stretches as a step reads and gives way when results are set aside. Its window, and the one beside each model in the switcher, is that model's own: the provider's list first, then a public catalog by exact model id, capped by what the account is served.
-- **Status (2026-11-23):** the CLM spec is **not finished**. Built and guarded: Waves 0-6. TG-2 measured on the cloud model (off 23/28, on 24/28) and on a small local model (5/14 both arms, offload changes no pass); still to run: the direct-path offload live, the Round 6 full gate and its small-model arm, TG-4, TG-5. Coding A/B with the Workbench on (c08/c10/c12/c15 x3): 24/24 pass. The verdicts are in `specs/clm-memory/tasks.md` (status block) and in the CLM and Workbench docs, section 3.
-- Architecture and blueprint: **[`docs/architecture/CLM.md`](./docs/architecture/CLM.md)** (context lifecycle) and **[`docs/architecture/WORKBENCH.md`](./docs/architecture/WORKBENCH.md)** (the Workbench); specs in `specs/clm-memory/`.
+- **Status (2026-11-23):** the CLM spec is **not finished**. Built and guarded: Waves 0-6. TG-2 measured on the cloud model (off 23/28, on 24/28) and on a small local model (5/14 both arms, offload changes no pass); still to run: the direct-path offload live, the Round 6 full gate and its small-model arm, TG-4, TG-5. Coding A/B with the Workbench on (c08/c10/c12/c15 x3): 24/24 pass. The verdicts are in `docs/architecture/CLM.md` (status block) and in the CLM and Workbench docs, section 3.
+- Architecture and blueprint: **[`docs/architecture/CLM.md`](./docs/architecture/CLM.md)** (context lifecycle) and **[`docs/architecture/WORKBENCH.md`](./docs/architecture/WORKBENCH.md)** (the Workbench); specs in `docs/architecture/CLM.md`.
 
 ### 👁 Vision Layer (LFM2.5-VL)
 - **LFM2.5-VL-3B**: Liquid AI's vision-language model (upgraded 2026-08-12 from the 450M; same LFM2.5-VL class, ~3B params) running via `llama-server` on port 8081. The 450M is retained as an automatic fallback for setups that haven't downloaded the 3B.
@@ -250,7 +250,7 @@ The agent now drives a **real browser server-side** for goal-directed websearch 
 - [System Requirements](#-system-requirements)
 - [Installation](#-installation)
 - [Architecture](#-architecture)
-- [Caducean Architecture Blueprint](./docs/CADUCEAN_ARCHITECTURE.md)
+- [Caducean Architecture Blueprint](./docs/architecture/CADUCEAN_ARCHITECTURE.md)
 - [C++ Hybrid Core Memory Engine](#-c-hybrid-core-memory-engine)
 - [Configuration](#-configuration)
 - [Development](#-development)
@@ -298,7 +298,7 @@ The backend depends on `iris_core.dll` for high-performance memory operations. B
 
 ```powershell
 # One-command build (run from repo root)
-& build_cpp_core.ps1
+& scripts/build/build_cpp_core.ps1
 ```
 
 This compiles the C++ core (`iris_core.dll`) with:
@@ -315,7 +315,7 @@ MTP (Multi-Token Prediction) models need the upstream `llama-server` binary comp
 
 ```powershell
 # One-command build (run from repo root)
-& build_llama_server.ps1
+& scripts/build/build_llama_server.ps1
 ```
 
 **Requirements:** Visual Studio 2022 Build Tools + CMake + CUDA Toolkit (optional but recommended)
@@ -326,7 +326,7 @@ This builds `llama-server.exe` in `llama.cpp/build/bin/Release/` with:
 
 If CUDA VS integration is missing, build CPU-only:
 ```powershell
-& build_llama_server.ps1 -CPUOnly
+& scripts/build/build_llama_server.ps1 -CPUOnly
 ```
 
 The backend auto-discovers the binary at startup; no manual PATH edits needed.
@@ -357,7 +357,7 @@ For sub-5ms TTS interrupt latency and <2ms inter-chunk audio gaps, build the opt
 
 ```powershell
 # One-command build (run from repo root)
-.\build_native.ps1
+.\scripts/build/build_native.ps1
 ```
 
 This compiles `iris_audio.pyd` using pybind11 + PortAudio with a lock-free ring buffer. The script auto-downloads PortAudio headers, generates import libraries from the sounddevice DLL, and copies the built extension to `backend/native/`. No manual dependency installation needed — the script handles everything.
@@ -382,7 +382,7 @@ pnpm install
 
 Terminal 1 (Backend):
 ```bash
-python start-backend.py
+python scripts/start-backend.py
 ```
 
 Terminal 2 (Frontend — production mode, ~1 GB lighter than dev):
@@ -479,7 +479,7 @@ npm run dev:tauri
 
 6. **Verify Installation**
    ```bash
-   python check_devices.py
+   python scripts/check_devices.py
    ```
 
 ## 🏗️ Architecture
@@ -651,7 +651,7 @@ The C++ Hybrid Core (`iris_core.dll`) moves the entire performance-critical memo
 ### Build Command
 
 ```powershell
-& build_cpp_core.ps1
+& scripts/build/build_cpp_core.ps1
 ```
 
 Output: `backend/native/iris_core.dll` (auto-copied on POST_BUILD).
@@ -714,8 +714,8 @@ Every layer that touches memory - decay, retrieval, voice, coupling - reads the 
 | Voice pipeline | `ConversationKernel`: phase-driven turn-taking, TTS chunk-sized by force |
 | Kill switch | `IRIS_CADUCEAN_V2_DISABLED=1` |
 
-- **[Architecture blueprint](./docs/CADUCEAN_ARCHITECTURE.md)**: the foundational document - the one idea, the four-scale recursive operator, the scheduling/cognition boundary and why it is contract-locked.
-- **[Technical overview](./docs/CADUCEAN_TECHNICAL_OVERVIEW.md)**: field theory to validated runtime; section 13 is the as-built audit.
+- **[Architecture blueprint](./docs/architecture/CADUCEAN_ARCHITECTURE.md)**: the foundational document - the one idea, the four-scale recursive operator, the scheduling/cognition boundary and why it is contract-locked.
+- **[Technical overview](./docs/architecture/CADUCEAN_TECHNICAL_OVERVIEW.md)**: field theory to validated runtime; section 13 is the as-built audit.
 - **[Memory coupling](./docs/learned-scoreboard-vs-live-state.md)** and **[phase-manager concept](./docs/caducean-phase-manager-trig-scheduling.md)**: design notes.
 
 The suite is layered (unit, contract, behavioral), because the bugs of this system live in the **seams** between
@@ -742,7 +742,7 @@ BACKEND_PORT=8090
 # IRIS_BACKEND_PORT=8090   # FastAPI + WebSocket
 # IRIS_BRAIN_PORT=18182    # Brain llama-server
 # (no vision port: tier-3 vision borrows the shared multimodal server —
-#  specs/vision-single-server)
+#  docs/architecture/CHAT_VIEW.md)
 
 # Provider endpoints (external services IRIS connects to)
 # IRIS_LMSTUDIO_URL=http://localhost:1234
@@ -1009,7 +1009,7 @@ python -m pytest backend/tests/unit/test_voice_command_phonon2.py backend/tests/
 python -m pytest backend/tests/contract/test_oracle_enforcement_contract.py backend/tests/contract/test_decision_engine_contract.py -v
 
 # E2E voice-to-chat (Playwright — 8 tests: dedup, transcript, tts_word, WS routing)
-npx playwright test tests/e2e/test_voice_to_chat.spec.ts --config=playwright.e2e.config.ts
+npx playwright test tests/e2e/test_voice_to_chat.spec.ts --config=tests/playwright.e2e.config.ts
 
 # With coverage
 python -m pytest backend/memory/tests/ --cov=backend.memory --cov-report=html
@@ -1130,8 +1130,8 @@ The Mycelium coordinate-graph memory layer (`backend/memory/mycelium/`) has a co
 
 ### Specifications
 
-- **[IRIS Mycelium Layer Spec v1.6](./specs/IRIS_Mycelium_Layer_Spec_v1.6.md)**: Coordinate-graph memory system specification
-- **[IRIS Swarm PRD v9](./specs/IRIS_Swarm_PRD_v9.md)**: Multi-agent swarm coordination product requirements
+- **[IRIS Mycelium Layer Spec v1.6](./docs/architecture/Mycellium Specifications.md)**: Coordinate-graph memory system specification
+- **[Agent multi-step architecture](./docs/architecture/agent-multi-step-architecture.md)**: How the agent plans, executes, and verifies steps
 
 ### API Endpoints
 
@@ -1219,7 +1219,7 @@ nvidia-smi
 1. Check microphone permissions
 2. Confirm `AUDIO DIAG ... Wake word: READY` in the backend log (no access key needed — Violawake runs fully offline)
 3. Adjust detection sensitivity in settings
-4. Test with `python check_devices.py`
+4. Test with `python scripts/check_devices.py`
 
 **WebSocket connection fails:**
 1. Verify backend is running

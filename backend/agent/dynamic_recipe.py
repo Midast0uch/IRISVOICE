@@ -1,5 +1,5 @@
 """DynamicCompositeRecipe — on-the-fly composite recipe synthesis + pre-flight
-contract validation (REQ-7, specs/tool-decision-engine-improvements).
+contract validation (REQ-7, docs/specs/tool-decision-engine-improvements).
 
 The Brain Agent synthesizes a recipe for a multi-tool goal when no existing
 composite covers it (AC7.1): the sub-node execution sequence, data bindings

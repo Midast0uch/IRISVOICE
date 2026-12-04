@@ -1,6 +1,6 @@
 """Integration tests: vision-server discovery against a REAL configured provider.
 
-specs/vision-single-server (2026-09-18): the local spawning scenario was
+docs/specs/vision-single-server (2026-09-18): the local spawning scenario was
 deleted with the spawn path. What remains to be proven end to end through the
 REAL config path (iris_config providers, not registered endpoints):
 

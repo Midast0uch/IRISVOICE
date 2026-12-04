@@ -282,7 +282,7 @@ _SERVICE_PORTS = {"backend": 8090, "frontend": 3000, "launcher": 8080}
 # tracked service.
 _SERVICE_SIGNATURES = {
     "backend": (
-        "start-backend.py",
+        "scripts/start-backend.py",
         # The backend's HEAVY server children (2026-10-20). They are spawned
         # detached, so taskkill /T misses them, and each dead backend left
         # ~3.2 GB behind (llama-server 2.2 GB + fermion 1 GB). Measured: three
@@ -308,7 +308,7 @@ _SERVICE_SIGNATURES = {
     ),
 }
 
-# Artifacts written by the retired `_start_services.ps1`. Nothing reads them
+# Artifacts written by the retired `scripts/_start_services.ps1`. Nothing reads them
 # (verified 2026-09-12); their stale PIDs only mislead `iris:status`. Removed
 # on every start so the PID picture has ONE source of truth (.iris-pids/*.pid).
 _LEGACY_ARTIFACTS = (
@@ -345,8 +345,8 @@ def _self_and_ancestor_pids() -> set[int]:
     CRITICAL: the manager is normally launched as
         npm run iris:start:backend
           -> cmd.exe /c "python iris_process_manager.py start --detach backend
-                        -- python start-backend.py"
-    Every process on that chain (cmd.exe, npm) carries ``start-backend.py`` in
+                        -- python scripts/start-backend.py"
+    Every process on that chain (cmd.exe, npm) carries ``scripts/start-backend.py`` in
     its command line, so a naive signature match reaps the manager's OWN
     launcher. ``taskkill /F /T`` then tree-kills the manager itself and the
     start silently does nothing (observed 2026-09-12). Excluding self alone is

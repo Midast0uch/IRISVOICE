@@ -1,4 +1,4 @@
-"""Contract test CT-S5 (specs/phase-5-switcher/design.md).
+"""Contract test CT-S5 (docs/specs/phase-5-switcher/design.md).
 
 "`set_role_binding` message: payload shape unchanged — the switcher uses the
 SAME message as settings (D-3)."

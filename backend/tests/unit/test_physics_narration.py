@@ -5,7 +5,7 @@ converged) or a structural event (split into Sub-Loops, Sub-Loop collapse).
 Ordinary steps return None -> the agent stays SILENT (no per-step heartbeat).
 This is the agent-driven, latency-cheap post-step hook.
 
-Spec: specs/der-loop-integrity-display/requirements.md REQ-7.
+Spec: docs/specs/der-loop-integrity-display/requirements.md REQ-7.
 """
 
 from __future__ import annotations

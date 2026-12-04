@@ -1,6 +1,6 @@
 """Verify the model boot state, then exit. NOT a loader anymore.
 
-Wave 5 (specs/phonon2-d1-model-swap): this script USED to load the
+Wave 5 (docs/specs/phonon2-d1-model-swap): this script USED to load the
 LFM2.5-2.6B tool model onto the shared server :8082 — running it now would
 EVICT d1 (vision + the Oracle), which the backend boot-loads at startup
 (main.py _boot_load_d1, measured 14.6 s from the D: SSD twin). The tool

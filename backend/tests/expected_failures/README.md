@@ -7,7 +7,7 @@ Tests in this folder are **intentionally red** in CI — they are behavioral pro
 - Tests here need a real `llama-server` + GPU or a faked in-process path that the current test harness does not force. Keeping them here makes `git status` / CI clearly show `expected_failures` vs real regressions, so a new contributor doesn’t delete a critical spec test confusing it for a flake.
 
 ## Contents
-- `test_closed_loop_tuning.py` — Phase 3 Wave 4 T12 (`REQ-2 AC1-2 / REQ-5`). Injects 3× sub-target `record_tps(5.0)` then asserts next `load_model` uses reduced `n_ctx`. Red cause: `LocalModelManager._inprocess_gpu_capable()==False` (venv `llama-cpp-python` no CUDA) → `load_model` ignores the `_load_inprocess` patch and spawns a real `llama-server.exe` → 180s timeout → `captured=={}`. Fix is **not** to weaken to `assert captured.get("params")` — fix is to patch `_inprocess_enabled`/`_inprocess_gpu_capable` to `True` (see `T12` in `specs/closed-loop-local-model-tuning/tasks.md`).
+- `test_closed_loop_tuning.py` — Phase 3 Wave 4 T12 (`REQ-2 AC1-2 / REQ-5`). Injects 3× sub-target `record_tps(5.0)` then asserts next `load_model` uses reduced `n_ctx`. Red cause: `LocalModelManager._inprocess_gpu_capable()==False` (venv `llama-cpp-python` no CUDA) → `load_model` ignores the `_load_inprocess` patch and spawns a real `llama-server.exe` → 180s timeout → `captured=={}`. Fix is **not** to weaken to `assert captured.get("params")` — fix is to patch `_inprocess_enabled`/`_inprocess_gpu_capable` to `True` (see `T12` in `docs/architecture/FAULTLINE.md`).
 
 ## How to run
 ```bash

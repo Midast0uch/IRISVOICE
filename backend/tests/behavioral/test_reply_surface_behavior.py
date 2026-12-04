@@ -1,4 +1,4 @@
-"""Behavioral (specs/reply-surface-contract, task T10 — BT-1..BT-5, BT-9, BT-10).
+"""Behavioral (docs/specs/reply-surface-contract, task T10 — BT-1..BT-5, BT-9, BT-10).
 
 Full-turn drives through the REAL ``_process_structured_response`` seam on a
 real kernel, asserting emergent reply-surface behavior:

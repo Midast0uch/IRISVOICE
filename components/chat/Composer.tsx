@@ -567,7 +567,7 @@ export function Composer({
               conversation the same button reads "Stop IRIS" and sends the
               stop message; developer mode gets it at the end of the line.
 
-              SUPERSEDES specs/phase-5-switcher REQ-1 AC1 (which removed
+              SUPERSEDES docs/specs/phase-5-switcher REQ-1 AC1 (which removed
               the Send pill). That decision's load-bearing half — AC3,
               moving the button's disabled conditions into the send path —
               is preserved and still locked by its own tests; only the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""CLM-0 baseline report (specs/clm-memory T0.1).
+"""CLM-0 baseline report (docs/specs/clm-memory T0.1).
 
 Reads the rows the backend writes with IRIS_CLM_BASELINE=1
 (backend/agent/inference/clm_baseline.py -> logs/clm_baseline.jsonl), prints the

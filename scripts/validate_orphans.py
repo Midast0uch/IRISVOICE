@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which modules are unreachable? — orphan detection with a tracked baseline.
 
-specs/der-ground-truth/ REQ-15 (T13/T14).
+docs/specs/der-ground-truth/ REQ-15 (T13/T14).
 
     python scripts/validate_orphans.py
     python scripts/validate_orphans.py --update-baseline
@@ -42,7 +42,7 @@ DYNAMIC_DIRS = ("backend/agent/mcm_protocol/actions",)
 
 #: AC1 dispositions recorded for the 2026-08-23 baseline.
 DISPOSITIONS: Dict[str, Tuple[str, str]] = {
-    "recall_phases": ("KEEP-DORMANT", "specs/wormhole-aperture REQ-0 AC6: kept behind "
+    "recall_phases": ("KEEP-DORMANT", "docs/specs/wormhole-aperture REQ-0 AC6: kept behind "
                                       "a default-off switch as the legacy recall "
                                       "fallback; deleted if it ever costs anything"),
     "recall_decoder": ("KEEP-DORMANT", "consumed by recall_phases only; same fate"),
@@ -75,7 +75,7 @@ DISPOSITIONS: Dict[str, Tuple[str, str]] = {
     "permission_system": ("REVIEW", "backend/vision - 379 lines; vision subsystem"),
     "snapshot_cache": ("REVIEW", "backend/vision - 324 lines"),
     "sandbox_executor": ("REVIEW", "backend/vision - 322 lines; note "
-                                   "specs/wormhole-aperture REQ-27 plans a script "
+                                   "docs/specs/wormhole-aperture REQ-27 plans a script "
                                    "sandbox - check for overlap before writing a new one"),
     "semantic_snapshot": ("REVIEW", "backend/vision - 239 lines"),
     "automation_audit": ("REVIEW", "backend/vision - 176 lines"),

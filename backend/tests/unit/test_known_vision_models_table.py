@@ -1,4 +1,4 @@
-"""Tests for `AgentKernel._KNOWN_VISION_MODELS` (specs/unified-vision-routing
+"""Tests for `AgentKernel._KNOWN_VISION_MODELS` (docs/specs/unified-vision-routing
 T2, REQ-1 AC2), exercised through the REAL production resolver.
 
 This table is DATA ONLY — the resolution logic lives in

@@ -1,6 +1,6 @@
 """Wave 2 unit tests: d1 vision pairing + tool model server + role bindings.
 
-specs/phonon2-d1-model-swap T2.1/T2.2/T2.5. Pins:
+docs/specs/phonon2-d1-model-swap T2.1/T2.2/T2.5. Pins:
   * The d1 + mmproj pair attaches via the scan's same-folder fallback
     (CT-D1-1 precondition: a future matcher change cannot silently orphan
     the projector).

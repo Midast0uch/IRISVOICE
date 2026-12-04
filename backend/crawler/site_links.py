@@ -1,4 +1,4 @@
-"""Same-site link extraction and ranking (specs/research-memory-chain-browser W3, D6).
+"""Same-site link extraction and ranking (docs/specs/research-memory-chain-browser W3, D6).
 
 One helper for both explorers: the crawl's same-site hop (orchestrator) and the
 agent's ``browser_explore``. It reads links, keeps those on the SAME SITE as the page

@@ -1,5 +1,5 @@
 """PROBE (read-only, offline): three load-bearing claims of
-specs/oracle-native-decision-surface, verified before Wave 0.
+docs/specs/oracle-native-decision-surface, verified before Wave 0.
 
   P1  STABILITY   - does d1 give the same answer for the SAME question?
                     Published decision-model work measured 3.25% and 11.14%

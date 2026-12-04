@@ -88,7 +88,7 @@ def test_the_tts_worker_starts_before_anything_else_in_the_lifespan():
         "the orphan kill must run before the spawn - it would kill the new worker")
 
 
-START = MAIN.parents[1] / "start-backend.py"
+START = MAIN.parents[1] / "scripts/start-backend.py"
 
 
 def test_boot_keeps_hash_checked_bytecode_instead_of_recompiling_everything():

@@ -28,7 +28,7 @@ LANES (2026-09-29)
 ------------------
 One lane is one writer: a FIFO drained by one thread. Work that must not wait
 behind other work gets its OWN lane, so the lanes run side by side and never
-queue behind each other — the phase-model idea (docs/CADUCEAN_CONCURRENCY_MODEL.md)
+queue behind each other — the phase-model idea (docs/architecture/CADUCEAN_CONCURRENCY_MODEL.md)
 of letting many operations run at once at distinct positions, instead of one
 line everyone waits in. Measured reason: (1) above, thread-per-row, reached
 ~90 threads all writing through one shared connection; each "database is

@@ -1,4 +1,4 @@
-"""Contract (specs/reply-surface-contract REQ-13, task T19 — CT-11).
+"""Contract (docs/specs/reply-surface-contract REQ-13, task T19 — CT-11).
 
 The progressive-reply contract on the REAL kernel:
 

@@ -537,7 +537,7 @@ def new_recall_trace_id() -> str:
 
 
 # WHEN A RECALL COUNTS (owner 2026-11-23): "helped" only when the step it was delivered to was VERIFIED. A step that merely
-# did not fail says nothing (specs/wormhole-aperture: an unmeasured outcome is unknown). Measured before: 6,115 of 9,683
+# did not fail says nothing (docs/specs/wormhole-aperture: an unmeasured outcome is unknown). Measured before: 6,115 of 9,683
 # RECALL_HELPED rows (63 %) came from steps nobody checked, and they slowed the fading of 26,221 of 95,358 chunks and
 # raised their rank. The writer no longer types them; every reader of outcomes uses this predicate, because the old rows stay.
 RECALL_COUNTS_SQL = ("(label = 'RECALL_MISLED' OR (label = 'RECALL_HELPED' AND evidence = 'verifier'))")

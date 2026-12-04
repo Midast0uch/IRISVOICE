@@ -1,4 +1,4 @@
-"""Round 4 wave W3 (specs/clm-memory/design.md "Round 4": D3 wiring, D4 plan shape + entry rule,
+"""Round 4 wave W3 (docs/specs/clm-memory/design.md "Round 4": D3 wiring, D4 plan shape + entry rule,
 D5 the step result is the outputs manifest), through the REAL `_der_run_node` + a real
 Workbench worker (fixtures of test_workbench_repair_contract) and the REAL `_plan_task`.
 

@@ -1,4 +1,4 @@
-"""Contract (specs/reply-surface-contract REQ-3, task T8 — CT-4): on a card
+"""Contract (docs/specs/reply-surface-contract REQ-3, task T8 — CT-4): on a card
 turn the BUBBLE is the agent's ``speak`` line — never the card body, never an
 excerpt invented by the kernel, never empty while a speak line exists.
 

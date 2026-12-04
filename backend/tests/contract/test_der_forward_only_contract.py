@@ -12,7 +12,7 @@ holds today and this file locks it):
   - statically: no terminal->pending reset exists anywhere in the DER loop
     sources; ``_split_step`` child ids are always fresh (``parent_s{i}``)
 
-Spec: specs/der-dag-inversion/requirements.md REQ-24, task T39.
+Spec: docs/specs/der-dag-inversion/requirements.md REQ-24, task T39.
 """
 
 from __future__ import annotations

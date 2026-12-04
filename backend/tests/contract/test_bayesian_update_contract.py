@@ -16,7 +16,7 @@ BehavioralPredictor — no mocks on the update path):
   - AC7 (decay is forgetting, not observation): apply_decay lowers the score
     but NEVER increments observation_count and never counts as a miss.
 
-Spec: specs/der-dag-inversion/requirements.md REQ-26 (amendment, Wave 1.2).
+Spec: docs/specs/der-dag-inversion/requirements.md REQ-26 (amendment, Wave 1.2).
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""CT-4 (specs/vision-browser-stage REQ-8): the `escalated` flag survives the
+"""CT-4 (docs/specs/vision-browser-stage REQ-8): the `escalated` flag survives the
 FULL WS hop — orchestrator payload -> gateway whitelist -> frontend message.
 
 WHY THIS EXISTS. The gateway's CRAWLER_VISION_ACTION branch copies an explicit

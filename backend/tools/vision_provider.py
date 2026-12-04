@@ -4,7 +4,7 @@
 # dropped. Upstream == HEAD modulo em-dash encoding fixes. Stash entries
 # (git stash list) remain for archaeology.
 """
-LFM2.5-VL Vision Provider — vision client with NO spawn (specs/vision-single-server).
+LFM2.5-VL Vision Provider — vision client with NO spawn (docs/specs/vision-single-server).
 
 Synchronous OpenAI-compatible HTTP client for the SHARED multimodal server.
 Tier 3 never starts a process: vision resolves by discovering an already-
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Legacy default endpoint (kept as the fallback URL for LFMVLConfig only; NO
-# server is spawned there — specs/vision-single-server). Points at the shared
+# server is spawned there — docs/specs/vision-single-server). Points at the shared
 # local model server (LocalModelManager, default port 8082) so the LFMVLConfig
 # default is "the shared server" rather than a dead port.
 # ---------------------------------------------------------------------------
@@ -37,7 +37,7 @@ _VISION_PORT: int = int(os.environ.get("IRIS_VISION_PORT", "8082"))
 
 
 # ── The ONLY vision source: a shared multimodal server ───────────────────────
-# specs/vision-single-server (2026-09-18): the standalone 18181 llama-server
+# docs/specs/vision-single-server (2026-09-18): the standalone 18181 llama-server
 # spawn path is DELETED (~6-minute, wildly variable cold starts). Vision
 # traffic is routed to an ALREADY-RUNNING multimodal OpenAI-compatible server:
 # the shared local model server when it hosts a projector-backed model (the
@@ -220,7 +220,7 @@ def _load_candidate_endpoints_from_config() -> list[tuple[str, Optional[str], st
     # running AND its active model was loaded with a projector (the
     # truthful signal is vision_loaded, set only when --mmproj actually made
     # it onto the running server's argv — REQ-4 AC4). This is the primary
-    # tier-3 source after specs/vision-single-server: one process, already
+    # tier-3 source after docs/specs/vision-single-server: one process, already
     # loaded, vision OFF the spawn path entirely. Best-effort: any failure
     # here just means no local candidate.
     try:
@@ -947,7 +947,7 @@ def _find_llama_server_binary() -> Optional[str]:
 def _ensure_vision_server_running(base_url: str = "") -> bool:
     """Ensure a multimodal vision endpoint is reachable — BORROW-ONLY.
 
-    specs/vision-single-server REQ-1: tier 3 NEVER spawns a process. This
+    docs/specs/vision-single-server REQ-1: tier 3 NEVER spawns a process. This
     function has exactly three branches:
 
       1. Fast path: the currently-active endpoint answers /models → True.
@@ -1072,7 +1072,7 @@ class LFMVLProvider:
     def _call(self, img_bytes: bytes, prompt: str, max_tokens: Optional[int] = None) -> str:
         """
         Send image + prompt to the vision endpoint /v1/chat/completions.
-        Vision is BORROW-ONLY (specs/vision-single-server): no process is
+        Vision is BORROW-ONLY (docs/specs/vision-single-server): no process is
         ever spawned from here. If no multimodal endpoint is available the
         call fails into the loud Vision-unavailable string below.
         Returns model response text, or error string on any failure.
@@ -1119,7 +1119,7 @@ class LFMVLProvider:
             }
 
             # A dead borrowed server is surfaced, never respawned
-            # (specs/vision-single-server REQ-2 AC3).
+            # (docs/specs/vision-single-server REQ-2 AC3).
             response = httpx.post(
                 f"{_base}/chat/completions",
                 headers=_req_headers,
@@ -1168,7 +1168,7 @@ class LFMVLProvider:
     def start(self) -> bool:
         """Resolve the shared vision server — the explicit 'enable vision' gate.
 
-        specs/vision-single-server: no process is spawned here. "Enabled"
+        docs/specs/vision-single-server: no process is spawned here. "Enabled"
         means: a borrowed/verified multimodal endpoint exists. Returns True if
         one is available after this call, False otherwise.
         """
@@ -1177,7 +1177,7 @@ class LFMVLProvider:
     def disable(self) -> None:
         """Drop the borrowed-server selection. Never touches a process —
         the shared server belongs to its owner (or the model manager), and
-        the spawn path is gone (specs/vision-single-server REQ-2 AC2). The
+        the spawn path is gone (docs/specs/vision-single-server REQ-2 AC2). The
         next vision call simply re-discovers from scratch."""
         _reset_reused_vision_server()
 

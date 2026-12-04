@@ -1,4 +1,4 @@
-"""Unit tests: goal-contract pure core (specs/goal-contract-coverage T12).
+"""Unit tests: goal-contract pure core (docs/specs/goal-contract-coverage T12).
 
 Pure logic only — no I/O, no LLM, no DB. Covers: extract_required
 determinism + fallback + cap + dedupe (REQ-1 AC1.1/AC1.5/AC1.6), map_to_steps

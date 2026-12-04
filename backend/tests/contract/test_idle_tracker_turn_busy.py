@@ -82,7 +82,7 @@ def test_every_turn_entry_is_busy():
 def test_boot_prewarm_waits_for_idle():
     # RETARGETED 2026-10-05 (owner decision: Whisper is the fallback only and
     # gets no warm-up). RETARGETED 2026-10-07: the Parakeet pre-read was
-    # retired in turn - Phonon-2 is the STT engine (specs/phonon2-d1-model-
+    # retired in turn - Phonon-2 is the STT engine (docs/specs/phonon2-d1-model-
     # swap). RETARGETED 2026-10-18: the boot job is `_phonon2_boot_warm`, and
     # it must keep the SAME rule: no disk work while a turn runs (bounded -
     # after its deadline it spawns anyway, so a boot warm cannot be starved

@@ -23,7 +23,7 @@ def _plan_step_deps(raw_step: dict, earlier: list) -> list:
     return [earlier[-1].step_id] if earlier else []
 
 
-# CLM-11 T7.13 (specs/clm-memory/design.md Round 3): the planner writes each step's
+# CLM-11 T7.13 (docs/specs/clm-memory/design.md Round 3): the planner writes each step's
 # BRIEF in the SAME call - no second planner call. The prompt asks for it only with
 # IRIS_WORKBENCH=1 (read at call time); flag off, the prompt is byte-identical.
 # Module level on purpose: stand-in kernels bind only some methods.
@@ -1080,7 +1080,7 @@ class PlanningMixin:
         "[\"start\"] for a step that needs no earlier result. An empty list means "
         "\"the step before\". Example - compare A and B: s1 read A [\"start\"], "
         "s2 read B [\"start\"], s3 compare them [\"s1\",\"s2\"].\n"
-        # T5 (specs/tool-result-envelope, KD-9): planner declares per-step
+        # T5 (docs/specs/tool-result-envelope, KD-9): planner declares per-step
         # criticality. One word per step â€” intent only, consumption confirms
         # it at finalize (option C). Defaults to "supporting" when omitted.
         "- In 'criticality', state how load-bearing the step is: "
@@ -2080,7 +2080,7 @@ Respond with a JSON object:
         They modulate temperature ONLY â€” they compact/expand NOTHING. Actual
         context shrink is the CLM view (context_view.py) and mycelium condense/expand
         (scorer.py); Step Expansion is _growth_width->_split_step. See the
-        REQ-19 vocabulary table in specs/long-horizon-der-execution/design.md.
+        REQ-19 vocabulary table in docs/specs/long-horizon-der-execution/design.md.
 
         - COMPRESS (rec==1) -> more deterministic (temperature halved)
         - EXPAND   (rec==0) -> more exploratory (temperature *1.2, capped at 0.6)

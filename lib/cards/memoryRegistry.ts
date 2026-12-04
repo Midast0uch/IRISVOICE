@@ -4,7 +4,7 @@
 // the values. The card and CLI renderer read ONLY this registry; neither one
 // switches on a tool/event name (REQ-15 AC2).
 //
-// WHY FIXED FIELDS, FIXED ORDER (see docs/Wormhole-resonant-recall-.md
+// WHY FIXED FIELDS, FIXED ORDER (see docs/architecture/Wormhole-resonant-recall-.md
 // Section 9): a recall surface rendered as variable prose "gets
 // pattern-matched as noise and ignored by the agent's own downstream
 // reasoning, regardless of retrieval quality." Rendering from a stable

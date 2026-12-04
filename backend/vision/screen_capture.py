@@ -43,7 +43,7 @@ def _save_screenshot_to_disk(png_bytes: bytes) -> Optional[str]:
 @dataclass(frozen=True)
 class CapturedFrame:
     """One capture with its GEOMETRY (REQ-5 AC5.4/AC5.5,
-    specs/oracle-native-decision-surface AC13.1).
+    docs/specs/oracle-native-decision-surface AC13.1).
 
     Any consumer that maps an image-space point back to a screen pixel
     depends on BOTH numbers, measured not guessed:

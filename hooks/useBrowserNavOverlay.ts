@@ -81,7 +81,7 @@ export interface NavOverlayStatus {
   visionSeq: number
   visionRunId: string
   /**
-   * REQ-9 (specs/vision-browser-stage): the headless viewport's pixel size
+   * REQ-9 (docs/specs/vision-browser-stage): the headless viewport's pixel size
    * for the CURRENT action — lets consumers aspect-correct the fractional
    * coordinates instead of naively stretching them onto the frame box.
    * Undefined when the action carried no viewport info.
@@ -89,7 +89,7 @@ export interface NavOverlayStatus {
   visionViewportW?: number
   visionViewportH?: number
   /**
-   * REQ-8 (specs/vision-browser-stage): true when the CURRENT action belongs
+   * REQ-8 (docs/specs/vision-browser-stage): true when the CURRENT action belongs
    * to a session that took over from a FAILED crawl — drives the one-shot
    * "notice" beat. False for raced sessions.
    */
@@ -369,7 +369,7 @@ export function useBrowserNavOverlay(seed?: NavOverlaySeed) {
     }
   }, [])
 
-  // ── REQ-7 (specs/vision-browser-stage): mid-run mount backfill ──────────
+  // ── REQ-7 (docs/specs/vision-browser-stage): mid-run mount backfill ──────────
   // A panel mounted after crawler_started used to idle at IDLE until the next
   // event arrived. The CrawlProvider already retains the run's state, so seed
   // from it ONCE per run — only while IDLE, so real events keep ownership the

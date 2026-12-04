@@ -1,6 +1,6 @@
 """DAG Node Execution Model — composable, routable node actions.
 
-Spec: specs/dag-node-execution-model/
+Spec: docs/specs/dag-node-execution-model/
   - outcome.py  — NodeStatus / Reason / NodeOutcome / Artifact (REQ-1)
   - spec.py     — NodeSpec wrapping the existing ToolSpec (REQ-2)
   - runner.py   — node invocation + legacy adapter + raise conversion (REQ-1 AC2, REQ-7)

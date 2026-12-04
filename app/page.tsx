@@ -492,7 +492,7 @@ export default function Home() {
         />
       </Suspense>
 
-      {/* REQ-6 (specs/vision-browser-stage, T11): the ambient crawl tier —
+      {/* REQ-6 (docs/specs/vision-browser-stage, T11): the ambient crawl tier —
           the agent's browsing made visible OUTSIDE the dashboard wing, so a
           voice-driven search is not invisible just because the wing is shut.
           Minimal dot when the panel is actually visible; full status ring

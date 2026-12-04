@@ -456,7 +456,7 @@ class MapManager:
         (Landmark Crystallization, landmark.py), NOT DER "COMPRESS" (a physics
         recommendation code, int 1, agent_kernel.py), NOT DCP message pruning,
         and NOT mcm_compress (external build tooling). See the REQ-19 vocabulary
-        table in specs/long-horizon-der-execution/design.md.
+        table in docs/specs/long-horizon-der-execution/design.md.
 
         For each qualifying pair:
           - Survivor = node with higher access_count (ties favour first-encountered).
@@ -543,7 +543,7 @@ class MapManager:
         mechanism (scorer.expand). It is NOT Step Expansion (agent_kernel.py
         _growth_width -> _split_step, which creates DER sub-loop steps), NOT DER
         "EXPAND" (a physics phase), and NOT DCP message pruning. See the REQ-19
-        vocabulary table in specs/long-horizon-der-execution/design.md.
+        vocabulary table in docs/specs/long-horizon-der-execution/design.md.
 
         For each qualifying node:
           - Compute hit_rate per outbound edge: hit_count / (hit_count + miss_count).

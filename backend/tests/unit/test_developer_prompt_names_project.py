@@ -1,6 +1,6 @@
 """Regression (2026-09-29): a developer turn bound to a project OUTSIDE the IRIS
 repo is told that folder, not "full access to the IRISVOICE source ... commit to
-the iris-agent branch" plus IRIS's PROJECT.md (which pointed the planner at the
+the iris-agent branch" plus IRIS's docs/PROJECT.md (which pointed the planner at the
 wrong codebase in every eval coding turn)."""
 
 import os

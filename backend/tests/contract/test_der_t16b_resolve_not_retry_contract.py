@@ -24,7 +24,7 @@ fold-back (real instance, stubbed verify):
     resolved (the step-context builder surfaces FOLDED-BACK as first-class
     input)
 
-Spec: specs/long-horizon-der-execution/requirements.md REQ-4 AC4, REQ-3 AC1.
+Spec: docs/specs/long-horizon-der-execution/requirements.md REQ-4 AC4, REQ-3 AC1.
 """
 import inspect
 from types import SimpleNamespace

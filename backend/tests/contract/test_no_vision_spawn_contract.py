@@ -1,6 +1,6 @@
 """Contract: the vision provider contains NO spawn surface.
 
-REQ-1/REQ-2 of specs/vision-single-server: tier 3 borrows an already-running
+REQ-1/REQ-2 of docs/specs/vision-single-server: tier 3 borrows an already-running
 multimodal server; it never spawns one. The standalone llama-server spawn path
 (~1300 lines: _spawn_vision_server_now, single-flight lock, owned-PID
 tracking, idle watchdog, VRAM ladders) is REMOVED by this spec, and this guard

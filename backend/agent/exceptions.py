@@ -137,7 +137,7 @@ class ProviderNotReadyError(AgentException):
     router raises this BEFORE constructing a transport so the failure is typed,
     catchable by the existing ``AgentException`` machinery, and surfaced to the
     user as an actionable ``missing_api_key`` reason instead of a transport
-    crash (specs/local-model-lifecycle-sync REQ-1).
+    crash (docs/specs/local-model-lifecycle-sync REQ-1).
     """
 
     def __init__(self, provider_id: str, reason: str = "missing_api_key"):

@@ -101,11 +101,13 @@ stream event needs one more alternative in that regex; the test
 
 - New: `components/dashboard/MonitorPage.tsx`, `components/dashboard/monitor/useMonitorData.ts`,
   `.iris-mon-*` CSS (`css-src/globals.css` and `public/globals.css`),
-  `__tests__/monitor/`.
-- No longer imported by the app, removable once the owner agrees:
+  `tests/frontend/monitor/`.
+- Removed from the tree on 2026-12-03 (the panels were consolidated into
+  `components/dashboard/monitor/useMonitorData.ts`):
   `components/dashboard/MonitorTabContainer.tsx`, `MonitorAnalyticsPanel.tsx`,
   `MonitorLogsPanel.tsx`, `MonitorDiagnosticsPanel.tsx`,
-  `InferenceConsolePanel.tsx`, `components/dev/DCPStatsPanel.tsx`. Two existing
-  tests still `jest.mock` three of them by path
-  (`__tests__/components/dark-glass-dashboard.apply.test.tsx`,
-  `model-status-badge.test.tsx`), so delete the files together with those lines.
+  `InferenceConsolePanel.tsx`, `components/dev/DCPStatsPanel.tsx`. The two
+  tests that used to `jest.mock` them by path
+  (`tests/frontend/components/dark-glass-dashboard.apply.test.tsx`,
+  `model-status-badge.test.tsx`) no longer reference them, so no mock lines
+  need removing.

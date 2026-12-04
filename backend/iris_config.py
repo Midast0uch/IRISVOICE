@@ -387,14 +387,14 @@ class InferenceConfig:
     # {role, instance_id, model_override} dicts consumed by InferenceRouter.
     role_bindings: list = field(default_factory=list)
 
-    # Model-selection authority (specs/model-selection-authority T1/REQ-3/REQ-5):
+    # Model-selection authority (docs/specs/model-selection-authority T1/REQ-3/REQ-5):
     # epoch of the last EXPLICIT user selection (card APPLY / preserve=False /
     # set_role_binding). 0.0 = pre-migration / never selected. Compared against
     # per-binding selected_at at boot (newer record wins); additive so old
     # configs load unchanged.
     provider_selected_at: float = 0.0
 
-    # Swarm-defer seam (specs/model-selection-authority T4b/REQ-2): a switch
+    # Swarm-defer seam (docs/specs/model-selection-authority T4b/REQ-2): a switch
     # that arrived while swarm was active, recorded as a timestamped intent
     # instead of silently dropped. Shape: {provider, reasoning_model,
     # tool_execution_model, selected_at}. None = no deferred intent. Applying

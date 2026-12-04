@@ -223,7 +223,7 @@ such a file is not established here.
 The Director's brief states that `general.tags` (a type-9 array with a non-standard `elem_type`)
 breaks parsing before the `lfm2moe.*` keys are reached, causing MoE-family models to fall back to a
 default context for VRAM estimation. I could not find `"lfm2moe"` or `"general.tags"` as a literal
-string anywhere in this repository (`backend/`, `specs/`) — **this specific claim is UNVERIFIED
+string anywhere in this repository (`backend/`, `docs/specs/`) — **this specific claim is UNVERIFIED
 against the codebase** and is recorded here as reported, not as independently confirmed. What *is*
 verifiable is the mechanism that would produce exactly this symptom: type 9 is read as an ARRAY only
 when its 12-byte peek (`elem_type` + `count`) satisfies `elem_type in _GGML_TYPE_READERS and count <
@@ -299,7 +299,7 @@ rather than left implicit in a green run.
 
 ## 11. Reading order
 
-1. `specs/phase-3-local-loader/design.md` and `requirements.md` — REQ-1 through REQ-6 and the
+1. `docs/architecture/local-model-loader.md` and `requirements.md` — REQ-1 through REQ-6 and the
    "Standing CDD harness" section this document's §10 summarizes.
 2. This document §1-§2 — `DevicePolicy` and `derive_config`, the two functions every other section
    depends on.

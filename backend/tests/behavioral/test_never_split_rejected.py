@@ -1,7 +1,7 @@
 """Behavioral: the "never split" hack is REJECTED BY THE GATE, not merely
 absent from the candidate list (REQ-4).
 
-Spec: specs/phase-6-der-integrity/requirements.md REQ-4.
+Spec: docs/specs/phase-6-der-integrity/requirements.md REQ-4.
 
 Before this phase, `_PROPOSALS["U_SPLIT"]` was `[0.4, 0.5, 0.6, 0.7]` —
 `U_SPLIT <= 0.0` (the value that makes `abs(u) < U_SPLIT` false for every

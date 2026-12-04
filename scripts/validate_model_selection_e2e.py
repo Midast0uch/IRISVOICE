@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Standing CDD harness for specs/model-selection-authority (T7/T8).
+Standing CDD harness for docs/specs/model-selection-authority (T7/T8).
 
 Run on every build:  python scripts/validate_model_selection_e2e.py
 Exits non-zero if any assertion fails.

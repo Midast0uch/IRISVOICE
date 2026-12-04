@@ -1,4 +1,4 @@
-"""CT-1 (specs/clm-memory design, Testing Strategy; CLM-1 AC6): view parity.
+"""CT-1 (docs/specs/clm-memory design, Testing Strategy; CLM-1 AC6): view parity.
 
 While no edit has happened, ``ContextView.render()`` returns the SAME message
 list the old builder returns for the same parts: same order, same dict shapes,

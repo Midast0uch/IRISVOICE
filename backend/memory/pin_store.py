@@ -53,7 +53,7 @@ PIN_TYPES = (
 # REQ-19 AC2b (T20): the link vocabulary, enforced at the WRITE boundary
 # (link() rejects out-of-vocabulary predicates loudly). The schema column
 # mycelium_pin_links.relationship is free text — the controlled vocabulary is
-# this constant, pinned by specs/der-dag-inversion/ontology.md §3 and checked
+# this constant, pinned by docs/specs/der-dag-inversion/ontology.md §3 and checked
 # by scripts/validate_ontology_schema.py (REQ-22 AC2). DER relationships
 # (part_of, relevant_to, failed_like, derives_from, depends_on) land in the
 # SAME store as the pre-existing pin/landmark predicates — one store, no

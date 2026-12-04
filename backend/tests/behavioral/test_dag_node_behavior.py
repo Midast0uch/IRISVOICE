@@ -1,6 +1,6 @@
 """BT-1..BT-8 — full-loop behavioral tests for the DAG Node Execution Model.
 
-specs/dag-node-execution-model design.md Testing Strategy. These drive the
+docs/specs/dag-node-execution-model design.md Testing Strategy. These drive the
 REAL runner + router (no mocks on the routing path) and assert EMERGENT
 properties — the property the whole spec exists for is BT-1: a CHALLENGE
 failure is recovered by a node advertising it, with no branch written in the

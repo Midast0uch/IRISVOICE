@@ -1,8 +1,8 @@
-"""T25 (specs/vision-browser-stage REQ-14 AC4/AC5) — the NARROWED guards
+"""T25 (docs/specs/vision-browser-stage REQ-14 AC4/AC5) — the NARROWED guards
 CT-6b / CT-7b for the grant-gated CDP takeover input path.
 
-Owned by `specs/vision-browser-stage` T25 (owner-authorised 2026-09-17,
-`pin_54db2ac956a0`). `specs/vision-browser-e2e-reliability` CONSUMES this file
+Owned by `docs/specs/vision-browser-stage` T25 (owner-authorised 2026-09-17,
+`pin_54db2ac956a0`). `docs/specs/vision-browser-e2e-reliability` CONSUMES this file
 (its T19) and must not re-own, duplicate, or edit it. CT-6/CT-7 in
 `test_non_interference_contract.py` stay UNMODIFIED — this file only ADDS
 guards; it never relaxes one.

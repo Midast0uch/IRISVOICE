@@ -12,7 +12,7 @@ The integration system uses a dual-panel architecture:
    - Compact integration cards with iOS-style toggles
    - Category-grouped list (Email, Messaging, Productivity, Other)
    - "Browse Marketplace" button for discovery
-   - Located in: `IRISVOICE/components/integrations/IntegrationListPanel.tsx`
+   - Located in: `components/integrations/IntegrationListPanel.tsx`
 
 2. **Dashboard-Wing Panel (280-380px)**
    - Full-featured 4-tab interface:
@@ -20,7 +20,7 @@ The integration system uses a dual-panel architecture:
      - **Activity**: Integration usage timeline
      - **Logs**: System logs and debugging
      - **Marketplace**: Browse and install new integrations
-   - Located in: `IRISVOICE/components/dashboard-wing.tsx`
+   - Located in: `components/dashboard-wing.tsx`
 
 ### Component Flow
 
@@ -146,25 +146,25 @@ OAuth callbacks use Tauri deep links:
 
 ```bash
 # Component tests
-npm test -- IRISVOICE/tests/components/IntegrationListPanel.test.js
-npm test -- IRISVOICE/tests/components/DashboardWing.test.js
+npm test -- tests/components/IntegrationListPanel.test.js
+npm test -- tests/components/DashboardWing.test.js
 
 # Backend tests
-pytest IRISVOICE/backend/integrations/tests/test_memory_integration.py
+pytest backend/integrations/tests/test_memory_integration.py
 ```
 
 ### E2E Tests
 
 ```bash
 # Playwright E2E tests
-npx playwright test IRISVOICE/e2e/mcp-integration.spec.ts
+npx playwright test e2e/mcp-integration.spec.ts
 ```
 
 ## Configuration
 
 ### Adding a New Integration
 
-1. Create config in `IRISVOICE/backend/integrations/registry/`:
+1. Create config in `backend/integrations/registry/`:
 
 ```json
 {
@@ -182,7 +182,7 @@ npx playwright test IRISVOICE/e2e/mcp-integration.spec.ts
 }
 ```
 
-2. Add MCP server implementation in `IRISVOICE/backend/mcp/`
+2. Add MCP server implementation in `backend/mcp/`
 
 3. Register in `RegistryLoader`
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Calibration for the decision engine (specs/tool-decision-engine REQ-6/REQ-10,
+"""Calibration for the decision engine (docs/specs/tool-decision-engine REQ-6/REQ-10,
 REQ-18/T24, REQ-22/T31).
 
 Reads `system_events` from data/memory.db (READ-ONLY URI — D13), extracts rows
@@ -100,7 +100,7 @@ def decision_label(outcome, payload: dict, d: dict) -> bool | None:
 
     Both are counted, never dropped in silence and never scored as correct.
 
-    OUTSIDE LABELS FIRST (specs/phonon2-d1-model-swap REQ-7 / B1, 2026-10-08):
+    OUTSIDE LABELS FIRST (docs/specs/phonon2-d1-model-swap REQ-7 / B1, 2026-10-08):
     a shadow row carrying ``outside_label`` scores against THAT - an observed
     outcome, a structural signal, a user correction - because agreement with
     the incumbent caps the engine at the incumbent's quality (measured live:

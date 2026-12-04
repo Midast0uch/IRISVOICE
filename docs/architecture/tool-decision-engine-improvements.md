@@ -244,7 +244,7 @@ Validate with the existing test commands:
 
 ## 7. Dynamic Composite Recipes (Spec REQ-7 — Not in This Doc's Original Tracks)
 
-The spec (`specs/tool-decision-engine-improvements/`, REQ-7) covers a track this analysis never wrote: on-the-fly `DynamicCompositeRecipe` synthesis by the Brain Agent with pre-flight artifact-contract + null-parameter validation (`validate_composite_recipe`), DER materialization via `expand_batch_nodes` / `resolve_dependent_params`, and episodic graph registration (`NodeSpec(composite_of=...)`) so repeat workflows resolve through the resident engine in ≤ 450ms. Design rationale, ripple rows, and tests (CT-DEI-3, BT-DEI-4) live in the spec — this doc defers to it rather than duplicating it.
+The spec (`docs/architecture/tool-decision-engine-improvements.md`, REQ-7) covers a track this analysis never wrote: on-the-fly `DynamicCompositeRecipe` synthesis by the Brain Agent with pre-flight artifact-contract + null-parameter validation (`validate_composite_recipe`), DER materialization via `expand_batch_nodes` / `resolve_dependent_params`, and episodic graph registration (`NodeSpec(composite_of=...)`) so repeat workflows resolve through the resident engine in ≤ 450ms. Design rationale, ripple rows, and tests (CT-DEI-3, BT-DEI-4) live in the spec — this doc defers to it rather than duplicating it.
 
 ---
 
@@ -297,17 +297,17 @@ Ranked candidates (value = frequency × Brain cost × calibration fit):
 7. **Drift check** (`agent_kernel.py:18212`, `{on_track, note, suggestion}`, every 3 steps in FULL mode) — engine scores the bool; Brain writes note/suggestion only on drift.
 8. **RespondDirect ReAct loop** (`agent_kernel.py:3111-3129`) — a parallel tool-choice path with native function calling that bypasses `ToolDecisionBox` entirely. Either route its tool calls through the box or shadow-record engine rows so calibration sees the traffic it currently misses.
 9. **Retry-vs-graft-vs-escalate triage** — heuristic counters own this today; REQ-11's `recovery_strategy` consumer is the seam to grow it from.
-10. **Model-selection authority (local vs cloud)** — a natural engine consumer; see `specs/model-selection-authority/`. Needs its own spec amendment, not this one.
+10. **Model-selection authority (local vs cloud)** — a natural engine consumer; see `docs/architecture/model-routing.md`. Needs its own spec amendment, not this one.
 
 Explicit non-fits (checked, rejected): query refinement (`:13893`, rewriting not choosing); plan/synthesis/summary/TTS/step-execution prose (generation); `_der_graft_recovery_plan` planning (covered by REQ-11's strategy gate); all permission, veto-cap, and termination-budget decisions (deterministic safety, engine may advise but never permit).
 
-Spec mapping: items 1→REQ-13 (T17), 2/6/7→REQ-14 (T18), 4/5→REQ-15 (T19), 3/8→REQ-16 (T20), 9→REQ-17 (T21); item 10 deferred to `specs/model-selection-authority/`. Each REQ splits foundation ACs (Wave 6: shadow-first, T17–T21 + TG-6) from optimization ACs (Wave 7: measured enforcement flips, T22 + TG-7, bar = ≥50 rows at P(correct | conf ≥ threshold) ≥ 0.90, Brain-text-only on negative branches per D8). Matrix counts 62/62 ACs, 0 unmapped after this section; the Wave 7 bar is raised to ≥100 rows + ECE-bound in §9.
+Spec mapping: items 1→REQ-13 (T17), 2/6/7→REQ-14 (T18), 4/5→REQ-15 (T19), 3/8→REQ-16 (T20), 9→REQ-17 (T21); item 10 deferred to `docs/architecture/model-routing.md`. Each REQ splits foundation ACs (Wave 6: shadow-first, T17–T21 + TG-6) from optimization ACs (Wave 7: measured enforcement flips, T22 + TG-7, bar = ≥50 rows at P(correct | conf ≥ threshold) ≥ 0.90, Brain-text-only on negative branches per D8). Matrix counts 62/62 ACs, 0 unmapped after this section; the Wave 7 bar is raised to ≥100 rows + ECE-bound in §9.
 
 ---
 
 ## 9. Amendment Record (2026-09-25 — JEV Fidelity Review)
 
-A review of this doc + `specs/tool-decision-engine-improvements/` against JEV engineering (TypeSafe AI "System One": Choice/Score/Noul primitives, RLCD calibrated decisions, parallel multi-question scoring, per-question criteria) and against live code. Full analysis: `specs/tool-decision-engine-improvements/REVIEW-2026-09-25-jev-fidelity.md`. This section records what changed.
+A review of this doc + `docs/architecture/tool-decision-engine-improvements.md` against JEV engineering (TypeSafe AI "System One": Choice/Score/Noul primitives, RLCD calibrated decisions, parallel multi-question scoring, per-question criteria) and against live code. Full analysis: `docs/architecture/tool-decision-engine-improvements.md`. This section records what changed.
 
 ### 9.1. Code-verified defects (doc/spec described behavior the code does not have)
 
@@ -326,7 +326,7 @@ A review of this doc + `specs/tool-decision-engine-improvements/` against JEV en
 | **Calibration asserted, never measured** | AC6.3 is precision-at-threshold, not calibration; no ECE/Brier/reliability anywhere. `softmax_tau=0.5` (`:126`) sharpens the softmax to cross 0.85 — calibration-destroying by construction, while the code calls its output "calibrated." RLCD's entire purpose is to guarantee confidence tracks correctness. | **REQ-18** (T24); Wave 7 bar now requires ECE |
 | **No per-question criteria** | The prompt head is consumer-independent (`:356-373`, "Choose the best tool…") and warmed only for `"tool_choice"` (`:304`). REQ-13–17's ~7 consumers would all be scored under tool-selection examples with zero criteria of their own. | **REQ-19** (T25, lands before T17–T21) |
 | **No parallel multi-question scoring** | JEV's defining property ("adding questions barely changes response time"); the loop currently pays N full passes for N judgments about one state | **REQ-20** (T26) |
-| `Score` primitive absent | JEV ships three primitives; engine has Choice only | Non-Requirements: explicit deferral to `specs/model-selection-authority/` |
+| `Score` primitive absent | JEV ships three primitives; engine has Choice only | Non-Requirements: explicit deferral to `docs/architecture/model-routing.md` |
 | `Noul` modeled as 2-way Choice | JEV's Noul is a single calibrated P(statement true) | REQ-14 AC14.6 |
 | Enforcement bar 50 rows | JEV guidance is 100–500 calibration samples; ±0.08 at n=50 | Wave 7 bar raised to ≥100 |
 | No model pinning | glob `LFM2*350M*.gguf` (`:143`/`:157-160`); a swap silently invalidates every threshold (JEV: pin versions) | REQ-6 AC6.5 (T27) |
@@ -354,7 +354,7 @@ Every remaining `Verified:` citation in the spec was traced against live code. *
 **Decision: the resident decision model changes from `LFM2-350M-Extract` (GGUF / llama.cpp) to
 `GLiNER2.5-Decide` (ONNX / onnxruntime). The LFM path is retired, not kept as a fallback.**
 
-Full measurements: `specs/tool-decision-engine-improvements/BENCH-2026-09-25-model-comparison.md`.
+Full measurements: `docs/architecture/tool-decision-engine-improvements.mdBENCH-2026-09-25-model-comparison.md`.
 Harness: `scripts/bench_decision_models.py`.
 
 ### 10.1. Evidence (60 labeled cases, identical per-case menu)

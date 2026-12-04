@@ -3,7 +3,7 @@
 Exercises the DER entry path with a dead reasoning provider (REQ-1) and
 the _plan_task → error path (REQ-2) through the ToolDecisionBox.
 
-Spec: specs/der-tool-resolution-blackbox/ REQ-1, REQ-2, REQ-6
+Spec: docs/specs/der-tool-resolution-blackbox/ REQ-1, REQ-2, REQ-6
 """
 
 from __future__ import annotations

@@ -5,7 +5,7 @@ signal (avoided / retried / crystallized) and the honest step state, and
 that the event bus carries it to a subscriber. This pins the boundary BEFORE
 the frontend consumes it — a contract break is caught at the interface.
 
-Spec: specs/der-loop-integrity-display/requirements.md REQ-8.
+Spec: docs/specs/der-loop-integrity-display/requirements.md REQ-8.
 """
 
 from __future__ import annotations

@@ -5,7 +5,7 @@
  * the SAME props as the ANSI export (`TaskCardProps`, built by
  * `taskCardToMatrixProps` from the task card store), so the GUI matrix and
  * `renderBlueprintCellMatrixCLI` can never disagree on what ran, in what order,
- * with which verb (parity guard: __tests__/matrix/matrixParity.test.ts).
+ * with which verb (parity guard: tests/frontend/matrix/matrixParity.test.ts).
  *
  * Plain words (owner, 2026-10-06): no "sub-loop", "converged", "crystallized"
  * or landmarks on screen. A split child is "looked closer", a settled run is

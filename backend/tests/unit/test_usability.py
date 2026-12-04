@@ -1,7 +1,7 @@
 """
 Unit tests for backend/crawler/usability.py — REQ-1 (one shared predicate).
 
-Pins the acceptance criteria of specs/vision-browser-websearch/requirements.md:
+Pins the acceptance criteria of docs/specs/vision-browser-websearch/requirements.md:
 
   AC1  exactly one predicate; every layer judges fetch success through it.
   AC2  unusable when: markdown empty / below minimum content length / bot

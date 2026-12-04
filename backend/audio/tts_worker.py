@@ -584,7 +584,7 @@ def main() -> None:
     global _voice_name, _voice_state
     # TEMP (execution audit 2026-09-30): the boot load hung >5 min at 0 CPU
     # inside the backend but loads in ~10 s standalone. Same switch as the
-    # backend's hook in start-backend.py; remove with it.
+    # backend's hook in scripts/start-backend.py; remove with it.
     if os.environ.get("IRIS_STACK_DUMP_S"):
         # A GIL-holding sampler, not faulthandler.dump_traceback_later: that
         # native watchdog walked live frames without the GIL and crashed the

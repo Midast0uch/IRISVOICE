@@ -6,7 +6,7 @@ is called ONLY on the split, NOT on the ordinary step. This pins the
 agent-driven, latency-cheap post-step hook contract: spoken ⊆ visible,
 no per-step heartbeat.
 
-Spec: specs/der-loop-integrity-display/requirements.md REQ-7.
+Spec: docs/specs/der-loop-integrity-display/requirements.md REQ-7.
 """
 
 from __future__ import annotations

@@ -1,6 +1,6 @@
 """Why did this run stop? — the closed termination-cause vocabulary.
 
-specs/der-ground-truth/ REQ-9 (T18/T19/T20).
+docs/specs/der-ground-truth/ REQ-9 (T18/T19/T20).
 
 THE PROBLEM
 -----------

@@ -5,7 +5,7 @@ this module are pure: no I/O, no state, no imports beyond ``math`` and
 ``typing``. They accept and return only ``float`` and sequences of ``float``.
 They are **shared** between the scheduler layer (CaduceanPhaseManager) and the
 cognitive layer (CoupledTrajectoryRegistry) but carry no state of their own
-(design.md mermaid, top of ``specs/caducean-kernel-unification/design.md``).
+(design.md mermaid, top of ``docs/specs/caducean-kernel-unification/design.md``).
 
 Primitives (per-oscillator, signed):
 

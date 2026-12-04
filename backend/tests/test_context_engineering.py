@@ -1,7 +1,7 @@
 """
 Context Engineering tests — Option B (Pacman / Miro-fish DB fragmentation).
 
-Spec: docs/DER_LOOP_MYCELIUM.md, domain 1.6 Option B
+Spec: docs/architecture/DER_LOOP_MYCELIUM.md, domain 1.6 Option B
 Gate: Domain 1.6
 
 Run: python -m pytest backend/tests/test_context_engineering.py -v

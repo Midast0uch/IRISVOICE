@@ -1,4 +1,4 @@
-"""Behavioral test (specs/phase-5-switcher, REQ-4 AC3) — a bind failure
+"""Behavioral test (docs/specs/phase-5-switcher, REQ-4 AC3) — a bind failure
 surfaces the error and leaves the PREVIOUS selection active; the switcher
 must never show the failed selection as active before it succeeds.
 

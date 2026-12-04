@@ -1,7 +1,7 @@
 "use client"
 
 /**
- * ModelSwitcher — Phase 5 (specs/phase-5-switcher).
+ * ModelSwitcher — Phase 5 (docs/specs/phase-5-switcher).
  *
  * Sibling of ContextPill in the chat input row (D-2): reads the SAME
  * useInferenceState hook the settings panel (ModelInferenceSection) uses and
@@ -192,7 +192,7 @@ export default function ModelSwitcher({
   // shows — as unavailable, never as a silently-working model (edge case).
   const activeLabel = getLabel(brainBinding)
   const brainAvailable = !!entries.find((e) => e.id === brainBinding?.instance_id)
-  // REQ-2 AC2 (specs/local-model-lifecycle-sync): when the bound Brain is NOT
+  // REQ-2 AC2 (docs/specs/local-model-lifecycle-sync): when the bound Brain is NOT
   // in the usable `entries`, the trigger renders red — make that red actionable
   // by computing WHY and surfacing the correction in the trigger `title`.
   const brainUnavailableReason = useMemo(() => {

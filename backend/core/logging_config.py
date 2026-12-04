@@ -21,7 +21,7 @@ from backend.monitoring.structured_logger import (
 
 
 # Default log directory: the repo-level .iris-logs/ folder every launcher
-# shares (process manager, start-backend.py, Tauri sidecar, start_all.py).
+# shares (process manager, scripts/start-backend.py, Tauri sidecar, scripts/start_all.py).
 # In-process file logging (here) covers ALL of them — manager stdout capture
 # alone only covers manager-launched processes, which is how live sessions
 # became undiagnosable. One folder, pid-stamped files, no interleaving.

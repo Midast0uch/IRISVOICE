@@ -1,10 +1,10 @@
 """Access control for the in-app browser surface endpoints.
 
-specs/in-app-browser-surface REQ-3 (closing the unauthenticated-endpoint gap
+docs/specs/in-app-browser-surface REQ-3 (closing the unauthenticated-endpoint gap
 found in review, pin_160522ab3740).
 
 THE PROBLEM THIS SOLVES. `/api/browser/proxy` and `/api/browser/capture/...`
-had no auth, and the backend binds 0.0.0.0 (start-backend.py). Anyone on the
+had no auth, and the backend binds 0.0.0.0 (scripts/start-backend.py). Anyone on the
 LAN or the tailnet could drive the proxy or READ EVERY PAGE the agent had
 crawled. Two independent gates now apply, and a request must pass BOTH:
 

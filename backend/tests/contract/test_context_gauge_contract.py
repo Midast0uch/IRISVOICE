@@ -1,4 +1,4 @@
-"""CT-9 (specs/clm-memory, Testing Strategy; CLM-4 AC1, AC2, AC5): one gauge.
+"""CT-9 (docs/specs/clm-memory, Testing Strategy; CLM-4 AC1, AC2, AC5): one gauge.
 
 Pins (1) the moved estimator returns the router's numbers, (2) an unobserved
 (provider, model) is the conservative estimate marked uncalibrated, (3) the

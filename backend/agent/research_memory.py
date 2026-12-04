@@ -1,6 +1,6 @@
 """Research memory: every research result is kept, and new research builds on it.
 
-Spec: specs/research-memory-chain-browser (REQ-1, REQ-2, REQ-3; design D1-D3).
+Spec: docs/specs/research-memory-chain-browser (REQ-1, REQ-2, REQ-3; design D1-D3).
 
 A landed research result (the deferred crawl extraction, the synchronous crawl,
 the quick-tier ``search``) is written to THREE homes, all OFF the answer path on

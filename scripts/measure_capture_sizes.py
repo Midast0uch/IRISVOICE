@@ -3,7 +3,7 @@
 Instruments the EXISTING CrawlerEngine against a representative mixed-site set
 (>=5 jobs) and records the raw captured-HTML byte size per page. This is the
 measured basis for two deliberately-unset bounds in
-specs/in-app-browser-surface/requirements.md:
+docs/specs/in-app-browser-surface/requirements.md:
 
   1. REQ-1 AC5 retention bound (count + total bytes).
   2. The `srcdoc` vs sandboxed-HTTP-endpoint replay transport Open Question.

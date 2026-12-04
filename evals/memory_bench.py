@@ -1,5 +1,5 @@
 ﻿"""Memory benchmark: how much of IRIS's memory recall can reach, how well, how fast
-(specs/memory-recall-reach REQ-6). Read-only on the live app store.
+(docs/specs/memory-recall-reach REQ-6). Read-only on the live app store.
 
     python evals/memory_bench.py                 # 120 real queries, the three live recall filters
     python evals/memory_bench.py --queries 40 --scale 10

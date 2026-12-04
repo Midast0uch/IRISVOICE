@@ -1,6 +1,6 @@
 """Repair vectors whose label says a model made them but a fallback did (REQ-2 AC3).
 
-Backfilled 2026-10-27 by Wave 2 of specs/memory-recall-reach. The hash fallback
+Backfilled 2026-10-27 by Wave 2 of docs/specs/memory-recall-reach. The hash fallback
 writes a sparse vector (one bucket per token), so a fallback vector has many
 components that are exactly 0; a real 1024-d model vector almost never does.
 Measured on the live store: 374 of 3,966 sampled ``lfm25-emb-350m`` chunk vectors

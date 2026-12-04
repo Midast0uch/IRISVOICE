@@ -1,11 +1,11 @@
 /**
  * EMITTER CONTRACT for the task-card event stream.
  *
- * specs/der-ground-truth/ REQ-19 (T27).
+ * docs/specs/der-ground-truth/ REQ-19 (T27).
  *
  * WHY THIS EXISTS
  * ---------------
- * `__tests__/hooks/useTaskProgress.card-contract.test.tsx` replays REAL captured
+ * `tests/frontend/hooks/useTaskProgress.card-contract.test.tsx` replays REAL captured
  * WS traces through the reducer and asserts what the CARD exhibits. That is good
  * practice and it caught a real bug when it was written (pin_c456f10e048a).
  *
@@ -21,7 +21,7 @@
  *     well-formed or it is not, regardless of how gracefully some consumer
  *     copes with it.
  *   - PURE and SYNCHRONOUS. No app, no dev server, no developer-mode session
- *     (specs/der-ground-truth/ Decisions Locked 2).
+ *     (docs/specs/der-ground-truth/ Decisions Locked 2).
  *
  * WHAT IT DOES NOT DO
  * -------------------
@@ -93,7 +93,7 @@ function scopeOf(f: CardFrame): string {
 /**
  * Validate one trace against the emitter contract.
  *
- * Rules (specs/der-ground-truth/ REQ-19 AC1):
+ * Rules (docs/specs/der-ground-truth/ REQ-19 AC1):
  *   E1  every planner row carries an ordering key
  *   E2  ordering keys are unique within a card
  *   E3  exactly one terminal frame per started card

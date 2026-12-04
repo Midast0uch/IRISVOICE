@@ -1,4 +1,4 @@
-"""Behavioral (specs/reply-surface-contract REQ-13, task T19 — BT-8).
+"""Behavioral (docs/specs/reply-surface-contract REQ-13, task T19 — BT-8).
 
 One real reply turn, driven the way the DER path runs it:
 

@@ -1,4 +1,4 @@
-"""CLM-0 baseline instrument (specs/clm-memory T0.1): measure, never change.
+"""CLM-0 baseline instrument (docs/specs/clm-memory T0.1): measure, never change.
 
 WHAT IT RECORDS
 ---------------

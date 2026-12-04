@@ -447,7 +447,7 @@ def memory_is_locked(config_path: Optional[str] = None) -> bool:
 
 
 def memory_key_source(config_path: Optional[str] = None) -> str:
-    """Return "keychain" (default) or "launcher" from the memory config.
+    """Return "keychain" (default), "launcher" or "dilithium" from the config.
 
     Any unreadable/unknown value falls back to "keychain", so a broken file can
     never silently switch the app to a key source that does not exist.
@@ -460,7 +460,7 @@ def memory_key_source(config_path: Optional[str] = None) -> str:
     except Exception:  # noqa: BLE001 — a missing config keeps the dev default
         return "keychain"
     source = str(cfg.get("key_source") or "keychain").strip().lower()
-    return source if source in ("keychain", "launcher") else "keychain"
+    return source if source in ("keychain", "launcher", "dilithium") else "keychain"
 
 
 def derive_memory_key_from_passphrase(phrase: str) -> bytes:

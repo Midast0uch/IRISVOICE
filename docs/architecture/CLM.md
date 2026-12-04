@@ -8,9 +8,9 @@ document: [`WORKBENCH.md`](./WORKBENCH.md).
 This document describes the code as it is on branch `kernel-split-2026-11-11`. The specs
 are the source for intent and measurement; the code is the source for names.
 
-- Requirements: [`specs/clm-memory/requirements.md`](../../specs/clm-memory/requirements.md) (CLM-0 .. CLM-11)
-- Design (decisions, rounds, ripple map): [`specs/clm-memory/design.md`](../../specs/clm-memory/design.md)
-- Tasks and measured results: [`specs/clm-memory/tasks.md`](../../specs/clm-memory/tasks.md)
+- Requirements: [`docs/architecture/CLM.md`](../../docs/architecture/CLM.md) (CLM-0 .. CLM-11)
+- Design (decisions, rounds, ripple map): [`docs/architecture/CLM.md`](../../docs/architecture/CLM.md)
+- Tasks and measured results: [`docs/architecture/CLM.md`](../../docs/architecture/CLM.md)
 - Kernel layout (where node code lives): [`KERNEL_DECOMPOSITION.md`](./KERNEL_DECOMPOSITION.md)
 - Execution model these plug into: [`DER_DAG.md`](./DER_DAG.md)
 
@@ -95,7 +95,7 @@ none of them set, `run_node` behaves exactly as before (flag off = byte for byte
   keep their meaning (`used_tokens` = the turn's largest call). Band length is the square root
   of the share, because real views live in the first tenth of a 128k window. It moves in both
   modes; only `IRIS_CLM_OFFLOAD=1` gives it a limit post and a set-aside count. Guard:
-  `test_context_band_contract.py`, `__tests__/components/ContextPill.test.tsx`.
+  `test_context_band_contract.py`, `tests/frontend/components/ContextPill.test.tsx`.
 - **Windows (2026-11-23).** The band, the gauge and the model switcher take a model's window from
   one resolver, `kernel/context.py:window_for`: the provider's own `/models` list (or Ollama's list,
   cloud models only), else the public catalog models.dev by exact id (`provider_catalog.catalog_window`,
@@ -134,7 +134,7 @@ payload)` (`kernel/base.py`). The labels are already in the closed alphabet
 | `IRIS_CLM_BASELINE=1` | `inference/clm_baseline.py` (`ENV`) | off | One JSON line per model call and per direct-context assembly in `logs/clm_baseline.jsonl`, written on `lane("clm_baseline")` |
 | `IRIS_CLM_DUMP_DIR=<dir>` | `clm_baseline.py` | unset | With baseline on, also dumps message lists to that directory |
 
-Check the live state in `specs/clm-memory/tasks.md` before relying on a default; the gate
+Check the live state in `docs/architecture/CLM.md` before relying on a default; the gate
 results are written there with date and measurement.
 
 ### 1.6 Failure and fallback
@@ -160,7 +160,7 @@ results are written there with date and measurement.
 ## 2. Measurement
 
 CLM's baseline, view parity and offload results are in
-[`specs/clm-memory/tasks.md`](../../specs/clm-memory/tasks.md) (Waves 0-6, TG-0 .. TG-6).
+[`docs/architecture/CLM.md`](../../docs/architecture/CLM.md) (Waves 0-6, TG-0 .. TG-6).
 The Workbench's A/B results are in [`WORKBENCH.md`](./WORKBENCH.md#3-measured-results).
 
 ## 3. Status (2026-11-22) - the spec is not finished

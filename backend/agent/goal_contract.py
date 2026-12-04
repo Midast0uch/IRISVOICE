@@ -1,4 +1,4 @@
-"""Goal contract — pure deterministic core (specs/goal-contract-coverage, T1).
+"""Goal contract — pure deterministic core (docs/specs/goal-contract-coverage, T1).
 
 The contract is the TASK NODE's record, not a new store (KD-1). Coverage C is
 the task node's verified_fraction (KD-2). The gap g = 1 - C is the forcing

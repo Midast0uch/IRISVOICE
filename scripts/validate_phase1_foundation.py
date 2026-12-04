@@ -5,7 +5,7 @@ Standing CDD harness for Phase 1 — Foundation.
 Run on every build:  python scripts/validate_phase1_foundation.py
 Exits non-zero if any assertion fails.
 
-Asserts (from specs/phase-1-foundation/design.md "Standing CDD harness"):
+Asserts (from docs/specs/phase-1-foundation/design.md "Standing CDD harness"):
   1. CT-F1..CT-F9 hold.
   2. Budget <= window for every (window, class) pair in the REQ-1 AC7 matrix.
   3. Budget and work units derive from the same window.

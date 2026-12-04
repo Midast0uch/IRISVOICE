@@ -1,5 +1,5 @@
 """Distil a proven claim's agreeing chunks into the claim + chain references
-(specs/memory-recall-reach REQ-4 AC3).
+(docs/specs/memory-recall-reach REQ-4 AC3).
 
 ``memory_chain.distilled`` had no writer (0 of 58,428 rows, audit 2026-10-27).
 A PROVEN claim (tier 'landmark', not absorbed) is backed by chunks that agree

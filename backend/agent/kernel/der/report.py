@@ -891,7 +891,7 @@ class DerReportMixin:
 
     @staticmethod
     def _der_user_facing_evidence(item) -> str:
-        """T8 / fix 7 (specs/tool-result-envelope REQ-2 AC2.3): user-facing
+        """T8 / fix 7 (docs/specs/tool-result-envelope REQ-2 AC2.3): user-facing
         evidence is the OUTCOME, never internal mechanics.
 
         This used to return ``ToolEnvelope.line()``, whose own docstring reads

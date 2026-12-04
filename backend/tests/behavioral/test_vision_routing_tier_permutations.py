@@ -1,5 +1,5 @@
 """Behavioral (T12, Wave 5): vision-tier resolution under the single-server
-architecture — specs/vision-single-server.
+architecture — docs/specs/vision-single-server.
 
 The old ladder/spawn permutations (VRAM size-select, no-fit fail lines) tested
 the DELETED spawn path. What remains is the tier hierarchy exercised through

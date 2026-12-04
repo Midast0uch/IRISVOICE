@@ -1,4 +1,4 @@
-"""Contract (specs/reply-surface-contract REQ-15 / REQ-14, task T9 — CT-10 + CT-12).
+"""Contract (docs/specs/reply-surface-contract REQ-15 / REQ-14, task T9 — CT-10 + CT-12).
 
 CT-10: NO engine call on the reply path, and nothing but ``show``-presence
 steers the live surface. (2026-11-10, owner: the ``presentation`` observer and
@@ -51,7 +51,7 @@ class TestConsumerSetIsPinned:
         left the set. The assertion on the default is now `frozenset()`.
 
         SUPERSEDED COUNT (2026-09-26, session 357): CT-10a originally pinned a
-        THREE-consumer set. specs/tool-decision-engine-improvements REQ-11/13/
+        THREE-consumer set. docs/specs/tool-decision-engine-improvements REQ-11/13/
         14/15/17/29 mandate the additional consumers, and the two CT-DE-7
         enumerations were already grown STALE-BY-SPEC for the same reason. What
         CT-10a actually PROTECTS is asserted below and is UNCHANGED —
@@ -69,7 +69,7 @@ class TestConsumerSetIsPinned:
             "route_v2",
         }, (
             "the consumer set changed — cross-spec lock with "
-            "specs/tool-decision-engine REQ-11/13/14/15/17/29"
+            "docs/specs/tool-decision-engine REQ-11/13/14/15/17/29"
         )
         monkeypatch.delenv("IRIS_DECISION_ENFORCE", raising=False)
         assert de.enforced_consumers() == frozenset(), (

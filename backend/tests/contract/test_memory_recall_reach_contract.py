@@ -1,5 +1,5 @@
 """Recall reach: every stored chunk can be recalled, not only the newest 200
-(specs/memory-recall-reach REQ-1).
+(docs/specs/memory-recall-reach REQ-1).
 
 Live 2026-10-27: retrieve_context_chunks scored the newest 200 rows of its
 filter - research recall reached 200 of 1,777 summaries, a turn's session

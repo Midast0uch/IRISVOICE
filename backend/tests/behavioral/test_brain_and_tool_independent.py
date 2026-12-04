@@ -1,4 +1,4 @@
-"""Behavioral test (specs/phase-5-switcher, REQ-2 AC7).
+"""Behavioral test (docs/specs/phase-5-switcher, REQ-2 AC7).
 
 "Bind Brain and Tool to DIFFERENT providers from the switcher; both hold."
 

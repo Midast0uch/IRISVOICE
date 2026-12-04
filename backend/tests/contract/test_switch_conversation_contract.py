@@ -1,5 +1,5 @@
 """
-Contract tests for cross-thread conversation switching (specs/session-conversation-switching).
+Contract tests for cross-thread conversation switching (docs/specs/session-conversation-switching).
 
 CT-1 (REQ-4): conversation_switched ack carries the correct conversation_id + status.
 CT-2 (REQ-1): switch_conversation is routed to _handle_chat (no "Unknown message type").

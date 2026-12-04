@@ -1,4 +1,4 @@
-"""CLM-5 AC6 + AC7 (specs/clm-memory T4.4): the claims header and L1 thread placeholders.
+"""CLM-5 AC6 + AC7 (docs/specs/clm-memory T4.4): the claims header and L1 thread placeholders.
 
 - AC6: a node step shows a FIXED-SIZE header of the proven claims of its topic (the
   sector rule the claims are filed under); a stale claim is flagged; a "general"

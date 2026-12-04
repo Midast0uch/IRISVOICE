@@ -1,5 +1,5 @@
 """Contract: browser tools are self-gated, and every element action passes the
-click-safety gate (specs/research-memory-chain-browser W2, REQ-7).
+click-safety gate (docs/specs/research-memory-chain-browser W2, REQ-7).
 
   * no generic PERMISSION_REQUEST for browser_* with auto-approve OFF (a control
     tool that is not self-gated still asks);

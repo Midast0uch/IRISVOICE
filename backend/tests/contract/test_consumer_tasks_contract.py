@@ -4,7 +4,7 @@ CT-DEI-9 — Consumer Head Binding: a consumer is scored under its OWN
 registered specification, so another consumer's labels or instruction can
 never be silently reused.
 
-Wave 5 (specs/phonon2-d1-model-swap T5.3): the GLiNER build_task/Task shape
+Wave 5 (docs/specs/phonon2-d1-model-swap T5.3): the GLiNER build_task/Task shape
 this test pinned died with the ONNX backend. The INTENT transfers to the
 d1 backend unchanged: the registered ConsumerSpec's INSTRUCTION is what
 the model is asked (the Decision Index `instructions` field), and an

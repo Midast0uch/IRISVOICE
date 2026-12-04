@@ -77,7 +77,7 @@ class TestWarmupAtEffectiveCap:
         version died with the ONNX backend; the intent transfers to the
         d1 render unchanged.
 
-        STALE-BY-SPEC (2026-10-08, specs/oracle-native-decision-surface REQ-1
+        STALE-BY-SPEC (2026-10-08, docs/specs/oracle-native-decision-surface REQ-1
         AC1.1/AC1.4): the hand-rolled `/completion` letter renderer
         (`D1Backend._render`) is RETIRED from scoring and replaced by the native
         named-criteria question. The property this test protects - the request

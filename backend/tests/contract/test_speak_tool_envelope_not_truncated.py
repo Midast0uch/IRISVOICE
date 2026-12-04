@@ -106,7 +106,7 @@ class TestPlainTextIsNeverExcerpted:
     def test_no_card_and_no_excerpt_without_show_even_in_reference_zone(
         self, monkeypatch
     ):
-        """`show`-presence is the SOLE card trigger (specs/reply-surface-contract
+        """`show`-presence is the SOLE card trigger (docs/specs/reply-surface-contract
         REQ-2 / REQ-14 AC3): a long reference-zone plain answer emits NO
         DOCUMENT_RENDER and the full text stays in the bubble.
 

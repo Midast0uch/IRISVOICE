@@ -1,5 +1,5 @@
 """Behavioral: the agent explores the relevant pages of one site, and only those
-(specs/research-memory-chain-browser W3, REQ-6).
+(docs/specs/research-memory-chain-browser W3, REQ-6).
 
   * crawl: when the kept passages are too few for a site that produced relevant ones,
     ONE hop fetches that site's most goal-relevant same-site links - not the

@@ -1,4 +1,4 @@
-"""The live view (CLM-1, specs/clm-memory) - Wave 1: parity only.
+"""The live view (CLM-1, docs/specs/clm-memory) - Wave 1: parity only.
 
 Plain picture: the desk. Every paper that reaches the desk is a Block with a
 filing number (Ref). ``render()`` lays the papers out in the order they were

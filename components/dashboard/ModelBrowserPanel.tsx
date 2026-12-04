@@ -193,7 +193,7 @@ export function ModelBrowserPanel({ glowColor, fontColor, sendMessage }: ModelBr
       // every later click, and the backend never received another unload
       // message (observed live: llama-server survived, log empty).
       //
-      // REQ-3 (specs/local-model-lifecycle-sync): `loaded===false` is now
+      // REQ-3 (docs/specs/local-model-lifecycle-sync): `loaded===false` is now
       // terminal UNCONDITIONALLY, not gated on `unloadInFlightRef`. The flag
       // was the wedge: if a prior lost frame cleared it early (30s timeout) or
       // a wedged load never set it, the unload confirmation fell through to
@@ -295,7 +295,7 @@ export function ModelBrowserPanel({ glowColor, fontColor, sendMessage }: ModelBr
     setLoadPct(0);
     setLoadPhase('loading');
     setLoadMsg(withProjector ? 'Loading model…' : 'Loading model (text-only)…');
-    // 2026-09-18 (specs/vision-single-server): send the intent EXPLICITLY.
+    // 2026-09-18 (docs/specs/vision-single-server): send the intent EXPLICITLY.
     // The WS boundary default is text-only (pinned by tests), so leaving the
     // key off when WITH-PROJECTOR was intended silently produced a text-only
     // load (observed live: vision_loaded=False after a bare Load click).

@@ -1,6 +1,6 @@
 """GROUND TRUTH — the write-path fixes actually write, proven WITHOUT traffic.
 
-specs/der-ground-truth/ T24 (REQ-16). Headless: no app, no dev server, no
+docs/specs/der-ground-truth/ T24 (REQ-16). Headless: no app, no dev server, no
 developer-mode session.
 
 WHY THIS EXISTS

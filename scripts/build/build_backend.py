@@ -29,7 +29,7 @@ from pathlib import Path
 SCRIPT_DIR   = Path(__file__).parent
 PROJECT_ROOT = SCRIPT_DIR.parent
 BINARIES_DIR = PROJECT_ROOT / "src-tauri" / "binaries"
-ENTRY_POINT  = PROJECT_ROOT / "start-backend.py"
+ENTRY_POINT  = PROJECT_ROOT / "scripts/start-backend.py"
 BUILD_DIR    = PROJECT_ROOT / "build_pyinstaller"
 
 # ── Target triple (must match Tauri's expected sidecar filename) ────────────

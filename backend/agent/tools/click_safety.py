@@ -1,4 +1,4 @@
-"""Click-safety gate for the agent's live browser (specs/research-memory-chain-browser W2).
+"""Click-safety gate for the agent's live browser (docs/specs/research-memory-chain-browser W2).
 
 The browser tools never raise the generic permission prompt (``self_gated``
 ToolSpecs); instead EVERY ``browser_act`` on an element passes through here,

@@ -730,13 +730,13 @@ class PlanStep:
     failure_reason: Optional[str]   = None
     duration_ms: int                = 0
     expected_output: Optional[str]  = None
-    # specs/tool-result-envelope T5 (KD-9): planner-DECLARED criticality —
+    # docs/specs/tool-result-envelope T5 (KD-9): planner-DECLARED criticality —
     # "load-bearing" | "supporting" | "cosmetic". Intent only; the finalize
     # site confirms it from raw_ref consumption (AC1.6, option C). One short
     # field inside the existing planning call — no extra inference.
     criticality: str                = "supporting"
     # CLM-11 T7.13: the per-step BRIEF the planner writes in the same call
-    # (specs/clm-memory/design.md Round 3). Optional; empty = no brief, the step
+    # (docs/specs/clm-memory/design.md Round 3). Optional; empty = no brief, the step
     # runs as before. expected_output stays the verifier's.
     inputs: List[str]               = dc_field(default_factory=list)
     outputs: List[str]              = dc_field(default_factory=list)

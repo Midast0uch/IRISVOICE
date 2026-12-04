@@ -14,7 +14,7 @@ specialised knowledge, workflows, and tools. Think of them as "onboarding guides
 domains or tasks — they transform IRIS from a general-purpose assistant into a specialised agent
 equipped with procedural knowledge tailored to the user.
 
-**Skills directory:** `IRISVOICE/backend/agent/skills/` (relative to the project root)
+**Skills directory:** `backend/agent/skills/` (relative to the project root)
 
 Skills are loaded automatically at startup by `skills_loader.py`. After creating a new skill, the
 `PersonalityManager` cache must be invalidated (call `update_profile()` or restart the backend)

@@ -292,7 +292,7 @@ def _alerts_stay_in_the_test(monkeypatch, tmp_path):
 
 # ── Approval-UI precondition for permission tests (goal-contract T15) ────────
 #
-# REQ-9 AC9.5 (specs/goal-contract-coverage): when NO approval UI is attached
+# REQ-9 AC9.5 (docs/specs/goal-contract-coverage): when NO approval UI is attached
 # the bridge now fail-fasts with APPROVAL_UNAVAILABLE instead of waiting out
 # the permission timeout. The permission suites below were written against the
 # old world, where the gate always waited — their subject is the APPROVAL FLOW
@@ -309,7 +309,7 @@ def approval_ui_attached(monkeypatch):
     yield
 
 
-# ── Real d1 decision backend (specs/phonon2-d1-model-swap Wave 5) ────────────
+# ── Real d1 decision backend (docs/specs/phonon2-d1-model-swap Wave 5) ────────────
 #
 # The resident decision backend is d1-2B on the shared llama-server (:8082,
 # borrow-only). This fixture loads it once per session and skips cleanly when

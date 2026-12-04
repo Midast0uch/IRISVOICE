@@ -1,6 +1,6 @@
 """REQ-2 contract: a stored vector's label is the backend that actually made it.
 
-Wave 2 of specs/memory-recall-reach. Measured on the live store 2026-10-27:
+Wave 2 of docs/specs/memory-recall-reach. Measured on the live store 2026-10-27:
 374 of 3,966 sampled "lfm25-emb-350m" chunk vectors (9.4%) had more than half
 their components exactly 0 - the signature of the hash fallback - because
 ``_encode_chunk_with`` returned a hash vector on failure and the caller stamped

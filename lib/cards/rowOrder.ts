@@ -1,7 +1,7 @@
 /**
  * THE single ordering + progress derivation, shared by the GUI card and the CLI.
  *
- * specs/der-ground-truth/ REQ-17 / REQ-18 / REQ-20 AC4.
+ * docs/specs/der-ground-truth/ REQ-17 / REQ-18 / REQ-20 AC4.
  *
  * Follows the `verbRegistry` precedent exactly: the GUI card and the CLI
  * Blueprint Matrix already share ONE verb mapping rather than each keeping its

@@ -29,7 +29,7 @@ from collections import OrderedDict
 from typing import Any, Dict, List, Optional
 from datetime import datetime
 
-# specs/tool-decision-engine REQ-5/REQ-9: the decision provenance carried on the
+# docs/specs/tool-decision-engine REQ-5/REQ-9: the decision provenance carried on the
 # ONE tool-event row (D4 — the engine never writes; the bridge is the single
 # writer). A ContextVar so concurrent tool calls on this bridge never cross-tag
 # each other's rows; every path into _execute_tool_dispatch sets it explicitly.
@@ -90,7 +90,7 @@ _DECISION_META_KEYS = (    "engine", "consumer_id", "route", "chosen",
     # does not pass, so the ledger row reached the report with no reference and
     # was counted as no_label instead of scored.
     "brain_choice",
-    # outside_label / label_source (specs/phonon2-d1-model-swap REQ-7, Wave 3):
+    # outside_label / label_source (docs/specs/phonon2-d1-model-swap REQ-7, Wave 3):
     # an OUTSIDE label (observed outcome, structural signal, user correction)
     # takes precedence over the incumbent reference when scoring the row, and
     # label_source says which curve the row is built on. Off this list both
@@ -120,7 +120,7 @@ _DECISION_META_KEYS = (    "engine", "consumer_id", "route", "chosen",
     # shadow_row already emitted it and this whitelist dropped it, so no ledger
     # row ever carried it.
     "probability",
-    # REQ-6 AC6.3a (specs/oracle-native-decision-surface, T5.0): the row's
+    # REQ-6 AC6.3a (docs/specs/oracle-native-decision-surface, T5.0): the row's
     # SCOPE - the join key an outcome label attaches to. Off this list the
     # join silently has nothing to attach to and the sampled rung is unearnable.
     "turn_id", "step_id", "node_exec_id", "call_ordinal",
@@ -146,7 +146,7 @@ _DECISION_META_KEYS = (    "engine", "consumer_id", "route", "chosen",
     "binding",
 )
 
-# T4.4 (specs/phonon2-d1-model-swap REQ-12 AC12.1, B6): write-time shadow-row
+# T4.4 (docs/specs/phonon2-d1-model-swap REQ-12 AC12.1, B6): write-time shadow-row
 # dedup state. Bounded LRU — the guard itself cannot grow without limit.
 _SHADOW_DEDUP: "OrderedDict[tuple, int]" = OrderedDict()
 _SHADOW_DEDUP_LOCK = threading.Lock()
@@ -2859,7 +2859,7 @@ class AgentToolBridge:
         this choke point — universality by enforcement, not by convention.
         Idempotent: already-typed results pass through with dimensions filled.
 
-        ``decision_meta`` (specs/tool-decision-engine REQ-5/REQ-9): the
+        ``decision_meta`` (docs/specs/tool-decision-engine REQ-5/REQ-9): the
         calibrated decision that produced this call. It rides the single tool
         event row as the ``decision`` payload block — never a second event.
         """
@@ -2916,7 +2916,7 @@ class AgentToolBridge:
 
         Requirements: 8.3, 8.4, 8.5, 8.6
         """
-        # specs/tool-decision-engine: set (or explicitly clear) the decision
+        # docs/specs/tool-decision-engine: set (or explicitly clear) the decision
         # context so every _record_tool_event below reads THIS call's provenance.
         _DECISION_META.set(decision_meta if isinstance(decision_meta, dict) else None)
         logger.debug(
@@ -3333,7 +3333,7 @@ class AgentToolBridge:
                 )
                 return result
 
-            # ── Live browser control (specs/websearch-vision-browser REQ-4/5) ──
+            # ── Live browser control (docs/specs/websearch-vision-browser REQ-4/5) ──
             # One page per conversation; the user sees each action's cursor
             # glide before the input. Gated by the internet flag (registry).
             if tool_name in ("browser_open", "browser_observe", "browser_read", "browser_act", "browser_explore"):
@@ -3794,7 +3794,7 @@ class AgentToolBridge:
                     return f"<bytes:{len(value)}>"
                 return value
 
-            # specs/tool-decision-engine REQ-5 AC5.1: decision provenance rides
+            # docs/specs/tool-decision-engine REQ-5 AC5.1: decision provenance rides
             # THIS row. Scalars only, whitelist-bounded, None when the call came
             # from a legacy path (AC9.3 edge: fields absent, not null-filled).
             _dm = _DECISION_META.get()
@@ -3890,11 +3890,11 @@ class AgentToolBridge:
         session_id: str = "unknown",
     ) -> None:
         """Route-only ledger row for engine decisions that never dispatched a
-        tool (REASON / FAIL with meta). specs/tool-decision-engine AC5.1 edge:
+        tool (REASON / FAIL with meta). docs/specs/tool-decision-engine AC5.1 edge:
         one row, outcome=None, SAME writer as tool executions (D4).
         Never raises (AC5.3).
 
-        T4.4 (specs/phonon2-d1-model-swap REQ-12 AC12.1, B6): SHADOW rows are
+        T4.4 (docs/specs/phonon2-d1-model-swap REQ-12 AC12.1, B6): SHADOW rows are
         deduplicated AT WRITE TIME on the same key the fit collapses on
         (consumer, engine, confidence, chosen, reference) — measured
         2026-10-05: 10,541 of 18,467 rows were repeats the fit skipped while
@@ -3903,7 +3903,7 @@ class AgentToolBridge:
         repeat is counted and dropped, never written. Bounded LRU, so the
         guard itself cannot grow without limit.
 
-        AC6.3a-1 (specs/oracle-native-decision-surface REQ-6, Wave 5 - THE
+        AC6.3a-1 (docs/specs/oracle-native-decision-surface REQ-6, Wave 5 - THE
         RIDGE): the key now also carries the row's SCOPE (turn_id, step_id).
         Without it, two turns that score identically collapse to one row and
         the outcome join (AC6.3) has nothing to attach to - the survivors

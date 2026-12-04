@@ -119,7 +119,7 @@ class TestCtDe6EventShapes:
         pinned = {"format", "content", "alternatives", "trust",
                   "document_id", "turn_id", "conversation_id", "sources",
                   "har_path"}
-        # 2026-09-21 (specs/reply-surface-contract): TWO additive keys join the
+        # 2026-09-21 (docs/specs/reply-surface-contract): TWO additive keys join the
         # pin. `card_id` (REQ-10 AC2 — stable prism-card lifecycle id, additive
         # per AC5: unknown = inert) and `partial` (REQ-13 AC5 — streaming
         # discriminator, additive: absent means final). The test still rejects
@@ -167,7 +167,7 @@ class TestCtDe7Registry:
             # done, sufficient, recovery_strategy, repair_route, page_relevance,
             # page_blocked REMOVED 2026-11-29 (owner retirement;
             # test_prediction_consumers_retired_contract pins the removal).
-            # STALE-BY-SPEC (2026-10-08, specs/oracle-native-decision-surface
+            # STALE-BY-SPEC (2026-10-08, docs/specs/oracle-native-decision-surface
             # AC9.1 sanctioned exception 3): `call_closing` (REQ-10,
             # permanently measurement-only).
             "call_closing",

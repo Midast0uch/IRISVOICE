@@ -204,7 +204,7 @@ def test_get_vision_provider_singleton():
 
 
 def test_no_owned_server_surface():
-    """specs/vision-single-server: the owned-server lifecycle is deleted.
+    """docs/specs/vision-single-server: the owned-server lifecycle is deleted.
 
     There is no idle watchdog, no owned PID, no stop/kill functions. A borrowed
     shared server must never be stopped by IRIS — the strongest form of the
