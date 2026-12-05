@@ -32,45 +32,65 @@
   <text x="60" y="238" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="17" fill="#8fb2b4"><tspan x="60" dy="0">IRIS can open, observe, act on and read a live web page.</tspan></text>
 
   
-      <rect x="60" y="285" width="130" height="74" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
-  <text x="74" y="305" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">AGENT</text>
-  <text x="125" y="331" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="125" dy="0">browser_open</tspan></text>
-      <rect x="230" y="250" width="160" height="64" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
-  <text x="244" y="270" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">MARKS</text>
-  <text x="310" y="296" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="310" dy="0">browser_observe</tspan></text>
-      <rect x="230" y="335" width="160" height="64" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
-  <text x="244" y="355" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">INPUT</text>
-  <text x="310" y="381" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="310" dy="0">browser_act</tspan></text>
-      <rect x="440" y="285" width="150" height="74" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
-  <text x="454" y="305" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">ISOLATED</text>
-  <text x="515" y="331" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="515" dy="0">Live Chromium</tspan><tspan x="515" dy="19">page</tspan></text>
-      <rect x="640" y="250" width="300" height="64" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
-  <text x="654" y="270" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">PANEL</text>
-  <text x="790" y="296" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="790" dy="0">Capture / guarded proxy</tspan></text>
-      <rect x="640" y="335" width="300" height="64" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
-  <text x="654" y="355" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">USER CONTROL</text>
-  <text x="790" y="381" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="790" dy="0">Pause IRIS / Resume IRIS</tspan></text>
-      <path d="M190 310 L230 282" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
-      <path d="M190 334 L230 367" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
-      <path d="M390 282 L440 310" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
-      <path d="M390 367 L440 334" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
-      <path d="M590 310 L640 282" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
-      <path d="M590 334 L640 367" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
-      <path d="M790 399 V441 H305 V399" fill="none" stroke="#ffbe68" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="5 5" marker-end="url(#arrow)"/>
-  <text x="547.5" y="434" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4">the same page returns to the agent</text>
+      <circle cx="500" cy="330" r="118" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-width="1" /> <circle cx="500" cy="330" r="82" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-width="1" stroke-dasharray="4 6"/>
+      <g>
+    <circle cx="150" cy="334" r="34" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.4"/>
+    <circle cx="150" cy="334" r="27" fill="none" stroke="#ffbe68" stroke-opacity="0.18" stroke-dasharray="3 4"/>
+    <text x="150" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="17" fill="#ffbe68">01</text>
+    <text x="150" y="282" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#eef8f5"><tspan x="150" dy="0">Open</tspan></text>
+  </g>
+      <g>
+    <circle cx="330" cy="334" r="34" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.4"/>
+    <circle cx="330" cy="334" r="27" fill="none" stroke="#ffbe68" stroke-opacity="0.18" stroke-dasharray="3 4"/>
+    <text x="330" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="17" fill="#ffbe68">02</text>
+    <text x="330" y="282" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#eef8f5"><tspan x="330" dy="0">Observe</tspan></text>
+  </g>
+      <g>
+    <circle cx="500" cy="334" r="34" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.4"/>
+    <circle cx="500" cy="334" r="27" fill="none" stroke="#ffbe68" stroke-opacity="0.18" stroke-dasharray="3 4"/>
+    <text x="500" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="17" fill="#ffbe68">03</text>
+    <text x="500" y="282" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#eef8f5"><tspan x="500" dy="0">Act + read</tspan></text>
+  </g>
+      <g>
+    <circle cx="670" cy="334" r="34" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.4"/>
+    <circle cx="670" cy="334" r="27" fill="none" stroke="#ffbe68" stroke-opacity="0.18" stroke-dasharray="3 4"/>
+    <text x="670" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="17" fill="#ffbe68">04</text>
+    <text x="670" y="282" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#eef8f5"><tspan x="670" dy="0">Capture</tspan></text>
+  </g>
+      <g>
+    <circle cx="850" cy="334" r="34" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.4"/>
+    <circle cx="850" cy="334" r="27" fill="none" stroke="#ffbe68" stroke-opacity="0.18" stroke-dasharray="3 4"/>
+    <text x="850" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="17" fill="#ffbe68">05</text>
+    <text x="850" y="282" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#eef8f5"><tspan x="850" dy="0">Pause / resume</tspan></text>
+  </g>
+      <g>
+    <path d="M184 334 H296" stroke="#ffbe68" stroke-opacity="0.42" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <text x="240" y="324" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4">page</text>
+  </g>
+      <g>
+    <path d="M364 334 H466" stroke="#ffbe68" stroke-opacity="0.42" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <text x="415" y="324" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4">marks</text>
+  </g>
+      <g>
+    <path d="M534 334 H636" stroke="#ffbe68" stroke-opacity="0.42" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <text x="585" y="324" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4">result</text>
+  </g>
+      <g>
+    <path d="M704 334 H816" stroke="#ffbe68" stroke-opacity="0.42" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <text x="760" y="324" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4">panel</text>
+  </g>
+      <text x="500" y="330" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">live site</text>
     
 
   <g>
-    <rect x="60" y="410" width="430" height="135" rx="12" fill="#0b1d25" fill-opacity="0.78" stroke="#ffbe68" stroke-opacity="0.3"/>
-    <rect x="60" y="410" width="4" height="135" rx="2" fill="#ffbe68"/>
-    <text x="82" y="438" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.8" fill="#ffbe68">USE CASE</text>
-    <text x="82" y="468" font-family="Cascadia Mono, Consolas, monospace" font-size="18" fill="#eef8f5"><tspan x="82" dy="0">Compare products, fill a form, or hand</tspan><tspan x="82" dy="23">a CAPTCHA to the user.</tspan></text>
+    <path d="M60 410 H490 L478 545 H60 Z" fill="#0b1d25" fill-opacity="0.82" stroke="#ffbe68" stroke-opacity="0.3"/>
+    <text x="76" y="434" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.6" fill="#ffbe68">USE CASE</text>
+    <text x="76" y="462" font-family="Cascadia Mono, Consolas, monospace" font-size="17" fill="#eef8f5"><tspan x="76" dy="0">Compare products, fill a form, or hand a</tspan><tspan x="76" dy="22">CAPTCHA to the user.</tspan></text>
   </g>
   <g>
-    <rect x="510" y="410" width="430" height="135" rx="12" fill="#0b1d25" fill-opacity="0.78" stroke="#ffbe68" stroke-opacity="0.3"/>
-    <rect x="510" y="410" width="4" height="135" rx="2" fill="#ffbe68"/>
-    <text x="532" y="438" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.8" fill="#ffbe68">WHY IT MATTERS</text>
-    <text x="532" y="468" font-family="Cascadia Mono, Consolas, monospace" font-size="18" fill="#eef8f5"><tspan x="532" dy="0">Live work stays possible without giving</tspan><tspan x="532" dy="23">web content access to the app.</tspan></text>
+    <path d="M510 410 H940 L928 545 H510 Z" fill="#0b1d25" fill-opacity="0.82" stroke="#ffbe68" stroke-opacity="0.3"/>
+    <text x="526" y="434" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.6" fill="#ffbe68">WHY IT MATTERS</text>
+    <text x="526" y="462" font-family="Cascadia Mono, Consolas, monospace" font-size="17" fill="#eef8f5"><tspan x="526" dy="0">Live work stays possible without giving</tspan><tspan x="526" dy="22">web content access to the app.</tspan></text>
   </g>
 
   <text x="60" y="581" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" letter-spacing="1.3" fill="#8fb2b4">SOURCE</text>

@@ -55,32 +55,36 @@ function textLines(lines, x, y, lineHeight, attrs = "") {
     `<tspan x="${x}" dy="${i === 0 ? 0 : lineHeight}">${esc(line)}</tspan>`).join("")}</text>`;
 }
 
-function box(x, y, w, h, label, color, opts = {}) {
-  const lines = wrap(label, opts.chars || Math.max(12, Math.floor(w / 9.5))).slice(0, opts.lines || 3);
-  const parts = [
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${opts.radius || 10}" fill="${opts.fill || INK_2}" stroke="${color}" stroke-opacity="${opts.strokeOpacity || 0.42}"/>`,
-  ];
-  if (opts.tag) {
-    parts.push(`<text x="${x + 14}" y="${y + 20}" font-family="${MONO}" font-size="10" letter-spacing="1.2" fill="${color}">${esc(opts.tag)}</text>`);
-  }
-  const startY = opts.tag ? y + 46 : y + h / 2 - (lines.length - 1) * 10 + 5;
-  parts.push(textLines(lines, x + w / 2, startY, 19, `text-anchor="middle" font-family="${MONO}" font-size="15" fill="${PAPER}"`));
-  return parts.join("\n  ");
+function stage(x, y, number, label, color, side = "top") {
+  const lines = wrap(label, 18).slice(0, 3);
+  const cy = y + 34;
+  const labelY = side === "top" ? y - 18 : y + 88;
+  return `<g>
+    <circle cx="${x}" cy="${cy}" r="34" fill="${INK_2}" stroke="${color}" stroke-opacity="0.55" stroke-width="1.4"/>
+    <circle cx="${x}" cy="${cy}" r="27" fill="none" stroke="${color}" stroke-opacity="0.18" stroke-dasharray="3 4"/>
+    <text x="${x}" y="${cy + 6}" text-anchor="middle" font-family="${MONO}" font-size="17" fill="${color}">${number}</text>
+    ${textLines(lines, x, labelY, 17, `text-anchor="middle" font-family="${MONO}" font-size="13" fill="${PAPER}"`)}
+  </g>`;
 }
 
-function arrow(x1, y1, x2, y2, color, label = "", dashed = false) {
-  const parts = [`<path d="M${x1} ${y1} L${x2} ${y2}" stroke="${color}" stroke-opacity="0.62" stroke-width="1.5" ${dashed ? 'stroke-dasharray="5 5"' : ""} marker-end="url(#arrow)"/>`];
-  if (label) {
-    const mx = (x1 + x2) / 2;
-    const my = (y1 + y2) / 2 - 8;
-    parts.push(`<text x="${mx}" y="${my}" text-anchor="middle" font-family="${MONO}" font-size="11" fill="${MUTED}">${esc(label)}</text>`);
-  }
-  return parts.join("\n  ");
+function track(x1, x2, y, color, label) {
+  return `<g>
+    <path d="M${x1} ${y} H${x2}" stroke="${color}" stroke-opacity="0.42" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <text x="${(x1 + x2) / 2}" y="${y - 10}" text-anchor="middle" font-family="${MONO}" font-size="11" fill="${MUTED}">${esc(label)}</text>
+  </g>`;
 }
 
-function loop(x1, y1, x2, y2, color, label) {
-  const midY = Math.max(y1, y2) + 42;
-  return `<path d="M${x1} ${y1} V${midY} H${x2} V${y2}" fill="none" stroke="${color}" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="5 5" marker-end="url(#arrow)"/>\n  <text x="${(x1 + x2) / 2}" y="${midY - 7}" text-anchor="middle" font-family="${MONO}" font-size="11" fill="${MUTED}">${esc(label)}</text>`;
+function orbit(cx, cy, r, color, dash = "") {
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-opacity="0.16" stroke-width="1" ${dash ? `stroke-dasharray="${dash}"` : ""}/>`;
+}
+
+function card(x, y, w, h, label, text, color) {
+  const lines = wrap(text, 42).slice(0, 4);
+  return `<g>
+    <path d="M${x} ${y} H${x + w} L${x + w - 12} ${y + h} H${x} Z" fill="${INK_2}" fill-opacity="0.82" stroke="${color}" stroke-opacity="0.3"/>
+    <text x="${x + 16}" y="${y + 24}" font-family="${MONO}" font-size="11" letter-spacing="1.6" fill="${color}">${esc(label)}</text>
+    ${textLines(lines, x + 16, y + 52, 22, `font-family="${MONO}" font-size="17" fill="${PAPER}"`)}
+  </g>`;
 }
 
 const SLIDES = [
@@ -93,18 +97,17 @@ const SLIDES = [
     significance: "Small work stays fast. Real work gets tools and evidence.",
     code: ["kernel/turn.py", "kernel/der/run.py"],
     diagram: (c) => `
-      ${box(60, 285, 150, 74, "Voice or text", c, { tag: "INPUT" })}
-      ${box(270, 285, 150, 74, "Turn entry", c, { tag: "ENTRY" })}
-      ${box(480, 250, 180, 64, "Direct answer", c, { tag: "SIMPLE" })}
-      ${box(480, 335, 180, 64, "DER plan", c, { tag: "TOOL WORK" })}
-      ${box(720, 250, 220, 64, "Model reply", c, { tag: "OUTPUT" })}
-      ${box(720, 335, 220, 64, "Nodes + tools + evidence", c, { tag: "OUTPUT" })}
-      ${arrow(210, 322, 270, 322, c)}
-      ${arrow(420, 310, 480, 282, c, "no tools")}
-      ${arrow(420, 334, 480, 367, c, "tools")}
-      ${arrow(660, 282, 720, 282, c)}
-      ${arrow(660, 367, 720, 367, c)}
-      ${loop(830, 399, 570, 399, c, "outcome returns to the plan")}
+      ${orbit(500, 330, 118, c)} ${orbit(500, 330, 82, c, "4 6")}
+      ${stage(150, 300, "01", "Voice or text", c)}
+      ${stage(330, 300, "02", "Turn entry", c)}
+      ${stage(500, 300, "03", "Route", c)}
+      ${stage(670, 300, "04", "Direct or DER", c)}
+      ${stage(850, 300, "05", "Reply", c)}
+      ${track(184, 296, 334, c, "input")}
+      ${track(364, 466, 334, c, "gate")}
+      ${track(534, 636, 334, c, "path")}
+      ${track(704, 816, 334, c, "output")}
+      <text x="500" y="330" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${MUTED}">one turn</text>
     `,
   },
   {
@@ -116,18 +119,17 @@ const SLIDES = [
     significance: "Hands-free use stays private because wake and STT run locally.",
     code: ["audio/voice_command.py", "kernel/surface.py"],
     diagram: (c) => `
-      ${box(60, 285, 130, 74, "Wake word", c, { tag: "LOCAL" })}
-      ${box(230, 285, 150, 74, "VAD + mic frames", c, { tag: "CAPTURE" })}
-      ${box(420, 285, 160, 74, "Phonon-2 stream", c, { tag: "CPU" })}
-      ${box(620, 285, 140, 74, "Turn entry", c, { tag: "AGENT" })}
-      ${box(800, 250, 140, 64, "Full chat reply", c, { tag: "DISPLAY" })}
-      ${box(800, 335, 140, 64, "Short line", c, { tag: "TTS" })}
-      ${arrow(190, 322, 230, 322, c)}
-      ${arrow(380, 322, 420, 322, c)}
-      ${arrow(580, 322, 620, 322, c)}
-      ${arrow(760, 310, 800, 282, c)}
-      ${arrow(760, 334, 800, 367, c)}
-      ${loop(870, 399, 490, 399, c, "interim words appear while you speak")}
+      ${orbit(500, 330, 118, c)} ${orbit(500, 330, 82, c, "4 6")}
+      ${stage(150, 300, "01", "Wake", c)}
+      ${stage(330, 300, "02", "VAD + mic", c)}
+      ${stage(500, 300, "03", "Phonon-2", c)}
+      ${stage(670, 300, "04", "Agent", c)}
+      ${stage(850, 300, "05", "Two outputs", c)}
+      ${track(184, 296, 334, c, "open")}
+      ${track(364, 466, 334, c, "frames")}
+      ${track(534, 636, 334, c, "text")}
+      ${track(704, 816, 334, c, "reply")}
+      <text x="500" y="330" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${MUTED}">local audio</text>
     `,
   },
   {
@@ -139,19 +141,17 @@ const SLIDES = [
     significance: "Continuity across sessions only helps when a wrong fact can be challenged.",
     code: ["memory/interface.py", "research_memory.py"],
     diagram: (c) => `
-      ${box(60, 285, 130, 74, "New turn", c, { tag: "INPUT" })}
-      ${box(240, 250, 180, 64, "Recall chunks + research", c, { tag: "BEFORE PLAN" })}
-      ${box(240, 335, 180, 64, "Plan context", c, { tag: "DER" })}
-      ${box(470, 285, 150, 74, "Execute + finalize", c, { tag: "WORK" })}
-      ${box(670, 250, 270, 64, "Encrypted memory store", c, { tag: "RECORD" })}
-      ${box(670, 335, 270, 64, "Memory surface + corrections", c, { tag: "VISIBLE" })}
-      ${arrow(190, 310, 240, 282, c)}
-      ${arrow(190, 334, 240, 367, c)}
-      ${arrow(420, 282, 470, 310, c)}
-      ${arrow(420, 367, 470, 334, c)}
-      ${arrow(620, 310, 670, 282, c)}
-      ${arrow(620, 334, 670, 367, c)}
-      ${loop(805, 399, 330, 399, c, "corrections change future recall")}
+      ${orbit(500, 330, 118, c)} ${orbit(500, 330, 82, c, "4 6")}
+      ${stage(150, 300, "01", "New turn", c)}
+      ${stage(330, 300, "02", "Recall", c)}
+      ${stage(500, 300, "03", "Plan + work", c)}
+      ${stage(670, 300, "04", "Record", c)}
+      ${stage(850, 300, "05", "Correct", c)}
+      ${track(184, 296, 334, c, "query")}
+      ${track(364, 466, 334, c, "context")}
+      ${track(534, 636, 334, c, "outcome")}
+      ${track(704, 816, 334, c, "evidence")}
+      <text x="500" y="330" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${MUTED}">durable store</text>
     `,
   },
   {
@@ -163,18 +163,17 @@ const SLIDES = [
     significance: "The model continues without losing the original evidence.",
     code: ["context_view.py", "tool_bridge.py"],
     diagram: (c) => `
-      ${box(60, 285, 140, 74, "Tool result", c, { tag: "FULL TEXT" })}
-      ${box(250, 285, 150, 74, "Context view", c, { tag: "BLOCKS" })}
-      ${box(450, 250, 160, 64, "Gauge", c, { tag: "TOKENS" })}
-      ${box(450, 335, 160, 64, "Offload gate", c, { tag: "RULES" })}
-      ${box(660, 250, 280, 64, "Placeholder + stored reference", c, { tag: "DESK NOTE" })}
-      ${box(660, 335, 280, 64, "recall_memory(expand=ref)", c, { tag: "RESTORE" })}
-      ${arrow(200, 322, 250, 322, c)}
-      ${arrow(400, 310, 450, 282, c)}
-      ${arrow(400, 334, 450, 367, c)}
-      ${arrow(610, 282, 660, 282, c, "over limit")}
-      ${arrow(610, 367, 660, 367, c, "needed later")}
-      ${loop(800, 399, 330, 399, c, "exact bytes return to the next model call")}
+      ${orbit(500, 330, 118, c)} ${orbit(500, 330, 82, c, "4 6")}
+      ${stage(150, 300, "01", "Result", c)}
+      ${stage(330, 300, "02", "Gauge", c)}
+      ${stage(500, 300, "03", "Gate", c)}
+      ${stage(670, 300, "04", "Reference", c)}
+      ${stage(850, 300, "05", "Restore", c)}
+      ${track(184, 296, 334, c, "measure")}
+      ${track(364, 466, 334, c, "decide")}
+      ${track(534, 636, 334, c, "set aside")}
+      ${track(704, 816, 334, c, "by ref")}
+      <text x="500" y="330" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${MUTED}">exact bytes</text>
     `,
   },
   {
@@ -186,18 +185,17 @@ const SLIDES = [
     significance: "Fewer model calls, less context growth and a concrete check.",
     code: ["workbench/manager.py", "tool_bridge.py"],
     diagram: (c) => `
-      ${box(60, 285, 140, 74, "Planner brief", c, { tag: "OUTPUTS + CHECK" })}
-      ${box(250, 285, 150, 74, "Tool model", c, { tag: "WRITES CODE" })}
-      ${box(450, 250, 180, 64, "Persistent worker", c, { tag: "NAMESPACE" })}
-      ${box(450, 335, 180, 64, "Check runner", c, { tag: "NO MODEL" })}
-      ${box(680, 250, 260, 64, "Digest + wb: references", c, { tag: "MODEL SEES" })}
-      ${box(680, 335, 260, 64, "Repair after two failures", c, { tag: "BOUNDED" })}
-      ${arrow(200, 322, 250, 322, c)}
-      ${arrow(400, 310, 450, 282, c)}
-      ${arrow(400, 334, 450, 367, c)}
-      ${arrow(630, 282, 680, 282, c, "passed")}
-      ${arrow(630, 367, 680, 367, c, "failed")}
-      ${loop(810, 399, 325, 399, c, "one Brain outline, tool model runs it")}
+      ${orbit(500, 330, 118, c)} ${orbit(500, 330, 82, c, "4 6")}
+      ${stage(150, 300, "01", "Brief", c)}
+      ${stage(330, 300, "02", "Code", c)}
+      ${stage(500, 300, "03", "Worker", c)}
+      ${stage(670, 300, "04", "Check", c)}
+      ${stage(850, 300, "05", "Digest", c)}
+      ${track(184, 296, 334, c, "outputs")}
+      ${track(364, 466, 334, c, "run")}
+      ${track(534, 636, 334, c, "verify")}
+      ${track(704, 816, 334, c, "evidence")}
+      <text x="500" y="330" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${MUTED}">one namespace</text>
     `,
   },
   {
@@ -209,19 +207,17 @@ const SLIDES = [
     significance: "Live work stays possible without giving web content access to the app.",
     code: ["tools/browser_tools.py", "api/browser_surface.py"],
     diagram: (c) => `
-      ${box(60, 285, 130, 74, "browser_open", c, { tag: "AGENT" })}
-      ${box(230, 250, 160, 64, "browser_observe", c, { tag: "MARKS" })}
-      ${box(230, 335, 160, 64, "browser_act", c, { tag: "INPUT" })}
-      ${box(440, 285, 150, 74, "Live Chromium page", c, { tag: "ISOLATED" })}
-      ${box(640, 250, 300, 64, "Capture / guarded proxy", c, { tag: "PANEL" })}
-      ${box(640, 335, 300, 64, "Pause IRIS / Resume IRIS", c, { tag: "USER CONTROL" })}
-      ${arrow(190, 310, 230, 282, c)}
-      ${arrow(190, 334, 230, 367, c)}
-      ${arrow(390, 282, 440, 310, c)}
-      ${arrow(390, 367, 440, 334, c)}
-      ${arrow(590, 310, 640, 282, c)}
-      ${arrow(590, 334, 640, 367, c)}
-      ${loop(790, 399, 305, 399, c, "the same page returns to the agent")}
+      ${orbit(500, 330, 118, c)} ${orbit(500, 330, 82, c, "4 6")}
+      ${stage(150, 300, "01", "Open", c)}
+      ${stage(330, 300, "02", "Observe", c)}
+      ${stage(500, 300, "03", "Act + read", c)}
+      ${stage(670, 300, "04", "Capture", c)}
+      ${stage(850, 300, "05", "Pause / resume", c)}
+      ${track(184, 296, 334, c, "page")}
+      ${track(364, 466, 334, c, "marks")}
+      ${track(534, 636, 334, c, "result")}
+      ${track(704, 816, 334, c, "panel")}
+      <text x="500" y="330" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${MUTED}">live site</text>
     `,
   },
   {
@@ -233,18 +229,17 @@ const SLIDES = [
     significance: "Long work stays visible and recoverable, and each result is recorded.",
     code: ["kernel/der/run.py", "node_executor.py"],
     diagram: (c) => `
-      ${box(60, 285, 130, 74, "Planner", c, { tag: "GOALS" })}
-      ${box(230, 285, 150, 74, "Director queue", c, { tag: "READY NODES" })}
-      ${box(430, 250, 150, 64, "Reviewer", c, { tag: "BEFORE WORK" })}
-      ${box(430, 335, 150, 64, "run_node", c, { tag: "TOOL LOOP" })}
-      ${box(630, 250, 310, 64, "Finalize: verify + record + fragment", c, { tag: "EVIDENCE" })}
-      ${box(630, 335, 310, 64, "Recovery or continuation", c, { tag: "NEXT STEP" })}
-      ${arrow(190, 322, 230, 322, c)}
-      ${arrow(380, 310, 430, 282, c)}
-      ${arrow(380, 334, 430, 367, c)}
-      ${arrow(580, 282, 630, 282, c)}
-      ${arrow(580, 367, 630, 367, c)}
-      ${loop(785, 399, 305, 399, c, "open work returns to the queue")}
+      ${orbit(500, 330, 118, c)} ${orbit(500, 330, 82, c, "4 6")}
+      ${stage(150, 300, "01", "Plan", c)}
+      ${stage(330, 300, "02", "Queue", c)}
+      ${stage(500, 300, "03", "Node", c)}
+      ${stage(670, 300, "04", "Finalize", c)}
+      ${stage(850, 300, "05", "Continue", c)}
+      ${track(184, 296, 334, c, "goals")}
+      ${track(364, 466, 334, c, "ready")}
+      ${track(534, 636, 334, c, "result")}
+      ${track(704, 816, 334, c, "loop")}
+      <text x="500" y="330" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${MUTED}">DER cycle</text>
     `,
   },
   {
@@ -256,18 +251,17 @@ const SLIDES = [
     significance: "A narrow class or shortlist reduces wrong turns, while the tool model still decides.",
     code: ["tool_decision.py", "decision_backend_d1.py"],
     diagram: (c) => `
-      ${box(60, 285, 130, 74, "Step frame", c, { tag: "CONTEXT" })}
-      ${box(230, 285, 150, 74, "d1 question", c, { tag: ":8082" })}
-      ${box(430, 250, 160, 64, "Class margin", c, { tag: "0.30 GATE" })}
-      ${box(430, 335, 160, 64, "Top-k shortlist", c, { tag: "FALLBACK" })}
-      ${box(640, 250, 300, 64, "Tool model picks exact tool + args", c, { tag: "FINAL PICK" })}
-      ${box(640, 335, 300, 64, "Four-key gate: switch, bar, threshold, config", c, { tag: "ENFORCEMENT" })}
-      ${arrow(190, 322, 230, 322, c)}
-      ${arrow(380, 310, 430, 282, c)}
-      ${arrow(380, 334, 430, 367, c)}
-      ${arrow(590, 282, 640, 282, c)}
-      ${arrow(590, 367, 640, 367, c)}
-      ${loop(790, 399, 305, 399, c, "shadow rows measure before it acts")}
+      ${orbit(500, 330, 118, c)} ${orbit(500, 330, 82, c, "4 6")}
+      ${stage(150, 300, "01", "Frame", c)}
+      ${stage(330, 300, "02", "d1", c)}
+      ${stage(500, 300, "03", "Narrow", c)}
+      ${stage(670, 300, "04", "Gate", c)}
+      ${stage(850, 300, "05", "Tool model", c)}
+      ${track(184, 296, 334, c, "state")}
+      ${track(364, 466, 334, c, "scores")}
+      ${track(534, 636, 334, c, "menu")}
+      ${track(704, 816, 334, c, "pick")}
+      <text x="500" y="330" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${MUTED}">shadow first</text>
     `,
   },
   {
@@ -279,18 +273,17 @@ const SLIDES = [
     significance: "Detail stays visible, speech stays short and a false success claim is stopped.",
     code: ["kernel/surface.py", "iris_gateway.py"],
     diagram: (c) => `
-      ${box(60, 285, 130, 74, "Step results", c, { tag: "EVIDENCE" })}
-      ${box(230, 285, 150, 74, "Synthesis", c, { tag: "REPLY" })}
-      ${box(430, 250, 160, 64, "Reply guard", c, { tag: "LABELS + CLAIMS" })}
-      ${box(430, 335, 160, 64, "turn.end", c, { tag: "ONE EXIT" })}
-      ${box(640, 250, 300, 64, "Chat: full text + artifacts", c, { tag: "DISPLAY" })}
-      ${box(640, 335, 300, 64, "TTS: short spoken line", c, { tag: "AUDIO" })}
-      ${arrow(190, 322, 230, 322, c)}
-      ${arrow(380, 310, 430, 282, c)}
-      ${arrow(380, 334, 430, 367, c)}
-      ${arrow(590, 282, 640, 282, c)}
-      ${arrow(590, 367, 640, 367, c)}
-      ${loop(790, 399, 125, 399, c, "persisted turn becomes memory for the next request")}
+      ${orbit(500, 330, 118, c)} ${orbit(500, 330, 82, c, "4 6")}
+      ${stage(150, 300, "01", "Results", c)}
+      ${stage(330, 300, "02", "Synthesis", c)}
+      ${stage(500, 300, "03", "Guard", c)}
+      ${stage(670, 300, "04", "Display", c)}
+      ${stage(850, 300, "05", "Speak", c)}
+      ${track(184, 296, 334, c, "evidence")}
+      ${track(364, 466, 334, c, "reply")}
+      ${track(534, 636, 334, c, "full text")}
+      ${track(704, 816, 334, c, "short line")}
+      <text x="500" y="330" text-anchor="middle" font-family="${MONO}" font-size="12" fill="${MUTED}">one exit</text>
     `,
   },
 ];
@@ -336,18 +329,8 @@ function render(slide, index) {
 
   ${slide.diagram(color)}
 
-  <g>
-    <rect x="60" y="410" width="430" height="135" rx="12" fill="${INK_2}" fill-opacity="0.78" stroke="${color}" stroke-opacity="0.3"/>
-    <rect x="60" y="410" width="4" height="135" rx="2" fill="${color}"/>
-    <text x="82" y="438" font-family="${MONO}" font-size="11" letter-spacing="1.8" fill="${color}">USE CASE</text>
-    ${textLines(useLines, 82, 468, 23, `font-family="${MONO}" font-size="18" fill="${PAPER}"`)}
-  </g>
-  <g>
-    <rect x="510" y="410" width="430" height="135" rx="12" fill="${INK_2}" fill-opacity="0.78" stroke="${color}" stroke-opacity="0.3"/>
-    <rect x="510" y="410" width="4" height="135" rx="2" fill="${color}"/>
-    <text x="532" y="438" font-family="${MONO}" font-size="11" letter-spacing="1.8" fill="${color}">WHY IT MATTERS</text>
-    ${textLines(whyLines, 532, 468, 23, `font-family="${MONO}" font-size="18" fill="${PAPER}"`)}
-  </g>
+  ${card(60, 410, 430, 135, "USE CASE", slide.useCase, color)}
+  ${card(510, 410, 430, 135, "WHY IT MATTERS", slide.significance, color)}
 
   <text x="60" y="581" font-family="${MONO}" font-size="10.5" letter-spacing="1.3" fill="${MUTED}">SOURCE</text>
   ${slide.code.map((code, i) => `<text x="${125 + i * 230}" y="581" font-family="${MONO}" font-size="11" fill="${ACCENT}" fill-opacity="0.72">${esc(code)}</text>`).join("\n  ")}
