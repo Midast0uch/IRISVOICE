@@ -20,7 +20,7 @@ const OUT = path.join(ROOT, "docs", "assets");
 const TARGET = path.join(OUT, "iris-core-features-slideshow.svg");
 const W = 1800;
 const H = 1140;
-const SLIDE_SECONDS = 6;
+const SLIDE_SECONDS = 10;
 const FADE_SECONDS = 0.8;
 
 const C = {
@@ -135,7 +135,7 @@ const slides = [
       ${chip(135, 750, "Ask a question", C.mint)}
       ${chip(390, 750, "Fix a failing test", C.amber)}
       ${chip(675, 750, "One turn, one result", C.cyan)}
-      ${card(105, 825, 1590, 210, "Why this matters", "A short question should not start a long process. A real task should not be answered from a guess. The first choice sets the speed, cost and evidence level.", C.cyan, "IN ONE SENTENCE")}
+      ${card(105, 825, 1590, 210, "Why this matters", "A short question gets a quick answer instead of a long process. A real task gets tools and checks instead of a guess. You save time on simple requests and get trustworthy work on hard ones.", C.cyan, "IN ONE SENTENCE")}
     `,
   },
   {
@@ -156,7 +156,7 @@ const slides = [
       ${chip(135, 750, "No cloud key", C.cyan)}
       ${chip(375, 750, "Hands stay on keyboard", C.cyan)}
       ${chip(645, 750, "Full answer on screen", C.mint)}
-      ${card(105, 825, 1590, 210, "Why this matters", "Voice is useful only when it is quick and private. Local listening keeps audio on your machine. A separate spoken line keeps code and long detail on screen.", C.cyan, "USE CASE")}
+      ${card(105, 825, 1590, 210, "Why this matters", "Voice is useful only when it is quick and private. Local listening keeps audio on your machine. A short spoken line gives you the result while the full answer stays on screen, so you do not lose code or long detail.", C.cyan, "USE CASE")}
     `,
   },
   {
@@ -177,7 +177,7 @@ const slides = [
       ${chip(135, 750, "What to do", C.amber)}
       ${chip(375, 750, "What to check", C.mint)}
       ${chip(615, 750, "What to use", C.cyan)}
-      ${card(105, 825, 1590, 210, "Why this matters", "A plan makes long work visible. You can see what IRIS is doing, and a failed step can be handled without throwing away the whole task.", C.amber, "USE CASE: change three files, run tests, report the failure")}
+      ${card(105, 825, 1590, 210, "Why this matters", "A plan makes long work visible. You can see what IRIS is doing, and a failed step can be handled without throwing away the whole task. This turns a big request into small steps you can follow.", C.amber, "USE CASE: change three files, run tests, report the failure")}
     `,
   },
   {
@@ -199,7 +199,7 @@ const slides = [
       ${chip(135, 750, "Read, write, run, browse", C.cyan)}
       ${chip(435, 750, "No silent failure", C.coral)}
       ${chip(705, 750, "Evidence for the reply", C.mint)}
-      ${card(105, 825, 1590, 210, "Why this matters", "A bounded job cannot run forever. Its result is checked and recorded, so the final answer can point to what actually happened.", C.amber, "IN ONE SENTENCE")}
+      ${card(105, 825, 1590, 210, "Why this matters", "A bounded job cannot run forever. Its result is checked and recorded, so the final answer can point to what actually happened. You get a result backed by evidence, not a confident claim.", C.amber, "IN ONE SENTENCE")}
     `,
   },
   {
@@ -220,7 +220,7 @@ const slides = [
       ${chip(135, 750, "Desk and filing cabinet", C.cyan)}
       ${chip(420, 750, "Exact bytes return", C.mint)}
       ${chip(690, 750, "Blind drops are alarms", C.coral)}
-      ${card(105, 825, 1590, 210, "Why this matters", "Without this, a long task stops at the window limit or loses evidence. The model keeps working while the original text stays recoverable.", C.cyan, "USE CASE: keep a large document available across later steps")}
+      ${card(105, 825, 1590, 210, "Why this matters", "Without this, a long task stops at the window limit or loses evidence. The model keeps working while the original text stays recoverable. You can work on large documents without starting over.", C.cyan, "USE CASE: keep a large document available across later steps")}
     `,
   },
   {
@@ -241,7 +241,7 @@ const slides = [
       ${chip(135, 750, "One worker per chat", C.cyan)}
       ${chip(405, 750, "Bounded memory and time", C.coral)}
       ${chip(705, 750, "One repair after failure", C.amber)}
-      ${card(105, 825, 1590, 210, "Why this matters", "This cuts repeated model calls and context growth. A concrete check also gives the step outside evidence instead of a confident guess.", C.amber, "USE CASE: read twenty files and return one checked total")}
+      ${card(105, 825, 1590, 210, "Why this matters", "This cuts repeated model calls and context growth. A concrete check also gives the step outside evidence instead of a confident guess. Data work finishes faster and you can trust the number it returns.", C.amber, "USE CASE: read twenty files and return one checked total")}
     `,
   },
   {
@@ -262,7 +262,7 @@ const slides = [
       ${chip(135, 750, "Ask before risky acts", C.coral)}
       ${chip(405, 750, "Pause IRIS / Resume IRIS", C.amber)}
       ${chip(705, 750, "Page cannot read app", C.cyan)}
-      ${card(105, 825, 1590, 210, "Why this matters", "Many tasks need the live site. You can watch, solve a challenge yourself and hand the page back. Web content stays in a sandbox.", C.amber, "USE CASE: compare products, fill a form, hand over a CAPTCHA")}
+      ${card(105, 825, 1590, 210, "Why this matters", "Many tasks need the live site. You can watch, solve a challenge yourself and hand the page back. Web content stays in a sandbox, so a page cannot read your app or its data.", C.amber, "USE CASE: compare products, fill a form, hand over a CAPTCHA")}
     `,
   },
   {
@@ -283,7 +283,7 @@ const slides = [
       ${chip(135, 750, "Earlier threads", C.cyan)}
       ${chip(375, 750, "Claims and evidence", C.mint)}
       ${chip(645, 750, "Forget and undo", C.coral)}
-      ${card(105, 825, 1590, 210, "Why this matters", "Continuity only helps when a wrong fact can be challenged. Corrections and forgetting change later recall, so a mistake does not keep returning.", C.mint, "USE CASE: ask about a decision from an earlier conversation")}
+      ${card(105, 825, 1590, 210, "Why this matters", "Continuity only helps when a wrong fact can be challenged. Corrections and forgetting change later recall, so a mistake does not keep returning. IRIS becomes more useful to you over time.", C.mint, "USE CASE: ask about a decision from an earlier conversation")}
     `,
   },
   {
@@ -304,7 +304,7 @@ const slides = [
       ${chip(135, 750, "Measured first", C.cyan)}
       ${chip(375, 750, "Owner switch", C.coral)}
       ${chip(615, 750, "Fallback stays", C.mint)}
-      ${card(105, 825, 1590, 210, "Why this matters", "A shorter menu reduces wrong turns. The helper only acts after it earns the right, and the tool model still makes the final pick.", C.cyan, "USE CASE: choose between reading a file and running a test")}
+      ${card(105, 825, 1590, 210, "Why this matters", "A shorter menu reduces wrong turns. The helper only acts after it earns the right, and the tool model still makes the final pick. You get fewer wasted actions and no loss of control.", C.cyan, "USE CASE: choose between reading a file and running a test")}
     `,
   },
   {
@@ -325,7 +325,7 @@ const slides = [
       ${chip(135, 750, "Failed steps stay visible", C.coral)}
       ${chip(420, 750, "No invented success", C.coral)}
       ${chip(690, 750, "No false memory delete", C.mint)}
-      ${card(105, 825, 1590, 210, "Why this matters", "A confident wrong answer is worse than a visible failure. The guard stops a success claim when no tool did the work.", C.coral, "IN ONE SENTENCE")}
+      ${card(105, 825, 1590, 210, "Why this matters", "A confident wrong answer is worse than a visible failure. The guard stops a success claim when no tool did the work. You can trust a done message because something outside the model proved it.", C.coral, "IN ONE SENTENCE")}
     `,
   },
   {
@@ -349,7 +349,7 @@ const slides = [
       ${chip(135, 750, "Code stays on screen", C.cyan)}
       ${chip(390, 750, "Speech stays short", C.mint)}
       ${chip(645, 750, "Saved to the right thread", C.cyan)}
-      ${card(105, 825, 1590, 210, "Why this matters", "Detail stays readable, speech stays short, and the saved turn becomes memory for the next request.", C.amber, "USE CASE: hear the result while the explanation stays on screen")}
+      ${card(105, 825, 1590, 210, "Why this matters", "Detail stays readable, speech stays short, and the saved turn becomes memory for the next request. You hear the result and keep the full explanation for later.", C.amber, "USE CASE: hear the result while the explanation stays on screen")}
     `,
   },
   {
@@ -371,7 +371,7 @@ const slides = [
       ${chip(135, 750, "Evidence, not guesses", C.mint)}
       ${chip(405, 750, "Visible failures", C.coral)}
       ${chip(675, 750, "Correctable memory", C.cyan)}
-      ${card(105, 825, 1590, 210, "Why this matters", "IRIS improves through outside evidence: your corrections, test results and repeated work. Its own guesses never count as proof.", C.mint, "THE WHOLE POINT")}
+      ${card(105, 825, 1590, 210, "Why this matters", "IRIS improves through outside evidence: your corrections, test results and repeated work. Its own guesses never count as proof. The system stays honest about what it knows.", C.mint, "THE WHOLE POINT")}
     `,
   },
 ];

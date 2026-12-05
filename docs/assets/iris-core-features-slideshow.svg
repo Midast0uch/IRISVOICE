@@ -110,12 +110,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#7fe7df"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#7fe7df">IN ONE SENTENCE</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">A short question should not start a long process. A real task should not be answered from a guess. The</tspan><tspan x="135" dy="34">first choice sets the speed, cost and evidence level.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">A short question gets a quick answer instead of a long process. A real task gets tools and checks instead</tspan><tspan x="135" dy="34">of a guess. You save time on simple requests and get trustworthy work on hard ones.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.0722;0.0833;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.0767;0.0833;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-1">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -188,12 +188,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#7fe7df"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#7fe7df">USE CASE</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">Voice is useful only when it is quick and private. Local listening keeps audio on your machine. A separate</tspan><tspan x="135" dy="34">spoken line keeps code and long detail on screen.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">Voice is useful only when it is quick and private. Local listening keeps audio on your machine. A short</tspan><tspan x="135" dy="34">spoken line gives you the result while the full answer stays on screen, so you do not lose code or long</tspan><tspan x="135" dy="34">detail.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.0833;0.0944;0.1556;0.1667;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.0833;0.0900;0.1600;0.1667;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-2">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -266,12 +266,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#ffbe68"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#ffbe68">USE CASE: change three files, run tests, report the failure</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">A plan makes long work visible. You can see what IRIS is doing, and a failed step can be handled without</tspan><tspan x="135" dy="34">throwing away the whole task.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">A plan makes long work visible. You can see what IRIS is doing, and a failed step can be handled without</tspan><tspan x="135" dy="34">throwing away the whole task. This turns a big request into small steps you can follow.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1667;0.1778;0.2389;0.2500;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1667;0.1733;0.2433;0.2500;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-3">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -348,12 +348,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#ffbe68"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#ffbe68">IN ONE SENTENCE</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">A bounded job cannot run forever. Its result is checked and recorded, so the final answer can point to</tspan><tspan x="135" dy="34">what actually happened.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">A bounded job cannot run forever. Its result is checked and recorded, so the final answer can point to</tspan><tspan x="135" dy="34">what actually happened. You get a result backed by evidence, not a confident claim.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2500;0.2611;0.3222;0.3333;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2500;0.2567;0.3267;0.3333;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-4">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -426,12 +426,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#7fe7df"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#7fe7df">USE CASE: keep a large document available across later steps</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">Without this, a long task stops at the window limit or loses evidence. The model keeps working while the</tspan><tspan x="135" dy="34">original text stays recoverable.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">Without this, a long task stops at the window limit or loses evidence. The model keeps working while the</tspan><tspan x="135" dy="34">original text stays recoverable. You can work on large documents without starting over.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3333;0.3444;0.4056;0.4167;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3333;0.3400;0.4100;0.4167;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-5">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -504,12 +504,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#ffbe68"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#ffbe68">USE CASE: read twenty files and return one checked total</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">This cuts repeated model calls and context growth. A concrete check also gives the step outside evidence</tspan><tspan x="135" dy="34">instead of a confident guess.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">This cuts repeated model calls and context growth. A concrete check also gives the step outside evidence</tspan><tspan x="135" dy="34">instead of a confident guess. Data work finishes faster and you can trust the number it returns.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.4167;0.4278;0.4889;0.5000;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.4167;0.4233;0.4933;0.5000;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-6">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -582,12 +582,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#ffbe68"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#ffbe68">USE CASE: compare products, fill a form, hand over a CAPTCHA</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">Many tasks need the live site. You can watch, solve a challenge yourself and hand the page back. Web</tspan><tspan x="135" dy="34">content stays in a sandbox.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">Many tasks need the live site. You can watch, solve a challenge yourself and hand the page back. Web</tspan><tspan x="135" dy="34">content stays in a sandbox, so a page cannot read your app or its data.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.5000;0.5111;0.5722;0.5833;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.5000;0.5067;0.5767;0.5833;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-7">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -660,12 +660,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#9be8b4"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#9be8b4">USE CASE: ask about a decision from an earlier conversation</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">Continuity only helps when a wrong fact can be challenged. Corrections and forgetting change later recall,</tspan><tspan x="135" dy="34">so a mistake does not keep returning.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">Continuity only helps when a wrong fact can be challenged. Corrections and forgetting change later recall,</tspan><tspan x="135" dy="34">so a mistake does not keep returning. IRIS becomes more useful to you over time.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#9be8b4" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.5833;0.5944;0.6556;0.6667;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#9be8b4" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.5833;0.5900;0.6600;0.6667;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-8">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -738,12 +738,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#7fe7df"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#7fe7df">USE CASE: choose between reading a file and running a test</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">A shorter menu reduces wrong turns. The helper only acts after it earns the right, and the tool model</tspan><tspan x="135" dy="34">still makes the final pick.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">A shorter menu reduces wrong turns. The helper only acts after it earns the right, and the tool model</tspan><tspan x="135" dy="34">still makes the final pick. You get fewer wasted actions and no loss of control.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.6667;0.6778;0.7389;0.7500;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.6667;0.6733;0.7433;0.7500;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-9">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -816,12 +816,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#ff8f7a"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#ff8f7a">IN ONE SENTENCE</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">A confident wrong answer is worse than a visible failure. The guard stops a success claim when no tool did</tspan><tspan x="135" dy="34">the work.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">A confident wrong answer is worse than a visible failure. The guard stops a success claim when no tool did</tspan><tspan x="135" dy="34">the work. You can trust a done message because something outside the model proved it.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ff8f7a" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.7500;0.7611;0.8222;0.8333;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ff8f7a" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.7500;0.7567;0.8267;0.8333;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-10">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -908,12 +908,12 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#ffbe68"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#ffbe68">USE CASE: hear the result while the explanation stays on screen</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">Detail stays readable, speech stays short, and the saved turn becomes memory for the next request.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">Detail stays readable, speech stays short, and the saved turn becomes memory for the next request. You</tspan><tspan x="135" dy="34">hear the result and keep the full explanation for later.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.8333;0.8444;0.9056;0.9167;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.8333;0.8400;0.9100;0.9167;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 <g class="slide slide-11">
     <text x="105" y="93" font-family="Cascadia Mono, Consolas, monospace" font-size="18" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / HOW IT WORKS</text>
@@ -990,11 +990,11 @@
     <rect x="105" y="825" width="7" height="210" rx="3.5" fill="#9be8b4"/>
     <text x="135" y="867" font-family="Cascadia Mono, Consolas, monospace" font-size="16" letter-spacing="1.6" fill="#9be8b4">THE WHOLE POINT</text>
     <text x="135" y="912" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="31" fill="#eef8f5">Why this matters</text>
-    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">IRIS improves through outside evidence: your corrections, test results and repeated work. Its own guesses</tspan><tspan x="135" dy="34">never count as proof.</tspan></text>
+    <text x="135" y="957" font-family="Cascadia Mono, Consolas, monospace" font-size="21" fill="#8fb2b4"><tspan x="135" dy="0">IRIS improves through outside evidence: your corrections, test results and repeated work. Its own guesses</tspan><tspan x="135" dy="34">never count as proof. The system stays honest about what it knows.</tspan></text>
   </g>
     
     <text x="105" y="1083" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#8fb2b4" fill-opacity="0.75">Plain-language explainer. Open the SVG directly to watch all slides. Full detail is in README.md.</text>
-  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#9be8b4" fill-opacity="0.8">AUTOPLAY / 6s PER SLIDE</text>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.9167;0.9278;0.9889;1.0000;1" dur="72s" repeatCount="indefinite" calcMode="linear"/>
+  <text x="1695" y="1083" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="16" fill="#9be8b4" fill-opacity="0.8">AUTOPLAY / 10s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.9167;0.9233;0.9933;1.0000;1" dur="120s" repeatCount="indefinite" calcMode="linear"/>
   </g>
 </svg>
