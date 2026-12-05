@@ -88,6 +88,9 @@ def repair_node(monkeypatch):
 
     roles, prompts, scripts = [], [], []
     k = AgentKernel.__new__(AgentKernel)
+    # The real kernel initialises this in __init__; run_node reads it for the
+    # live context band. A bare __new__ stub must carry it too.
+    k._context_window_overrides = {}
     k.conversation_id = "conv-wb-repair"
     k._tool_bridge = None
     k._der_turn_id = "turn-1"
@@ -111,7 +114,9 @@ def repair_node(monkeypatch):
             return "Gave up.\nSTATUS: failed: check", "", []
 
         def resolve(self, role):
-            return SimpleNamespace(id=f"{role}-model")   # two models: a helper would exist
+            # kernel/models.py reads `.model` for the context gauge; the real
+            # resolved instance carries it.
+            return SimpleNamespace(id=f"{role}-model", model=f"{role}-model")
 
     class _Box:
         def dispatch(self, decision, **kw):

@@ -146,6 +146,7 @@ class _RecordingTransport:
         reasoning_callback=None,
         timeout_s=None,
         num_ctx=None,
+        budget_check=None,
     ):
         self.calls.append(
             {"model": model, "messages": messages, "num_ctx": num_ctx}

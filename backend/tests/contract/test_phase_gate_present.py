@@ -28,12 +28,20 @@ def _fresh():
     _roles_mod._ROLES = None
 
 
-def _router_with_bound_provider() -> InferenceRouter:
+def _router_with_bound_provider(monkeypatch) -> InferenceRouter:
     _fresh()
     cfg = InferenceConfig()
     entry = ProviderEntry(
         id="ct-i3-probe", label="Probe", kind="API", model="probe-model",
         endpoint="https://example.invalid/v1", cred_ref="ct-i3-probe",
+    )
+    # REQ-1: an API provider with no credential fails CLOSED before the
+    # transport is built. The credential comes from the OS keyring, so stub
+    # it rather than relying on real stored secrets.
+    # router.py imports get_secret at module load, so patch the binding the
+    # router actually calls, not the keyring module.
+    monkeypatch.setattr(
+        "backend.agent.inference.router.get_secret", lambda pid: "test-key"
     )
     cfg.providers = {entry.id: entry}
     cfg.config_version = 2
@@ -42,8 +50,8 @@ def _router_with_bound_provider() -> InferenceRouter:
 
 
 class TestPhaseGatePresent:
-    def test_generate_calls_the_phase_scheduler_gate(self):
-        router = _router_with_bound_provider()
+    def test_generate_calls_the_phase_scheduler_gate(self, monkeypatch):
+        router = _router_with_bound_provider(monkeypatch)
         with patch("backend.agent.inference.router.acquire") as acquire_mock, \
              patch.object(ApiHttpxTransport, "generate", return_value=("ok", "", [])):
             router.generate("reasoning", [{"role": "user", "content": "hi"}])
@@ -53,10 +61,10 @@ class TestPhaseGatePresent:
             "that passed live testing (CT-I3 / design.md CONTRACT LOCK)."
         )
 
-    def test_gate_receives_an_oscillator_and_quota_identity(self):
-        """Not just "called" — called with the identity the scheduler needs to
+    def test_gate_receives_an_oscillator_and_quota_identity(self, monkeypatch):
+        """Not just "called" - called with the identity the scheduler needs to
         tell this request apart from every other oscillator in the system."""
-        router = _router_with_bound_provider()
+        router = _router_with_bound_provider(monkeypatch)
         with patch("backend.agent.inference.router.acquire") as acquire_mock, \
              patch.object(ApiHttpxTransport, "generate", return_value=("ok", "", [])):
             router.generate("reasoning", [{"role": "user", "content": "hi"}])

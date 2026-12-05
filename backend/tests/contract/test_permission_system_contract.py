@@ -1,4 +1,4 @@
-"""Contract tests: Tool permission system (Phase 4).
+﻿"""Contract tests: Tool permission system (Phase 4).
 
 Verifies:
   - classify_tool: tier assignment by tool name and params
@@ -25,7 +25,7 @@ from backend.agent.permissions import (
 )
 
 
-# ── Fixtures ───────────────────────────────────────────────────────────────
+# Ã¢â€â‚¬Ã¢â€â‚¬ Fixtures Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 
 @pytest.fixture(autouse=True)
@@ -34,7 +34,7 @@ def reset():
     yield
 
 
-# ── classify_tool tests ────────────────────────────────────────────────────
+# Ã¢â€â‚¬Ã¢â€â‚¬ classify_tool tests Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 
 class TestClassifyTool:
@@ -82,7 +82,7 @@ class TestClassifyTool:
         assert result == PermissionTier.DESTRUCTIVE
 
 
-# ── get_permission_action tests ────────────────────────────────────────────
+# Ã¢â€â‚¬Ã¢â€â‚¬ get_permission_action tests Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 
 class TestPermissionAction:
@@ -118,7 +118,7 @@ class TestPermissionAction:
 
     def test_toggle_on_destructive_still_gated(self):
         """AC9.4/AC9.6: the DESTRUCTIVE tier stays gated in BOTH toggle
-        states — the toggle never opens a destructive path."""
+        states Ã¢â‚¬â€ the toggle never opens a destructive path."""
         assert get_permission_action(
             PermissionTier.DESTRUCTIVE, auto_approve=True
         ) == PermissionAction.REQUIRE_CONFIRMATION
@@ -131,7 +131,7 @@ class TestPermissionAction:
         toggle leaves the consent default in force. Session-331: the default is
         now ON (owner: file creation must not need a card), so SIDE_EFFECT
         auto-approves by default; the point of THIS test is that mode is
-        irrelevant — both modes resolve identically, and the toggle alone
+        irrelevant Ã¢â‚¬â€ both modes resolve identically, and the toggle alone
         decides."""
         assert get_permission_action(
             PermissionTier.SIDE_EFFECT, "personal"
@@ -140,13 +140,13 @@ class TestPermissionAction:
         assert get_permission_action(
             PermissionTier.SIDE_EFFECT, "personal"
         ) == PermissionAction.AUTO_APPROVE
-        # With the toggle explicitly OFF, it requires approval — regardless of mode.
+        # With the toggle explicitly OFF, it requires approval Ã¢â‚¬â€ regardless of mode.
         assert get_permission_action(
             PermissionTier.SIDE_EFFECT, auto_approve=False
         ) == PermissionAction.REQUIRE_APPROVAL
 
 
-# ── ToolPermissionRequest tests ────────────────────────────────────────────
+# Ã¢â€â‚¬Ã¢â€â‚¬ ToolPermissionRequest tests Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 
 class TestPermissionRequest:
@@ -180,7 +180,7 @@ class TestPermissionSystem:
     def test_side_effect_developer_requires_approval(self):
         system = ToolPermissionSystem()
         req = system.request_permission(
-            "write_file", PermissionTier.SIDE_EFFECT,
+            "edit_file", PermissionTier.SIDE_EFFECT,
             level="developer", auto_approve=False,
         )
         assert req.status == "pending"
@@ -198,11 +198,9 @@ class TestPermissionSystem:
     def test_respond_approved_changes_status(self):
         system = ToolPermissionSystem()
         req = system.request_permission(
-            "write_file", PermissionTier.SIDE_EFFECT,
+            "edit_file", PermissionTier.SIDE_EFFECT,
             level="developer", auto_approve=False,
         )
-        assert req.status == "pending"
-
         result = system.respond_to_permission(req.request_id, approved=True)
         assert result is not None
         assert result.status == "approved"

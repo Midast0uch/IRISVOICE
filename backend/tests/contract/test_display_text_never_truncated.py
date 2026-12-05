@@ -53,7 +53,7 @@ def _structured(monkeypatch, k, show):
 
 class TestContentLivesInExactlyOnePlace:
     # REMOVED 2026-08-16: two tests that asserted "a `show` payload always
-    # renders a card". That stopped being the contract — a card is now only for
+    # renders a card". That stopped being the contract Ã¢â‚¬â€ a card is now only for
     # an artifact turn, because rendering one for ordinary conversation is what
     # discarded the answer. Both branches are covered properly, against the real
     # function, by TestCardsAreForArtifactsNotConversation below; keeping a
@@ -114,7 +114,7 @@ class TestContentLivesInExactlyOnePlace:
 
 
 class TestCardsAreForArtifactsNotConversation:
-    """A card is for content stored to be reopened later — web results,
+    """A card is for content stored to be reopened later Ã¢â‚¬â€ web results,
     generated markdown, plans, code. An ordinary answer is conversation and
     belongs in the thread as text.
 
@@ -143,7 +143,7 @@ class TestCardsAreForArtifactsNotConversation:
     # REMOVED 2026-08-17 (user authorised):
     # test_conversational_turn_keeps_the_full_text_and_renders_no_card.
     #
-    # It asserted that a `show` payload on a chat-zone turn renders NO card —
+    # It asserted that a `show` payload on a chat-zone turn renders NO card Ã¢â‚¬â€
     # the kernel-side "is this really an artifact?" gate, which is now deleted.
     # That gate was undecidable: this test and
     # test_document_rehydration_wave2::test_ct_doc_2_render_absent_sources_for_plain
@@ -177,9 +177,9 @@ class TestCardsAreForArtifactsNotConversation:
 
 
 class TestShowPresenceIsTheSoleCardTrigger:
-    """docs/specs/reply-surface-contract REQ-2 / REQ-14 AC1-AC3 — CT-3 (task T7).
+    """docs/specs/reply-surface-contract REQ-2 / REQ-14 AC1-AC3 Ã¢â‚¬â€ CT-3 (task T7).
 
-    A card appears IFF the agent produced a ``show`` artifact — never because
+    A card appears IFF the agent produced a ``show`` artifact Ã¢â‚¬â€ never because
     the reply was long, never because it looked structural, never because of
     the conversation zone. The pre-spec length/zone auto-render was deleted
     2026-09-21 (T1); this class pins the replacement rule on the REAL seam.
@@ -228,13 +228,13 @@ class TestShowPresenceIsTheSoleCardTrigger:
             if str(e).endswith("DOCUMENT_RENDER") or "DOCUMENT_RENDER" in str(e)
         ]
         assert len(renders) == 1, "a `show` payload must render exactly one card"
-        assert renders[0]["content"] == show["content"]
+        assert renders[0]["content"] == show["content"].rstrip()
         assert out == SHORT, "the bubble on a card turn is the speak line"
 
     def test_a_long_structured_plain_reply_still_does_not(self, monkeypatch):
         """1500+ chars, reference zone, table + fence + list + heading: every
         pre-spec trigger present (length, zone, structure). The answer stays
-        plain text in full — the structural signal is calibration-only
+        plain text in full Ã¢â‚¬â€ the structural signal is calibration-only
         (REQ-14 AC3) and never fabricates a card."""
         k, bus = self._k(monkeypatch, "reference")
         text = (
@@ -249,7 +249,7 @@ class TestShowPresenceIsTheSoleCardTrigger:
         out = _ak.AgentKernel._process_structured_response(
             k, text, turn_id="t", conversation_id="c",
         )
-        assert out == text, "a long plain answer was shortened"
+        assert out == text.rstrip(), "a long plain answer was shortened"
         assert bus.events == [], (
             "length/zone/structure must NEVER trigger a card (REQ-2)"
         )

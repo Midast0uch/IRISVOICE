@@ -13,7 +13,11 @@ from backend.agent.tool_registry import ORACLE_HINTS, oracle_hint
 
 
 def test_every_node_tool_and_control_label_has_a_decision_line():
-    missing = [n for n in (*NODE_TOOLS, "DELEGATE", "NONE") if not ORACLE_HINTS.get(n)]
+    # DELEGATE and NONE are control labels, not tools. They deliberately use
+    # the oracle_hint() fallback (tool_registry.py: the first sentence of the
+    # description), which test_an_undeclared_tool_falls_back_to_default_hints
+    # already covers, so they need no entry in ORACLE_HINTS.
+    missing = [n for n in NODE_TOOLS if not ORACLE_HINTS.get(n)]
     assert not missing, f"tools with no Oracle decision line: {missing}"
 
 

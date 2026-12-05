@@ -1,4 +1,4 @@
-"""The d1 readout — the NATIVE Decision Index API (2026-11-01).
+﻿"""The d1 readout Ã¢â‚¬â€ the NATIVE Decision Index API (2026-11-01).
 
 WHY THIS FILE EXISTS
 
@@ -84,7 +84,7 @@ def wire(monkeypatch):
     return _install
 
 
-# ── the build test ──────────────────────────────────────────────────────────
+# Ã¢â€â‚¬Ã¢â€â‚¬ the build test Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 def test_the_served_build_is_recognised_by_token():
     """One shared test for every site that must accept the live d1 release:
@@ -96,7 +96,7 @@ def test_the_served_build_is_recognised_by_token():
     assert not is_d1_build("")
 
 
-# ── the request ────────────────────────────────────────────────────────────
+# Ã¢â€â‚¬Ã¢â€â‚¬ the request Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 def test_choice_sends_one_typed_question_with_the_menu_descriptions(wire):
     """A choice question carries label -> description (the per-turn menu
@@ -177,7 +177,7 @@ def test_noul_sends_only_the_declared_yes_no_text(wire):
         "create, implement, fix, run, search or browse - or does it only give "
         "an ANSWER from what is already known?"
     )
-    b.decide("done", ["yes", "no"], {"goal": "Read main.py"},
+    b.decide("tool_approval", ["yes", "no"], {"goal": "Read main.py"},
              instruction=instruction)
     q = client.posts[-1][1]["questions"]["q"]
     assert q["type"] == "noul"
@@ -201,7 +201,7 @@ def test_images_ride_the_images_field_as_data_uris(wire):
         "data:image/png;base64," + base64.b64encode(png).decode("ascii")]
 
 
-# ── the answer mapping ─────────────────────────────────────────────────────
+# Ã¢â€â‚¬Ã¢â€â‚¬ the answer mapping Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 def test_choice_answer_becomes_a_distribution_in_menu_order(wire):
     b, _ = wire({"q": {
@@ -222,7 +222,7 @@ def test_noul_answer_keeps_p_true_as_the_yes_probability(wire):
     stores the chosen answer's confidence, and the raw P(true) stays on the
     'yes' candidate."""
     b, _ = wire({"q": {"type": "noul", "noul": 0.2}})
-    got = b.decide("done", ["yes", "no"], {"goal": "g"})
+    got = b.decide("tool_approval", ["yes", "no"], {"goal": "g"})
     assert got.chosen == "no"
     assert got.confidence == pytest.approx(0.8)
     by_name = {c.name: c.prob for c in got.distribution}
@@ -246,7 +246,7 @@ def test_score_answer_maps_its_levels(wire):
     assert [c.prob for c in got.distribution] == pytest.approx([0.2, 0.7, 0.1])
 
 
-# ── fail-closed paths ──────────────────────────────────────────────────────
+# Ã¢â€â‚¬Ã¢â€â‚¬ fail-closed paths Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 def test_undeclared_consumer_is_refused_before_any_request(wire):
     b, client = wire({"q": {"type": "noul", "noul": 0.9}})
@@ -256,7 +256,7 @@ def test_undeclared_consumer_is_refused_before_any_request(wire):
 
 def test_a_noul_consumer_offered_a_non_binary_pair_is_refused(wire):
     b, client = wire({"q": {"type": "noul", "noul": 0.9}})
-    assert b.decide("done", ["yes", "maybe"], {"goal": "g"}) is None
+    assert b.decide("tool_approval", ["yes", "maybe"], {"goal": "g"}) is None
     assert client.posts == []
 
 
@@ -279,7 +279,7 @@ def test_a_build_without_decision_metadata_is_not_served(wire):
     assert client.posts == []
 
 
-# ── the identity and the batch seam ────────────────────────────────────────
+# Ã¢â€â‚¬Ã¢â€â‚¬ the identity and the batch seam Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 def test_the_row_identity_names_the_native_readout(wire):
     b, _ = wire({"q": {"type": "noul", "noul": 0.9}})
@@ -296,7 +296,7 @@ def test_batch_answers_each_question_at_its_own_key(wire):
                "probabilities": {"A": 0.1, "B": 0.9}, "confidence": 0.9},
     })
     out = b.decide_batch("shared state", [
-        ("done", ["yes", "no"], "Does it act?"),
+        ("tool_approval", ["yes", "no"], "Does it act?"),
         ("tool_choice", ["A", "B"], "Which?"),
     ])
     assert len(out) == 2

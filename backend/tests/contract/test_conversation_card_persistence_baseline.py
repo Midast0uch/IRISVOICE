@@ -41,9 +41,11 @@ from backend.agent.conversation_context_store import (
 )
 
 # The handoff pin said a stored message is "{role, content, turn_id}". Reading
-# the dataclass shows a fourth field, `timestamp`, that the pin omitted — pin
-# the ACTUAL field set, not the summarized one.
-ACTUAL_MESSAGE_FIELDS = {"role", "content", "timestamp", "turn_id"}
+# the dataclass shows a fourth field, `timestamp`, that the pin omitted - pin
+# the ACTUAL field set, not the summarized one. A fifth field, `sources`, was
+# added on 2026-10-08 (conversation_context_store.py:60 - the URLs a message's
+# references came from, so a bare owner/name token is not read as a local path).
+ACTUAL_MESSAGE_FIELDS = {"role", "content", "timestamp", "turn_id", "sources"}
 
 FORBIDDEN_CARD_NAMES = {"card_id", "card_relation", "cards", "task_id", "card_state"}
 
@@ -93,7 +95,8 @@ class TestNoCardStatePersisted:
         argument of any kind."""
         sig = inspect.signature(ConversationContext.add_message)
         param_names = set(sig.parameters.keys()) - {"self"}
-        assert param_names == {"role", "content", "turn_id"}
+        # `sources` was added on 2026-10-08 to carry a message's reference URLs.
+        assert param_names == {"role", "content", "turn_id", "sources"}
         for forbidden in FORBIDDEN_CARD_NAMES:
             assert forbidden not in param_names, (
                 f"add_message unexpectedly accepts a '{forbidden}' parameter "

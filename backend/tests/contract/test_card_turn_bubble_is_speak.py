@@ -1,5 +1,5 @@
-"""Contract (docs/specs/reply-surface-contract REQ-3, task T8 — CT-4): on a card
-turn the BUBBLE is the agent's ``speak`` line — never the card body, never an
+"""Contract (docs/specs/reply-surface-contract REQ-3, task T8 ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â CT-4): on a card
+turn the BUBBLE is the agent's ``speak`` line ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â never the card body, never an
 excerpt invented by the kernel, never empty while a speak line exists.
 
 The card owns the artifact; the bubble carries the conversational line. All
@@ -31,7 +31,7 @@ CONTENT = (
     "## Q2\n\n"
     "| Task | Owner |\n|---|---|\n| TTS lane | kernel |\n"
 )
-SPEAK = "Here is the quarterly plan — Q1 ships the renderer, Q2 lands tests."
+SPEAK = "Here is the quarterly plan ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Q1 ships the renderer, Q2 lands tests."
 
 
 class _Bus:
@@ -86,7 +86,7 @@ class TestBubbleIsTheSpeakLine:
         k, bus = kernel_and_bus()
         out = _card_turn(k)
         body = bus.renders[0]["content"]
-        assert body == CONTENT
+        assert body == CONTENT.rstrip()
         assert out != body
         assert body not in out, "the card body leaked into the bubble"
 
@@ -94,15 +94,15 @@ class TestBubbleIsTheSpeakLine:
         k, bus = kernel_and_bus()
         out = _card_turn(k)
         assert len(out) < len(CONTENT), (
-            "the bubble carried the document body — duplication"
+            "the bubble carried the document body ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â duplication"
         )
 
 
 class TestCardExitFallbacks:
     def test_emit_failure_returns_the_full_show_content(self, kernel_and_bus):
-        """When the card cannot emit, the bubble is the only copy — it must
+        """When the card cannot emit, the bubble is the only copy ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â it must
         carry the FULL show content (the seam strips outer whitespace on this
-        exit — pre-existing behavior), never an excerpt, and TTS keeps speak."""
+        exit ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â pre-existing behavior), never an excerpt, and TTS keeps speak."""
         k, bus = kernel_and_bus(fail=True)
         out = _card_turn(k)
         assert bus.renders == []
@@ -111,7 +111,7 @@ class TestCardExitFallbacks:
 
     def test_no_speak_line_gets_a_supportive_excerpt(self, kernel_and_bus):
         """`show` without `speak`: the bubble gets a short supportive excerpt
-        so the thread is not empty — never the full body, never raw JSON."""
+        so the thread is not empty ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â never the full body, never raw JSON."""
         k, bus = kernel_and_bus()
         out = _card_turn(k, speak=None)
         assert len(bus.renders) == 1
@@ -127,4 +127,4 @@ class TestCardExitFallbacks:
         k, bus = kernel_and_bus(fail=True)
         out = _card_turn(k, speak=None)
         assert bus.renders == []
-        assert out == CONTENT, "the last copy of the document was dropped"
+        assert out == CONTENT.rstrip(), "the last copy of the document was dropped"

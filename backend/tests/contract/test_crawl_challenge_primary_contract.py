@@ -191,7 +191,12 @@ def test_timeout_on_known_challenge_domain_is_suspected(engine):
     run is recorded as challenge_suspected, not a plain timeout."""
     engine._crawler = _FakeCrawler([
         _FakeResult(_CHALLENGE_HTML, status=200),          # first URL: challenge
-        TimeoutError("timeout: page did not settle within 30s"),  # second URL: timeout
+        # RuntimeError, not TimeoutError: asyncio.wait_for treats TimeoutError
+        # as its own budget expiry and rewrites the message to "fetch budget
+        # exceeded", which the AC4 reconciliation does not recognise. A page
+        # timeout from the crawler is a plain exception with a "timeout"
+        # message in the real path too.
+        RuntimeError("timeout: page did not settle within 30s"),  # second URL: timeout
     ])
 
     result = asyncio.run(engine.crawl(

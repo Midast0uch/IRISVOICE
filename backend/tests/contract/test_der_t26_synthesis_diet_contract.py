@@ -181,6 +181,11 @@ def _stub_kernel(router, *, openai_compat=False, lmstudio=None):
     kernel._get_lmstudio_client = lambda: lmstudio or MagicMock()
     kernel._ollama_endpoint = "http://127.0.0.1:11434"
     kernel._strip_thinking = agent_kernel.AgentKernel._strip_thinking
+    # The synthesis path asks the kernel for its token budget before calling
+    # the router. Bind the real method so the stub matches the live kernel.
+    kernel.response_max_tokens = agent_kernel.AgentKernel.response_max_tokens.__get__(
+        kernel, agent_kernel.AgentKernel
+    )
     kernel._synthesize_response = (
         agent_kernel.AgentKernel._synthesize_response.__get__(
             kernel, agent_kernel.AgentKernel

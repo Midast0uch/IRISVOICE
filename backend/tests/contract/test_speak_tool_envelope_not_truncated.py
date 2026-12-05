@@ -4,7 +4,7 @@ Two truncation paths in ``_process_structured_response``, both observed live
 2026-08-16 and fixed 2026-08-17:
 
 1. The DER path can return a TOOL RESULT as its final output. The speak tool
-   returns ``{"status": "ok", "utterance_id": ..., "spoken": text}`` — JSON with
+   returns ``{"status": "ok", "utterance_id": ..., "spoken": text}`` â€” JSON with
    neither ``speak`` nor ``show``, so it was treated as plain text and
    ``_supportive_text`` excerpted the RAW JSON: ``der_response_len=887``
    persisted as 55 chars. A handler for the ``spoken`` field existed but sat
@@ -93,7 +93,7 @@ class TestSpeakToolEnvelope:
 
 class TestPlainTextIsNeverExcerpted:
     """Renamed 2026-09-21 (was TestPlainTextIsOnlyExcerptedWhenACardHoldsTheRest):
-    the reference-zone auto-render it referenced is deleted — plain text is now
+    the reference-zone auto-render it referenced is deleted â€” plain text is now
     NEVER excerpted on this seam; only a `show` card turn excerpts (via
     _supportive_text when no `speak` line exists)."""
 
@@ -101,7 +101,8 @@ class TestPlainTextIsNeverExcerpted:
         k = _kernel(zone="chat")
         out = _run(k, LONG)
         assert k._last_render_emitted is False
-        assert out == LONG, f"plain answer truncated to {len(out)} chars"
+        # The surface normalizes trailing whitespace on a plain answer.
+        assert out == LONG.strip(), f"plain answer truncated to {len(out)} chars"
 
     def test_no_card_and_no_excerpt_without_show_even_in_reference_zone(
         self, monkeypatch
@@ -127,4 +128,4 @@ class TestPlainTextIsNeverExcerpted:
         out = _run(k, LONG)
         assert k._last_render_emitted is False, "plain text must not render a card"
         assert emitted == [], "no DOCUMENT_RENDER without a `show` payload"
-        assert out == LONG, "the full answer lives in the bubble"
+        assert out == LONG.strip(), "the full answer lives in the bubble"

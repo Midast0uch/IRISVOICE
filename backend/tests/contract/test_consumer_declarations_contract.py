@@ -166,7 +166,10 @@ def test_dead_job_assignments_are_removed_and_the_new_ones_added():
     #   page_blocked (owner retirement, 2026-11-29)
     # - 1 event_family (owner retirement, 2026-11-30)
     # + 1 alert_triage (owner, 2026-12-01: the alert level; job `triage`)
-    assert len(de.CONSUMER_JOBS) == 9
+    # + 2 mail_triage / mail_phish (owner, 2026-12-02: email urgency and scam
+    #   checks; both job `triage`, both with production callers in
+    #   backend/mcp/custom_servers.py and their own contract tests)
+    assert len(de.CONSUMER_JOBS) == 11
     assert "escalate_incomplete" not in de.CONSUMER_JOBS
     for cid in ("presentation", "narration", "review_verdict", "depth_route",
                 "needs_action", "depth_met", "done", "sufficient",
@@ -266,8 +269,11 @@ def test_consumers_grew_by_exactly_two():
     # (page_relevance / page_blocked / repair_route joined 2026-11-10 / 2026-11-16
     # and were retired 2026-11-29: they leave this line again.)
     # + alert_triage (owner, 2026-12-01): a new decision with its own site (alert_triage.decide_level)
+    # + mail_triage / mail_phish (owner, 2026-12-02): email urgency and scam
+    #   checks, both shadow-only with production callers in custom_servers.py
     assert set(de.CONSUMERS) - _PRIOR_CONSUMERS == {
-        "call_closing", "tool_approval", "route_v2", "alert_triage"}
+        "call_closing", "tool_approval", "route_v2", "alert_triage",
+        "mail_triage", "mail_phish"}
     # owner-directed removals: `mode` (2026-10-10), `use_thinking` (2026-10-13),
     # `escalate_incomplete` (2026-11-09), and presentation, narration,
     # review_verdict, needs_action, depth_met (2026-11-10; depth_route, also

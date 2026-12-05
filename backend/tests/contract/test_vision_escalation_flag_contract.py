@@ -64,19 +64,24 @@ def test_orchestrator_stamps_escalated_on_action_payloads():
     assert events[0][1]["escalated"] is False
 
 
-def test_gateway_whitelist_carries_escalated():
-    """End 2: the gateway's CRAWLER_VISION_ACTION whitelist tuple names
-    `escalated`. Grep-shaped against the SOURCE so the check survives
-    refactors of unrelated branches but fails loudly if the key is removed."""
+def test_gateway_forwards_escalated_in_the_whole_payload():
+    """End 2: the gateway forwards the WHOLE CRAWLER_VISION_ACTION payload,
+    so `escalated` survives the WS hop.
+
+    The gateway used to copy a hand-maintained key tuple, which dropped each
+    new field in turn (scroll_y, capture_page, escalated). It now merges the
+    producer's whole payload over the canonical shape. This test pins that
+    mechanism so no allowlist is reintroduced. The guarantee is unchanged:
+    `escalated` must reach the frontend.
+    """
     from pathlib import Path
 
     src = Path("backend/iris_gateway.py").read_text(encoding="utf-8")
-    # Locate the vision-action branch, then require the key inside it.
-    marker = src.index('"crawler_vision_action"')
+    marker = src.index('elif ev == "CRAWLER_VISION_ACTION":')
     branch = src[marker:marker + 2000]
-    assert '"escalated"' in branch, (
-        "`escalated` is missing from the gateway CRAWLER_VISION_ACTION "
-        "whitelist — the field dies in transit and the notice beat never fires"
+    assert "_shape.update({k: v for k, v in pl.items()" in branch, (
+        "gateway must forward the whole CRAWLER_VISION_ACTION payload — "
+        "a hand-maintained allowlist drops new fields like `escalated`"
     )
 
 

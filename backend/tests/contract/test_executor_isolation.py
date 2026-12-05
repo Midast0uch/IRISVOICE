@@ -32,7 +32,9 @@ class _ThreadRecordingBackend:
     def load(self) -> bool:
         return True
 
-    def decide(self, consumer_id, options, frame):
+    def decide(self, consumer_id, options, frame, instruction=None):
+        # The real backend takes `instruction`; the stand-in must accept it
+        # or the engine's call fails before the thread can be recorded.
         self.threads.append(threading.current_thread().name)
         return DecisionScore(
             consumer_id=consumer_id, chosen=options[0], confidence=0.9,

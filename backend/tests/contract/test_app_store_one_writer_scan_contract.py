@@ -45,6 +45,11 @@ SITES_LEFT_DIRECT: dict = {
     ("memory/episodic.py", "_row326"): "same fallback branch as fragment_and_store",
     ("memory/pin_store.py", "link"):
         "the branch for a store the native writer does NOT own: it needs lastrowid",
+    ("memory/pin_store.py", "prune_node_links"):
+        "same fallback branch as link: when owns_store() is False (tests, an "
+        "encrypted store) the native writer cannot queue this DELETE, so it "
+        "runs on the connection that actually owns the file; the owned-store "
+        "branch above still goes through app_write",
 }
 
 

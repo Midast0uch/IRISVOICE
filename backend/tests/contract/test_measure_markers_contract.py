@@ -24,10 +24,13 @@ REQUIRED_MARKERS = frozenset({
     "crawl_worker",
     "browser_pool",
     "uvicorn",
-    "parakeet",
+    "fermion",       # Phonon-2 STT server (replaced the retired parakeet worker)
     "tts_worker",
     "main.py",
 })
+# "parakeet" was removed on purpose: backend/audio/parakeet_worker.py was
+# deleted with Parakeet (commit c9a967e0) and voice_command.py:135 records the
+# :8765 service as retired. Keeping it here would pin a dead process.
 
 
 def _load(name: str, path: Path):

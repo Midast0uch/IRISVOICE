@@ -216,11 +216,30 @@ class _SileroOnnxVAD:
         # PathFinder reads the files without importing the package (it is
         # blocked in sys.modules above, and importing it would load torch).
         spec = importlib.machinery.PathFinder.find_spec("silero_vad")
-        if spec is None or not spec.submodule_search_locations:
-            raise ImportError("silero-vad model files not found")
-        path = os.path.join(list(spec.submodule_search_locations)[0], "data", "silero_vad.onnx")
-        if not os.path.isfile(path):
-            raise ImportError(f"silero-vad model missing: {path}")
+        path = None
+        if spec is not None and spec.submodule_search_locations:
+            candidate = os.path.join(
+                list(spec.submodule_search_locations)[0], "data", "silero_vad.onnx"
+            )
+            if os.path.isfile(candidate):
+                path = candidate
+        if path is None:
+            # violawake[oww] installs openwakeword, which ships the same Silero
+            # VAD model. PathFinder finds its files without importing torch,
+            # so the no-torch guarantee still holds.
+            spec = importlib.machinery.PathFinder.find_spec("openwakeword")
+            if spec is not None and spec.submodule_search_locations:
+                candidate = os.path.join(
+                    list(spec.submodule_search_locations)[0],
+                    "resources", "models", "silero_vad.onnx",
+                )
+                if os.path.isfile(candidate):
+                    path = candidate
+        if path is None:
+            raise ImportError(
+                "silero-vad model files not found (checked silero_vad/data "
+                "and openwakeword/resources/models)"
+            )
         opts = ort.SessionOptions()
         opts.inter_op_num_threads = 1
         opts.intra_op_num_threads = 1

@@ -73,6 +73,12 @@ def _bridge(repo_dir, monkeypatch, tool) -> AgentToolBridge:
     bridge._active_conversation_id = {}
     bridge._DEFAULT_REPO = str(repo_dir)
     bridge._live_turn_id = lambda session_id: "t1"
+    # _source_root() now reads the launcher's active checkout, not
+    # _DEFAULT_REPO. Point it at the temp repo so a relative path is seen as
+    # inside the source and the ask path is exercised.
+    monkeypatch.setattr(
+        "backend.source_root.get_source_root", lambda: str(repo_dir)
+    )
     monkeypatch.setattr(
         "backend.agent.tools.ask_user_tool.get_ask_user_tool", lambda: tool
     )

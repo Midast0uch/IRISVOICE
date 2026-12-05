@@ -58,7 +58,7 @@ CREATE TABLE mycelium_landmarks (landmark_id TEXT PRIMARY KEY, label TEXT, task_
   micro_abstract BLOB, micro_abstract_text TEXT, activation_count INTEGER DEFAULT 0, is_permanent INTEGER DEFAULT 0,
   conversation_ref TEXT, absorbed INTEGER, created_at REAL NOT NULL, last_activated REAL,
   tier TEXT DEFAULT 'candidate', evidence TEXT DEFAULT '[]', depends_on TEXT DEFAULT '[]', falsify_if TEXT,
-  last_verified REAL, contradictions INTEGER DEFAULT 0);
+  last_verified REAL, contradictions INTEGER DEFAULT 0, finding TEXT);
 CREATE INDEX idx_landmarks_chart_origin ON mycelium_landmarks(activation_count, landmark_id) WHERE absorbed IS NULL;
 CREATE TABLE mycelium_landmark_edges (edge_id TEXT PRIMARY KEY, from_landmark_id TEXT NOT NULL,
   to_landmark_id TEXT NOT NULL, score REAL NOT NULL DEFAULT 0.5, edge_type TEXT NOT NULL,

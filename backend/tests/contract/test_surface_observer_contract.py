@@ -67,11 +67,25 @@ class TestConsumerSetIsPinned:
             "call_closing",
             "tool_approval",
             "route_v2",
+            # alert_triage 2026-12-01; mail_triage and mail_phish 2026-12-02
+            # (owner-added consumers with production callers)
+            "alert_triage",
+            "mail_triage",
+            "mail_phish",
         }, (
-            "the consumer set changed — cross-spec lock with "
+            "the consumer set changed - cross-spec lock with "
             "docs/specs/tool-decision-engine REQ-11/13/14/15/17/29"
         )
         monkeypatch.delenv("IRIS_DECISION_ENFORCE", raising=False)
+        # The owner also switches consumers on from the Oracle tab, persisted
+        # in data/oracle_owner_switch.json. Point that file at an empty temp
+        # one so the default-empty premise is tested, not the owner's state.
+        from backend.agent import oracle_owner_switch as _oos
+        import tempfile, os
+        fd, name = tempfile.mkstemp(suffix=".json")
+        with os.fdopen(fd, "w") as fh:
+            fh.write("{}")
+        monkeypatch.setattr(_oos, "PATH", name)
         assert de.enforced_consumers() == frozenset(), (
             "default enforcement must stay EMPTY"
         )

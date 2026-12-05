@@ -251,6 +251,9 @@ def _run_node_result(k, monkeypatch):
     """The NodeResult of the real run_node, to read its SUMMARY (as_step_result adds the calls).
     `_der_run_node` imports run_node from backend.agent.node_executor at call time, so the module
     in sys.modules (the real one, or the WB_EXECUTOR_FILE copy the fixture installed) is wrapped."""
+    # _der_run_node imports this lazily at call time; import it here so the
+    # spy is installed on the same module object the call will use.
+    import backend.agent.node_executor  # noqa: F401 - populates sys.modules
     ex = sys.modules["backend.agent.node_executor"]
     real, got = ex.run_node, {}
 
@@ -273,7 +276,11 @@ def test_d5_a_passing_check_returns_the_manifest_not_the_digest(repair_node, bri
     s = res.summary
     assert "Outputs:" in s
     assert "a = " + "x" * 20 + "\n" in s + "\n"                      # a in full
-    assert "b = " + "y" * 600 in s and "y" * 601 not in s            # 600 chars of b, no more
+    # Round 4 W3 raised _WB_OUTPUT_SHOW from 600 to 8000 (commit d4d494de):
+    # a 10000-char value is shown to 8000 chars, then annotated with its
+    # total length and wb: reference. The contract is still "manifest, not
+    # digest" — the real value and its address are both present.
+    assert "b = " + "y" * 8000 in s and "y" * 8001 not in s
     m = [ln for ln in s.splitlines() if ln.startswith("b = ")][0]
     assert m.endswith("  [str, 10000 chars, wb:" + m.split("wb:")[1])
     inc, name = m.split("wb:")[1].rstrip("]").split("/")

@@ -131,8 +131,11 @@ def test_ct_perm2_request_emits_conversation_id():
     bus.subscribe(IRISStreamEvent.PERMISSION_REQUEST, seen.append)
 
     ps = _perm.get_permission_system()
+    # Use a destructive tool: write_file is in the owner's standing approved
+    # list, so it returns auto-approved without emitting a request. The
+    # destructive tier always prompts, which is the path this test pins.
     ps.request_permission(
-        tool_name="write_file", tier=PermissionTier.SIDE_EFFECT,
+        tool_name="delete_file", tier=PermissionTier.DESTRUCTIVE,
         params={"path": "x"}, session_id="sess-conv",
         conversation_id="conv-42", auto_approve=False,
     )

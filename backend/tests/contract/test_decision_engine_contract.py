@@ -172,6 +172,9 @@ class TestCtDe1Shapes:
             "route_v2",
             # + alert_triage (owner, 2026-12-01: "give it a job where it decides how critical the alert is")
             "alert_triage",
+            # + mail_triage / mail_phish (owner, 2026-12-02: email urgency and scam checks)
+            "mail_triage",
+            "mail_phish",
         )
 
     def test_meta_channel_keys_on_engine_decision(self):

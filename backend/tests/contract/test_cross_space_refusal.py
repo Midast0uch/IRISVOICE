@@ -28,7 +28,7 @@ from backend.memory.embedding import (
 from backend.memory.episodic import EpisodicStore, Episode
 
 
-# ── Deterministic "embedding" helpers ────────────────────────────────────────
+# â”€â”€ Deterministic "embedding" helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 def _fake_bge(text: str) -> list:
     """Deterministic 1024-dim BGE vector (hash-based)."""
@@ -57,7 +57,7 @@ def _fake_lfm(text: str) -> list:
 
 
 class TestCompareEmbeddingsContract:
-    """CT-E6 — cross-space refusal."""
+    """CT-E6 â€” cross-space refusal."""
 
     def test_same_backend_returns_float(self):
         a = _fake_bge("hello")
@@ -95,10 +95,14 @@ class TestEpisodicCrossSpace:
         """Force EmbeddingService to use BGE backend with deterministic encoding."""
         EmbeddingService.reset_instance()
         svc = EmbeddingService()
-        # Patch the internal encoding to return deterministic BGE vectors
+        # Patch the internal encoding to return deterministic BGE vectors.
+        # _load_active_backend re-resolves _backend from _selected, so set
+        # both and mark the backend as already loaded.
+        svc._selected = BACKEND_BGE
         svc._backend = BACKEND_BGE
+        svc._backend_loaded = True
         svc._models = {BACKEND_HASH: "hash", BACKEND_BGE: "mock-bge"}
-        svc._encode_chunk_with = lambda text, backend: _fake_bge(text)
+        svc._encode_chunk_with = lambda text, backend: (_fake_bge(text), backend)
         yield
         EmbeddingService.reset_instance()
 
@@ -114,10 +118,10 @@ class TestEpisodicCrossSpace:
         svc._enc_cache.clear()  # clear cache so fresh encodes use new backend
         if backend == BACKEND_LFM:
             svc._models[BACKEND_LFM] = "mock-lfm"
-            svc._encode_chunk_with = lambda text, _b: _fake_lfm(text)
+            svc._encode_chunk_with = lambda text, _b: (_fake_lfm(text), _b)
         elif backend == BACKEND_BGE:
             svc._models[BACKEND_BGE] = "mock-bge"
-            svc._encode_chunk_with = lambda text, _b: _fake_bge(text)
+            svc._encode_chunk_with = lambda text, _b: (_fake_bge(text), _b)
 
     def test_retrieve_similar_cross_space_skipped(self, store):
         """retrieve_similar does not return cross-space rows (no crash)."""
