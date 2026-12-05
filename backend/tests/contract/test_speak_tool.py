@@ -37,9 +37,12 @@ def _isolated_kernel_registry():
     import backend.agent.agent_kernel as _ak
 
     saved = dict(_ak._agent_kernel_instances)
-    yield
     _ak._agent_kernel_instances.clear()
-    _ak._agent_kernel_instances.update(saved)
+    try:
+        yield
+    finally:
+        _ak._agent_kernel_instances.clear()
+        _ak._agent_kernel_instances.update(saved)
 
 
 def test_emits_utterance_event():

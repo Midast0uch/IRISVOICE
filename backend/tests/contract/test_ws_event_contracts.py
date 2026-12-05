@@ -183,6 +183,7 @@ class TestCT3SearchShaping:
         class _FakeResp:
             def __init__(self):
                 self.status_code = hf_status
+                self.links = {}
 
             def json(self):
                 return hf_payload or []

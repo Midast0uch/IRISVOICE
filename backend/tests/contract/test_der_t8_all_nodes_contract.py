@@ -51,7 +51,7 @@ def test_plan_steps_carry_node_record():
     k.conversation_id = "conv"
     k._cancel_requested = SimpleNamespace(is_set=lambda: False)
     k._memory_interface = None
-    k.resolve_context_window = lambda: 30000
+    k.resolve_context_window = lambda _role="reasoning": 30000
     k.clear_turn_trust_flag = MagicMock()
     k._reviewer = MagicMock()
     k._reviewer.review.return_value = (SimpleNamespace(), None)

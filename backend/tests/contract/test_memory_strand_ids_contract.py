@@ -118,9 +118,7 @@ def test_the_user_message_event_carries_the_conversation_and_turn_ids(monkeypatc
 
     saved = dict(CONSUMER_TASKS)
     monkeypatch.setenv(eo.BRAIN_RATE_ENV, "0")
-    monkeypatch.setenv(eo.RULE_SAMPLE_ENV, "0")
     monkeypatch.setattr(eo, "_GATES", {})
-    monkeypatch.setattr(eo, "_PASS_STATE", {"watermark": 0.0, "last_pass": 0.0})
     monkeypatch.setattr(me, "_append_event", lambda *a, **k: None)   # the Immortus FFI is not under test
     monkeypatch.setattr(eo, "ENGINE", _Engine())
     c = sqlite3.connect(":memory:", check_same_thread=False)

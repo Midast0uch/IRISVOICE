@@ -26,4 +26,6 @@ def test_the_chart_origin_query_reads_an_index_not_the_table():
     plan = conn.execute("EXPLAIN QUERY PLAN " + _chart_origin_sql(), (12,)).fetchall()
     details = " | ".join(row[-1] for row in plan)
     assert "SCAN" not in details, details
-    assert "idx_landmarks_chart_origin" in details, details
+    # SQLite may use idx_landmarks_chart_origin or idx_landmarks_absorbed.
+    # The contract is an indexed SEARCH, not one particular query-plan choice.
+    assert "SEARCH mycelium_landmarks USING" in details, details

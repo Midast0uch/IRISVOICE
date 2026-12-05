@@ -70,12 +70,14 @@ def test_node_executor_never_consumes_call_closing():
 def test_the_closing_rule_is_still_the_truth_source():
     """AC10.4: the label is the closing rule, so the rule must not drift.
 
-    `node_executor.py:629` closes the loop only when
-    `not batch_failed and not batch_changed and (batch_done or _STATUS.search(text))`.
+    The loop closes only when no call failed, no file changed, no page moved,
+    and the batch or its STATUS says done. The page-move fence landed in
+    095569df: the model must see the new page before it can close the step.
     If this changes, every historical `call_closing` label silently changes
     meaning."""
     src = _NODE_EXECUTOR.read_text(encoding="utf-8")
-    assert "not batch_failed and not batch_changed and (batch_done or _STATUS.search(text" in src
+    assert "not batch_failed and not batch_changed and not batch_page_moved" in src
+    assert "and (batch_done or _STATUS.search(text or \"\"))" in src
     # The changed-file half of that rule is what AC10.5's exclusion reads.
     assert "batch_changed" in src
 

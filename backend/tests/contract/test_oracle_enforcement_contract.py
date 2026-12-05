@@ -73,6 +73,9 @@ class _Chokepoint:
         self.asked: list = []
         self.stale = False
         monkeypatch.delenv("IRIS_DECISION_ENFORCE", raising=False)
+        # The Oracle tab's owner switch is external configuration too. Keep the
+        # fixture's default state empty instead of reading the owner's live file.
+        monkeypatch.setattr(de, "_file_allow_list", lambda: frozenset())
         # Wave 5 (REQ-6): the SAMPLED rung is a second, bounded act channel
         # with its own gate (test_sampled_rung_contract.py). This fixture pins
         # the enforcement CHOKEPOINT, so sampling must not leak into it.

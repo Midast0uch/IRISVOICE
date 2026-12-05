@@ -17,7 +17,7 @@ def test_the_frame_conversation_wins_over_the_session_mapping():
     from backend.iris_gateway import IRISGateway
 
     src = inspect.getsource(IRISGateway)
-    at = src.index("persisted assistant turn to conv")
+    at = src.index("[WS] persisted assistant turn to conv")
     block = src[max(0, at - 2500):at]
     pick = block[block.index("_conv_for_turn = "):]
     assert pick.index('payload.get("conversation_id")') < pick.index("self._active_conversation_id.get(")

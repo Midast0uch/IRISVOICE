@@ -10,11 +10,10 @@
       lifetime scales with the last run's cost (x GIT_STATUS_COST_FACTOR).
       Measured: every run hit the 5 s timeout and re-ran 5 s later, holding
       the C: hard disk for the whole time.
-  S10 the Oracle model hash is read from a cache on a repeat start: load()
-      read the 642 MB model twice (ORT session + sha256). Measured: ~16 s of
-      _hash_model_file frames at startup on the C: hard disk, competing with
-      the TTS worker load; after: 0 frames, same digest, start -> first Oracle
-      decide 23-70 s -> 5.3 s (one run, model file warm).
+  S10 the retired GLiNER ONNX backend read its 642 MB model twice at startup
+      (ORT session + sha256). Its replacement, d1, borrows the shared server
+      and fingerprints the served file with size + mtime only: no model bytes
+      are read, and a changed file receives a new fingerprint.
 
 The concurrent-spawn hang (every TTS caller silent for up to 300 s) is pinned
 by test_tts_memory_envelope_behavior.py::test_concurrent_first_speak_spawns_exactly_one_worker.
@@ -147,23 +146,20 @@ def test_s8_the_git_poller_takes_no_index_lock(monkeypatch):
     assert argvs and all(a[:2] == ["git", "--no-optional-locks"] for a in argvs)
 
 
-def test_s10_oracle_model_hash_hit_reads_no_model_bytes(tmp_path, monkeypatch):
-    """S10: a repeat start with an unchanged model file returns the cached
-    digest without reading the file; a changed file is hashed again."""
+def test_s10_oracle_model_fingerprint_reads_no_model_bytes(tmp_path, monkeypatch):
+    """S10: d1's stat-only fingerprint never reads model bytes, and a changed
+    file receives a new fingerprint through its size or modification time."""
     import builtins
-    import hashlib
     import os
 
-    import backend.agent.decision_backend_onnx as onnx_mod
+    from backend.agent.decision_backend_d1 import D1Backend
 
-    monkeypatch.setattr(
-        onnx_mod, "_HASH_CACHE_PATH", tmp_path / "hash.json", raising=False
-    )
-    model = tmp_path / "model_int8.onnx"
+    model = tmp_path / "d1-2B-Q4_K_M.gguf"
     model.write_bytes(b"weights" * 4096)
-    digest = hashlib.sha256(model.read_bytes()).hexdigest()
-
-    assert onnx_mod.GlinerOnnx._hash_model_file(str(model)) == digest
+    backend = D1Backend()
+    backend._served_id = str(model)
+    first = backend.model_hash
+    assert first == f"{model.stat().st_size}:{int(model.stat().st_mtime)}"
 
     reads = []
     real_open = builtins.open
@@ -173,15 +169,14 @@ def test_s10_oracle_model_hash_hit_reads_no_model_bytes(tmp_path, monkeypatch):
         return real_open(path, *a, **k)
 
     monkeypatch.setattr(builtins, "open", _spy)
-    assert onnx_mod.GlinerOnnx._hash_model_file(str(model)) == digest
+    assert backend.model_hash == first
     assert os.path.abspath(str(model)) not in reads, (
-        "S10: an unchanged model file was read again to hash it"
+        "S10: d1 read model bytes to fingerprint an unchanged file"
     )
 
     monkeypatch.setattr(builtins, "open", real_open)
     model.write_bytes(b"swapped" * 4096)
     st = os.stat(model)
     os.utime(model, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))
-    assert onnx_mod.GlinerOnnx._hash_model_file(str(model)) == (
-        hashlib.sha256(model.read_bytes()).hexdigest()
-    ), "S10: a changed model file kept the stale cached digest"
+    assert backend.model_hash == f"{model.stat().st_size}:{int(model.stat().st_mtime)}"
+    assert backend.model_hash != first, "S10: a changed model file kept its old fingerprint"

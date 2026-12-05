@@ -203,7 +203,7 @@ class _HeldSession:
 
 def test_an_agent_action_waits_for_the_hand_back(monkeypatch):
     """Live: the act failed in 67 ms while the user held the page and the reply
-    said "the click action failed". The agent now waits for Hand back."""
+    said "the click action failed". The agent now waits for Resume IRIS."""
     from backend.agent.tools import browser_tools as bt
 
     monkeypatch.setitem(bt._RT.sessions, "held-conv", bt._Entry(session=_HeldSession(1.5)))
@@ -217,7 +217,7 @@ def test_a_page_still_held_is_reported_as_the_users(monkeypatch):
     monkeypatch.setitem(bt._RT.sessions, "held-conv", bt._Entry(session=_HeldSession(60)))
     monkeypatch.setattr(bt, "_HAND_BACK_WAIT_S", 1.5)
     msg = asyncio.run(bt._wait_for_hand_back("held-conv"))
-    assert msg and "Hand back" in msg
+    assert msg and "Resume IRIS" in msg
 
 
 @pytest.mark.parametrize("goal,acts", [
