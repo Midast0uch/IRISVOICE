@@ -55,19 +55,17 @@ Read [Caducean architecture](./docs/architecture/CADUCEAN_ARCHITECTURE.md), [DER
 
 ## 3.  CORE FEATURES
 
-This section is the slide deck. Each slide has a rendered SVG visual, a use case, why it matters, the technical path and how it connects. The SVGs are static assets, so GitHub can show them without a JavaScript player.
+This section is the slide deck. The animated SVG below carries eight slides. Each slide shows a use case, why it matters and the path through the system. Open the image directly to see the animation. The first frame is a complete static slide.
 
 The path through the system: voice or text enters a turn, routing chooses a direct answer or a DER plan, DER runs nodes with tools such as the browser and Workbench, CLM bounds each model window, memory supplies context and records outcomes, the Oracle narrows allowed choices, and the reply is shown and spoken.
 
-![System overview: a request enters a turn, routes to a direct reply or a DER plan, uses tools, passes through CLM and memory, and returns a display reply and a spoken line.](./docs/assets/slides/00-overview.svg)
+![Animated eight-slide explainer: voice and routing, DER execution, CLM, Workbench, browser, memory, Oracle and reply.](./docs/assets/iris-core-features-slideshow.svg)
 
 ### Slide 1 - Voice and conversation
 
 **Use case.** Ask a question or give a coding task by voice. You see live words and the full reply, and you hear a short answer.
 
 **Why it matters.** This gives hands-free use and keeps code and long detail on screen. Local wake and speech-to-text also keep the audio path on your machine.
-
-![Slide 1: the wake word opens listening, Phonon-2 streams speech to text, the agent answers, and Pocket-TTS speaks a shorter line.](./docs/assets/slides/01-voice.svg)
 
 Violawake detects the wake phrase on the CPU. Phonon-2 sends interim transcripts while you speak and a final transcript when you stop. The agent forms a reply, then Pocket-TTS speaks the selected text. A display reply and its spoken line can differ, so internal tool details stay out of speech.
 
@@ -80,8 +78,6 @@ The [audio pipeline document](./docs/architecture/audio-pipeline.md) covers voic
 **Use case.** Ask about a decision from an earlier thread, or let a new task use related research without repeating it.
 
 **Why it matters.** Continuity makes IRIS useful across sessions. Because the Memory surface is visible and correctable, you can challenge a wrong fact instead of living with it.
-
-![Slide 2: a turn recalls relevant memory before planning, executes, stores its outcome, and exposes the record through the Memory surface. Corrections change later recall.](./docs/assets/slides/02-memory.svg)
 
 Memory keeps a durable record of conversations, tool outcomes, claims, artifacts and decisions. The model does not read the whole store. Recall selects relevant chunks and references for the current turn.
 
@@ -103,8 +99,6 @@ Application memory and development-agent memory use separate stores and recall p
 
 **Why it matters.** Without CLM, a long task stops at the window limit or loses evidence. CLM keeps the exact original data recoverable while the model continues.
 
-![Slide 3: CLM measures the context view, checks an offload gate, replaces a completed result with a reference, and restores the exact bytes when a later step needs them.](./docs/assets/slides/03-clm.svg)
-
 CLM controls what the model sees when its context window fills. Think of the window as a desk. CLM moves a completed paper into a filing cabinet and leaves its reference on the desk. The model can request the original paper later.
 
 A context view holds blocks and references. Near the model window limit, an offload gate can move a complete unit into the record and leave a short placeholder. `recall_memory` can restore the original bytes by reference. A shared gauge estimates use against each model's own window. Any blind router drop is counted as an alarm.
@@ -121,8 +115,6 @@ The CLM specification is not complete. Read the [CLM status and architecture](./
 
 **Why it matters.** This cuts repeated model calls and context growth. A concrete check also gives the step outside evidence, while worker limits keep the resource cost bounded.
 
-![Slide 4: a planner brief seeds a persistent Python worker. The tool model writes code, the worker runs the check, and a failed check returns a bounded repair path.](./docs/assets/slides/04-workbench.svg)
-
 The Workbench gives an eligible DER step a persistent Python worker for its conversation. Values stay in the worker namespace. The model receives bounded digests and `wb:` references instead of every full tool result. This reduces repeated context growth during file analysis, data processing and command runs.
 
 The planner declares the expected outputs and a check for the step. The tool model writes and runs Python. The worker evaluates the check without another model call. After two real failed checks, one Brain call supplies a repair outline. The tool model remains responsible for the final execution.
@@ -136,8 +128,6 @@ File-changing steps stay on the normal tool-menu path. Worker count, memory, exe
 **Use case.** Open a product list, compare items, fill a form or log in. If a CAPTCHA appears, you use the same live page and then resume IRIS.
 
 **Why it matters.** Many tasks need the live site, not a search snippet. The isolated page, guarded proxy and visible pause control keep the agent useful without giving web content access to the app.
-
-![Slide 5: IRIS opens a live page, observes its elements, acts, reads the result and shows the same page in a sandboxed panel. The user can pause IRIS, take control and resume.](./docs/assets/slides/05-browser.svg)
 
 IRIS can use a real web page, not only a text search result. `browser_open` loads a URL. `browser_observe` lists numbered elements and page text. `browser_act` clicks, types, selects, scrolls or presses keys. `browser_read` returns the page text and links. `browser_explore` reads related pages from one open page.
 
@@ -155,8 +145,6 @@ A plan step can use the browser through normal tool dispatch. A briefed multi-pa
 
 **Why it matters.** A plan makes long work visible and recoverable. Each node records an outcome, so a failure can be handled and a success can support the final answer with evidence.
 
-![Slide 6: the planner fills a Director queue, a node runs a bounded tool loop, and finalize verifies, records and fragments each outcome. Recovery or a continuation returns to the queue.](./docs/assets/slides/06-der.svg)
-
 The planner writes goal-oriented steps and dependencies. DER executes ready nodes, verifies their results and records compressed node records. Side work such as ledger writes and physics updates uses ordered lanes when the reply does not need to wait for it.
 
 The Caducean controller describes the current phase of work. It can influence expansion, compression, memory decay and recall behavior. The phase scheduler does not read the live cognitive state. This boundary keeps scheduling separate from cognition. See [DER-DAG](./docs/architecture/DER_DAG.md) and the [concurrency model](./docs/architecture/CADUCEAN_CONCURRENCY_MODEL.md).
@@ -168,8 +156,6 @@ The Caducean controller describes the current phase of work. It can influence ex
 **Use case.** A step could read a file or run a test. The Oracle narrows the choice to the right tool class, and the tool model picks the exact tool and writes its arguments.
 
 **Why it matters.** A narrow menu reduces wrong turns without letting a small model take over. Shadow rows and the four-key gate stop it from acting before its evidence is good.
-
-![Slide 7: d1 scores a supplied menu. A class margin or top-k shortlist narrows the options, while a four-key gate decides whether the Oracle may act. The tool model still makes the exact pick.](./docs/assets/slides/07-oracle.svg)
 
 The Oracle sorts and picks among answers supplied by the caller. It does not predict future outcomes or write prose. The current d1 backend borrows the shared model server on port 8082 and uses the native Decision Index API with zero generated text tokens.
 
@@ -184,8 +170,6 @@ The [Oracle document](./docs/architecture/oracle.md) names the current consumers
 **Use case.** Ask for a code change. The chat shows the full explanation or diff, and the voice gives the result and the next check.
 
 **Why it matters.** The two channels serve different needs. Full text preserves detail, speech stays short, and the guard stops a success claim when no tool did the work.
-
-![Slide 8: one reply exit guards labels and claims, sends full text to chat and a short line to TTS, ends the turn and persists the assistant message to its own conversation.](./docs/assets/slides/08-reply.svg)
 
 `_process_structured_response` applies the speak/show contract. `_finalize_response` strips copied labels, removes context marks and checks a claimed memory deletion against a real delete event. The gateway persists the assistant message to the turn's own conversation, and `turn.end` carries the final text and spoken line.
 

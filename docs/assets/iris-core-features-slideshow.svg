@@ -1,0 +1,712 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">IRIS Voice core features - animated eight-slide explainer</title>
+  <desc id="desc">Eight slides explain voice and routing, DER execution, CLM, Workbench, browser, memory, the Oracle and the final reply. The first slide is a complete static fallback.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1d25"/>
+      <stop offset="0.6" stop-color="#071319"/>
+      <stop offset="1" stop-color="#041015"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.88" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#7fe7df" stop-opacity="0.11"/>
+      <stop offset="1" stop-color="#7fe7df" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#7fe7df" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+    <marker id="arrow-cyan" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0L8 4L0 8z" fill="#7fe7df" fill-opacity="0.7"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0L8 4L0 8z" fill="#ffbe68" fill-opacity="0.7"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="760" fill="url(#bg)"/>
+  <rect width="1200" height="760" fill="url(#grid)"/>
+  <rect width="1200" height="760" fill="url(#glow)"/>
+  <path d="M0 92H1200M0 700H1200" stroke="#7fe7df" stroke-opacity="0.13"/>
+  <g class="slide slide-0">
+    <text x="70" y="62" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / CORE FEATURES</text>
+  <text x="1130" y="62" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="14" letter-spacing="1.6" fill="#7fe7df">01 / 08</text>
+  <text x="70" y="126" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.2" fill="#7fe7df">VOICE + ROUTING</text>
+  <text x="70" y="180" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="46" fill="#eef8f5">From a spoken request to the right path</text>
+  <text x="70" y="218" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="19" fill="#8fb2b4">The first decision is not what to answer. It is how much machinery the request needs.</text>
+  <path d="M70 244H1130" stroke="#7fe7df" stroke-opacity="0.16"/>
+    
+      <g>
+    <circle cx="150" cy="360" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="150" cy="360" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="150" y="358" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">01</text>
+    <text x="150" y="378" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Wake</text>
+  </g>
+      <g>
+    <circle cx="330" cy="360" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="330" cy="360" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="330" y="358" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">02</text>
+    <text x="330" y="378" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Speech</text>
+  </g>
+      <g>
+    <circle cx="510" cy="360" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="510" cy="360" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="510" y="358" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">03</text>
+    <text x="510" y="378" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Turn</text>
+  </g>
+      <g>
+    <circle cx="700" cy="310" r="52" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="700" cy="310" r="44" fill="none" stroke="#9be8b4" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="700" y="308" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">04</text>
+    <text x="700" y="328" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Direct</text>
+  </g>
+      <g>
+    <circle cx="700" cy="430" r="52" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="700" cy="430" r="44" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="700" y="428" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">05</text>
+    <text x="700" y="448" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">DER</text>
+  </g>
+      <g>
+    <circle cx="930" cy="360" r="52" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="930" cy="360" r="44" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="930" y="358" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">06</text>
+    <text x="930" y="378" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Reply</text>
+  </g>
+      <g>
+    <path d="M198 360 L282 360" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="240" y="350" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">local</text>
+  </g>
+      <g>
+    <path d="M378 360 L462 360" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="420" y="350" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">stream</text>
+  </g>
+      <g>
+    <path d="M558 348 L648 320" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="603" y="324" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">simple</text>
+  </g>
+      <g>
+    <path d="M558 372 L648 420" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    <text x="603" y="386" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">tool work</text>
+  </g>
+      <g>
+    <path d="M752 310 L878 350" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    
+  </g>
+      <g>
+    <path d="M752 430 L878 370" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    
+  </g>
+      <g>
+    <rect x="90" y="500" width="120" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="150" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">Violawake</text>
+  </g>
+      <g>
+    <rect x="250" y="500" width="120" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="310" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">Phonon-2</text>
+  </g>
+      <g>
+    <rect x="410" y="500" width="136" height="34" rx="17" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.4"/>
+    <text x="478" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">Routing gate</text>
+  </g>
+      <g>
+    <rect x="590" y="500" width="163" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="671.5" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">InferenceRouter</text>
+  </g>
+      <g>
+    <rect x="70" y="560" width="1060" height="130" rx="14" fill="#0b1d25" fill-opacity="0.92" stroke="#7fe7df" stroke-opacity="0.34"/>
+    <rect x="70" y="560" width="5" height="130" rx="2.5" fill="#7fe7df"/>
+    <text x="90" y="588" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.6" fill="#7fe7df">USE CASE: ask a question, or ask for a multi-step fix</text>
+    <text x="90" y="618" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="22" fill="#eef8f5">Why it matters</text>
+    <text x="90" y="648" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#8fb2b4"><tspan x="90" dy="0">A greeting should not pay for a tool loop. A coding task should not be answered from guesswork. The route</tspan><tspan x="90" dy="24">decides the cost, speed and evidence level before work starts.</tspan></text>
+  </g>
+    
+    <text x="70" y="722" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4" fill-opacity="0.75">Animated SVG. The first slide is the static fallback. Full detail is in README.md.</text>
+  <text x="1130" y="722" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 7s PER SLIDE</text>
+    <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.1089;0.1250;1" dur="56s" repeatCount="indefinite" calcMode="linear"/>
+  </g>
+<g class="slide slide-1">
+    <text x="70" y="62" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / CORE FEATURES</text>
+  <text x="1130" y="62" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="14" letter-spacing="1.6" fill="#ffbe68">02 / 08</text>
+  <text x="70" y="126" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.2" fill="#ffbe68">EXECUTION</text>
+  <text x="70" y="180" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="46" fill="#eef8f5">A plan becomes bounded, evidenced work</text>
+  <text x="70" y="218" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="19" fill="#8fb2b4">DER turns a goal into steps. Each step runs as a node with a tool loop and a recorded outcome.</text>
+  <path d="M70 244H1130" stroke="#7fe7df" stroke-opacity="0.16"/>
+    
+      <g>
+    <circle cx="140" cy="360" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="140" cy="360" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="140" y="358" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">01</text>
+    <text x="140" y="378" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Plan</text>
+  </g>
+      <g>
+    <circle cx="320" cy="360" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="320" cy="360" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="320" y="358" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">02</text>
+    <text x="320" y="378" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Queue</text>
+  </g>
+      <g>
+    <circle cx="500" cy="360" r="48" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="500" cy="360" r="40" fill="none" stroke="#ff8f7a" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="500" y="358" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">03</text>
+    <text x="500" y="378" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Review</text>
+  </g>
+      <g>
+    <circle cx="680" cy="360" r="52" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="680" cy="360" r="44" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="680" y="358" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">04</text>
+    <text x="680" y="378" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Node</text>
+  </g>
+      <g>
+    <circle cx="880" cy="360" r="52" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="880" cy="360" r="44" fill="none" stroke="#9be8b4" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="880" y="358" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">05</text>
+    <text x="880" y="378" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Finalize</text>
+  </g>
+      <g>
+    <path d="M188 360 L272 360" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    <text x="230" y="350" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">goals</text>
+  </g>
+      <g>
+    <path d="M368 360 L452 360" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    <text x="410" y="350" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">ready</text>
+  </g>
+      <g>
+    <path d="M548 360 L628 360" stroke="#ff8f7a" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="588" y="350" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">check</text>
+  </g>
+      <g>
+    <path d="M732 360 L828 360" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    <text x="780" y="350" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">result</text>
+  </g>
+      <g>
+    <path d="M880 412 L680 470" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="6 6" marker-end="url(#arrow-amber)"/>
+    <text x="780" y="431" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">open work returns</text>
+  </g>
+      <g>
+    <rect x="90" y="500" width="120" height="34" rx="17" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.4"/>
+    <text x="150" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">NodeRecord</text>
+  </g>
+      <g>
+    <rect x="250" y="500" width="120" height="34" rx="17" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.4"/>
+    <text x="310" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">Tool calls</text>
+  </g>
+      <g>
+    <rect x="410" y="500" width="120" height="34" rx="17" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.4"/>
+    <text x="470" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">Verify</text>
+  </g>
+      <g>
+    <rect x="570" y="500" width="190" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="665" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">Fragment to memory</text>
+  </g>
+      <g>
+    <rect x="70" y="560" width="1060" height="130" rx="14" fill="#0b1d25" fill-opacity="0.92" stroke="#ffbe68" stroke-opacity="0.34"/>
+    <rect x="70" y="560" width="5" height="130" rx="2.5" fill="#ffbe68"/>
+    <text x="90" y="588" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.6" fill="#ffbe68">USE CASE: change three files, run tests, report the failed check</text>
+    <text x="90" y="618" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="22" fill="#eef8f5">Why it matters</text>
+    <text x="90" y="648" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#8fb2b4"><tspan x="90" dy="0">A plan makes long work visible and recoverable. A failed step enters recovery. A successful step leaves</tspan><tspan x="90" dy="24">evidence the final answer can use instead of a claim.</tspan></text>
+  </g>
+    
+    <text x="70" y="722" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4" fill-opacity="0.75">Animated SVG. The first slide is the static fallback. Full detail is in README.md.</text>
+  <text x="1130" y="722" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 7s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1250;0.1411;0.2339;0.2500;1" dur="56s" repeatCount="indefinite" calcMode="linear"/>
+  </g>
+<g class="slide slide-2">
+    <text x="70" y="62" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / CORE FEATURES</text>
+  <text x="1130" y="62" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="14" letter-spacing="1.6" fill="#7fe7df">03 / 08</text>
+  <text x="70" y="126" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.2" fill="#7fe7df">CONTEXT LIFECYCLE</text>
+  <text x="70" y="180" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="46" fill="#eef8f5">Set a large result aside without losing it</text>
+  <text x="70" y="218" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="19" fill="#8fb2b4">CLM keeps the model window useful as a long task grows.</text>
+  <path d="M70 244H1130" stroke="#7fe7df" stroke-opacity="0.16"/>
+    
+      <g>
+    <circle cx="140" cy="350" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="140" cy="350" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="140" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">01</text>
+    <text x="140" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Result</text>
+  </g>
+      <g>
+    <circle cx="320" cy="350" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="320" cy="350" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="320" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">02</text>
+    <text x="320" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Gauge</text>
+  </g>
+      <g>
+    <circle cx="500" cy="350" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="500" cy="350" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="500" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">03</text>
+    <text x="500" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Gate</text>
+  </g>
+      <g>
+    <circle cx="680" cy="350" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="680" cy="350" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="680" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">04</text>
+    <text x="680" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Ref</text>
+  </g>
+      <g>
+    <circle cx="880" cy="350" r="48" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="880" cy="350" r="40" fill="none" stroke="#9be8b4" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="880" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">05</text>
+    <text x="880" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Restore</text>
+  </g>
+      <g>
+    <path d="M188 350 L272 350" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    
+  </g>
+      <g>
+    <path d="M368 350 L452 350" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    
+  </g>
+      <g>
+    <path d="M548 350 L632 350" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    <text x="590" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">allowed</text>
+  </g>
+      <g>
+    <path d="M728 350 L832 350" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="780" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">by ref</text>
+  </g>
+      <g>
+    <rect x="90" y="470" width="127" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="153.5" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">ContextView</text>
+  </g>
+      <g>
+    <rect x="250" y="470" width="145" height="34" rx="17" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.4"/>
+    <text x="322.5" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">Offload rules</text>
+  </g>
+      <g>
+    <rect x="410" y="470" width="127" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="473.5" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">Placeholder</text>
+  </g>
+      <g>
+    <rect x="570" y="470" width="127" height="34" rx="17" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.4"/>
+    <text x="633.5" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">Exact bytes</text>
+  </g>
+      <g>
+    <rect x="70" y="530" width="1060" height="160" rx="14" fill="#0b1d25" fill-opacity="0.92" stroke="#7fe7df" stroke-opacity="0.34"/>
+    <rect x="70" y="530" width="5" height="160" rx="2.5" fill="#7fe7df"/>
+    <text x="90" y="558" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.6" fill="#7fe7df">USE CASE: keep a large document available across later steps</text>
+    <text x="90" y="588" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="22" fill="#eef8f5">Why it matters</text>
+    <text x="90" y="618" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#8fb2b4"><tspan x="90" dy="0">A tool result leaves the window as a placeholder. The exact bytes return when a later step asks for that</tspan><tspan x="90" dy="24">reference. OFFLOADED, RESTRETCHED and PREMATURE_EVICTION show what the system set aside and whether it</tspan><tspan x="90" dy="24">returned too soon.</tspan></text>
+  </g>
+    
+    <text x="70" y="722" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4" fill-opacity="0.75">Animated SVG. The first slide is the static fallback. Full detail is in README.md.</text>
+  <text x="1130" y="722" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 7s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2500;0.2661;0.3589;0.3750;1" dur="56s" repeatCount="indefinite" calcMode="linear"/>
+  </g>
+<g class="slide slide-3">
+    <text x="70" y="62" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / CORE FEATURES</text>
+  <text x="1130" y="62" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="14" letter-spacing="1.6" fill="#ffbe68">04 / 08</text>
+  <text x="70" y="126" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.2" fill="#ffbe68">WORKBENCH</text>
+  <text x="70" y="180" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="46" fill="#eef8f5">Keep data in a worker, not in the prompt</text>
+  <text x="70" y="218" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="19" fill="#8fb2b4">A persistent Python worker holds one conversation's computation.</text>
+  <path d="M70 244H1130" stroke="#7fe7df" stroke-opacity="0.16"/>
+    
+      <g>
+    <circle cx="140" cy="350" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="140" cy="350" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="140" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">01</text>
+    <text x="140" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Brief</text>
+  </g>
+      <g>
+    <circle cx="320" cy="350" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="320" cy="350" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="320" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">02</text>
+    <text x="320" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Code</text>
+  </g>
+      <g>
+    <circle cx="500" cy="350" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="500" cy="350" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="500" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">03</text>
+    <text x="500" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Worker</text>
+  </g>
+      <g>
+    <circle cx="680" cy="350" r="48" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="680" cy="350" r="40" fill="none" stroke="#9be8b4" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="680" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">04</text>
+    <text x="680" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Check</text>
+  </g>
+      <g>
+    <circle cx="880" cy="350" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="880" cy="350" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="880" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">05</text>
+    <text x="880" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Digest</text>
+  </g>
+      <g>
+    <path d="M188 350 L272 350" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    <text x="230" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">outputs</text>
+  </g>
+      <g>
+    <path d="M368 350 L452 350" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    <text x="410" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">run</text>
+  </g>
+      <g>
+    <path d="M548 350 L632 350" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="590" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">verify</text>
+  </g>
+      <g>
+    <path d="M728 350 L832 350" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="780" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">evidence</text>
+  </g>
+      <g>
+    <rect x="90" y="470" width="120" height="34" rx="17" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.4"/>
+    <text x="150" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">run_python</text>
+  </g>
+      <g>
+    <rect x="250" y="470" width="120" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="310" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">wb: refs</text>
+  </g>
+      <g>
+    <rect x="410" y="470" width="120" height="34" rx="17" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.4"/>
+    <text x="470" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">One repair</text>
+  </g>
+      <g>
+    <rect x="570" y="470" width="163" height="34" rx="17" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.4"/>
+    <text x="651.5" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">Bounded workers</text>
+  </g>
+      <g>
+    <rect x="70" y="530" width="1060" height="160" rx="14" fill="#0b1d25" fill-opacity="0.92" stroke="#ffbe68" stroke-opacity="0.34"/>
+    <rect x="70" y="530" width="5" height="160" rx="2.5" fill="#ffbe68"/>
+    <text x="90" y="558" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.6" fill="#ffbe68">USE CASE: read twenty CSV files and return one checked total</text>
+    <text x="90" y="588" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="22" fill="#eef8f5">Why it matters</text>
+    <text x="90" y="618" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#8fb2b4"><tspan x="90" dy="0">The model sees a bounded digest and a check result, not every row. After two real failed checks one Brain</tspan><tspan x="90" dy="24">call supplies a repair outline. Worker count, memory, time and callbacks stay bounded.</tspan></text>
+  </g>
+    
+    <text x="70" y="722" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4" fill-opacity="0.75">Animated SVG. The first slide is the static fallback. Full detail is in README.md.</text>
+  <text x="1130" y="722" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 7s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3750;0.3911;0.4839;0.5000;1" dur="56s" repeatCount="indefinite" calcMode="linear"/>
+  </g>
+<g class="slide slide-4">
+    <text x="70" y="62" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / CORE FEATURES</text>
+  <text x="1130" y="62" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="14" letter-spacing="1.6" fill="#ffbe68">05 / 08</text>
+  <text x="70" y="126" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.2" fill="#ffbe68">IN-APP BROWSER</text>
+  <text x="70" y="180" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="46" fill="#eef8f5">Act on the live web, with the user in control</text>
+  <text x="70" y="218" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="19" fill="#8fb2b4">IRIS opens a real page, lists what can be used, acts, and shows the same page in the panel.</text>
+  <path d="M70 244H1130" stroke="#7fe7df" stroke-opacity="0.16"/>
+    
+      <g>
+    <circle cx="140" cy="350" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="140" cy="350" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="140" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">01</text>
+    <text x="140" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Open</text>
+  </g>
+      <g>
+    <circle cx="320" cy="350" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="320" cy="350" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="320" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">02</text>
+    <text x="320" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Observe</text>
+  </g>
+      <g>
+    <circle cx="500" cy="350" r="48" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="500" cy="350" r="40" fill="none" stroke="#ff8f7a" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="500" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">03</text>
+    <text x="500" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Act</text>
+  </g>
+      <g>
+    <circle cx="680" cy="350" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="680" cy="350" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="680" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">04</text>
+    <text x="680" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Capture</text>
+  </g>
+      <g>
+    <circle cx="880" cy="350" r="48" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="880" cy="350" r="40" fill="none" stroke="#9be8b4" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="880" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">05</text>
+    <text x="880" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Panel</text>
+  </g>
+      <g>
+    <path d="M188 350 L272 350" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    
+  </g>
+      <g>
+    <path d="M368 350 L452 350" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    <text x="410" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">marks</text>
+  </g>
+      <g>
+    <path d="M548 350 L632 350" stroke="#ff8f7a" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="590" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">result</text>
+  </g>
+      <g>
+    <path d="M728 350 L832 350" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="780" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">sandbox</text>
+  </g>
+      <g>
+    <rect x="90" y="470" width="172" height="34" rx="17" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.4"/>
+    <text x="176" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">Isolated context</text>
+  </g>
+      <g>
+    <rect x="250" y="470" width="136" height="34" rx="17" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.4"/>
+    <text x="318" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">Click safety</text>
+  </g>
+      <g>
+    <rect x="410" y="470" width="154" height="34" rx="17" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.4"/>
+    <text x="487" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">Pause / resume</text>
+  </g>
+      <g>
+    <rect x="570" y="470" width="145" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="642.5" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">Guarded proxy</text>
+  </g>
+      <g>
+    <rect x="70" y="530" width="1060" height="160" rx="14" fill="#0b1d25" fill-opacity="0.92" stroke="#ffbe68" stroke-opacity="0.34"/>
+    <rect x="70" y="530" width="5" height="160" rx="2.5" fill="#ffbe68"/>
+    <text x="90" y="558" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.6" fill="#ffbe68">USE CASE: compare products, fill a form or hand over a CAPTCHA</text>
+    <text x="90" y="588" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="22" fill="#eef8f5">Why it matters</text>
+    <text x="90" y="618" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#8fb2b4"><tspan x="90" dy="0">Many tasks need the live site, not a search snippet. You can watch the page, pause IRIS, solve a challenge</tspan><tspan x="90" dy="24">and resume. Web content cannot read the app.</tspan></text>
+  </g>
+    
+    <text x="70" y="722" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4" fill-opacity="0.75">Animated SVG. The first slide is the static fallback. Full detail is in README.md.</text>
+  <text x="1130" y="722" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 7s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.5000;0.5161;0.6089;0.6250;1" dur="56s" repeatCount="indefinite" calcMode="linear"/>
+  </g>
+<g class="slide slide-5">
+    <text x="70" y="62" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / CORE FEATURES</text>
+  <text x="1130" y="62" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="14" letter-spacing="1.6" fill="#9be8b4">06 / 08</text>
+  <text x="70" y="126" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.2" fill="#9be8b4">MEMORY</text>
+  <text x="70" y="180" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="46" fill="#eef8f5">Recall what matters, then let the user correct it</text>
+  <text x="70" y="218" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="19" fill="#8fb2b4">Memory supplies earlier context and keeps the outcome of this turn for the next one.</text>
+  <path d="M70 244H1130" stroke="#7fe7df" stroke-opacity="0.16"/>
+    
+      <g>
+    <circle cx="140" cy="350" r="48" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="140" cy="350" r="40" fill="none" stroke="#9be8b4" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="140" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">01</text>
+    <text x="140" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Turn</text>
+  </g>
+      <g>
+    <circle cx="320" cy="350" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="320" cy="350" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="320" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">02</text>
+    <text x="320" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Recall</text>
+  </g>
+      <g>
+    <circle cx="500" cy="350" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="500" cy="350" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="500" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">03</text>
+    <text x="500" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Work</text>
+  </g>
+      <g>
+    <circle cx="680" cy="350" r="48" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="680" cy="350" r="40" fill="none" stroke="#9be8b4" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="680" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">04</text>
+    <text x="680" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Record</text>
+  </g>
+      <g>
+    <circle cx="880" cy="350" r="48" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="880" cy="350" r="40" fill="none" stroke="#ff8f7a" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="880" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">05</text>
+    <text x="880" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Correct</text>
+  </g>
+      <g>
+    <path d="M188 350 L272 350" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    
+  </g>
+      <g>
+    <path d="M368 350 L452 350" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="410" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">context</text>
+  </g>
+      <g>
+    <path d="M548 350 L632 350" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    <text x="590" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">outcome</text>
+  </g>
+      <g>
+    <path d="M728 350 L832 350" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="780" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">evidence</text>
+  </g>
+      <g>
+    <rect x="90" y="470" width="181" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="180.5" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">Chunks + research</text>
+  </g>
+      <g>
+    <rect x="250" y="470" width="136" height="34" rx="17" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.4"/>
+    <text x="318" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">memory_chain</text>
+  </g>
+      <g>
+    <rect x="410" y="470" width="154" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="487" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">Memory surface</text>
+  </g>
+      <g>
+    <rect x="570" y="470" width="172" height="34" rx="17" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.4"/>
+    <text x="656" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">Forgotten filter</text>
+  </g>
+      <g>
+    <rect x="70" y="530" width="1060" height="160" rx="14" fill="#0b1d25" fill-opacity="0.92" stroke="#9be8b4" stroke-opacity="0.34"/>
+    <rect x="70" y="530" width="5" height="160" rx="2.5" fill="#9be8b4"/>
+    <text x="90" y="558" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.6" fill="#9be8b4">USE CASE: ask about a decision from an earlier conversation</text>
+    <text x="90" y="588" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="22" fill="#eef8f5">Why it matters</text>
+    <text x="90" y="618" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#8fb2b4"><tspan x="90" dy="0">Continuity across sessions only helps when a wrong fact can be challenged. Corrections and forgetting</tspan><tspan x="90" dy="24">change later recall, so the assistant does not keep repeating a mistake.</tspan></text>
+  </g>
+    
+    <text x="70" y="722" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4" fill-opacity="0.75">Animated SVG. The first slide is the static fallback. Full detail is in README.md.</text>
+  <text x="1130" y="722" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#9be8b4" fill-opacity="0.8">AUTOPLAY / 7s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.6250;0.6411;0.7339;0.7500;1" dur="56s" repeatCount="indefinite" calcMode="linear"/>
+  </g>
+<g class="slide slide-6">
+    <text x="70" y="62" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / CORE FEATURES</text>
+  <text x="1130" y="62" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="14" letter-spacing="1.6" fill="#7fe7df">07 / 08</text>
+  <text x="70" y="126" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.2" fill="#7fe7df">ORACLE</text>
+  <text x="70" y="180" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="46" fill="#eef8f5">A measured model narrows the menu</text>
+  <text x="70" y="218" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="19" fill="#8fb2b4">The Oracle sorts and picks. It does not write prose, run tools or decide on its own evidence.</text>
+  <path d="M70 244H1130" stroke="#7fe7df" stroke-opacity="0.16"/>
+    
+      <g>
+    <circle cx="140" cy="350" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="140" cy="350" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="140" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">01</text>
+    <text x="140" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Frame</text>
+  </g>
+      <g>
+    <circle cx="320" cy="350" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="320" cy="350" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="320" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">02</text>
+    <text x="320" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">d1</text>
+  </g>
+      <g>
+    <circle cx="500" cy="350" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="500" cy="350" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="500" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">03</text>
+    <text x="500" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Narrow</text>
+  </g>
+      <g>
+    <circle cx="680" cy="350" r="48" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="680" cy="350" r="40" fill="none" stroke="#ff8f7a" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="680" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">04</text>
+    <text x="680" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Gate</text>
+  </g>
+      <g>
+    <circle cx="880" cy="350" r="48" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="880" cy="350" r="40" fill="none" stroke="#9be8b4" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="880" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">05</text>
+    <text x="880" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Tool model</text>
+  </g>
+      <g>
+    <path d="M188 350 L272 350" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="230" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">state</text>
+  </g>
+      <g>
+    <path d="M368 350 L452 350" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="410" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">scores</text>
+  </g>
+      <g>
+    <path d="M548 350 L632 350" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    <text x="590" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">class / top-k</text>
+  </g>
+      <g>
+    <path d="M728 350 L832 350" stroke="#ff8f7a" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="780" y="340" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">may act</text>
+  </g>
+      <g>
+    <rect x="90" y="470" width="136" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="158" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">One question</text>
+  </g>
+      <g>
+    <rect x="250" y="470" width="172" height="34" rx="17" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.4"/>
+    <text x="336" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">Zero text tokens</text>
+  </g>
+      <g>
+    <rect x="410" y="470" width="120" height="34" rx="17" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.4"/>
+    <text x="470" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">Four keys</text>
+  </g>
+      <g>
+    <rect x="570" y="470" width="127" height="34" rx="17" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.4"/>
+    <text x="633.5" y="492" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">Shadow rows</text>
+  </g>
+      <g>
+    <rect x="70" y="530" width="1060" height="160" rx="14" fill="#0b1d25" fill-opacity="0.92" stroke="#7fe7df" stroke-opacity="0.34"/>
+    <rect x="70" y="530" width="5" height="160" rx="2.5" fill="#7fe7df"/>
+    <text x="90" y="558" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.6" fill="#7fe7df">USE CASE: choose between reading a file and running a test</text>
+    <text x="90" y="588" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="22" fill="#eef8f5">Why it matters</text>
+    <text x="90" y="618" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#8fb2b4"><tspan x="90" dy="0">A narrow menu reduces wrong turns without letting a small model take over. The owner switch, earned bar,</tspan><tspan x="90" dy="24">fitted threshold and current configuration must all hold before it acts.</tspan></text>
+  </g>
+    
+    <text x="70" y="722" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4" fill-opacity="0.75">Animated SVG. The first slide is the static fallback. Full detail is in README.md.</text>
+  <text x="1130" y="722" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#7fe7df" fill-opacity="0.8">AUTOPLAY / 7s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.7500;0.7661;0.8589;0.8750;1" dur="56s" repeatCount="indefinite" calcMode="linear"/>
+  </g>
+<g class="slide slide-7">
+    <text x="70" y="62" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.6" fill="#8fb2b4">IRIS VOICE / CORE FEATURES</text>
+  <text x="1130" y="62" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="14" letter-spacing="1.6" fill="#ffbe68">08 / 08</text>
+  <text x="70" y="126" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="2.2" fill="#ffbe68">REPLY</text>
+  <text x="70" y="180" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="46" fill="#eef8f5">One exit. Two channels. A closed loop.</text>
+  <text x="70" y="218" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="19" fill="#8fb2b4">The full answer goes to chat. A short line goes to speech. The turn is saved to its own conversation.</text>
+  <path d="M70 244H1130" stroke="#7fe7df" stroke-opacity="0.16"/>
+    
+      <g>
+    <circle cx="140" cy="350" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="140" cy="350" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="140" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">01</text>
+    <text x="140" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Results</text>
+  </g>
+      <g>
+    <circle cx="320" cy="350" r="48" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="320" cy="350" r="40" fill="none" stroke="#ffbe68" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="320" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">02</text>
+    <text x="320" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Synthesis</text>
+  </g>
+      <g>
+    <circle cx="500" cy="350" r="48" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="500" cy="350" r="40" fill="none" stroke="#ff8f7a" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="500" y="348" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">03</text>
+    <text x="500" y="368" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Guard</text>
+  </g>
+      <g>
+    <circle cx="680" cy="310" r="48" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="680" cy="310" r="40" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="680" y="308" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">04</text>
+    <text x="680" y="328" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Chat</text>
+  </g>
+      <g>
+    <circle cx="680" cy="420" r="48" fill="#0b1d25" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="680" cy="420" r="40" fill="none" stroke="#9be8b4" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="680" y="418" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#9be8b4">05</text>
+    <text x="680" y="438" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">TTS</text>
+  </g>
+      <g>
+    <circle cx="900" cy="360" r="52" fill="#0b1d25" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.5"/>
+    <circle cx="900" cy="360" r="44" fill="none" stroke="#7fe7df" stroke-opacity="0.16" stroke-dasharray="3 5"/>
+    <text x="900" y="358" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#7fe7df">06</text>
+    <text x="900" y="378" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#eef8f5">Persist</text>
+  </g>
+      <g>
+    <path d="M188 350 L272 350" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    
+  </g>
+      <g>
+    <path d="M368 350 L452 350" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-amber)"/>
+    
+  </g>
+      <g>
+    <path d="M548 338 L632 318" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="590" y="318" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">full text</text>
+  </g>
+      <g>
+    <path d="M548 362 L632 412" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    <text x="590" y="377" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="12" fill="#8fb2b4">short line</text>
+  </g>
+      <g>
+    <path d="M728 310 L848 350" stroke="#7fe7df" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    
+  </g>
+      <g>
+    <path d="M728 420 L848 370" stroke="#9be8b4" stroke-opacity="0.55" stroke-width="1.6"  marker-end="url(#arrow-cyan)"/>
+    
+  </g>
+      <g>
+    <rect x="90" y="500" width="136" height="34" rx="17" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.4"/>
+    <text x="158" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">Strip labels</text>
+  </g>
+      <g>
+    <rect x="250" y="500" width="136" height="34" rx="17" fill="#0b1d25" stroke="#ff8f7a" stroke-opacity="0.4"/>
+    <text x="318" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ff8f7a">Check claims</text>
+  </g>
+      <g>
+    <rect x="410" y="500" width="120" height="34" rx="17" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.4"/>
+    <text x="470" y="522" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="13" fill="#ffbe68">turn.end</text>
+  </g>
+      <g>
+    <rect x="70" y="560" width="1060" height="130" rx="14" fill="#0b1d25" fill-opacity="0.92" stroke="#ffbe68" stroke-opacity="0.34"/>
+    <rect x="70" y="560" width="5" height="130" rx="2.5" fill="#ffbe68"/>
+    <text x="90" y="588" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.6" fill="#ffbe68">USE CASE: hear the result while the full explanation stays on screen</text>
+    <text x="90" y="618" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="22" fill="#eef8f5">Why it matters</text>
+    <text x="90" y="648" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#8fb2b4"><tspan x="90" dy="0">Detail stays readable, speech stays short, and a claimed memory deletion must match a real tool event. The</tspan><tspan x="90" dy="24">saved turn becomes memory for the next request.</tspan></text>
+  </g>
+    
+    <text x="70" y="722" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4" fill-opacity="0.75">Animated SVG. The first slide is the static fallback. Full detail is in README.md.</text>
+  <text x="1130" y="722" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#ffbe68" fill-opacity="0.8">AUTOPLAY / 7s PER SLIDE</text>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.8750;0.8911;0.9839;1.0000;1" dur="56s" repeatCount="indefinite" calcMode="linear"/>
+  </g>
+</svg>
