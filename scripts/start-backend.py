@@ -34,9 +34,13 @@ try:
 except Exception:
     pass
 
-# Get the directory containing this script (project root)
-base_dir = Path(__file__).parent.resolve()
+# The repository root, one level above this script. This file moved into
+# scripts/ during the repository cleanup; resolving only its own parent made
+# every repo-relative path point at scripts/ and left `backend` off sys.path.
+base_dir = Path(__file__).resolve().parents[1]
 os.chdir(base_dir)
+if str(base_dir) not in sys.path:
+    sys.path.insert(0, str(base_dir))
 
 # A native crash (an access violation in a C extension) leaves NO traceback:
 # the process dies with 0xC0000005 and the log has nothing (measured

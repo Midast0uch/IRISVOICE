@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620" role="img" aria-labelledby="title desc">
+  <title id="title">Slide 8 of 9: Narrow the choice. Do not write the answer.</title>
+  <desc id="desc">d1 scores a supplied menu and returns a distribution. A step could read a file or run a test. A narrow class or shortlist reduces wrong turns, while the tool model still decides.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1d25"/>
+      <stop offset="0.65" stop-color="#071319"/>
+      <stop offset="1" stop-color="#041015"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.9" cy="0.15" r="0.7">
+      <stop offset="0" stop-color="#ffbe68" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#ffbe68" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#7fe7df" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0L8 4L0 8z" fill="#ffbe68" fill-opacity="0.65"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="620" fill="url(#bg)"/>
+  <rect width="1000" height="620" fill="url(#grid)"/>
+  <rect width="1000" height="620" fill="url(#glow)"/>
+  <path d="M0 92H1000M0 560H1000" stroke="#7fe7df" stroke-opacity="0.13"/>
+  <path d="M60 32v20M60 32h20M940 32v20M940 32h-20" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1"/>
+
+  <text x="60" y="55" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" letter-spacing="2.4" fill="#8fb2b4">IRIS / CORE FEATURES</text>
+  <text x="940" y="55" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="1.5" fill="#ffbe68">08 / 09</text>
+
+  <text x="60" y="120" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="2.1" fill="#ffbe68">DECISION AID</text>
+  <text x="60" y="165" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="38" fill="#eef8f5"><tspan x="60" dy="0">Narrow the choice. Do not write the</tspan><tspan x="60" dy="42">answer.</tspan></text>
+  <text x="60" y="238" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="17" fill="#8fb2b4"><tspan x="60" dy="0">d1 scores a supplied menu and returns a distribution.</tspan></text>
+
+  
+      <rect x="60" y="285" width="130" height="74" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="74" y="305" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">CONTEXT</text>
+  <text x="125" y="331" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="125" dy="0">Step frame</tspan></text>
+      <rect x="230" y="285" width="150" height="74" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="244" y="305" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">:8082</text>
+  <text x="305" y="331" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="305" dy="0">d1 question</tspan></text>
+      <rect x="430" y="250" width="160" height="64" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="444" y="270" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">0.30 GATE</text>
+  <text x="510" y="296" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="510" dy="0">Class margin</tspan></text>
+      <rect x="430" y="335" width="160" height="64" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="444" y="355" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">FALLBACK</text>
+  <text x="510" y="381" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="510" dy="0">Top-k shortlist</tspan></text>
+      <rect x="640" y="250" width="300" height="64" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="654" y="270" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">FINAL PICK</text>
+  <text x="790" y="296" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="790" dy="0">Tool model picks exact tool +</tspan><tspan x="790" dy="19">args</tspan></text>
+      <rect x="640" y="335" width="300" height="64" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="654" y="355" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">ENFORCEMENT</text>
+  <text x="790" y="381" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="790" dy="0">Four-key gate: switch, bar,</tspan><tspan x="790" dy="19">threshold, config</tspan></text>
+      <path d="M190 322 L230 322" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
+      <path d="M380 310 L430 282" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
+      <path d="M380 334 L430 367" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
+      <path d="M590 282 L640 282" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
+      <path d="M590 367 L640 367" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
+      <path d="M790 399 V441 H305 V399" fill="none" stroke="#ffbe68" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="5 5" marker-end="url(#arrow)"/>
+  <text x="547.5" y="434" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4">shadow rows measure before it acts</text>
+    
+
+  <g>
+    <rect x="60" y="410" width="430" height="135" rx="12" fill="#0b1d25" fill-opacity="0.78" stroke="#ffbe68" stroke-opacity="0.3"/>
+    <rect x="60" y="410" width="4" height="135" rx="2" fill="#ffbe68"/>
+    <text x="82" y="438" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.8" fill="#ffbe68">USE CASE</text>
+    <text x="82" y="468" font-family="Cascadia Mono, Consolas, monospace" font-size="18" fill="#eef8f5"><tspan x="82" dy="0">A step could read a file or run a test.</tspan></text>
+  </g>
+  <g>
+    <rect x="510" y="410" width="430" height="135" rx="12" fill="#0b1d25" fill-opacity="0.78" stroke="#ffbe68" stroke-opacity="0.3"/>
+    <rect x="510" y="410" width="4" height="135" rx="2" fill="#ffbe68"/>
+    <text x="532" y="438" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.8" fill="#ffbe68">WHY IT MATTERS</text>
+    <text x="532" y="468" font-family="Cascadia Mono, Consolas, monospace" font-size="18" fill="#eef8f5"><tspan x="532" dy="0">A narrow class or shortlist reduces</tspan><tspan x="532" dy="23">wrong turns, while the tool model still</tspan><tspan x="532" dy="23">decides.</tspan></text>
+  </g>
+
+  <text x="60" y="581" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" letter-spacing="1.3" fill="#8fb2b4">SOURCE</text>
+  <text x="125" y="581" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#7fe7df" fill-opacity="0.72">tool_decision.py</text>
+  <text x="355" y="581" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#7fe7df" fill-opacity="0.72">decision_backend_d1.py</text>
+  <text x="940" y="581" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" letter-spacing="1" fill="#8fb2b4">STATIC SLIDE / FULL DETAIL IN README</text>
+  <text x="60" y="604" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" fill="#8fb2b4" fill-opacity="0.72">Generated by scripts/build_readme_slides.mjs. The diagram is a reading aid, not a strict sequence.</text>
+</svg>

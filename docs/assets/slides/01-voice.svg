@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="620" viewBox="0 0 1000 620" role="img" aria-labelledby="title desc">
+  <title id="title">Slide 2 of 9: Hear the request. Speak the short version.</title>
+  <desc id="desc">The wake word opens listening. The reply stays full on screen. Ask a question while your editor has focus. Hands-free use stays private because wake and STT run locally.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1d25"/>
+      <stop offset="0.65" stop-color="#071319"/>
+      <stop offset="1" stop-color="#041015"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.9" cy="0.15" r="0.7">
+      <stop offset="0" stop-color="#ffbe68" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#ffbe68" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0V48" fill="none" stroke="#7fe7df" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0L8 4L0 8z" fill="#ffbe68" fill-opacity="0.65"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="620" fill="url(#bg)"/>
+  <rect width="1000" height="620" fill="url(#grid)"/>
+  <rect width="1000" height="620" fill="url(#glow)"/>
+  <path d="M0 92H1000M0 560H1000" stroke="#7fe7df" stroke-opacity="0.13"/>
+  <path d="M60 32v20M60 32h20M940 32v20M940 32h-20" stroke="#ffbe68" stroke-opacity="0.55" stroke-width="1"/>
+
+  <text x="60" y="55" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" letter-spacing="2.4" fill="#8fb2b4">IRIS / CORE FEATURES</text>
+  <text x="940" y="55" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="12" letter-spacing="1.5" fill="#ffbe68">02 / 09</text>
+
+  <text x="60" y="120" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="2.1" fill="#ffbe68">INPUT / OUTPUT</text>
+  <text x="60" y="165" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="38" fill="#eef8f5"><tspan x="60" dy="0">Hear the request. Speak the short</tspan><tspan x="60" dy="42">version.</tspan></text>
+  <text x="60" y="238" font-family="Iowan Old Style, Palatino Linotype, Georgia, serif" font-size="17" fill="#8fb2b4"><tspan x="60" dy="0">The wake word opens listening. The reply stays full on screen.</tspan></text>
+
+  
+      <rect x="60" y="285" width="130" height="74" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="74" y="305" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">LOCAL</text>
+  <text x="125" y="331" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="125" dy="0">Wake word</tspan></text>
+      <rect x="230" y="285" width="150" height="74" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="244" y="305" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">CAPTURE</text>
+  <text x="305" y="331" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="305" dy="0">VAD + mic</tspan><tspan x="305" dy="19">frames</tspan></text>
+      <rect x="420" y="285" width="160" height="74" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="434" y="305" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">CPU</text>
+  <text x="500" y="331" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="500" dy="0">Phonon-2 stream</tspan></text>
+      <rect x="620" y="285" width="140" height="74" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="634" y="305" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">AGENT</text>
+  <text x="690" y="331" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="690" dy="0">Turn entry</tspan></text>
+      <rect x="800" y="250" width="140" height="64" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="814" y="270" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">DISPLAY</text>
+  <text x="870" y="296" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="870" dy="0">Full chat</tspan><tspan x="870" dy="19">reply</tspan></text>
+      <rect x="800" y="335" width="140" height="64" rx="10" fill="#0b1d25" stroke="#ffbe68" stroke-opacity="0.42"/>
+  <text x="814" y="355" font-family="Cascadia Mono, Consolas, monospace" font-size="10" letter-spacing="1.2" fill="#ffbe68">TTS</text>
+  <text x="870" y="381" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="15" fill="#eef8f5"><tspan x="870" dy="0">Short line</tspan></text>
+      <path d="M190 322 L230 322" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
+      <path d="M380 322 L420 322" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
+      <path d="M580 322 L620 322" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
+      <path d="M760 310 L800 282" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
+      <path d="M760 334 L800 367" stroke="#ffbe68" stroke-opacity="0.62" stroke-width="1.5"  marker-end="url(#arrow)"/>
+      <path d="M870 399 V441 H490 V399" fill="none" stroke="#ffbe68" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="5 5" marker-end="url(#arrow)"/>
+  <text x="680" y="434" text-anchor="middle" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#8fb2b4">interim words appear while you speak</text>
+    
+
+  <g>
+    <rect x="60" y="410" width="430" height="135" rx="12" fill="#0b1d25" fill-opacity="0.78" stroke="#ffbe68" stroke-opacity="0.3"/>
+    <rect x="60" y="410" width="4" height="135" rx="2" fill="#ffbe68"/>
+    <text x="82" y="438" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.8" fill="#ffbe68">USE CASE</text>
+    <text x="82" y="468" font-family="Cascadia Mono, Consolas, monospace" font-size="18" fill="#eef8f5"><tspan x="82" dy="0">Ask a question while your editor has</tspan><tspan x="82" dy="23">focus.</tspan></text>
+  </g>
+  <g>
+    <rect x="510" y="410" width="430" height="135" rx="12" fill="#0b1d25" fill-opacity="0.78" stroke="#ffbe68" stroke-opacity="0.3"/>
+    <rect x="510" y="410" width="4" height="135" rx="2" fill="#ffbe68"/>
+    <text x="532" y="438" font-family="Cascadia Mono, Consolas, monospace" font-size="11" letter-spacing="1.8" fill="#ffbe68">WHY IT MATTERS</text>
+    <text x="532" y="468" font-family="Cascadia Mono, Consolas, monospace" font-size="18" fill="#eef8f5"><tspan x="532" dy="0">Hands-free use stays private because</tspan><tspan x="532" dy="23">wake and STT run locally.</tspan></text>
+  </g>
+
+  <text x="60" y="581" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" letter-spacing="1.3" fill="#8fb2b4">SOURCE</text>
+  <text x="125" y="581" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#7fe7df" fill-opacity="0.72">audio/voice_command.py</text>
+  <text x="355" y="581" font-family="Cascadia Mono, Consolas, monospace" font-size="11" fill="#7fe7df" fill-opacity="0.72">kernel/surface.py</text>
+  <text x="940" y="581" text-anchor="end" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" letter-spacing="1" fill="#8fb2b4">STATIC SLIDE / FULL DETAIL IN README</text>
+  <text x="60" y="604" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" fill="#8fb2b4" fill-opacity="0.72">Generated by scripts/build_readme_slides.mjs. The diagram is a reading aid, not a strict sequence.</text>
+</svg>
