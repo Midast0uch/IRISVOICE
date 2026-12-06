@@ -141,6 +141,11 @@ PROVIDER_PRESETS: list[dict] = [
      "api_base_url": "http://localhost:1234"},
     {"id": "ollama", "label": "Ollama", "kind": "ollama", "needs_key": False,
      "api_base_url": "http://localhost:11434"},
+    # Magnitude (magnitudedev/magnitude, Apache-2.0): a separate local engine the user installs and runs
+    # (`magnitude serve`); IRIS only talks to its OpenAI-format API. It loads the model a request names
+    # (ids from GET /inference/v1/models), so its models are added per user, not shipped here (2026-12-06).
+    {"id": "magnitude", "label": "Magnitude (local engine)", "kind": "local_openai", "needs_key": False,
+     "api_base_url": "http://127.0.0.1:10100/inference/v1"},
 ]
 
 
