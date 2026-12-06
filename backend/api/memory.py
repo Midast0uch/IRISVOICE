@@ -784,10 +784,59 @@ def dilithium_status():
     return JSONResponse(state)
 
 
+def _replace_blocked(new_seed: bytes):
+    """Refuse to swap the identity when the memory key derives from it.
+
+    With key_source "dilithium" the store key is HKDF(identity private key):
+    a new seed would lock the owner out of memory at the next start. Replacing
+    is allowed only for the same seed (a restore) or after a rekey.
+    """
+    import hmac
+
+    from backend.core.biometric import KeyStorage, memory_key_source
+
+    if memory_key_source() != "dilithium":
+        return None
+    current = KeyStorage.retrieve_dilithium_seed()
+    if current is None or hmac.compare_digest(current, new_seed):
+        return None
+    logger.warning("[Memory] dilithium replace refused: memory key derives from the active identity")
+    return JSONResponse(
+        {
+            "ok": False,
+            "error": "Your memory is locked with this identity. Re-key memory before you change it.",
+        },
+        status_code=409,
+    )
+
+
+@router.post("/dilithium/verify")
+def dilithium_verify(body: DilithiumImportBody):
+    """Check a phrase against the stored identity. Stores nothing."""
+    import hmac
+
+    from backend.core.biometric import KeyStorage, dilithium_seed_from_phrase
+
+    try:
+        seed = dilithium_seed_from_phrase(body.phrase)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    current = KeyStorage.retrieve_dilithium_seed()
+    if current is None:
+        return JSONResponse({"ok": False, "error": "no identity is configured"}, status_code=404)
+    return JSONResponse({"ok": True, "matches": hmac.compare_digest(current, seed)})
+
+
 @router.post("/dilithium/import")
 def dilithium_import(body: DilithiumImportBody):
-    from backend.core.biometric import import_dilithium_phrase
+    from backend.core.biometric import dilithium_seed_from_phrase, import_dilithium_phrase
 
+    try:
+        blocked = _replace_blocked(dilithium_seed_from_phrase(body.phrase))
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    if blocked is not None:
+        return blocked
     try:
         result = import_dilithium_phrase(body.phrase)
     except ValueError as exc:
@@ -798,8 +847,13 @@ def dilithium_import(body: DilithiumImportBody):
 
 
 @router.post("/dilithium/generate")
-def dilithium_generate():
-    """Create a new recovery phrase, store its seed, return the phrase ONCE."""
+def dilithium_generate(store: bool = True):
+    """Create a new recovery phrase and return it ONCE.
+
+    store=false returns the phrase without saving it: the Home flow shows the
+    words, has the user confirm them, then saves through /dilithium/import, so
+    a cancelled flow never replaces the active identity.
+    """
     from backend.core.biometric import (
         dilithium_keypair_from_seed,
         dilithium_seed_from_phrase,
@@ -809,6 +863,12 @@ def dilithium_generate():
 
     phrase = generate_dilithium_phrase()
     seed = dilithium_seed_from_phrase(phrase)
+    if not store:
+        public_key, _secret = dilithium_keypair_from_seed(seed)
+        return JSONResponse({"ok": True, "stored": False, "phrase": phrase, "public_key": public_key.hex()})
+    blocked = _replace_blocked(seed)
+    if blocked is not None:
+        return blocked
     if not KeyStorage.store_dilithium_seed(seed):
         return JSONResponse(
             {"ok": False, "error": "could not store the seed in the OS keychain"},
