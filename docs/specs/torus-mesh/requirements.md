@@ -71,6 +71,9 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   HTML sites and apps to the mesh; others open or install them from the
   publisher or from anyone who holds the same signed bundle. No website and no
   central store server is required. Payments stay out of scope.
+- **D21 Offline mail uses all three, public relays first** (owner, 2026-12-06;
+  resolves OQ-3). Order: NIP-17 gift wraps on public relays, then the user's own
+  devices, then opted-in contacts holding encrypted mail (size and time capped).
 - **D15 Loopback backend.** The app-started backend listens on 127.0.0.1; LAN
   exposure is an opt-in (already shipped: `backend_supervisor.rs`).
 
@@ -516,6 +519,36 @@ trying `fetch`, WebSocket, `window.open`, navigation or `postMessage` to Home
 (all blocked); publisher key revoked (site marked, updates refused); offline
 (installed sites keep working from cache).
 
+### REQ-18: Network size, counted without tracking
+**User Story:** As the owner I want to show how many IRIS nodes are on the
+network (in Home and later on the website) without learning who they are.
+
+**Verified:** NEW. Invite-only announcements are encrypted to contacts (REQ-5
+AC3), so they cannot be counted; a separate, anonymous signal is needed.
+
+**Acceptance Criteria:**
+- AC1: WHERE the user turns on "count me" (default ON, one switch in
+  Settings, explained in one sentence) THE SYSTEM SHALL publish one presence
+  beacon per day to the default public relays: a Nostr event signed by a fresh
+  throwaway key, tag `t=iris-presence`, the UTC day, the app version, and a
+  NIP-13 proof of work; it SHALL carry no identity key, device key, contact,
+  IP-derived data or stable id.
+- AC2: THE SYSTEM SHALL estimate daily and weekly active nodes as the count of
+  distinct valid beacons per day (and the 7-day average), and SHALL show it in
+  Home marked "estimate".
+- AC3: THE SYSTEM SHALL drop beacons below the proof-of-work bar or with a
+  future or stale day, so inflating the count costs compute.
+- AC4: WHERE a website exists THE SYSTEM SHALL let it read the same public
+  count (a static page that queries the relays, no server); installer
+  downloads (GitHub Releases) are shown beside it, labelled separately.
+
+**Edge Cases:** relays disagree (take the union, deduplicated by event id);
+user turns counting off (no beacon from that day); clock wrong (day from the
+relay's `created_at` window); a spammer with GPUs (proof-of-work raises cost;
+the figure stays labelled an estimate); a relay sees the IP that publishes a
+beacon (the same relays already see it for mail, D19/D21, so the beacon adds
+"this IP runs IRIS" only; default ON is an owner call, OQ-8).
+
 ### REQ-14: Graceful degradation
 **User Story:** As a user I want IRIS to keep working when the network does not.
 
@@ -558,7 +591,7 @@ and timeouts are set from data.
 - OQ-2: RESOLVED by D19 (public relays now). Still open: the exact default
   list; pick 4-6 relays that accept NIP-17 gift wraps and publish NIP-11
   retention limits, measured for uptime before release.
-- OQ-3 (D19 adds option c): (c) opted-in contacts' IRIS nodes hold encrypted
+- OQ-3: RESOLVED by D21 (all three, public relays first). History: (c) opted-in contacts' IRIS nodes hold encrypted
   mail for each other, with a size and time cap.
 - OQ-3: Offline mailbox: NIP-17 gift-wrapped DMs vs. iroh-only store-and-forward
   through own devices.
@@ -568,5 +601,7 @@ and timeouts are set from data.
   the password path ships first.
 - OQ-7: Optional unique handle (NIP-05 `name@domain`) if IRIS ever runs a
   name server. Not planned (D12, D18); listed so it is decided, not drifted into.
+- OQ-8: "count me" default ON or OFF (REQ-18). Proposed ON; the beacon has no
+  identity, but a relay learns that the publishing IP runs IRIS.
 - OQ-5: `docs/specs/dilithium-key-wallet.md` plans password/TOTP unlock; D3/D11
   choose OS user verification. Proposed: OS verification primary, TOTP dropped.

@@ -97,6 +97,9 @@
   chat author label
 - [ ] T4.7 (REQ-16 AC8): social recovery: Shamir 2-of-3 to chosen contacts;
   recovery request -> guardian inbox — RIPPLE: approvals store, CT-9
+- [ ] T4.8 (REQ-18): presence beacon (throwaway key, NIP-13 PoW, daily),
+  "count me" switch, Home network-size card (estimate) — RIPPLE: Settings,
+  Home overview, future website page
 - [ ] T4.5 (REQ-7 AC4): public discovery toggle (off by default) — RIPPLE:
   Settings
 
