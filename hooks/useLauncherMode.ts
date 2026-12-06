@@ -16,14 +16,13 @@ export function useLauncherMode(): LauncherMode {
 
     const params = new URLSearchParams(window.location.search)
 
-    // Priority 1: URL param (?mode=personal|developer) — set by launcher
-    // Check BEFORE ?remote=1 so explicit ?mode=developer can override remote default
+    // Priority 1: URL param (?mode=personal|developer). A remote page
+    // (?remote=1) ignores it: the backend's mode is the truth there.
     const urlMode = params.get("mode")
-    if (urlMode === "developer" || urlMode === "personal") return urlMode
-
-    // Priority 1b: Force personal mode for remote/mobile access (?remote=1)
-    // when no explicit ?mode= is set — prevents backend from overriding to developer
-    if (params.get("remote") === "1") return "personal"
+    const remote = params.get("remote") === "1"
+    if (!remote && (urlMode === "developer" || urlMode === "personal")) return urlMode
+    // A remote page starts personal (the safe view) until the backend answers.
+    if (remote) return "personal"
 
     // Priority 2: localStorage override (for testing/developer console)
     const override = localStorage.getItem(OVERRIDE_KEY)
@@ -43,7 +42,13 @@ export function useLauncherMode(): LauncherMode {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const urlMode = params.get("mode")
-    if (urlMode === "developer" || urlMode === "personal") {
+    // A REMOTE page (?remote=1, the phone link) must never change the PC's
+    // mode: it follows the backend. The phone link used to carry
+    // ?mode=personal, and this POST then switched the whole backend to
+    // personal whenever someone opened it (owner report 2026-12-06).
+    if (params.get("remote") === "1") {
+      urlModeRef.current = null
+    } else if (urlMode === "developer" || urlMode === "personal") {
       // Explicit ?mode= param — backend should never override
       urlModeRef.current = urlMode
       // ...and the backend must agree: its tool gates read the persisted mode,
@@ -56,9 +61,6 @@ export function useLauncherMode(): LauncherMode {
         body: JSON.stringify({ mode: urlMode }),
         signal: AbortSignal.timeout(5000),
       }).catch((e) => console.warn("[useLauncherMode] mode sync failed:", e))
-    } else if (params.get("remote") === "1") {
-      // ?remote=1 without explicit mode — force personal, prevent backend override
-      urlModeRef.current = "personal"
     } else {
       urlModeRef.current = null
     }
@@ -68,19 +70,24 @@ export function useLauncherMode(): LauncherMode {
     // If mode was explicitly set via URL param, don't override with backend value
     if (urlModeRef.current) return
 
-    // Try fetching from backend API as authoritative source
-    // AbortSignal.timeout keeps live testing usable when the backend REST
-    // loop is wedged (WS still connects while /api/* socket-hang-ups).
-    fetch("/api/mode", { signal: AbortSignal.timeout(5000) })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.mode === "developer" || data.mode === "personal") {
-          setMode(data.mode)
-        }
-      })
-      .catch(() => {
-        // Backend unavailable — keep the URL/localStorage mode
-      })
+    // Fetch from the backend API as the authoritative source, and again every
+    // 15 s: a mode switched in Home must reach an open chat page without a
+    // reload. AbortSignal.timeout keeps live testing usable when the backend
+    // REST loop is wedged (WS still connects while /api/* socket-hang-ups).
+    const read = () =>
+      fetch("/api/mode", { signal: AbortSignal.timeout(5000) })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.mode === "developer" || data.mode === "personal") {
+            setMode(data.mode)
+          }
+        })
+        .catch(() => {
+          // Backend unavailable — keep the current mode
+        })
+    read()
+    const timer = setInterval(read, 15_000)
+    return () => clearInterval(timer)
   }, [])
 
   return { mode, isDeveloper: mode === "developer" }

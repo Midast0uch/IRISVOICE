@@ -208,11 +208,14 @@ def get_iris_urls(ip: str | None = None) -> dict:
         urls["tailscale"] = f"http://{tailscale_ip}:8080"
     if tailscale_name:
         urls["tailscale_magicdns"] = f"http://{tailscale_name}:8080"
-    # Widget (spotlight chat) via Tailscale — ?remote=1 forces mobile-optimized view, ?mode=personal disables developer terminal
+    # Widget (spotlight chat) via Tailscale. ?remote=1 = mobile-optimized view.
+    # NO ?mode=: the page POSTed any ?mode= to /api/mode, so opening the phone
+    # link switched the PC's backend to personal (owner report 2026-12-06).
+    # A remote page now FOLLOWS the backend's mode (hooks/useLauncherMode.ts).
     if tailscale_ip:
-        urls["widget_tailscale"] = f"http://{tailscale_ip}:3000/?remote=1&mode=personal"
+        urls["widget_tailscale"] = f"http://{tailscale_ip}:3000/?remote=1"
     if tailscale_name:
-        urls["widget_magicdns"] = f"http://{tailscale_name}:3000/?remote=1&mode=personal"
+        urls["widget_magicdns"] = f"http://{tailscale_name}:3000/?remote=1"
 
     return urls
 

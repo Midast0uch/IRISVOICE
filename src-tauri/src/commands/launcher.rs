@@ -100,7 +100,7 @@ pub fn build_launcher_window(app: &AppHandle) -> Result<tauri::WebviewWindow, St
     let widget_fallback = app.get_webview_window(WIDGET_LABEL);
 
     let window = tauri::WebviewWindowBuilder::new(app, LAUNCHER_LABEL, url)
-        .title("IRIS Launcher")
+        .title("IRIS Home")
         .inner_size(1100.0, 720.0)
         .min_inner_size(900.0, 600.0)
         .resizable(true)
