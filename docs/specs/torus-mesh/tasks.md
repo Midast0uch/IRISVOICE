@@ -39,6 +39,17 @@
 - [ ] T1.6 (REQ-1 AC5, REQ-2 AC4): fail-closed paths + Home recovery screen —
   RIPPLE: Home
 
+- [x] T1.7 (REQ-16 AC2): phrase check without storing; confirm-before-save;
+  replace guard — shipped e031bdf7 / launcher cc5cbea — RIPPLE: CT-9
+- [ ] T1.8 (REQ-16 AC3-AC6): cloud backup in Rust: RecoveryBackup v1, Argon2id
+  password wrap first, then passkey PRF after OQ-6 is answered; Google OAuth
+  PKCE with `drive.appdata` only; Identity -> Recovery "Back up to Google" and
+  restore screen "From Google" — RIPPLE: `Cargo.toml` (argon2, oauth2,
+  reqwest), capabilities, Home restore flow, CT-9, B-5
+- [ ] T1.9 (REQ-16 AC9-AC10): refresh helpers on identity change; recovery
+  status list with dates and the "phrase never checked" reminder — RIPPLE:
+  IdentityPage
+
 ## Wave 2 — App lock
 
 - [ ] T2.1 (REQ-3 AC1-AC2): Rust `Lock`: Windows Hello / PIN verification;
@@ -64,6 +75,8 @@
   RIPPLE: CT-7
 - [ ] T3.3 (REQ-4 AC2-AC4): Identity -> My devices: "Add a device" QR/link,
   one-time 10-minute token; revoke — RIPPLE: TailscalePage stays as fallback
+- [ ] T3.5 (REQ-16 AC7): restore a new install from a paired own device, OS
+  verification on the old device — RIPPLE: pairing ALPN `iris/pair/1`
 - [ ] T3.4 (REQ-6 AC2): InboundGate: key check before any read; typed decode;
   counters — RIPPLE: REQ-15 logs
 
@@ -79,6 +92,11 @@
   RIPPLE: `backend/notifications.py` KINDS, tray badge, Home sidebar
 - [ ] T4.4 (REQ-7 AC3, AC5): contacts store, petnames, fingerprints, removal;
   People section in Home — RIPPLE: Home sidebar
+- [ ] T4.6 (REQ-7 AC6-AC7, D18): display name + signed Profile; petname
+  fallback order; look-alike warning — RIPPLE: Identity (own name), People,
+  chat author label
+- [ ] T4.7 (REQ-16 AC8): social recovery: Shamir 2-of-3 to chosen contacts;
+  recovery request -> guardian inbox — RIPPLE: approvals store, CT-9
 - [ ] T4.5 (REQ-7 AC4): public discovery toggle (off by default) — RIPPLE:
   Settings
 

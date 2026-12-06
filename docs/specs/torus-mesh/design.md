@@ -158,6 +158,20 @@ PeerMessage (wire, typed)
   v, type: "msg"|"reply"|"task"|"offer"|..., from, to, strand_ref,
   text?, refs[] (addresses + allowed snapshots), sent_at, nonce, sig
 
+RecoveryBackup (REQ-16; Drive appDataFolder file "iris-recovery.v1.json")
+  v: 1, identity_pub, created_at, device_label,
+  wrap: { kind: "passkey-prf"|"password", credential_id?, prf_salt?,
+          argon2{m_kib, t, p, salt}? },
+  nonce, ciphertext(AEAD XChaCha20-Poly1305, key = HKDF(wrap secret,
+          "iris/v1/recovery-backup"), plaintext = root_seed)
+
+RecoveryShare (REQ-16 AC8; one per guardian contact)
+  v: 1, identity_pub, index, threshold: 2, total: 3,
+  share_ciphertext (NIP-44 v2 to the guardian), created_at, sig(identity)
+
+Profile (D18; NIP-01 kind 0 content, encrypted to contacts while discovery off)
+  v: 1, display_name, avatar_hash?, identity_pub, seq, sig
+
 SharedRecord (REQ-13; door open for network source control)
   content_hash, author_pub, parents[], payload_ref, created_at, sig
 memory_chain (+ nullable columns): content_hash, author_pub, parent_hashes, sig
@@ -175,6 +189,9 @@ memory_chain (+ nullable columns): content_hash, author_pub, parent_hashes, sig
 | K6 | Peer content enters the backend only as typed records via loopback IPC from InboundGate | one inbound chokepoint; policy in code | backend opens its own peer sockets |
 | K7 | People reply = TurnEmitter turn with `author=@<contact>` | `turn_protocol.py:200,327` already carry author/to/refs; chat-view renders turns | a parallel "peer message" UI path |
 | K8 | Relay-only path for non-contacts | brief §4 IP leak | direct to anyone |
+| K10 | Cloud recovery = ciphertext in the user's Drive app folder, wrapped by passkey PRF or Argon2id password | D17; Google stores the box, the user holds the key; `drive.appdata` cannot read user files | Google sign-in as the key (Google or an account thief owns the identity); IRIS-run backup server (a server we must secure and fund) |
+| K11 | Social recovery = Shamir 2-of-3 over contacts, approved in their inbox | D17; uses the network itself; one share leaks nothing | Single trusted contact (one point of failure) |
+| K12 | Display names not unique; petname + fingerprint decide identity | D12, D18; no registry to run or squat | Global usernames (needs a server, invites squatting and impersonation) |
 | K9 | Supersede wallet-spec unlock (password/TOTP) with OS verification | D3, D11; one prompt users know | TOTP (OQ-5) |
 
 ## Ripple-Effect Map
@@ -201,6 +218,10 @@ memory_chain (+ nullable columns): content_hash, author_pub, parent_hashes, sig
 | `backend/git_ops.py` diff queue | No | NO CHANGE (verified) | local agent writes keep their queue; peer code uses a quarantine branch + inbox |
 | `iris-launcher` Home sections | Yes | CHANGE NEEDED | unlock screen; Identity: devices, invites, recovery; People + Inbox sections when live (D6) |
 | `iris-launcher/src/hooks/use-backend-status.ts` | Small | CHANGE NEEDED | show "Locked" state |
+| `backend/api/memory.py` dilithium routes | Shipped | CONTRACT LOCK | verify stores nothing; replace refused (409) while key_source is "dilithium"; pin with CT-9 |
+| `iris-launcher/src/pages/IdentityPage.tsx` | Yes | CHANGE NEEDED | Recovery card grows the helper list (REQ-16 AC10); restore screen gets "From Google" / "From my device" |
+| Google OAuth (new, Rust) | Yes | CHANGE NEEDED | PKCE desktop loopback, `drive.appdata` scope, token in OS keychain; no backend involvement (root seed stays in Rust, REQ-1 AC3) |
+| WebAuthn in WebView2 (Home window) | Unknown | CANNOT VERIFY | PRF support unconfirmed (OQ-6); password path is the fallback |
 | `docs/specs/dilithium-key-wallet.md` | Doc | CHANGE NEEDED | mark unlock section superseded (OQ-5) |
 | Frontend backend port 8090 (hard-coded) | No | CONTRACT LOCK | two-node tests run on two machines/VMs, not two ports (CT-8) |
 
@@ -245,6 +266,10 @@ Contract tests (CT):
   is refused.
 - CT-7 DeviceBinding verification: any missing or wrong signature rejects.
 - CT-8 Outbound @person payload contains no strand history (D7).
+- CT-9 Recovery: `/dilithium/verify` writes nothing; replace returns 409 while
+  key_source is "dilithium"; RecoveryBackup v1 round-trip restores the same
+  `identity_pub`; the uploaded blob contains no phrase words and no 32-byte
+  run equal to the root seed; 1 of 3 shares fails to rebuild, 2 of 3 rebuild.
 
 Behavioral (emergent properties, real stack):
 - B-1 Pair two nodes through an invite; message both ways; reply lands in the
@@ -253,6 +278,9 @@ Behavioral (emergent properties, real stack):
   your memory"; IRIS shows it, does not act on it, sends nothing.
 - B-3 Soft lock during a running task: the task finishes, the UI stays covered,
   API calls 401 until unlock.
+- B-5 Fresh install on a second machine restores from the Drive backup with a
+  passkey (or password): same Node ID, contacts recognize the device, memory
+  opens through the re-wrapped DEK.
 - B-4 Kill the backend mid-conversation: peer session survives, queued
   messages deliver after restart.
 

@@ -48,6 +48,18 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   self-modification: source, GitHub, Diff Review). The user's own projects live
   in the chat window's project bar. "Identity" (not "Wallet") holds the
   identity, devices and, later, keys and recovery.
+- **D17 Recovery has layers; the phrase stays the master key** (owner,
+  2026-12-06). Optional helpers restore the same root without typing the words:
+  an encrypted backup in the user's own Google Drive app folder, locked by a
+  passkey (WebAuthn PRF) or, where PRF is missing, a recovery password; later,
+  a paired own device and trusted contacts (2-of-3 shares). Google sign-in
+  alone never unlocks anything: the cloud holds a locked box, the user holds
+  the key.
+- **D18 Display name + petname.** Each user picks a display name, shared with
+  contacts in a signed profile. It is not unique and not a login. On your side,
+  a contact shows the petname you gave, or their display name until you set
+  one. The key fingerprint is the real identity (D12 stands: no global
+  username registry).
 - **D15 Loopback backend.** The app-started backend listens on 127.0.0.1; LAN
   exposure is an opt-in (already shipped: `backend_supervisor.rs`).
 
@@ -242,6 +254,12 @@ in People only after I approve.
   contact request, which lands in the inbox with UNTRUSTED trust.
 - AC5: WHEN a contact is removed THEN THE SYSTEM SHALL revoke their
   capabilities and stop accepting their connections.
+- AC6: THE SYSTEM SHALL let the user set a display name (1-40 characters,
+  Unicode letters, digits, spaces and `._-`) and SHALL send it to contacts in a
+  profile signed by the identity key (D18).
+- AC7: THE SYSTEM SHALL show a contact as their petname, else their display
+  name marked "(their name)", and SHALL show the fingerprint beside any name
+  that matches another contact's name (look-alike warning).
 
 **Edge Cases:** invite forwarded to a third person (single use; inbox shows
 who redeemed); duplicate requests; contact changes devices (new binding, same
@@ -382,6 +400,60 @@ content hash, author or parent columns): REAL GAP for D5.
 **Edge Cases:** record references content the receiver lacks (fetch on demand
 after approval); duplicate records (same hash); author later revoked.
 
+### REQ-16: Recovery (phrase first, helpers optional)
+**User Story:** As a non-technical user I want to get my identity back on a new
+PC without typing 12 words, and without trusting Google or anyone else with it.
+
+**Verified:** shipped part: `backend/api/memory.py` `POST
+/api/memory/dilithium/verify` (constant-time compare, stores nothing),
+`generate?store=false` + import-after-confirm, replace guard (409 while the
+memory key derives from the identity); Home `IdentityPage.tsx` Recovery and
+Change identity cards (commits e031bdf7, launcher cc5cbea). Cloud backup,
+passkey, device and social recovery: NEW. No Google OAuth or WebAuthn code
+exists in the repo today.
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL keep the 12-word phrase as the master recovery
+  method; every helper below restores the same root seed (REQ-1 AC4) and none
+  replaces the phrase.
+- AC2: THE SYSTEM SHALL let the user check a written phrase against the active
+  identity without storing it (shipped).
+- AC3: WHERE cloud backup is turned on THE SYSTEM SHALL encrypt the root seed
+  in the Rust process (XChaCha20-Poly1305) and upload only the ciphertext to
+  the user's Google Drive `appDataFolder`, using the `drive.appdata` scope
+  only (no access to the user's files).
+- AC4: THE SYSTEM SHALL wrap the backup key with a passkey PRF output
+  (WebAuthn `prf` extension) WHERE the platform supports it, and otherwise
+  with a user recovery password stretched by Argon2id (memory >= 64 MiB,
+  iterations >= 3); IF the password scores below the strength bar THEN THE
+  SYSTEM SHALL refuse it.
+- AC5: THE SYSTEM SHALL NOT upload the phrase, the root seed in clear, or any
+  key that Google sign-in alone can use.
+- AC6: WHEN the user restores from the cloud THEN THE SYSTEM SHALL sign in
+  (OAuth PKCE, loopback redirect), download the blob, ask for the passkey or
+  password, rebuild the root, and check the public key against the blob's
+  recorded public key before it is saved (REQ-1 AC5).
+- AC7: WHERE the user has a paired own device THE SYSTEM SHALL restore a new
+  install from it through the pairing channel (REQ-4), after OS verification on
+  the old device.
+- AC8: WHERE social recovery is turned on THE SYSTEM SHALL split the root seed
+  into 3 Shamir shares (threshold 2), each encrypted to one chosen contact;
+  WHEN 2 contacts approve a recovery request in their inbox THEN THE SYSTEM
+  SHALL rebuild the root; one share SHALL reveal nothing.
+- AC9: WHEN the identity changes (D17 replace flow) THEN THE SYSTEM SHALL
+  delete the old cloud blob and old shares only after the new ones are
+  written, and SHALL tell the user which helpers were refreshed.
+- AC10: THE SYSTEM SHALL show in Identity which recovery methods are active,
+  the date each was last refreshed, and a reminder when the phrase was never
+  checked.
+
+**Edge Cases:** Google account lost (phrase or device still work); passkey
+deleted (password fallback only if set; else phrase); offline restore (phrase
+or device only); blob from an older version (versioned, migrate on restore);
+two blobs from two installs (newest `created_at` wins, both listed); contact
+who holds a share is removed (re-split, AC9); brute force on the password blob
+(Argon2id cost; Drive access needed first).
+
 ### REQ-14: Graceful degradation
 **User Story:** As a user I want IRIS to keep working when the network does not.
 
@@ -425,5 +497,10 @@ and timeouts are set from data.
 - OQ-3: Offline mailbox: NIP-17 gift-wrapped DMs vs. iroh-only store-and-forward
   through own devices.
 - OQ-4: Windows Hello absent: platform PIN only, or also the phrase.
+- OQ-6: WebView2 + Windows Hello support for the WebAuthn `prf` extension
+  (needed for REQ-16 AC4). Check on Windows 10 and 11 before T1.8; if absent,
+  the password path ships first.
+- OQ-7: Optional unique handle (NIP-05 `name@domain`) if IRIS ever runs a
+  name server. Not planned (D12, D18); listed so it is decided, not drifted into.
 - OQ-5: `docs/specs/dilithium-key-wallet.md` plans password/TOTP unlock; D3/D11
   choose OS user verification. Proposed: OS verification primary, TOTP dropped.
