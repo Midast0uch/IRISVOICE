@@ -59,6 +59,7 @@
     },
     "resources": {
       "../llama.cpp/build/bin/Release": "llama-server",
+      "../llama.cpp-upstream": "llama.cpp-upstream",
       "resources/iris-backend": "iris-backend"
     }
   },

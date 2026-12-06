@@ -726,7 +726,9 @@ class PlanningMixin:
         from backend.agent.exceptions import ErrorCode
 
         t = (err_text or "").lower()
-        if ("402" in t and ("pay" in t or "bill" in t)) or "payment required" in t:
+        # Ollama cloud says "402: Add usage credits or subscribe" - neither "pay" nor "bill" (2026-12-06: every
+        # cloud call got 402, the match missed it, and the turn retried 3x into E_PROVIDER_ERROR).
+        if ("402" in t and any(w in t for w in ("pay", "bill", "credit", "subscri"))) or "payment required" in t:
             return (
                 ErrorCode.PROVIDER_BILLING,
                 "[IRIS error] The AI provider refused the request "

@@ -200,19 +200,41 @@ _EXPERT_BYTES: Dict[Tuple[str, int, int], Optional[Tuple[int, int, Dict[int, int
 # at full speed with 642 MiB free. _MOE_MARGIN_MIB sits between the two; the compute term is the measured
 # buffer at --ubatch-size 256 (328 MiB) plus slack.
 _MOE_MARGIN_MIB = 450
+
+# The keys a user's custom load profile may set (Agent > Local model > custom; saved in
+# inference.local_model_custom_params). One list for every writer (REST + WS).
+CUSTOM_PARAM_KEYS = (
+    "n_ctx", "n_gpu_layers", "cache_type_k", "cache_type_v", "n_batch", "n_ubatch", "n_threads",
+    "parallel", "flash_attn", "cpu_moe", "moe_gpu_layers",
+)
+
+
+def _int_param(params: Dict[str, Any], key: str, lo: int, hi: int) -> Optional[int]:
+    """params[key] as an int clamped to [lo, hi]; None when unset or not a number (the server default then)."""
+    try:
+        v = params.get(key)
+        if v is None or v == "" or isinstance(v, bool):
+            return None
+        return max(lo, min(hi, int(v)))
+    except (TypeError, ValueError):
+        logger.warning(f"[LocalModelManager] custom param {key}={params.get(key)!r} is not a number; ignored")
+        return None
 _MOE_COMPUTE_MIB = 350
 _MOE_UBATCH = 256
 
 
-def _moe_cpu_layers(per_layer: Dict[int, int], budget_bytes: int, loop: Optional[Tuple[int, int, int]]) -> List[int]:
+def _moe_cpu_layers(per_layer: Dict[int, int], budget_bytes: int, loop: Optional[Tuple[int, int, int]],
+                    max_gpu: Optional[int] = None) -> List[int]:
     """Layers whose experts stay in system RAM. The GPU takes layers while they fit in budget_bytes: the layers
     a loop model repeats first (they run loop_count times per token), then the largest of the rest (CPU time
-    per layer grows with its expert bytes)."""
+    per layer grows with its expert bytes). max_gpu (the user's own count) caps the GPU layers."""
     order = sorted(per_layer, key=lambda i: (
         0 if loop and loop[0] <= i < loop[1] else 1, -per_layer[i], i))
     gpu: set = set()
     left = budget_bytes
     for i in order:
+        if max_gpu is not None and len(gpu) >= max_gpu:
+            break
         if per_layer[i] <= left:
             gpu.add(i)
             left -= per_layer[i]
@@ -232,9 +254,20 @@ def _moe_threads() -> int:
 
 
 def _find_upstream_llama_server() -> Optional[str]:
-    """The upstream ggml-org llama-server: IRIS_LLAMA_SERVER_UPSTREAM, else <repo>/llama.cpp-upstream/."""
+    """The upstream ggml-org llama-server: IRIS_LLAMA_SERVER_UPSTREAM, else llama.cpp-upstream/ in the repo (dev)
+    or next to the installed backend exe (src-tauri bundle.resources ships the folder under that name)."""
     env_path = os.environ.get("IRIS_LLAMA_SERVER_UPSTREAM")
-    for cand in (Path(env_path) if env_path else None, IRISVOICE_ROOT / "llama.cpp-upstream" / "llama-server.exe"):
+    _exe = "llama-server.exe" if sys.platform == "win32" else "llama-server"
+    try:
+        _bundle_dir = Path(sys.executable).resolve().parent
+    except (OSError, RuntimeError):
+        _bundle_dir = None
+    for cand in (
+        Path(env_path) if env_path else None,
+        IRISVOICE_ROOT / "llama.cpp-upstream" / _exe,
+        (_bundle_dir / "llama.cpp-upstream" / _exe) if _bundle_dir else None,
+        (_bundle_dir.parent / "llama.cpp-upstream" / _exe) if _bundle_dir else None,
+    ):
         if cand is not None and cand.is_file():
             return str(cand)
     return None
@@ -4238,25 +4271,27 @@ class LocalModelManager:
 
     def _select_server_binary(self, model_path: str) -> Optional[str]:
         """The llama-server build for this model (one seam; tests stub it).
-        The PrismML build runs every model it knows (Bonsai Q1_0 / Q2_0 too) - the RotorQuant/turboquant routing
-        was removed 2026-10-02 (owner). A model whose architecture the PrismML build does not know (Inkling 2,
-        'inkling2_loop', 2026-12-06) goes to the upstream ggml-org build when one is installed."""
+
+        The upstream ggml-org build runs every model whose architecture it knows; the PrismML build (LM Studio
+        engine 2.67.0) is the fallback. Measured 2026-12-06, LFM3-1.7B Q8_0 on the RTX 3070: upstream loads in
+        2.6 s vs 8.9 s, reads 7,428 vs 2,005 tok/s, writes 152 vs 139 tok/s; Inkling 2 ('inkling2_loop') runs
+        only on upstream. The Bonsai Q2_0 file that once kept PrismML first loads on neither build."""
         primary = self._find_llama_server_binary()
         upstream = _find_upstream_llama_server()
         if not upstream or not primary or Path(upstream) == Path(primary):
-            return primary
+            return upstream or primary
         try:
             arch = self.parse_gguf_metadata(Path(model_path)).get("architecture")
-        except Exception as exc:  # noqa: BLE001 - an unreadable header keeps the primary build; the load reports it
+        except Exception as exc:  # noqa: BLE001 - an unreadable header: upstream, the load reports a real error
             logger.warning(f"[LocalModelManager] engine choice: GGUF header unreadable for {model_path}: {exc}")
-            return primary
-        if not isinstance(arch, str) or not arch or _server_knows_arch(primary, arch):
-            return primary
-        if _server_knows_arch(upstream, arch):
-            logger.info(f"[LocalModelManager] engine choice: arch {arch!r} -> upstream llama-server {upstream}")
             return upstream
+        if not isinstance(arch, str) or not arch or _server_knows_arch(upstream, arch):
+            return upstream
+        if _server_knows_arch(primary, arch):
+            logger.info(f"[LocalModelManager] engine choice: arch {arch!r} -> PrismML llama-server {primary}")
+            return primary
         logger.warning(f"[LocalModelManager] engine choice: no installed llama-server knows arch {arch!r}")
-        return primary
+        return upstream
 
     @staticmethod
     def _find_llama_python() -> str:
@@ -4374,15 +4409,20 @@ class LocalModelManager:
         if arch and meta.get(f"{arch}.loop.count"):
             loop = (int(meta.get(f"{arch}.loop.start") or 0), int(meta.get(f"{arch}.loop.end") or 0),
                     int(meta.get(f"{arch}.loop.count") or 1))
-        cpu = _moe_cpu_layers(per_layer, budget, loop)
+        _want = _int_param(params, "moe_gpu_layers", 0, len(per_layer))
+        if _want is not None:
+            # The user's own count is taken as given (the custom profile does not size for you).
+            budget = 1 << 62
+        cpu = _moe_cpu_layers(per_layer, budget, loop, max_gpu=_want)
         logger.info(
-            f"[LocalModelManager] MoE offload {path.name}: free {free_mib:.0f} MiB, expert budget "
-            f"{max(budget, 0) / 1024 ** 2:.0f} MiB -> {len(per_layer) - len(cpu)}/{len(per_layer)} expert layers "
+            f"[LocalModelManager] MoE offload {path.name}: free {free_mib:.0f} MiB, "
+            + (f"user count {_want}" if _want is not None else f"expert budget {max(budget, 0) / 1024 ** 2:.0f} MiB")
+            + f" -> {len(per_layer) - len(cpu)}/{len(per_layer)} expert layers "
             f"on GPU, in RAM: {cpu}"
         )
         if len(cpu) == len(per_layer):
             return ["--cpu-moe"]
-        args = ["--ubatch-size", str(_MOE_UBATCH)]
+        args = ["--ubatch-size", str(_int_param(params, "n_ubatch", 1, 8192) or _MOE_UBATCH)]
         if cpu:
             args += ["-ot", "blk\\.(" + "|".join(str(i) for i in cpu) + ")\\.ffn_.*_exps\\.=CPU"]
         return args
@@ -4438,7 +4478,7 @@ class LocalModelManager:
                 "--host",
                 "127.0.0.1",
                 "--threads",
-                str(_moe_threads() if params.get("cpu_moe") else cpu_count()),
+                str(_int_param(params, "n_threads", 1, 256) or (_moe_threads() if params.get("cpu_moe") else cpu_count())),
             ]
             # ── Concurrency bound (2026-09-27, owner instruction) ──────────
             # The app never set the slot count, so the server used its own
@@ -4458,6 +4498,7 @@ class LocalModelManager:
                 _parallel = int(os.environ.get("IRIS_LOCAL_PARALLEL", "1"))
             except Exception:  # noqa: BLE001 — a bad value must not block a load
                 _parallel = 1
+            _parallel = _int_param(params, "parallel", 1, 16) or _parallel
             if _parallel > 0:
                 cmd += ["--parallel", str(_parallel)]
                 logger.info(
@@ -4583,7 +4624,13 @@ class LocalModelManager:
                 cmd += ["--batch-size", str(_n_batch)]
                 if _is_d1:
                     cmd += ["--ubatch-size", str(_n_batch)]
-            if params.get("flash_attn"):
+            _n_ubatch = _int_param(params, "n_ubatch", 1, 8192)
+            if _n_ubatch and not _is_d1 and "--ubatch-size" not in cmd:
+                cmd += ["--ubatch-size", str(_n_ubatch)]
+            _fa = params.get("flash_attn")
+            if isinstance(_fa, str) and _fa in ("on", "off", "auto"):
+                cmd += ["--flash-attn", _fa]
+            elif _fa:
                 cmd += ["--flash-attn", "on"]
             if params.get("cache_type_k"):
                 cmd += ["--cache-type-k", params["cache_type_k"]]

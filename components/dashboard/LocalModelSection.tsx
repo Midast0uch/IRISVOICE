@@ -37,24 +37,91 @@ const PROFILES: [string, string][] = [
   ['eco', 'eco'], ['balanced', 'balanced'], ['performance', 'performance'], ['voice_first', 'voice first'], ['research', 'research'], ['custom', 'custom'],
 ]
 
-interface CustomParams { n_ctx: number; n_gpu_layers: number; kv: 'f16' | 'q8_0' | 'q4_0'; n_batch: number; flash_attn: boolean; cpu_moe: boolean }
-const DEFAULT_CUSTOM: CustomParams = { n_ctx: 32768, n_gpu_layers: -1, kv: 'q8_0', n_batch: 2048, flash_attn: true, cpu_moe: false }
-const CUSTOM_KEY = 'iris.localModel.custom.v1'
-const CTX_CHOICES = [4096, 8192, 16384, 32768, 65536, 131072]
+// Every value is a number the user sets (2026-12-06, owner: "something that can be set at different variables").
+// AUTO (-1) means IRIS / llama-server decides. The keys match CUSTOM_PARAM_KEYS in local_model_manager.py.
+const AUTO = -1
+type Kv = 'f16' | 'bf16' | 'q8_0' | 'q5_1' | 'q5_0' | 'q4_1' | 'q4_0'
+interface CustomParams {
+  n_ctx: number; n_gpu_layers: number; kv: Kv; n_batch: number; n_ubatch: number; n_threads: number
+  parallel: number; flash: 'auto' | 'on' | 'off'; cpu_moe: boolean; moe_gpu_layers: number
+}
+const DEFAULT_CUSTOM: CustomParams = {
+  n_ctx: 32768, n_gpu_layers: AUTO, kv: 'q8_0', n_batch: 2048, n_ubatch: AUTO, n_threads: AUTO,
+  parallel: 1, flash: 'on', cpu_moe: false, moe_gpu_layers: AUTO,
+}
+const CUSTOM_KEY = 'iris.localModel.custom.v2'
+const KV_TYPES: [Kv, string][] = [['f16', 'f16 - best quality'], ['bf16', 'bf16'], ['q8_0', 'q8_0 - half the memory'], ['q5_1', 'q5_1'], ['q5_0', 'q5_0'], ['q4_1', 'q4_1'], ['q4_0', 'q4_0 - smallest']]
 
 function readCustom(): CustomParams {
   try {
     const raw = typeof window !== 'undefined' ? window.localStorage.getItem(CUSTOM_KEY) : null
-    return raw ? { ...DEFAULT_CUSTOM, ...JSON.parse(raw) } : DEFAULT_CUSTOM
-  } catch { return DEFAULT_CUSTOM }
+    if (raw) return { ...DEFAULT_CUSTOM, ...JSON.parse(raw) }
+    // v1 kept flash_attn as a boolean and had no auto values
+    const v1 = typeof window !== 'undefined' ? window.localStorage.getItem('iris.localModel.custom.v1') : null
+    if (v1) {
+      const o = JSON.parse(v1)
+      return { ...DEFAULT_CUSTOM, n_ctx: o.n_ctx ?? DEFAULT_CUSTOM.n_ctx, n_gpu_layers: o.n_gpu_layers ?? AUTO, kv: o.kv ?? 'q8_0',
+        n_batch: o.n_batch ?? 2048, flash: o.flash_attn === false ? 'off' : 'on', cpu_moe: !!o.cpu_moe }
+    }
+  } catch { /* unreadable: defaults */ }
+  return DEFAULT_CUSTOM
 }
 
-/** The custom profile as the loader's params (get_profile_params merges them over "balanced"). */
+/** The custom profile as the loader's params (get_profile_params merges them over "balanced"); AUTO is left out. */
 function toParams(c: CustomParams): Record<string, unknown> {
-  return {
+  const out: Record<string, unknown> = {
     n_ctx: c.n_ctx, n_gpu_layers: c.n_gpu_layers, cache_type_k: c.kv, cache_type_v: c.kv,
-    n_batch: c.n_batch, flash_attn: c.flash_attn, ...(c.cpu_moe ? { cpu_moe: true } : {}),
+    n_batch: c.n_batch, parallel: c.parallel, flash_attn: c.flash,
   }
+  if (c.n_ubatch !== AUTO) out.n_ubatch = c.n_ubatch
+  if (c.n_threads !== AUTO) out.n_threads = c.n_threads
+  if (c.cpu_moe) {
+    out.cpu_moe = true
+    if (c.moe_gpu_layers !== AUTO) out.moe_gpu_layers = c.moe_gpu_layers
+  }
+  return out
+}
+
+/** One numeric setting: a slider for the range, a box for the exact value, and an optional "auto". */
+function NumberSetting({ label, value, min, max, step = 1, log = false, autoWord, unit, hint, glowColor, onChange }: {
+  label: string; value: number; min: number; max: number; step?: number; log?: boolean
+  autoWord?: string; unit?: string; hint?: string; glowColor: string; onChange: (v: number) => void
+}) {
+  const isAuto = value === AUTO
+  const shown = isAuto ? min : value
+  // A log slider for ranges that span orders of magnitude (context 512..1M)
+  const toSlider = (v: number) => log ? Math.log2(Math.max(v, 1)) : v
+  const fromSlider = (x: number) => {
+    if (!log) return Math.round(x / step) * step
+    const v = Math.pow(2, x)
+    return Math.max(min, Math.min(max, Math.round(v / step) * step))
+  }
+  const clamp = (v: number) => Math.max(min, Math.min(max, v))
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-2">
+        <span className="text-white/45 w-24 flex-shrink-0">{label}</span>
+        <input type="range" aria-label={label} disabled={isAuto}
+          min={toSlider(min)} max={toSlider(max)} step={log ? 0.25 : step} value={toSlider(shown)}
+          onChange={(e) => onChange(clamp(fromSlider(parseFloat(e.target.value))))}
+          className="flex-1 min-w-0 disabled:opacity-30" style={{ accentColor: glowColor }} />
+        <input type="number" aria-label={`${label} value`} min={min} max={max} step={step}
+          value={isAuto ? '' : value} placeholder={isAuto ? (autoWord || 'auto') : ''}
+          onChange={(e) => { const n = parseInt(e.target.value, 10); if (Number.isFinite(n)) onChange(clamp(n)) }}
+          className="w-20 h-6 rounded px-1.5 bg-white/5 border border-white/10 outline-none font-mono text-white text-right placeholder:text-white/35" />
+        {unit && <span className="text-[9px] text-white/35 w-7">{unit}</span>}
+        {autoWord !== undefined && (
+          <button type="button" role="switch" aria-checked={isAuto} onClick={() => onChange(isAuto ? clamp(shown) : AUTO)}
+            className="px-1.5 py-0.5 rounded text-[9px]"
+            style={isAuto ? { background: `${glowColor}22`, color: glowColor, border: `1px solid ${glowColor}55` }
+              : { color: 'rgba(255,255,255,0.45)', border: '1px solid rgba(255,255,255,0.08)' }}>
+            {autoWord}
+          </button>
+        )}
+      </div>
+      {hint && <div className="pl-[6.5rem] text-[9px] text-white/30">{hint}</div>}
+    </div>
+  )
 }
 const ROWS_SHOWN = 6
 
@@ -199,58 +266,55 @@ export function LocalModelSection({ glowColor, values, sendMessage, updateField,
       </div>
 
       {profile === 'custom' && (
-        <div className="rounded-lg px-3 py-2 flex flex-col gap-1.5 text-[10px]" style={{ background: 'rgba(255,255,255,0.02)', border: `1px solid ${glowColor}20` }}>
-          <div className="text-[9px] text-white/40">Your own llama.cpp settings for the next load. IRIS uses them as given and does not size them for you: a value too big for the GPU fails the load.</div>
-          {([
-            ['Context', CTX_CHOICES.map((n) => [n, fmtCtx(n)] as [number, string]), custom.n_ctx, (v: number) => setCustom({ n_ctx: v })],
-            ['KV cache', [['f16', 'f16 (best)'], ['q8_0', 'q8_0'], ['q4_0', 'q4_0 (smallest)']] as [string, string][], custom.kv, (v: string) => setCustom({ kv: v as CustomParams['kv'] })],
-            ['Batch', [[512, '512'], [1024, '1024'], [2048, '2048']] as [number, string][], custom.n_batch, (v: number) => setCustom({ n_batch: v })],
-          ] as [string, [any, string][], any, (v: any) => void][]).map(([label, opts, cur, set]) => (
-            <div key={label} className="flex flex-wrap items-center gap-1">
-              <span className="text-white/35 w-16 flex-shrink-0">{label}</span>
-              {opts.map(([v, word]) => {
-                const on = cur === v
-                return (
-                  <button key={String(v)} type="button" role="radio" aria-checked={on} onClick={() => set(v)}
-                    className="px-2 py-0.5 rounded-md"
-                    style={on ? { background: `${glowColor}22`, color: glowColor, border: `1px solid ${glowColor}55` }
-                      : { color: 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                    {word}
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-white/35 w-16 flex-shrink-0">GPU layers</span>
-            <button type="button" role="radio" aria-checked={custom.n_gpu_layers === -1} onClick={() => setCustom({ n_gpu_layers: -1 })}
-              className="px-2 py-0.5 rounded-md"
-              style={custom.n_gpu_layers === -1 ? { background: `${glowColor}22`, color: glowColor, border: `1px solid ${glowColor}55` }
-                : { color: 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.08)' }}>all</button>
-            <input type="number" min={1} max={200} aria-label="GPU layers"
-              value={custom.n_gpu_layers === -1 ? '' : custom.n_gpu_layers} placeholder="or a number"
-              onChange={(e) => { const n = parseInt(e.target.value, 10); setCustom({ n_gpu_layers: Number.isFinite(n) && n > 0 ? Math.min(n, 200) : -1 }) }}
-              className="w-24 h-6 rounded px-2 bg-white/5 border border-white/10 outline-none font-mono text-white placeholder:text-white/25" />
-            <span className="text-[9px] text-white/35">fewer layers = less VRAM, slower</span>
+        <div className="rounded-lg px-3 py-2 flex flex-col gap-2 text-[10px]" style={{ background: 'rgba(255,255,255,0.02)', border: `1px solid ${glowColor}20` }}>
+          <div className="text-[9px] text-white/40">Your own llama.cpp settings for the next load. IRIS uses them as given; "auto" leaves a value to IRIS. A value too big for the GPU fails the load.</div>
+          <NumberSetting label="Context" value={custom.n_ctx} min={512} max={selected?.native_ctx || 1048576} step={256} log unit="tok"
+            hint={`How much text the model sees at once. More context = more VRAM for the KV cache.${selected?.native_ctx ? ` This model: up to ${fmtCtx(selected.native_ctx)}.` : ''}`}
+            glowColor={glowColor} onChange={(v) => setCustom({ n_ctx: v })} />
+          <NumberSetting label="GPU layers" value={custom.n_gpu_layers} min={0} max={200} autoWord="all"
+            hint="Layers on the GPU. Fewer = less VRAM, slower. 0 runs on the CPU only."
+            glowColor={glowColor} onChange={(v) => setCustom({ n_gpu_layers: v })} />
+          <NumberSetting label="Batch" value={custom.n_batch} min={64} max={8192} step={64} log
+            hint="Tokens sent per step when the prompt is read. Larger = faster prompt reading."
+            glowColor={glowColor} onChange={(v) => setCustom({ n_batch: v })} />
+          <NumberSetting label="Micro-batch" value={custom.n_ubatch} min={32} max={4096} step={32} log autoWord="auto"
+            hint="Tokens per GPU pass. Smaller frees VRAM (big-vocabulary models), larger reads prompts faster."
+            glowColor={glowColor} onChange={(v) => setCustom({ n_ubatch: v })} />
+          <NumberSetting label="CPU threads" value={custom.n_threads} min={1} max={(typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 64} autoWord="auto"
+            hint="Threads for work on the CPU. Auto = all cores, or the physical cores when experts run in RAM."
+            glowColor={glowColor} onChange={(v) => setCustom({ n_threads: v })} />
+          <NumberSetting label="Parallel slots" value={custom.parallel} min={1} max={8}
+            hint="Requests the server answers at the same time. Each slot shares the context and the GPU."
+            glowColor={glowColor} onChange={(v) => setCustom({ parallel: v })} />
+          <div className="flex items-center gap-2">
+            <span className="text-white/45 w-24 flex-shrink-0">KV cache</span>
+            <select aria-label="KV cache type" value={custom.kv} onChange={(e) => setCustom({ kv: e.target.value as Kv })}
+              className="h-6 rounded px-1.5 bg-white/5 border border-white/10 outline-none text-white">
+              {KV_TYPES.map(([v, word]) => <option key={v} value={v} className="bg-black">{word}</option>)}
+            </select>
+            <span className="text-white/45 ml-3">Flash attention</span>
+            <select aria-label="Flash attention" value={custom.flash} onChange={(e) => setCustom({ flash: e.target.value as CustomParams['flash'] })}
+              className="h-6 rounded px-1.5 bg-white/5 border border-white/10 outline-none text-white">
+              {(['on', 'auto', 'off'] as const).map((v) => <option key={v} value={v} className="bg-black">{v}</option>)}
+            </select>
           </div>
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="text-white/35 w-16 flex-shrink-0">Options</span>
-            {([['flash_attn', 'flash attention', 'Faster attention and less VRAM; leave on unless a model fails with it'],
-               ['cpu_moe', 'MoE: experts in RAM', 'For a mixture-of-experts model bigger than the GPU: the experts stay in RAM, the shared layers on the GPU (llama-server --cpu-moe). A dense model ignores it.']] as [keyof CustomParams, string, string][]).map(([key, word, tip]) => {
-              const on = !!custom[key]
-              return (
-                <button key={key} type="button" role="switch" aria-checked={on} title={tip} onClick={() => setCustom({ [key]: !on } as Partial<CustomParams>)}
-                  className="px-2 py-0.5 rounded-md flex items-center gap-1"
-                  style={on ? { background: `${glowColor}22`, color: glowColor, border: `1px solid ${glowColor}55` }
-                    : { color: 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.08)' }}>
-                  <span className="inline-block w-2 h-2 rounded-full" style={{ background: on ? glowColor : 'rgba(255,255,255,0.2)' }} />
-                  {word}
-                </button>
-              )
-            })}
-            {custom.cpu_moe && selected && !selected.is_moe && <span className="text-[9px] text-amber-400/80">the chosen model is not MoE: no effect</span>}
+          <div className="flex flex-col gap-1 rounded-md px-2 py-1.5" style={{ border: '1px solid rgba(255,255,255,0.06)' }}>
+            <button type="button" role="switch" aria-checked={custom.cpu_moe} onClick={() => setCustom({ cpu_moe: !custom.cpu_moe })}
+              className="self-start px-2 py-0.5 rounded-md flex items-center gap-1"
+              title="For a mixture-of-experts model bigger than the GPU: experts live in RAM, and the most-used go back on the GPU."
+              style={custom.cpu_moe ? { background: `${glowColor}22`, color: glowColor, border: `1px solid ${glowColor}55` }
+                : { color: 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <span className="inline-block w-2 h-2 rounded-full" style={{ background: custom.cpu_moe ? glowColor : 'rgba(255,255,255,0.2)' }} />
+              MoE: experts in RAM
+            </button>
+            {custom.cpu_moe && (
+              <NumberSetting label="Expert layers on GPU" value={custom.moe_gpu_layers} min={0} max={128} autoWord="fit VRAM"
+                hint="How many layers keep their experts on the GPU. Fit VRAM = as many as the free VRAM holds (looped layers first)."
+                glowColor={glowColor} onChange={(v) => setCustom({ moe_gpu_layers: v })} />
+            )}
+            {custom.cpu_moe && selected && !selected.is_moe && <span className="text-[9px] text-amber-400/80">The chosen model is not MoE: this has no effect.</span>}
           </div>
-          {selected?.native_ctx ? custom.n_ctx > selected.native_ctx && (
+          {selected?.native_ctx && custom.n_ctx > selected.native_ctx ? (
             <div className="text-[9px] text-amber-400/80">The chosen context is above this model's native {fmtCtx(selected.native_ctx)}.</div>
           ) : null}
         </div>

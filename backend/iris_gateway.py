@@ -2373,10 +2373,10 @@ class IRISGateway:
                     cfg.inference.local_model_ctx = ctx
                     cfg.inference.local_model_gpu_layers = gpu_layers
                     if isinstance(custom_p, dict):
+                        from .agent.local_model_manager import CUSTOM_PARAM_KEYS
                         cfg.inference.local_model_custom_params = {
                             k: v for k, v in custom_p.items()
-                            if k in ("n_ctx", "n_gpu_layers", "cache_type_k", "cache_type_v",
-                                     "n_batch", "flash_attn", "cpu_moe")
+                            if k in CUSTOM_PARAM_KEYS
                         }
                     if models_dir:
                         cfg.inference.models_directory = models_dir

@@ -8,6 +8,7 @@
     "resources": {
       "../llama.cpp/build/bin/Release": null,
       "resources/llama-server": "llama-server",
+      "../llama.cpp-upstream": "llama.cpp-upstream",
       "resources/iris-backend": "iris-backend"
     },
     "windows": {
