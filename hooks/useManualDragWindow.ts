@@ -27,6 +27,14 @@ export function useManualDragWindow(
   const hasDragged = useRef(false)
   const isDraggingThisElement = useRef(false)
   const mouseDownTarget = useRef<EventTarget | null>(null)
+  // 2026-12-06 (orb freezes): setPosition was called once per mousemove, ~100-250
+  // un-awaited IPC calls a second that queue behind each other and stall the
+  // window. Now: the window's start position must be known first, one call is in
+  // flight at a time, and only the newest target is sent (one per frame).
+  const startKnown = useRef(false)
+  const moveInFlight = useRef(false)
+  const pendingTarget = useRef<{ x: number; y: number } | null>(null)
+  const moveFrame = useRef<number | null>(null)
 
   // Double-click detection state (only used when onDoubleClickAction is provided)
   const clickCount = useRef<number>(0)
@@ -46,11 +54,14 @@ export function useManualDragWindow(
     hasDragged.current = false
     mouseDownTarget.current = e.target
     dragStartPos.current = { x: e.screenX, y: e.screenY }
+    startKnown.current = false
+    pendingTarget.current = null
 
     try {
       const win = getCurrentWindow()
       const pos = await win.outerPosition()
       windowStartPos.current = { x: pos.x, y: pos.y }
+      startKnown.current = true
     } catch {
       // Tauri not available in browser dev mode — drag still tracks position
     }
@@ -59,8 +70,44 @@ export function useManualDragWindow(
     document.body.style.userSelect = "none"
   }, [elementRef, onPressUpdate])
 
+  // Send the newest target; when the call returns, send again only if the
+  // pointer moved meanwhile. At most one setPosition in flight.
+  const flushMove = useCallback(() => {
+    moveFrame.current = null
+    const target = pendingTarget.current
+    if (!target || moveInFlight.current) return
+    pendingTarget.current = null
+    moveInFlight.current = true
+    let call: Promise<void>
+    try {
+      call = getCurrentWindow().setPosition(new PhysicalPosition(target.x, target.y))
+    } catch {
+      call = Promise.resolve() // Browser dev mode — no-op
+    }
+    call.catch(() => { /* window gone or not Tauri: nothing to move */ }).finally(() => {
+      moveInFlight.current = false
+      if (pendingTarget.current && moveFrame.current === null) moveFrame.current = requestAnimationFrame(flushMove)
+    })
+  }, [])
+
+  // The press ended where this window never saw the mouseup (released outside
+  // the webview, or the OS took the pointer): drop the drag without a click, or
+  // the window would follow the bare pointer and the orb would stay "pressed".
+  const abortDrag = useCallback(() => {
+    if (!isDragging.current) return
+    isDragging.current = false
+    isDraggingThisElement.current = false
+    hasDragged.current = false
+    mouseDownTarget.current = null
+    pendingTarget.current = null
+    document.body.style.cursor = "default"
+    document.body.style.userSelect = ""
+    if (onPressUpdate) onPressUpdate(false)
+  }, [onPressUpdate])
+
   const handleMouseMove = useCallback((e: MouseEvent) => {
     if (!isDragging.current || !isDraggingThisElement.current) return
+    if ((e.buttons & 1) === 0) { abortDrag(); return }
 
     const dx = e.screenX - dragStartPos.current.x
     const dy = e.screenY - dragStartPos.current.y
@@ -68,17 +115,11 @@ export function useManualDragWindow(
     if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
       hasDragged.current = true
     }
+    if (!startKnown.current) return
 
-    try {
-      const win = getCurrentWindow()
-      win.setPosition(new PhysicalPosition(
-        windowStartPos.current.x + dx,
-        windowStartPos.current.y + dy
-      ))
-    } catch {
-      // Browser dev mode — no-op
-    }
-  }, [])
+    pendingTarget.current = { x: windowStartPos.current.x + dx, y: windowStartPos.current.y + dy }
+    if (moveFrame.current === null && !moveInFlight.current) moveFrame.current = requestAnimationFrame(flushMove)
+  }, [abortDrag, flushMove])
 
   const handleMouseUp = useCallback((e: MouseEvent) => {
     const currentElement = elementRef.current
@@ -161,12 +202,15 @@ export function useManualDragWindow(
   useEffect(() => {
     window.addEventListener("mousemove", handleMouseMove)
     window.addEventListener("mouseup", handleMouseUp)
+    window.addEventListener("blur", abortDrag)
     return () => {
       window.removeEventListener("mousemove", handleMouseMove)
       window.removeEventListener("mouseup", handleMouseUp)
+      window.removeEventListener("blur", abortDrag)
       if (clickTimer.current) clearTimeout(clickTimer.current)
+      if (moveFrame.current !== null) cancelAnimationFrame(moveFrame.current)
     }
-  }, [handleMouseMove, handleMouseUp])
+  }, [handleMouseMove, handleMouseUp, abortDrag])
 
   return { handleMouseDown }
 }

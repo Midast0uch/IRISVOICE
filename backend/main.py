@@ -3142,7 +3142,15 @@ _HF_LABS = ("Qwen", "google", "microsoft", "mistralai", "ggml-org", "unsloth", "
 _HF_MIN_BITS = 4.25
 # Chat models only (text, or text + images): IRIS cannot chat with speech, TTS or embedding weights.
 _HF_CHAT_TAGS = {"text-generation", "image-text-to-text", "", None}
-_HF_EXPAND = ("siblings", "downloads", "likes", "gated", "createdAt", "pipeline_tag")
+# "gguf" = the Hub's own read of the GGUF header: exact TOTAL parameters, architecture, context length (2026-12-06:
+# the name-only guess left most rows without a size, so the size filters hid them).
+_HF_EXPAND = ("siblings", "downloads", "likes", "gated", "createdAt", "pipeline_tag", "gguf")
+# Mixture-of-experts architectures (llama.cpp arch names). Only the ACTIVE experts run per token, so an MoE model is
+# much faster than its size suggests, and its experts can sit in system RAM (llama.cpp --n-cpu-moe).
+_HF_MOE_ARCHS = ("moe", "gpt-oss", "deepseek2", "deepseek3", "llama4", "dots1", "bailing", "hunyuan", "ernie4_5",
+                 "qwen3next", "grovemoe", "lfm2moe", "smallthinker", "glm4moe", "minimax", "kimi")
+# Active parameters (billions) of MoE families whose names do not say "A3B"
+_HF_ACTIVE_B = {"gpt-oss-20b": 3.6, "gpt-oss-120b": 5.1, "mixtral-8x7b": 12.9, "mixtral-8x22b": 39.0}
 _HF_SORTS = {"downloads": "downloads", "newest": "createdAt", "likes": "likes"}
 # Bits per weight of the common GGUF quants (llama.cpp's own table, rounded): size ~ params(B) * bits / 8 GB.
 _HF_QUANT_BITS = (
@@ -3180,13 +3188,39 @@ def _hf_quant_bits(filename: str) -> float | None:
     return None
 
 
+def _hf_moe(rid: str, arch: str) -> tuple[bool, float | None]:
+    """(is_moe, active params in billions or None). From the GGUF architecture, else the name ("30B-A3B", "8x7B")."""
+    import re as _re
+
+    name = rid.split("/")[-1].lower().replace("_", "-")
+    a = (arch or "").lower()
+    m = _re.search(r"(?<![a-z0-9])a(\d+(?:\.\d+)?)b(?![a-z])", name)
+    active = float(m.group(1)) if m else None
+    if active is None:
+        for key, val in _HF_ACTIVE_B.items():
+            if key in name:
+                active = val
+                break
+    is_moe = bool(m) or active is not None or any(t in a for t in _HF_MOE_ARCHS) or bool(_re.search(r"\d+x\d+(\.\d+)?[bm]", name))
+    return is_moe, active
+
+
 def _hf_rows(repos: list) -> list:
-    """The panel's row: repo facts + params_b (from the name) + per .gguf file its bits and ESTIMATED size (params x
-    bits / 8 GB; the Hub's list sends no sizes). The panel filters and picks the fitting quant from these itself."""
+    """The panel's row: repo facts + exact TOTAL params (the Hub's GGUF header read, else the name) + MoE facts + one
+    entry per QUANT: a split model (`-00001-of-00003`) is one entry with all its parts, a file in a sub-folder
+    (unsloth's big quants) is downloadable too. Each entry carries bits and the estimated size; real sizes are filled
+    by `_hf_fill_sizes` where the Hub listed none. The panel filters and picks the fitting quant from these itself."""
     rows = []
     for repo in repos or []:
         rid = repo.get("id", "")
-        params = _hf_params_b(rid)
+        meta = repo.get("gguf") if isinstance(repo.get("gguf"), dict) else {}
+        total = meta.get("total")
+        params = round(total / 1e9, 2) if isinstance(total, (int, float)) and total > 0 else _hf_params_b(rid)
+        arch = str(meta.get("architecture") or "")
+        is_moe, active = _hf_moe(rid, arch)
+        names = [(str(x.get("rfilename", "")), x.get("size")) for x in (repo.get("siblings") or [])
+                 if str(x.get("rfilename", "")).lower().endswith(".gguf")]
+        files = _hf_group_files(names, params)
         rows.append({
             "repo_id": rid,
             "author": rid.split("/")[0] if "/" in rid else "",
@@ -3196,21 +3230,85 @@ def _hf_rows(repos: list) -> list:
             "created_at": repo.get("createdAt") or "",
             "pipeline_tag": repo.get("pipeline_tag"),
             "params_b": params,
-            "gguf_files": [_hf_file(x.get("rfilename", ""), x.get("size"), params)
-                           for x in (repo.get("siblings") or [])
-                           if str(x.get("rfilename", "")).lower().endswith(".gguf")],
+            "architecture": arch or None,
+            "context_length": meta.get("context_length"),
+            "is_moe": is_moe,
+            "active_params_b": active,
+            "has_vision": any(f.get("projector") for f in files) or repo.get("pipeline_tag") == "image-text-to-text",
+            "gguf_files": files,
         })
     return rows
 
 
-def _hf_file(name: str, size, params) -> dict:
-    """One .gguf file: bits per weight and the estimated size; `single` = one file you can load (not a split part,
-    a vision projector or a file in a sub-folder)."""
-    bits = _hf_quant_bits(name)
-    low = name.lower()
-    return {"filename": name, "size": size, "bits": bits,
-            "est_gb": round(params * bits / 8.0, 1) if (params and bits) else None,
-            "single": not ("-of-0" in low or "mmproj" in low or "/" in name)}
+def _hf_group_files(names: list, params) -> list:
+    """[(remote path, size)] -> one entry per loadable quant (split parts grouped) + projectors, in Hub order."""
+    import re as _re
+
+    groups: dict = {}
+    order = []
+    for name, size in names:
+        key = _re.sub(r"-\d{5}-of-\d{5}(?=\.gguf$)", "", name, flags=_re.IGNORECASE)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append((name, size))
+    out = []
+    for key in order:
+        parts = sorted(groups[key])
+        out.append(_hf_file(parts[0][0], [p[0] for p in parts], [p[1] for p in parts], params))
+    return out
+
+
+def _hf_file(name: str, parts: list, sizes: list, params) -> dict:
+    """One quant: bits per weight, the real size when every part has one, else the estimate (params x bits / 8).
+    `single` = loadable weights (a projector is not); `projector` = a vision projector (mmproj)."""
+    bits = _hf_quant_bits(name.split("/")[-1]) or _hf_quant_bits(name)
+    projector = "mmproj" in name.lower()
+    # "mtp-<model>.gguf" / "dspark-<model>.gguf" / "draft-...": a draft head for speculative decoding, loaded beside
+    # its model, never alone (a 2 GB dspark file was offered as "fits GPU" for a 1T model, 2026-12-06)
+    _base = name.split("/")[-1].lower()
+    draft = _base.startswith(("mtp-", "dspark-", "draft-")) or "-draft" in _base
+    known = all(isinstance(x, (int, float)) and x > 0 for x in sizes)
+    entry = {"filename": name, "size": int(sum(sizes)) if known else None, "bits": bits,
+             "est_gb": round(params * bits / 8.0, 1) if (params and bits and not projector) else None,
+             "single": not (projector or draft), "projector": projector, "draft": draft}
+    if len(parts) > 1:
+        entry["parts"] = parts
+    return entry
+
+
+async def _hf_fill_sizes(client, rows: list, budget_s: float = 8.0) -> None:
+    """Real file sizes from each repo's file tree, for rows the list sent without sizes. Bounded: 8 repos at a time,
+    one overall time budget; a repo that does not answer keeps its estimates (marked "~" in the panel)."""
+    import asyncio as _aio
+
+    need = [r for r in rows if any(f.get("size") is None for f in r["gguf_files"])]
+    if not need:
+        return
+    gate = _aio.Semaphore(8)
+
+    async def _one(row):
+        async with gate:
+            try:
+                resp = await client.get(f"{_HF_API_BASE}/{row['repo_id']}/tree/main", params={"recursive": "true"},
+                                        headers=_hf_headers())
+                tree = resp.json() if resp.status_code == 200 else []
+            except Exception as e:  # noqa: BLE001 - estimates stay; counted in the log
+                logger.info(f"[hf_sizes] {row['repo_id']}: no file sizes ({e!r})")
+                return
+            if not isinstance(tree, list):
+                return
+            sizes = {t.get("path"): t.get("size") for t in tree if isinstance(t, dict)}
+            for f in row["gguf_files"]:
+                parts = f.get("parts") or [f["filename"]]
+                got = [sizes.get(p) for p in parts]
+                if all(isinstance(x, (int, float)) and x > 0 for x in got):
+                    f["size"] = int(sum(got))
+
+    try:
+        await _aio.wait_for(_aio.gather(*[_one(r) for r in need]), timeout=budget_s)
+    except _aio.TimeoutError:
+        logger.info(f"[hf_sizes] size budget {budget_s}s spent; {len(need)} repos, some keep estimates")
 
 
 @app.get("/api/models/hf/discover")
@@ -3247,9 +3345,11 @@ async def api_hf_discover(refresh: bool = False):
             lab_lists = await _aio.gather(*[_get({"author": a, "sort": "createdAt", "direction": -1, "limit": 8})
                                             for a in _HF_LABS], return_exceptions=True)
             popular = await _get({"sort": "downloads", "direction": -1, "limit": 80})
+            newest = [r for lst in lab_lists if isinstance(lst, list) for r in _hf_rows(lst) if r["pipeline_tag"] in _HF_CHAT_TAGS]
+            popular_rows = [r for r in _hf_rows(popular) if r["pipeline_tag"] in _HF_CHAT_TAGS]
+            await _hf_fill_sizes(client, newest + popular_rows)
     except Exception as e:  # noqa: BLE001
         return JSONResponse(status_code=502, content={"error": f"Hugging Face API unreachable: {e}"})
-    newest = [r for lst in lab_lists if isinstance(lst, list) for r in _hf_rows(lst) if r["pipeline_tag"] in _HF_CHAT_TAGS]
     # one row per MODEL: the same release comes from several publishers (ggml-org, unsloth, lmstudio-community)
     def _model_key(rid: str) -> str:
         n = rid.split("/")[-1].lower()
@@ -3259,7 +3359,7 @@ async def api_hf_discover(refresh: bool = False):
               if not (_model_key(r["repo_id"]) in seen or seen.add(_model_key(r["repo_id"])))][:24]
     out = {
         "newest": newest,
-        "popular": [r for r in _hf_rows(popular) if r["pipeline_tag"] in _HF_CHAT_TAGS],
+        "popular": popular_rows,
         "device": {"gpu": hw.get("gpu_name"), "vram_gb": vram or None, "ram_gb": hw.get("ram_total_gb")},
         "labs": list(_HF_LABS),
     }
@@ -3379,25 +3479,30 @@ async def api_hf_search(q: str = "", limit: int = 20, next: str = "", sort: str 
                 params["search"] = q.strip()
         async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
             resp = await client.get(url, params=params, headers=_hf_headers())
-        if resp.status_code != 200:
-            return JSONResponse(
-                status_code=502,
-                content={"error": f"Hugging Face API returned {resp.status_code}"},
-            )
-        repos = resp.json()
+            if resp.status_code != 200:
+                return JSONResponse(
+                    status_code=502,
+                    content={"error": f"Hugging Face API returned {resp.status_code}"},
+                )
+            results = _hf_rows(resp.json())
+            await _hf_fill_sizes(client, results)
     except Exception as e:
         return JSONResponse(status_code=502, content={"error": f"Hugging Face API unreachable: {e}"})
 
-    results = _hf_rows(repos)
     # the Hub pages with a Link header: <https://huggingface.co/api/models?...&cursor=...>; rel="next"
     nxt = (resp.links.get("next") or {}).get("url") or ""
     return {"results": results, "next": nxt if nxt.startswith(_HF_API_BASE + "?") else ""}
 
 
-async def _hf_download_job(job_id: str, repo_id: str, filename: str, dest, job: dict):
+async def _hf_download_job(job_id: str, repo_id: str, filename: str, dest, job: dict,
+                           remote: str | None = None, extra: dict | None = None, rescan: bool = True):
     """Stream one HF file into models/ via a .part temp file. Cancel/fail
     deletes the partial; success renames atomically and triggers an
-    automatic scan_models() rescan (REQ-9 AC7/AC8)."""
+    automatic scan_models() rescan (REQ-9 AC7/AC8).
+
+    remote = the path in the repo when it differs from the local name (a quant
+    in a sub-folder); extra = fields added to every progress frame (part i of
+    n of a split model); rescan=False for all but the last part."""
     import asyncio
     import time
 
@@ -3409,13 +3514,13 @@ async def _hf_download_job(job_id: str, repo_id: str, filename: str, dest, job: 
 
     async def _broadcast(payload: dict):
         try:
-            await ws.broadcast({"type": "model:download_progress", **payload})
+            await ws.broadcast({"type": "model:download_progress", **payload, **(extra or {})})
         except Exception:
             pass  # progress is best-effort; never kill the download for it
 
     last_broadcast = 0.0
     try:
-        url = f"{_HF_RESOLVE_BASE}/{repo_id}/resolve/main/{filename}"
+        url = f"{_HF_RESOLVE_BASE}/{repo_id}/resolve/main/{remote or filename}"
         async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
             async with client.stream("GET", url, headers=_hf_headers()) as resp:
                 if resp.status_code != 200:
@@ -3451,6 +3556,8 @@ async def _hf_download_job(job_id: str, repo_id: str, filename: str, dest, job: 
         job.update(status="done", pct=100.0)
         await _broadcast({"job_id": job_id, "filename": filename, "pct": 100.0, "speed_mb": 0, "received": job.get("total", 0), "total": job.get("total", 0)})
         # REQ-9 AC8: automatic rescan so the model appears ready to load.
+        if not rescan:
+            return
         try:
             from .agent.local_model_manager import get_local_model_manager
 
@@ -3482,9 +3589,16 @@ async def api_hf_download(body: dict = {}):
     from .agent.local_model_manager import get_local_model_manager
 
     repo_id = str(body.get("repo_id", "")).strip()
-    filename = _sanitize_hf_filename(str(body.get("filename", "")))
     if not repo_id or "/" not in repo_id or any(c in repo_id for c in ("..", "\\")):
         raise HTTPException(status_code=400, detail=f"unsafe repo_id: {repo_id!r}")
+    # 2026-12-06: a quant may sit in a sub-folder of the repo and a big model is split into parts. The REMOTE path may
+    # carry folders (each segment checked); the LOCAL name is always the bare file name through the CT-3 sanitizer.
+    raw_parts = body.get("parts") or [body.get("filename", "")]
+    if not isinstance(raw_parts, list) or not 1 <= len(raw_parts) <= 64:
+        raise HTTPException(status_code=400, detail="parts must be a list of 1-64 file paths")
+    remotes = [_safe_hf_remote_path(str(p)) for p in raw_parts]
+    locals_ = [_sanitize_hf_filename(r.split("/")[-1]) for r in remotes]
+    filename = locals_[0]
 
     active = sum(1 for j in _HF_DOWNLOAD_JOBS.values() if j.get("status") == "downloading")
     if active >= _HF_MAX_CONCURRENT_DOWNLOADS:
@@ -3492,16 +3606,46 @@ async def api_hf_download(body: dict = {}):
 
     mgr = get_local_model_manager()
     models_dir = mgr.effective_models_dir.resolve()
-    dest = (models_dir / filename).resolve()
+    dests = [(models_dir / name).resolve() for name in locals_]
     # Double-guard: even a sanitized name must resolve INSIDE models/.
-    if dest.parent != models_dir:
+    if any(d.parent != models_dir for d in dests):
         raise HTTPException(status_code=400, detail="destination escapes models directory")
 
     job_id = uuid.uuid4().hex[:12]
     job = {"status": "queued", "repo_id": repo_id, "filename": filename, "cancel": False}
     _HF_DOWNLOAD_JOBS[job_id] = job
-    asyncio.create_task(_hf_download_job(job_id, repo_id, filename, dest, job))
-    return {"job_id": job_id, "status": "queued", "filename": filename}
+    if len(remotes) == 1:
+        asyncio.create_task(_hf_download_job(job_id, repo_id, filename, dests[0], job, remote=remotes[0]))
+    else:
+        asyncio.create_task(_hf_download_parts(job_id, repo_id, remotes, locals_, dests, job))
+    return {"job_id": job_id, "status": "queued", "filename": filename, "parts": len(remotes)}
+
+
+def _safe_hf_remote_path(path: str) -> str:
+    """A file path inside a Hub repo: folder segments allowed, each one plain; never '..', a backslash or a
+    leading slash; .gguf only."""
+    import re as _re
+
+    path = path.strip()
+    segs = path.split("/")
+    if (not path or "\\" in path or path.startswith("/") or len(segs) > 4
+            or any(not s or s in (".", "..") or not _re.fullmatch(r"[A-Za-z0-9._\- ]+", s) for s in segs)
+            or not path.lower().endswith(".gguf")):
+        raise HTTPException(status_code=400, detail=f"unsafe file path: {path!r}")
+    return path
+
+
+async def _hf_download_parts(job_id: str, repo_id: str, remotes: list, locals_: list, dests: list, job: dict):
+    """A split model: the parts one after another under one job; every frame says part i of n, the rescan runs
+    once after the last part. A failed or cancelled part removes the parts already written (no half model)."""
+    n = len(remotes)
+    for i, (remote, name, dest) in enumerate(zip(remotes, locals_, dests), start=1):
+        await _hf_download_job(job_id, repo_id, name, dest, job, remote=remote,
+                               extra={"part": i, "parts": n}, rescan=(i == n))
+        if job.get("status") != "done":
+            for d in dests[:i]:
+                d.unlink(missing_ok=True)
+            return
 
 
 @app.post("/api/models/hf/download/cancel")

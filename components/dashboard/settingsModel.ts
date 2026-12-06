@@ -129,6 +129,7 @@ const PANEL_CUSTOM_IDS = new Set(['skills_list', 'permissions_settings', 'integr
  * tool and skill lists) is a pane with its own layout and a small mono header.
  */
 export function isPlainFieldSection(section: SettingsSection): boolean {
-  if (section.id === 'model_inference') return false
+  // model routing and the local model (LocalModelSection, 2026-12-06) are panes with their own layout
+  if (section.id === 'model_inference' || section.id === 'local_model') return false
   return !section.fields.some((f) => f.type === 'custom' && PANEL_CUSTOM_IDS.has(f.id))
 }

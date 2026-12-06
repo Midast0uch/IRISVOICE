@@ -615,6 +615,13 @@ def resolve_device_policy(
 
 
 _SPLIT_SUFFIX_PART = "-of-"
+_ACTIVE_B_RE = re.compile(r"(?<![a-z0-9])a(\d+(?:\.\d+)?)b(?![a-z])", re.IGNORECASE)
+
+
+def _active_params_b(stem: str) -> Optional[float]:
+    """Active parameters of an MoE from its name ("Qwen3-30B-A3B" -> 3.0); None when the name does not say."""
+    m = _ACTIVE_B_RE.search(stem.replace("_", "-"))
+    return float(m.group(1)) if m else None
 
 # REQ-5: vision projector files (llama.cpp CLIP adapters) are identified by
 # this filename prefix and must never be offered as loadable brains — they
@@ -1506,6 +1513,14 @@ class LocalModelManager:
                 "last_ctx": model_settings.get("last_ctx", 32768),
                 "last_gpu_layers": model_settings.get("last_gpu_layers", -1),
                 "shard_count": 1,
+                # Mixture of experts (2026-12-06): only the active experts run per
+                # token. active_params_b comes from the name ("30B-A3B") when it
+                # says; the loader keeps every expert on the GPU today, so an MoE
+                # that does not fit is reported as such (plan.reason).
+                "is_moe": bool(meta.get("is_moe")),
+                "expert_count": meta.get("expert_count"),
+                "expert_used_count": meta.get("expert_used_count"),
+                "active_params_b": _active_params_b(base_stem) if meta.get("is_moe") else None,
                 "is_mtp_capable": meta.get("is_mtp", False)
                 or "mtp" in filename.lower()
                 or "mtp" in base_stem.lower(),
@@ -1901,6 +1916,11 @@ class LocalModelManager:
                 meta[key] = val
         if _arch_key("expert_count"):
             meta["is_moe"] = True
+            # 2026-12-06: kept for the model browser (N of M experts run per token)
+            for key, suffix in (("expert_count", "expert_count"), ("expert_used_count", "expert_used_count")):
+                val = _arch_key(suffix)
+                if isinstance(val, int) and val > 0:
+                    meta[key] = val
 
         # GQA/MQA head dimension. Prefer the explicit key; otherwise derive it
         # from embedding_length / head_count. This is what makes the KV-cache
@@ -2258,6 +2278,8 @@ class LocalModelManager:
                 plan["reason"] = (
                     f"needs ~{derived['vram_est_gb']:.1f}GB, {free:.1f}GB free"
                 )
+                if model_meta.get("is_moe"):
+                    plan["reason"] += " (MoE: expert offload to RAM is not in the loader yet)"
         except Exception as exc:
             plan["reason"] = f"could not plan: {exc}"
             logger.debug(f"[LocalModelManager] plan_load failed: {exc}")
@@ -4229,6 +4251,13 @@ class LocalModelManager:
                 if n_gpu is None:
                     n_gpu = 0
                 cmd += ["--n-gpu-layers", str(n_gpu)]
+            # Mixture of experts: keep the expert weights in system RAM, the
+            # shared layers on the GPU (llama-server --cpu-moe). Only from a
+            # custom profile the user chose (owner 2026-12-06: "an option to
+            # choose a custom profile"); never set by a built-in profile, so no
+            # existing load changes. A dense model ignores the flag.
+            if params.get("cpu_moe"):
+                cmd += ["--cpu-moe"]
             # Disable llama.cpp's own auto-fit search.
             #
             # b9591 defaults to `--fit on`, which probes device memory to adjust

@@ -12,7 +12,7 @@
  *     models (HF_TOKEN)
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ModelBrowserPanel } from '@/components/dashboard/ModelBrowserPanel'
 import { Download, Loader2, Search, X } from 'lucide-react'
 
@@ -22,8 +22,13 @@ interface HfGgufFile {
   /** bits per weight of the quant, and the ESTIMATED size (params x bits / 8): the Hub's list sends no sizes */
   bits?: number | null
   est_gb?: number | null
-  /** one loadable file (not a split part, a vision projector or a file in a sub-folder) */
+  /** loadable weights (false for a vision projector) */
   single?: boolean
+  projector?: boolean
+  /** a speculative-decoding draft head ("mtp-", "dspark-"): loads beside its model, never alone */
+  draft?: boolean
+  /** a split model: every part, downloaded as one */
+  parts?: string[]
 }
 
 interface HfResult {
@@ -35,7 +40,14 @@ interface HfResult {
   gguf_files: HfGgufFile[]
   created_at?: string
   pipeline_tag?: string | null
+  /** TOTAL parameters in billions (the Hub's GGUF header read, else the name) */
   params_b?: number | null
+  architecture?: string | null
+  context_length?: number | null
+  /** mixture of experts: only `active_params_b` run per token; the experts can sit in system RAM */
+  is_moe?: boolean
+  active_params_b?: number | null
+  has_vision?: boolean
 }
 
 interface Discover {
@@ -44,17 +56,28 @@ interface Discover {
   device: { gpu?: string | null; vram_gb?: number | null; ram_gb?: number | null }
 }
 
-// The filters (owner 2026-12-01: "make sure the fit this computer is a filter, add the things necessary to it")
+// The filters (owner 2026-12-01: "make sure the fit this computer is a filter, add the things necessary to it";
+// 2026-12-06: MoE-aware, real sizes, every option a clear on/off pill)
 type Fit = 'gpu' | 'ram' | 'any'
 type Kind = 'chat' | 'vision' | 'any'
 type Sort = 'downloads' | 'newest' | 'likes'
-interface Filters { fit: Fit; kind: Kind; sort: Sort; hideGated: boolean }
-const DEFAULT_FILTERS: Filters = { fit: 'gpu', kind: 'any', sort: 'downloads', hideGated: false }
-const FILTER_KEY = 'iris.models.hfFilters.v1'
+interface Filters { fit: Fit; kind: Kind; sort: Sort; hideGated: boolean; moeOnly: boolean }
+const DEFAULT_FILTERS: Filters = { fit: 'gpu', kind: 'any', sort: 'downloads', hideGated: false, moeOnly: false }
+const FILTER_KEY = 'iris.models.hfFilters.v2'
 // Below this a quant answers badly however well it fits (IQ1/IQ2 of a big model): never offered as "the one that fits"
 const MIN_BITS = 4.25
 const CONTEXT_GB = 1.0      // room for the context (KV cache) beside the weights
-const RAM_SHARE = 0.5       // "GPU + RAM": at most half the RAM for the layers that do not fit (slower)
+const RAM_SHARE = 0.5       // dense "GPU + RAM": at most half the RAM for the layers that do not fit (slow)
+const MOE_RAM_SHARE = 0.6   // MoE: the experts sit in RAM (llama.cpp --cpu-moe); only the active ones are read per token
+// How a quant runs here: whole on the GPU, MoE with experts in RAM (fast enough), dense split over GPU + RAM (slow)
+type FitTier = 'gpu' | 'moe' | 'ram' | 'none'
+const TIER_RANK: Record<FitTier, number> = { gpu: 3, moe: 2, ram: 1, none: 0 }
+const TIER_STYLE: Record<Exclude<FitTier, 'none'>, { color: string; bg: string; border: string; word: string; tip: string }> = {
+  gpu: { color: '#4ade80', bg: 'rgba(34,197,94,0.12)', border: 'rgba(34,197,94,0.35)', word: 'fits GPU', tip: 'Fits on the GPU with room for the context: full speed' },
+  moe: { color: '#22d3ee', bg: 'rgba(34,211,238,0.10)', border: 'rgba(34,211,238,0.35)', word: 'MoE · experts in RAM', tip: 'Mixture of experts: the shared layers on the GPU, the experts in RAM; only the active experts run per token, so it stays usable' },
+  ram: { color: '#fbbf24', bg: 'rgba(251,191,36,0.10)', border: 'rgba(251,191,36,0.35)', word: 'GPU + RAM · slow', tip: 'Too big for the GPU: part of it runs from RAM, several times slower' },
+}
+const GIB = 1024 ** 3
 
 interface DownloadRow {
   jobId: string
@@ -63,9 +86,30 @@ interface DownloadRow {
   speedMb: number
   status: 'downloading' | 'done' | 'cancelled' | 'failed'
   error?: string
+  /** a split model: part i of n (done only after the last part) */
+  part?: number
+  parts?: number
 }
 
 const FILES_SHOWN = 8
+
+/** Size of a quant in GB: the real size when the Hub gave one, else the estimate (params x bits / 8). */
+function sizeGb(f: HfGgufFile): number | null {
+  if (f.size && f.size > 0) return f.size / GIB
+  return f.est_gb ?? null
+}
+
+function sizeText(f: HfGgufFile): string {
+  const g = sizeGb(f)
+  if (g == null) return 'size ?'
+  const t = g >= 10 ? g.toFixed(1) : g.toFixed(2)
+  return f.size ? `${t} GB` : `~${t} GB`
+}
+
+function paramsText(b?: number | null): string {
+  if (!b) return ''
+  return b >= 10 ? `${Math.round(b)}B` : `${b.toFixed(1).replace(/\.0$/, '')}B`
+}
 
 function formatBytes(n?: number | null): string {
   if (!n || n <= 0) return '—'
@@ -139,8 +183,11 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
           filename: String(d.filename || prev[jobId]?.filename || ''),
           pct: typeof d.pct === 'number' ? d.pct : prev[jobId]?.pct ?? 0,
           speedMb: typeof d.speed_mb === 'number' ? d.speed_mb : prev[jobId]?.speedMb ?? 0,
-          status: d.cancelled ? 'cancelled' : d.error ? 'failed' : typeof d.pct === 'number' && d.pct >= 100 ? 'done' : 'downloading',
+          status: d.cancelled ? 'cancelled' : d.error ? 'failed'
+            : typeof d.pct === 'number' && d.pct >= 100 && (typeof d.parts !== 'number' || d.part === d.parts) ? 'done' : 'downloading',
           error: typeof d.error === 'string' ? d.error : undefined,
+          part: typeof d.part === 'number' ? d.part : prev[jobId]?.part,
+          parts: typeof d.parts === 'number' ? d.parts : prev[jobId]?.parts,
         },
       }))
     }
@@ -178,6 +225,15 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
     }
   }, [query, next, filters.sort])
 
+  // The Hub pages a search in its own sort order: a new sort re-runs the search (client-side sorting alone would
+  // only reorder the first page).
+  const sortRef = useRef(filters.sort)
+  useEffect(() => {
+    if (sortRef.current === filters.sort) return
+    sortRef.current = filters.sort
+    if (results !== null) doSearch(false)
+  }, [filters.sort, results, doSearch])
+
   // On open, no search needed: the newest models of the main labs, and the ones that fit this computer
   useEffect(() => {
     let off = false
@@ -200,34 +256,55 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
 
   const vram = discover?.device.vram_gb || 0
   const ram = discover?.device.ram_gb || 0
-  const budgetOf = (fit: Fit) => fit === 'gpu' ? vram - CONTEXT_GB : fit === 'ram' ? vram + ram * RAM_SHARE - CONTEXT_GB : Infinity
-  /** The best quant that fits a budget: the most bits (quality) among single files at or above MIN_BITS. */
-  const pickFor = (r: HfResult, budget: number): HfGgufFile | null => {
-    let best: HfGgufFile | null = null
+  /** How this quant runs on this computer. */
+  const tierOf = (r: HfResult, f: HfGgufFile): FitTier => {
+    const g = sizeGb(f)
+    if (!vram || g == null || !f.single) return 'none'
+    if (g + CONTEXT_GB <= vram) return 'gpu'
+    if (r.is_moe) {
+      // the GPU keeps the shared layers; the active share of the weights is an upper bound for them
+      const share = r.active_params_b && r.params_b ? Math.min(1, r.active_params_b / r.params_b) : 0.2
+      if (g * share + CONTEXT_GB <= vram && g <= vram + ram * MOE_RAM_SHARE) return 'moe'
+    }
+    if (g + CONTEXT_GB <= vram + ram * RAM_SHARE) return 'ram'
+    return 'none'
+  }
+  const allowed = (t: FitTier) => filters.fit === 'any' || (filters.fit === 'gpu' ? t === 'gpu' : t !== 'none')
+  /** The quant to suggest: the best way to run (GPU > MoE offload > GPU + RAM) within the size filter, then the
+   *  most bits (quality) at or above MIN_BITS. */
+  const pickOf = (r: HfResult): { file: HfGgufFile; tier: FitTier } | null => {
+    let best: { file: HfGgufFile; tier: FitTier } | null = null
     for (const f of r.gguf_files) {
-      if (!f.single || !f.bits || f.est_gb == null || f.bits < MIN_BITS || f.bits > 8.5 || f.est_gb > budget) continue
-      if (!best || (f.bits ?? 0) > (best.bits ?? 0)) best = f
+      if (!f.single || !f.bits || f.bits < MIN_BITS || f.bits > 8.5) continue
+      const tier = tierOf(r, f)
+      if (tier === 'none' || !allowed(tier)) continue
+      if (!best || TIER_RANK[tier] > TIER_RANK[best.tier] || (tier === best.tier && f.bits > (best.file.bits ?? 0))) best = { file: f, tier }
     }
     return best
   }
   const passes = (r: HfResult) => {
     if (filters.hideGated && r.gated) return false
+    if (filters.moeOnly && !r.is_moe) return false
     const tag = r.pipeline_tag ?? null
-    if (filters.kind === 'chat' && !(tag === 'text-generation' || tag === null)) return false
-    if (filters.kind === 'vision' && tag !== 'image-text-to-text') return false
-    if (filters.fit !== 'any' && (!vram || !pickFor(r, budgetOf(filters.fit)))) return false
+    if (filters.kind === 'chat' && !(tag === 'text-generation' || tag === null || tag === '')) return false
+    if (filters.kind === 'vision' && !r.has_vision) return false
+    if (filters.fit !== 'any' && (!vram || !pickOf(r))) return false
     return true
   }
+  const filtersChanged = JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS)
   const sorted = (rows: HfResult[]) => [...rows].sort((a, b) =>
     filters.sort === 'newest' ? String(b.created_at || '').localeCompare(String(a.created_at || ''))
       : filters.sort === 'likes' ? b.likes - a.likes : b.downloads - a.downloads)
 
   const renderRow = (r: HfResult, extra?: string) => {
-    // the quant that fits the chosen size filter goes first (on "any size", the one that fits the GPU, if any)
-    const pickFile = vram ? pickFor(r, budgetOf(filters.fit === 'any' ? 'gpu' : filters.fit)) : null
-    const pick = pickFile?.filename
-    const onGpu = !!pickFile && (pickFile.est_gb ?? Infinity) <= budgetOf('gpu')
-    const files = pick ? [...r.gguf_files.filter((f) => f.filename === pick), ...r.gguf_files.filter((f) => f.filename !== pick)] : r.gguf_files
+    // the suggested quant goes first; projectors last
+    const picked = vram ? pickOf(r) : null
+    const pick = picked?.file.filename
+    const files = [
+      ...r.gguf_files.filter((f) => f.filename === pick),
+      ...r.gguf_files.filter((f) => f.filename !== pick && !f.projector),
+      ...r.gguf_files.filter((f) => f.projector),
+    ]
     return (
       <div key={r.repo_id} className="rounded-lg px-2.5 py-2" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
         <div className="flex items-center gap-2 mb-1">
@@ -236,6 +313,15 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
             <span className="text-[8px] px-1 rounded bg-yellow-500/10 text-yellow-400/80 border border-yellow-500/20">gated</span>
           )}
           {extra && <span className="text-[9px] text-white/40 flex-shrink-0">{extra}</span>}
+          {r.params_b ? <span className="text-[9px] text-white/55 flex-shrink-0 font-mono">{paramsText(r.params_b)}</span> : null}
+          {r.is_moe && (
+            <span title="Mixture of experts: only the active parameters run per token" className="text-[8px] px-1 rounded flex-shrink-0"
+              style={{ color: '#22d3ee', border: '1px solid rgba(34,211,238,0.35)' }}>
+              MoE{r.active_params_b ? ` · ${paramsText(r.active_params_b)} active` : ''}
+            </span>
+          )}
+          {r.has_vision && <span className="text-[8px] px-1 rounded flex-shrink-0 text-white/60 border border-white/15">vision</span>}
+          {r.context_length ? <span className="text-[9px] text-white/35 flex-shrink-0">{Math.round(r.context_length / 1024)}K ctx</span> : null}
           {r.gguf_files.some((f) => fileOnDisk(f.filename)) && (
             <span className="text-[8px] px-1 rounded" style={{ color: '#4ade80', border: '1px solid rgba(74,222,128,0.35)' }}>downloaded</span>
           )}
@@ -248,13 +334,15 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
             <span className="text-[9px] text-white/25 italic">no .gguf files listed</span>
           )}
           {(expanded[r.repo_id] ? files : files.slice(0, FILES_SHOWN)).map((f) => {
-            const picked = f.filename === pick
+            const isPick = f.filename === pick
+            const tier = tierOf(r, f)
+            const parts = f.parts?.length ?? 1
             if (fileOnDisk(f.filename)) {
               return (
                 <span key={f.filename} title={`${f.filename} is already in the models folder`}
                   className="text-[9px] font-mono px-1.5 py-0.5 rounded flex items-center gap-1"
                   style={{ color: '#4ade80', background: 'rgba(74,222,128,0.08)', border: '1px solid rgba(74,222,128,0.3)' }}>
-                  ✓ {quantLabel(f.filename)} · on disk
+                  ✓ {f.projector ? 'vision projector' : quantLabel(f.filename)} · {sizeText(f)} · on disk
                 </span>
               )
             }
@@ -264,17 +352,16 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
                 onClick={() => startDownload(r.repo_id, f)}
                 disabled={r.gated}
                 title={r.gated ? 'Gated model: accept its license on huggingface.co and set an HF token first'
-                  : picked ? `${onGpu ? 'Fits the GPU' : 'Runs on GPU + RAM (slower)'} - about ${pickFile?.est_gb} GB, an estimate - download ${f.filename}`
-                  : `Download ${f.filename}${f.est_gb ? ` (about ${f.est_gb} GB, an estimate)` : ''}`}
+                  : `${f.projector ? 'Vision projector (needed for images)' : f.draft ? 'Draft head for faster generation: it loads beside its model, not on its own' : tier !== 'none' ? TIER_STYLE[tier].tip : vram ? 'Too big for this computer' : 'No GPU found by the device scan'}`
+                    + ` - ${sizeText(f)}${f.size ? '' : ' (estimate)'}${parts > 1 ? ` in ${parts} parts` : ''}${isPick ? ' - the suggested quant' : ''} - download ${f.filename}`}
                 className="text-[9px] font-mono px-1.5 py-0.5 rounded flex items-center gap-1 disabled:opacity-40"
-                style={picked && onGpu
-                  ? { background: 'rgba(34,197,94,0.12)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.35)' }
-                  : picked
-                  ? { background: 'rgba(251,191,36,0.10)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.35)' }
-                  : { background: `${glowColor}10`, color: `${glowColor}b0`, border: `1px solid ${glowColor}20` }}
+                style={tier !== 'none' && !f.projector
+                  ? { background: isPick ? TIER_STYLE[tier].bg : 'transparent', color: TIER_STYLE[tier].color, border: `1px solid ${TIER_STYLE[tier].border}` }
+                  : { background: `${glowColor}08`, color: f.projector ? `${glowColor}b0` : 'rgba(255,255,255,0.4)', border: `1px solid ${f.projector ? `${glowColor}25` : 'rgba(255,255,255,0.08)'}` }}
               >
                 <Download size={8} />
-                {quantLabel(f.filename)}{picked ? ` · ~${pickFile?.est_gb} GB · ${onGpu ? 'fits' : 'GPU + RAM'}` : f.size ? ` · ${formatBytes(f.size)}` : ''}
+                {f.projector ? 'vision projector' : f.draft ? `draft head ${quantLabel(f.filename)}` : quantLabel(f.filename)} · {sizeText(f)}{parts > 1 ? ` · ${parts} parts` : ''}
+                {isPick && tier !== 'none' && <span className="font-sans font-semibold"> · {TIER_STYLE[tier].word}</span>}
               </button>
             )
           })}
@@ -302,7 +389,7 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
       const res = await fetch('/api/models/hf/download', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repo_id: repoId, filename: file.filename }),
+        body: JSON.stringify({ repo_id: repoId, filename: file.filename, ...(file.parts ? { parts: file.parts } : {}) }),
       })
       const body = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -406,8 +493,8 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
                     <div className="w-24 h-1 rounded-full overflow-hidden bg-white/10">
                       <div className="h-full" style={{ width: `${Math.min(100, d.pct)}%`, background: glowColor }} />
                     </div>
-                    <span className="text-[9px] tabular-nums text-white/50 w-20 text-right">
-                      {d.pct.toFixed(0)}% · {d.speedMb.toFixed(1)} MB/s
+                    <span className="text-[9px] tabular-nums text-white/50 min-w-[80px] text-right">
+                      {d.parts && d.parts > 1 ? `part ${d.part ?? 1}/${d.parts} · ` : ''}{d.pct.toFixed(0)}% · {d.speedMb.toFixed(1)} MB/s
                     </span>
                     <button onClick={() => cancelDownload(d.jobId)} title="Cancel download" className="text-white/40 hover:text-red-400">
                       <X size={11} />
@@ -426,30 +513,61 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
           </div>
         )}
 
-        {/* The filters: apply to the lists and to search results */}
-        <div className="flex flex-wrap items-center gap-1.5 mb-2 px-1 text-[9px]">
+        {/* The filters: apply to the lists and to search results. Each option is a pill; the lit pill is on. */}
+        <div className="flex flex-col gap-1.5 mb-2 px-1 text-[10px]">
           {([
-            ['fit', 'size', [['gpu', vram ? `fits the GPU (${vram} GB)` : 'fits the GPU'], ['ram', vram ? `GPU + RAM (${Math.round(vram + ram * RAM_SHARE)} GB, slower)` : 'GPU + RAM'], ['any', 'any size']]],
-            ['kind', 'type', [['any', 'all'], ['chat', 'chat'], ['vision', 'with vision']]],
-            ['sort', 'sort', [['downloads', 'most downloaded'], ['newest', 'newest'], ['likes', 'most liked']]],
+            ['fit', 'Size', [['gpu', vram ? `fits my GPU (${vram} GB)` : 'fits my GPU'], ['ram', vram ? `GPU + RAM (${Math.round(vram + ram * MOE_RAM_SHARE)} GB)` : 'GPU + RAM'], ['any', 'any size']]],
+            ['kind', 'Type', [['any', 'all'], ['chat', 'chat'], ['vision', 'with vision']]],
+            ['sort', 'Sort', [['downloads', 'most downloaded'], ['newest', 'newest'], ['likes', 'most liked']]],
           ] as [keyof Filters, string, [string, string][]][]).map(([key, label, opts]) => (
-            <div key={key} className="flex items-center gap-0.5">
-              <span className="text-white/35 mr-0.5">{label}</span>
-              {opts.map(([v, word]) => (
-                <button key={v} onClick={() => setFilters({ [key]: v } as Partial<Filters>)}
-                  className="px-1.5 py-0.5 rounded"
-                  style={filters[key] === v
-                    ? { background: `${glowColor}18`, color: glowColor, border: `1px solid ${glowColor}35` }
-                    : { color: 'rgba(255,255,255,0.45)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  {word}
-                </button>
-              ))}
+            <div key={key} role="radiogroup" aria-label={label} className="flex flex-wrap items-center gap-1">
+              <span className="text-white/35 w-9 flex-shrink-0">{label}</span>
+              {opts.map(([v, word]) => {
+                const on = filters[key] === v
+                return (
+                  <button key={v} role="radio" aria-checked={on} onClick={() => setFilters({ [key]: v } as Partial<Filters>)}
+                    className="px-2 py-1 rounded-md transition-colors"
+                    style={on
+                      ? { background: `${glowColor}22`, color: glowColor, border: `1px solid ${glowColor}55` }
+                      : { color: 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    {word}
+                  </button>
+                )
+              })}
             </div>
           ))}
-          <label className="flex items-center gap-1 text-white/45 cursor-pointer">
-            <input type="checkbox" checked={filters.hideGated} onChange={(e) => setFilters({ hideGated: e.target.checked })} />
-            hide gated
-          </label>
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="text-white/35 w-9 flex-shrink-0">Show</span>
+            {([['moeOnly', 'MoE only', 'Only mixture-of-experts models: big models that stay fast because few experts run per token'],
+               ['hideGated', 'hide gated', 'Hide models that need a license accepted on huggingface.co and an HF token']] as [keyof Filters, string, string][]).map(([key, word, tip]) => {
+              const on = !!filters[key]
+              return (
+                <button key={key} role="switch" aria-checked={on} title={tip} onClick={() => setFilters({ [key]: !on } as Partial<Filters>)}
+                  className="px-2 py-1 rounded-md flex items-center gap-1 transition-colors"
+                  style={on
+                    ? { background: `${glowColor}22`, color: glowColor, border: `1px solid ${glowColor}55` }
+                    : { color: 'rgba(255,255,255,0.5)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                  <span className="inline-block w-2 h-2 rounded-full" style={{ background: on ? glowColor : 'rgba(255,255,255,0.2)' }} />
+                  {word}
+                </button>
+              )
+            })}
+            {filtersChanged && (
+              <button onClick={() => setFilters(DEFAULT_FILTERS)} className="ml-auto px-2 py-1 rounded-md text-white/45 hover:text-white/80 border border-white/10">
+                reset filters
+              </button>
+            )}
+          </div>
+          {vram > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-[9px] text-white/40 pl-10">
+              {(['gpu', 'moe', 'ram'] as const).map((t) => (
+                <span key={t} title={TIER_STYLE[t].tip} className="flex items-center gap-1">
+                  <span className="inline-block w-2 h-2 rounded-sm" style={{ background: TIER_STYLE[t].color }} />{TIER_STYLE[t].word}
+                </span>
+              ))}
+              <span>· sizes with "~" are estimates</span>
+            </div>
+          )}
         </div>
 
         {/* No search yet: the lists */}
@@ -462,10 +580,10 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
             {discover && (
               <>
                 {!vram && <div className="text-[10px] text-white/40 px-1">The device scan found no GPU: the size filter cannot check a fit.</div>}
-                {sectionHead('Newest from the labs', 'Qwen, Google, Microsoft, Mistral and the GGUF publishers, newest first')}
+                {sectionHead('Newest from the labs', `Qwen, Google, Microsoft, Mistral and the GGUF publishers · ${discover.newest.filter(passes).length} of ${discover.newest.length} match`)}
                 {discover.newest.filter(passes).length === 0 && <div className="text-[10px] text-white/30 italic px-1">none match the filters</div>}
                 {discover.newest.filter(passes).slice(0, 12).map((r) => renderRow(r, ago(r.created_at)))}
-                {sectionHead('Popular', `${discover.device.gpu || ''}${vram ? ` · ${vram} GB GPU · ${ram} GB RAM` : ''} · sizes are estimates`)}
+                {sectionHead('Popular', `${discover.device.gpu || ''}${vram ? ` · ${vram} GB GPU · ${ram} GB RAM` : ''} · ${discover.popular.filter(passes).length} of ${discover.popular.length} match`)}
                 {sorted(discover.popular.filter(passes)).length === 0 && <div className="text-[10px] text-white/30 italic px-1">none match the filters</div>}
                 {sorted(discover.popular.filter(passes)).slice(0, 20).map((r) => renderRow(r))}
               </>
@@ -502,9 +620,13 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
   )
 }
 
-/** "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf" -> "Q4_K_M"; falls back to the
- *  full filename when no quant token is present. */
+/** "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf" -> "Q4_K_M"; "Q4_K_M/x-00001-of-00003.gguf" -> "Q4_K_M";
+ *  "gemma-4-26B_q4_0-it.gguf" -> "q4_0". The LAST quant token in the name wins (a model name never ends in one);
+ *  falls back to the bare file name when there is none. */
 function quantLabel(filename: string): string {
-  const m = filename.match(/(IQ?\d+_[A-Z]+_\d+|Q\d+_[A-Z]+(?:_\d+)?|Q\d+|[A-Z]\d+)\.gguf$/i)
-  return m ? m[1].replace(/\.gguf$/i, '') : filename.replace(/\.gguf$/i, '')
+  const base = filename.split('/').pop()!.replace(/-\d{5}-of-\d{5}(?=\.gguf$)/i, '').replace(/\.gguf$/i, '')
+  const tokens = [...base.matchAll(/(?:UD-)?(?:IQ\d|TQ\d|Q\d|BF16|F16|F32|MXFP4)(?:_[A-Z0-9]+)*/gi)]
+  if (tokens.length) return tokens[tokens.length - 1][0]
+  const folder = filename.includes('/') ? filename.split('/')[0] : ''
+  return folder || base
 }

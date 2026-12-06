@@ -434,6 +434,15 @@ os.environ.setdefault('HF_HUB_DISABLE_SYMLINKS_WARNING', '1')
 # Windows), which broke every cloud LLM call with CERTIFICATE_VERIFY_FAILED.
 # If .env.local didn't already set these, resolve the certifi bundle here.
 # Done before importing uvicorn/app so every outbound client picks it up.
+# A set value that names a missing file is worse than none: every HTTPS call
+# then fails with FileNotFoundError (2026-12-06: .env.local still named the old
+# `venv` folder after the move to `.venv`, and the Hugging Face lists, web
+# search and cloud calls all broke). Such a value is replaced, loudly.
+for _ca_var in ('SSL_CERT_FILE', 'REQUESTS_CA_BUNDLE'):
+    _ca_val = os.environ.get(_ca_var)
+    if _ca_val and not os.path.isfile(_ca_val):
+        print(f"   WARNING: {_ca_var} names a missing file ({_ca_val}); using certifi instead")
+        del os.environ[_ca_var]
 if not os.environ.get('SSL_CERT_FILE') or not os.environ.get('REQUESTS_CA_BUNDLE'):
     try:
         import certifi

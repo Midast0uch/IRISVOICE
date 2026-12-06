@@ -22,6 +22,7 @@ import { ModelBrowserPanel } from './dashboard/ModelBrowserPanel';
 // 2026-12-01 (owner): the Marketplace surface is gone - integrations and MCP servers live in Automate > Integrations,
 // the Hugging Face search in Surfaces > Models.
 import { ModelsSurface } from './dashboard/ModelsSurface';
+import { LocalModelSection } from './dashboard/LocalModelSection';
 import { IntegrationsSettingsCard } from './integrations/IntegrationsSettingsCard';
 import { useLauncherMode } from '@/hooks/useLauncherMode';
 import { useInferenceState } from '@/hooks/useInferenceState';
@@ -1950,6 +1951,14 @@ export function DarkGlassDashboard({
           model_catalog={model_catalog}
         />
       </>
+    ) : section.id === 'local_model' ? (
+      <LocalModelSection
+        glowColor={accent}
+        values={fieldValues?.local_model}
+        sendMessage={sendMessage}
+        updateField={updateField}
+        onOpenModels={() => window.dispatchEvent(new CustomEvent('iris:card_action', { detail: { action: 'open_models_screen' } }))}
+      />
     ) : (
       (section.fields || []).map((field: any) => (
         <FieldRow key={field.id} field={field} glowColor={accent} fieldValues={fieldValues} sectionId={section.id} updateField={updateField} fieldErrors={fieldErrors} clearFieldError={clearFieldError} sendMessage={sendMessage} audioInputDevices={audioInputDevices} audioOutputDevices={audioOutputDevices} wakeWords={wakeWords} visionModelOptions={visionModelOptions} apiKeySaved={apiKeySaved} changed={changedSet.has(changeKey(section.id, field.id))} />
@@ -1958,7 +1967,11 @@ export function DarkGlassDashboard({
 
     const renderRow = (section: any, forceOpen: boolean) => {
       const n = changed.filter((k) => changeSection(k) === section.id).length;
-      const summary = section.id === 'model_inference' ? inferenceSummary : sectionSummary(section.fields || [], fieldValues?.[section.id]);
+      const lm = fieldValues?.local_model || {};
+      const summary = section.id === 'model_inference' ? inferenceSummary
+        : section.id === 'local_model'
+          ? `${lm.local_model_status === 'loaded' && lm.local_model_path ? String(lm.local_model_path).split(/[\\/]/).pop() : 'none loaded'} · ${String(lm.local_model_profile || 'balanced').replace('_', ' ')} profile`
+          : sectionSummary(section.fields || [], fieldValues?.[section.id]);
       // Not a list of plain fields (model routing, tool and skill lists): a pane with
       // its own layout and a small mono header, always open.
       if (!isPlainFieldSection(section)) {

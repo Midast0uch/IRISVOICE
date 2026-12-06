@@ -42,6 +42,17 @@ interface ModelEntry {
   mmproj_size_gb?: number;
   /** DSpark drafter paired by scan_models; it loads with the model. */
   draft_path?: string | null;
+  /** Mixture of experts (2026-12-06): only the active experts run per token. */
+  is_moe?: boolean;
+  expert_count?: number | null;
+  expert_used_count?: number | null;
+  active_params_b?: number | null;
+}
+
+/** 8.2 -> "8.2B", 30.5 -> "31B"; "" when unknown */
+function fmtParams(b?: number | null): string {
+  if (!b) return '';
+  return b >= 10 ? `${Math.round(b)}B` : `${b.toFixed(1).replace(/\.0$/, '')}B`;
 }
 
 interface ModelBrowserPanelProps {
@@ -605,13 +616,23 @@ export function ModelBrowserPanel({ glowColor, fontColor, sendMessage }: ModelBr
                       VISION
                     </span>
                   )}
+                  {m.is_moe && (
+                    <span
+                      className="ml-1.5 px-1 py-[1px] rounded text-[8px] font-semibold align-middle"
+                      style={{ color: '#22d3ee', border: '1px solid rgba(34,211,238,0.35)' }}
+                      title={`Mixture of experts${m.expert_used_count && m.expert_count ? `: ${m.expert_used_count} of ${m.expert_count} experts run per token` : ''}. Fast for its size.`}
+                    >
+                      MoE{m.active_params_b ? ` · ${fmtParams(m.active_params_b)} active` : ''}
+                    </span>
+                  )}
                 </div>
                 {/* Row 1 — what the file IS. Row 2 — what loading it WILL do.
                     The plan comes from the backend's own recommend_profile +
                     derive_config, so it cannot drift from the loader. */}
                 <div className="flex gap-2 text-[9px] opacity-50">
+                  {m.params_b > 0 && <span>{fmtParams(m.params_b)}</span>}
                   {m.quantization && m.quantization !== 'unknown' && <span>{m.quantization}</span>}
-                  {m.size_gb > 0 && <span>{m.size_gb.toFixed(1)}GB</span>}
+                  {m.size_gb > 0 && <span>{m.size_gb.toFixed(1)} GB</span>}
                   {m.native_ctx > 0 && <span>{fmtCtx(m.native_ctx)} native</span>}
                 </div>
                 {m.plan && (

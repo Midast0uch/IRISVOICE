@@ -60,6 +60,12 @@ EXPECTED_ENTRY_FIELDS = {
     # (tests/contract/test_dspark_pairing_contract.py).
     "draft_path",
     "draft_size_gb",
+    # Mixture of experts (2026-12-06, owner: "the system doesn't account for MoE
+    # local models"): shown in the model browser.
+    "is_moe",
+    "expert_count",
+    "expert_used_count",
+    "active_params_b",
 }
 
 
