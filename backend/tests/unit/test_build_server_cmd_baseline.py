@@ -124,6 +124,9 @@ def test_build_server_cmd_full_argv_snapshot():
         "127.0.0.1",
         "--threads",
         str(cpu_count()),
+        # 2026-09-27 (owner): one server slot, IRIS_LOCAL_PARALLEL default 1.
+        "--parallel",
+        "1",
         "-lv",
         "5",
         "--n-gpu-layers",
@@ -145,7 +148,10 @@ def test_build_server_cmd_full_argv_snapshot():
         "q8_0",
         "--cache-type-v",
         "q8_0",
-        "--mmap",
+        # 2026-12-06: one --load-mode flag replaces --mmap/--mlock (the upstream
+        # ggml-org build rejects --mmap; the PrismML build marks it deprecated).
+        "--load-mode",
+        "mmap",
         "--kv-offload",
     ]
     assert cmd == expected
@@ -174,6 +180,9 @@ def test_build_server_cmd_full_argv_snapshot_with_projector():
         "127.0.0.1",
         "--threads",
         str(cpu_count()),
+        # 2026-09-27 (owner): one server slot, IRIS_LOCAL_PARALLEL default 1.
+        "--parallel",
+        "1",
         "-lv",
         "5",
         "--mmproj",
@@ -193,7 +202,10 @@ def test_build_server_cmd_full_argv_snapshot_with_projector():
         "q8_0",
         "--cache-type-v",
         "q8_0",
-        "--mmap",
+        # 2026-12-06: one --load-mode flag replaces --mmap/--mlock (the upstream
+        # ggml-org build rejects --mmap; the PrismML build marks it deprecated).
+        "--load-mode",
+        "mmap",
         "--kv-offload",
     ]
     assert cmd == expected

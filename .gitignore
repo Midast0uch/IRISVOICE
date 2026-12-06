@@ -318,3 +318,6 @@ llama.cpp-prismml/bin-bak-*/
 build_pyinstaller/
 src-tauri/resources/iris-backend/
 src-tauri/resources/llama-server/
+
+# Upstream ggml-org llama.cpp build (junction to D:/IRIS/engines)
+llama.cpp-upstream

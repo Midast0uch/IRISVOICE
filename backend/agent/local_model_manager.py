@@ -82,6 +82,117 @@ _LLAMA_DEBUG_LINE = re.compile(r"^\d+\.\d+\.\d+\.\d+ D ")
 
 IRISVOICE_ROOT = Path(__file__).parent.parent.parent
 
+
+# ── Engine choice by architecture (2026-12-06) ─────────────────────────────
+# A llama.cpp build knows an architecture when its name is one of the arch strings compiled into llama.dll (or a
+# static llama-server.exe). The answer is cached per (build, arch): at most a few dozen entries per process.
+_ARCH_KNOWN: Dict[Tuple[str, str], bool] = {}
+
+
+def _server_knows_arch(server_exe: str, arch: str) -> bool:
+    key = (str(server_exe), arch)
+    if key not in _ARCH_KNOWN:
+        needle = b"\x00" + arch.encode("utf-8", "ignore") + b"\x00"
+        found = False
+        for cand in (Path(server_exe).with_name("llama.dll"), Path(server_exe)):
+            try:
+                if cand.is_file() and needle in cand.read_bytes():
+                    found = True
+                    break
+            except OSError as exc:
+                logger.warning(f"[LocalModelManager] arch probe: cannot read {cand}: {exc}")
+        _ARCH_KNOWN[key] = found
+    return _ARCH_KNOWN[key]
+
+
+def _gguf_expert_bytes(path: Path) -> Optional[int]:
+    """Bytes of the MoE expert tensors ('*_exps*') in a GGUF: the weights that --cpu-moe keeps in system RAM."""
+    stats = _gguf_tensor_stats(path)
+    return stats[0] if stats else None
+
+
+def _gguf_tensor_stats(path: Path) -> Optional[Tuple[int, int]]:
+    """(expert tensor bytes, total parameter count) from a GGUF's tensor table. None when the file cannot be
+    read. Cached per (path, size, mtime)."""
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    if key in _EXPERT_BYTES:
+        return _EXPERT_BYTES[key]
+    import struct as _st
+
+    _fixed = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
+    result: Optional[Tuple[int, int]] = None
+    try:
+        with open(path, "rb") as f:
+            def rd(fmt: str):
+                n = _st.calcsize(fmt)
+                return _st.unpack(fmt, f.read(n))[0]
+
+            def skip_value(t: int) -> None:
+                if t == 8:  # string
+                    f.seek(rd("<Q"), 1)
+                elif t == 9:  # array
+                    et, n = rd("<I"), rd("<Q")
+                    if et in _fixed:
+                        f.seek(_fixed[et] * n, 1)
+                    else:
+                        for _ in range(n):
+                            skip_value(et)
+                else:
+                    f.seek(_fixed[t], 1)
+
+            if f.read(4) != b"GGUF":
+                raise ValueError("not a GGUF file")
+            rd("<I")
+            n_tensors, n_kv = rd("<Q"), rd("<Q")
+            align = 32
+            for _ in range(n_kv):
+                k = f.read(rd("<Q"))
+                t = rd("<I")
+                if k == b"general.alignment" and t == 4:
+                    align = rd("<I")
+                else:
+                    skip_value(t)
+            infos = []
+            n_params = 0
+            for _ in range(n_tensors):
+                name = f.read(rd("<Q"))
+                count = 1
+                for _d in range(rd("<I")):
+                    count *= rd("<Q")
+                n_params += count
+                rd("<I")
+                infos.append((rd("<Q"), b"_exps" in name))
+            data_start = -(-f.tell() // align) * align
+        infos.sort()
+        total = 0
+        for i, (off, is_exp) in enumerate(infos):
+            end = infos[i + 1][0] if i + 1 < len(infos) else st.st_size - data_start
+            if is_exp:
+                total += end - off
+        result = (total, n_params)
+    except (OSError, ValueError, KeyError, _st.error) as exc:
+        logger.warning(f"[LocalModelManager] expert size: cannot read tensor table of {path.name}: {exc}")
+    if len(_EXPERT_BYTES) > 256:
+        _EXPERT_BYTES.clear()
+    _EXPERT_BYTES[key] = result
+    return result
+
+
+_EXPERT_BYTES: Dict[Tuple[str, int, int], Optional[Tuple[int, int]]] = {}
+
+
+def _find_upstream_llama_server() -> Optional[str]:
+    """The upstream ggml-org llama-server: IRIS_LLAMA_SERVER_UPSTREAM, else <repo>/llama.cpp-upstream/."""
+    env_path = os.environ.get("IRIS_LLAMA_SERVER_UPSTREAM")
+    for cand in (Path(env_path) if env_path else None, IRISVOICE_ROOT / "llama.cpp-upstream" / "llama-server.exe"):
+        if cand is not None and cand.is_file():
+            return str(cand)
+    return None
+
 # ── Quantization bits-per-weight table (for VRAM estimation) ──
 QUANT_BPW: Dict[str, float] = {
     # Sub-2-bit families. Without these a Bonsai Q1_0 or a maple TQ1_0 fell to
@@ -1903,6 +2014,11 @@ class LocalModelManager:
                     meta["params_b"], is_moe = parsed
                     if is_moe:
                         meta["is_moe"] = True
+                        # An MoE label ("128x1.8B") does not reliably mean N experts of M each: Inkling 2 Mini
+                        # (26.1B) multiplied out to 230.4B. Count the real parameters from the tensor table.
+                        _stats = _gguf_tensor_stats(path)
+                        if _stats and _stats[1] > 0:
+                            meta["params_b"] = round(_stats[1] / 1e9, 1)
 
         for key, suffix in (
             ("context_length", "context_length"),
@@ -2786,6 +2902,16 @@ class LocalModelManager:
                 if n_gpu == -1:
                     # All layers on GPU
                     weight_vram = file_gb * 1.05
+                    # --cpu-moe (2026-12-06): the expert tensors stay in system RAM, so only the rest of the
+                    # weights go to the GPU. Measured from the tensor table, not guessed from the name.
+                    if params.get("cpu_moe") and (model_meta or {}).get("is_moe"):
+                        _exp_b = _gguf_expert_bytes(path)
+                        if _exp_b:
+                            weight_vram = max(0.0, file_gb - _exp_b / (1024 ** 3)) * 1.05
+                            logger.info(
+                                f"[LocalModelManager] pre-flight {path.name}: cpu_moe keeps "
+                                f"{_exp_b / (1024 ** 3):.2f} GB of experts in RAM; GPU weights {weight_vram:.2f} GB"
+                            )
                 elif total_layers and n_gpu > 0:
                     # Partial offload: only offloaded layers go to GPU
                     offload_frac = min(n_gpu / total_layers, 1.0)
@@ -3572,7 +3698,9 @@ class LocalModelManager:
                             logger.debug(f"[llama-server] {line}")
                         # Capture server errors for failure reporting (e.g. unknown architecture 'dflash')
                         low = line.lower()
-                        if "error loading model" in low or "unknown model architecture" in low or "exiting due to model loading error" in low:
+                        # A line that starts with "error" is the server's own reason for exiting (e.g. the
+                        # upstream build's 'error: invalid argument: --mmap', 2026-12-06), not a timeout.
+                        if "error loading model" in low or "unknown model architecture" in low or "exiting due to model loading error" in low or low.startswith("error"):
                             _last_server_error["msg"] = line.strip()
                             # Also push an immediate error progress event so frontend doesn't stay at 15%
                             try:
@@ -3744,8 +3872,12 @@ class LocalModelManager:
             else:
                 # Use captured server error if available (e.g. unknown architecture 'dflash')
                 _captured = _last_server_error.get("msg", "") if "_last_server_error" in locals() else ""
+                _proc = self._process
+                _rc = _proc.poll() if _proc is not None else None
                 if _captured:
                     err_msg = _captured
+                elif _rc is not None:
+                    err_msg = f"llama-server exited with code {_rc} before it was ready"
                 else:
                     err_msg = (
                         f"Timed out waiting for server to start "
@@ -4030,11 +4162,25 @@ class LocalModelManager:
 
     def _select_server_binary(self, model_path: str) -> Optional[str]:
         """The llama-server build for this model (one seam; tests stub it).
-        Every model on this machine runs on the PrismML build (Bonsai Q1_0 /
-        Q2_0 too) - the RotorQuant/turboquant routing was removed 2026-10-02
-        (owner): no model used it, and it sent DSpark draft files (arch
-        'dflash') to the wrong server."""
-        return self._find_llama_server_binary()
+        The PrismML build runs every model it knows (Bonsai Q1_0 / Q2_0 too) - the RotorQuant/turboquant routing
+        was removed 2026-10-02 (owner). A model whose architecture the PrismML build does not know (Inkling 2,
+        'inkling2_loop', 2026-12-06) goes to the upstream ggml-org build when one is installed."""
+        primary = self._find_llama_server_binary()
+        upstream = _find_upstream_llama_server()
+        if not upstream or not primary or Path(upstream) == Path(primary):
+            return primary
+        try:
+            arch = self.parse_gguf_metadata(Path(model_path)).get("architecture")
+        except Exception as exc:  # noqa: BLE001 - an unreadable header keeps the primary build; the load reports it
+            logger.warning(f"[LocalModelManager] engine choice: GGUF header unreadable for {model_path}: {exc}")
+            return primary
+        if not isinstance(arch, str) or not arch or _server_knows_arch(primary, arch):
+            return primary
+        if _server_knows_arch(upstream, arch):
+            logger.info(f"[LocalModelManager] engine choice: arch {arch!r} -> upstream llama-server {upstream}")
+            return upstream
+        logger.warning(f"[LocalModelManager] engine choice: no installed llama-server knows arch {arch!r}")
+        return primary
 
     @staticmethod
     def _find_llama_python() -> str:
@@ -4329,21 +4475,22 @@ class LocalModelManager:
                 cmd += ["--cache-type-k", params["cache_type_k"]]
             if params.get("cache_type_v"):
                 cmd += ["--cache-type-v", params["cache_type_v"]]
-            if params.get("use_mmap", True):
-                cmd += ["--mmap"]
-            # --mlock pins the mmap'd weights in physical RAM. That is worth it
+            # mlock pins the mmap'd weights in physical RAM. That is worth it
             # only when layers actually run on the CPU. Under FULL GPU offload
             # the weights are uploaded to VRAM and the host mapping is dead
             # weight after load — measured live: llama-server held a 3.8 GB
             # working set for a 4.8 GB model that was already resident in VRAM,
             # on a 16 GB machine. Lock only on partial offload.
-            if params.get("keep_model_in_memory") and n_gpu != -1:
-                cmd += ["--mlock"]
-            elif params.get("keep_model_in_memory"):
+            _mlock = bool(params.get("keep_model_in_memory")) and n_gpu != -1
+            if params.get("keep_model_in_memory") and not _mlock:
                 logger.info(
-                    "[LocalModelManager] skipping --mlock: full GPU offload "
+                    "[LocalModelManager] skipping mlock: full GPU offload "
                     "(n_gpu_layers=-1) makes the locked host copy redundant"
                 )
+            # One --load-mode flag (2026-12-06): the upstream build removed --mmap / --mlock, and the PrismML
+            # build marks them deprecated in favour of it; both accept none | mmap | mlock | mmap+mlock.
+            _mmap = bool(params.get("use_mmap", True))
+            cmd += ["--load-mode", ("mmap+mlock" if _mlock else "mmap") if _mmap else ("mlock" if _mlock else "none")]
             if params.get("offload_kv_cache"):
                 cmd += ["--kv-offload"]
             else:
