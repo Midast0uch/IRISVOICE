@@ -3277,6 +3277,121 @@ def _hf_file(name: str, parts: list, sizes: list, params) -> dict:
     return entry
 
 
+# ── MoE from the GGUF header (2026-12-06: "inkling2_loop" is MoE, but neither its architecture name nor its model
+# name says so). The header's `<arch>.expert_count` is the truth; it is read ONCE per architecture with a ranged GET
+# of the first megabytes of one file, and the answer is remembered for every repo of that architecture.
+_HF_ARCH_MOE: dict = {}          # architecture -> {"is_moe", "expert_count", "expert_used_count"}
+_HF_ARCH_MOE_MAX = 512           # bounded: a few hundred architectures exist
+_GGUF_HEAD_BYTES = 4 * 1024 * 1024
+
+
+def _gguf_expert_keys(buf: bytes) -> dict | None:
+    """Parse GGUF metadata from the first bytes of a file until the expert keys or the tokenizer section; None when
+    the bytes are not GGUF or end before an answer. Arrays are skipped, never materialized."""
+    import struct
+
+    if len(buf) < 24 or buf[:4] != b"GGUF":
+        return None
+    pos = 4
+    version = struct.unpack_from("<I", buf, pos)[0]
+    pos += 4
+    if version < 2:
+        return None
+    pos += 8                                   # tensor count
+    kv_count = struct.unpack_from("<Q", buf, pos)[0]
+    pos += 8
+    sizes = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
+    found: dict = {}
+
+    def read_str(p):
+        n = struct.unpack_from("<Q", buf, p)[0]
+        return buf[p + 8:p + 8 + n].decode("utf-8", "replace"), p + 8 + n
+
+    try:
+        for _ in range(min(kv_count, 4096)):
+            key, pos = read_str(pos)
+            vtype = struct.unpack_from("<I", buf, pos)[0]
+            pos += 4
+            if key.startswith("tokenizer."):
+                break                              # the expert keys come before the (large) tokenizer section
+            if vtype == 8:
+                _, pos = read_str(pos)
+            elif vtype == 9:
+                etype = struct.unpack_from("<I", buf, pos)[0]
+                count = struct.unpack_from("<Q", buf, pos + 4)[0]
+                pos += 12
+                if etype == 8:
+                    for _i in range(count):
+                        _, pos = read_str(pos)
+                else:
+                    pos += sizes.get(etype, 0) * count
+            else:
+                size = sizes.get(vtype)
+                if size is None:
+                    return None
+                if key.rsplit(".", 1)[-1] in ("expert_count", "expert_used_count", "block_count", "embedding_length",
+                                              "expert_feed_forward_length"):
+                    fmt = {1: "<B", 2: "<H", 4: "<I", 8: "<Q"}[size] if vtype in (0, 2, 4, 10) else {1: "<b", 2: "<h", 4: "<i", 8: "<q"}.get(size, "<I")
+                    found[key.rsplit(".", 1)[-1]] = int(struct.unpack_from(fmt, buf, pos)[0])
+                pos += size
+    except (struct.error, KeyError, IndexError):
+        if not found:
+            return None
+    count = found.get("expert_count", 0)
+    used = found.get("expert_used_count") or None
+    # Weights NOT read per token: the idle experts' gate/up/down matrices (3 x embedding x expert ffn) in every layer.
+    idle = None
+    if count > 1 and used and all(found.get(k) for k in ("block_count", "embedding_length", "expert_feed_forward_length")):
+        idle = (count - used) * 3 * found["embedding_length"] * found["expert_feed_forward_length"] * found["block_count"]
+    return {"is_moe": count > 1, "expert_count": count or None, "expert_used_count": used, "idle_params": idle}
+
+
+async def _hf_fill_moe(client, rows: list, budget_s: float = 6.0) -> None:
+    """Rows whose architecture has no known MoE answer get one: one ranged header read per architecture, bounded
+    (4 at a time, one time budget). Known answers are applied to every row of that architecture."""
+    import asyncio as _aio
+
+    todo: dict = {}
+    for r in rows:
+        arch = r.get("architecture")
+        if not arch or arch in _HF_ARCH_MOE or r.get("gated"):
+            continue
+        f = next((f for f in r["gguf_files"] if f.get("single") and not f.get("parts") and "/" not in f["filename"]), None)
+        if f and arch not in todo:
+            todo[arch] = (r["repo_id"], f["filename"])
+    gate = _aio.Semaphore(4)
+
+    async def _one(arch, repo, filename):
+        async with gate:
+            try:
+                resp = await client.get(f"{_HF_RESOLVE_BASE}/{repo}/resolve/main/{filename}",
+                                        headers={**_hf_headers(), "Range": f"bytes=0-{_GGUF_HEAD_BYTES - 1}"})
+                if resp.status_code not in (200, 206):
+                    return
+                ans = _gguf_expert_keys(resp.content[:_GGUF_HEAD_BYTES])
+            except Exception as e:  # noqa: BLE001 - the row keeps the name/architecture answer; logged
+                logger.info(f"[hf_moe] {repo}: header not read ({e!r})")
+                return
+            if ans is not None and len(_HF_ARCH_MOE) < _HF_ARCH_MOE_MAX:
+                _HF_ARCH_MOE[arch] = ans
+
+    if todo:
+        try:
+            await _aio.wait_for(_aio.gather(*[_one(a, r, f) for a, (r, f) in todo.items()]), timeout=budget_s)
+        except _aio.TimeoutError:
+            logger.info(f"[hf_moe] header budget {budget_s}s spent; {len(todo)} architectures, some unknown")
+    for r in rows:
+        ans = _HF_ARCH_MOE.get(r.get("architecture") or "")
+        if ans and ans["is_moe"]:
+            r["is_moe"] = True
+            r["expert_count"] = ans["expert_count"]
+            r["expert_used_count"] = ans["expert_used_count"]
+            if not r.get("active_params_b") and ans.get("idle_params") and r.get("params_b"):
+                active = r["params_b"] - ans["idle_params"] / 1e9
+                if 0 < active < r["params_b"]:
+                    r["active_params_b"] = round(active, 1)
+
+
 async def _hf_fill_sizes(client, rows: list, budget_s: float = 8.0) -> None:
     """Real file sizes from each repo's file tree, for rows the list sent without sizes. Bounded: 8 repos at a time,
     one overall time budget; a repo that does not answer keeps its estimates (marked "~" in the panel)."""
@@ -3347,7 +3462,7 @@ async def api_hf_discover(refresh: bool = False):
             popular = await _get({"sort": "downloads", "direction": -1, "limit": 80})
             newest = [r for lst in lab_lists if isinstance(lst, list) for r in _hf_rows(lst) if r["pipeline_tag"] in _HF_CHAT_TAGS]
             popular_rows = [r for r in _hf_rows(popular) if r["pipeline_tag"] in _HF_CHAT_TAGS]
-            await _hf_fill_sizes(client, newest + popular_rows)
+            await _aio.gather(_hf_fill_sizes(client, newest + popular_rows), _hf_fill_moe(client, newest + popular_rows))
     except Exception as e:  # noqa: BLE001
         return JSONResponse(status_code=502, content={"error": f"Hugging Face API unreachable: {e}"})
     # one row per MODEL: the same release comes from several publishers (ggml-org, unsloth, lmstudio-community)
@@ -3485,7 +3600,9 @@ async def api_hf_search(q: str = "", limit: int = 20, next: str = "", sort: str 
                     content={"error": f"Hugging Face API returned {resp.status_code}"},
                 )
             results = _hf_rows(resp.json())
-            await _hf_fill_sizes(client, results)
+            import asyncio as _aio
+
+            await _aio.gather(_hf_fill_sizes(client, results), _hf_fill_moe(client, results))
     except Exception as e:
         return JSONResponse(status_code=502, content={"error": f"Hugging Face API unreachable: {e}"})
 

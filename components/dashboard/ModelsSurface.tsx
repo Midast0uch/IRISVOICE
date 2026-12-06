@@ -47,6 +47,9 @@ interface HfResult {
   /** mixture of experts: only `active_params_b` run per token; the experts can sit in system RAM */
   is_moe?: boolean
   active_params_b?: number | null
+  /** from the GGUF header, read once per architecture */
+  expert_count?: number | null
+  expert_used_count?: number | null
   has_vision?: boolean
 }
 
@@ -315,7 +318,7 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
           {extra && <span className="text-[9px] text-white/40 flex-shrink-0">{extra}</span>}
           {r.params_b ? <span className="text-[9px] text-white/55 flex-shrink-0 font-mono">{paramsText(r.params_b)}</span> : null}
           {r.is_moe && (
-            <span title="Mixture of experts: only the active parameters run per token" className="text-[8px] px-1 rounded flex-shrink-0"
+            <span title={`Mixture of experts${r.expert_count && r.expert_used_count ? `: ${r.expert_used_count} of ${r.expert_count} experts run per token` : ''}. Only the active parameters run per token.`} className="text-[8px] px-1 rounded flex-shrink-0"
               style={{ color: '#22d3ee', border: '1px solid rgba(34,211,238,0.35)' }}>
               MoE{r.active_params_b ? ` · ${paramsText(r.active_params_b)} active` : ''}
             </span>

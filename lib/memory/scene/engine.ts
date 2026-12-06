@@ -73,6 +73,16 @@ host.innerHTML = `<style>${MEMORY_CSS}</style>${MEMORY_HTML}`;
 // The page coupling of the mockup, re-pointed at the host box (the mockup's code below reads these names).
 let innerWidth = host.clientWidth || 1, innerHeight = host.clientHeight || 1;
 const _cleanups: Array<() => void> = [];
+// Every timer the engine starts is owned by it (2026-12-06): the coach, hint, card and fly-to timers fired after the
+// surface closed and read elements dispose() had already removed ("Cannot read properties of null (reading
+// 'classList')" at dismissCoach). These local names shadow the globals for the whole engine body; dispose() stops them.
+const _timeouts = new Set<number>(), _intervals = new Set<number>();
+let _disposed = false;
+const setTimeout = (f, ms?, ...a) => { if (_disposed) return 0; const id = window.setTimeout(() => { _timeouts.delete(id); if (!_disposed) f(...a); }, ms); _timeouts.add(id); return id; };
+const clearTimeout = (id) => { _timeouts.delete(id); window.clearTimeout(id); };
+const setInterval = (f, ms?, ...a) => { if (_disposed) return 0; const id = window.setInterval(() => { if (!_disposed) f(...a); }, ms); _intervals.add(id); return id; };
+const clearInterval = (id) => { _intervals.delete(id); window.clearInterval(id); };
+_cleanups.push(() => { _disposed = true; _timeouts.forEach((id) => window.clearTimeout(id)); _timeouts.clear(); _intervals.forEach((id) => window.clearInterval(id)); _intervals.clear(); });
 const _px = (e) => e.clientX - host.getBoundingClientRect().left;
 const _py = (e) => e.clientY - host.getBoundingClientRect().top;
 const addEventListener = (t, f, o?) => { window.addEventListener(t, f, o); _cleanups.push(() => window.removeEventListener(t, f, o)); };
@@ -3394,7 +3404,7 @@ function warpJump(go,settled){
   const W=warpCv.width=Math.max(1,warpCv.clientWidth*dpr),H=warpCv.height=Math.max(1,warpCv.clientHeight*dpr),cx=W/2,cy=H/2,K=Math.hypot(W,H)*.06;
   const col=THEMES[themeIdx][1],F=Array.from({length:320},()=>({a:Math.random()*Math.PI*2,z:.05+Math.random()*.95,v:.9+Math.random()*1.4,w:Math.random()}));
   const t0=performance.now();let last=t0,went=false,doneAt=0;
-  const frame=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;const age=now-t0;
+  const frame=now=>{if(_disposed)return;const dt=Math.min(.05,(now-last)/1000);last=now;const age=now-t0;
     if(!went&&age>=WARP_MIN_MS*.4){went=true;try{go()}catch(e){console.warn('[memory] long jump failed',e)}}
     if(went)landFlight();
     if(went&&!doneAt&&(age>=WARP_MIN_MS&&settled()||age>=WARP_MAX_MS))doneAt=now;
