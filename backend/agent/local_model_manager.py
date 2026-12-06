@@ -111,9 +111,9 @@ def _gguf_expert_bytes(path: Path) -> Optional[int]:
     return stats[0] if stats else None
 
 
-def _gguf_tensor_stats(path: Path) -> Optional[Tuple[int, int]]:
-    """(expert tensor bytes, total parameter count) from a GGUF's tensor table. None when the file cannot be
-    read. Cached per (path, size, mtime)."""
+def _gguf_tensor_stats(path: Path) -> Optional[Tuple[int, int, Dict[int, int]]]:
+    """(expert tensor bytes, total parameter count, expert bytes per layer) from a GGUF's tensor table. None
+    when the file cannot be read. Cached per (path, size, mtime)."""
     try:
         st = path.stat()
     except OSError:
@@ -124,7 +124,7 @@ def _gguf_tensor_stats(path: Path) -> Optional[Tuple[int, int]]:
     import struct as _st
 
     _fixed = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
-    result: Optional[Tuple[int, int]] = None
+    result: Optional[Tuple[int, int, Dict[int, int]]] = None
     try:
         with open(path, "rb") as f:
             def rd(fmt: str):
@@ -165,15 +165,24 @@ def _gguf_tensor_stats(path: Path) -> Optional[Tuple[int, int]]:
                     count *= rd("<Q")
                 n_params += count
                 rd("<I")
-                infos.append((rd("<Q"), b"_exps" in name))
+                _layer = -1
+                if b"_exps" in name and name.startswith(b"blk."):
+                    try:
+                        _layer = int(name.split(b".")[1])
+                    except ValueError:
+                        _layer = -1
+                infos.append((rd("<Q"), b"_exps" in name, _layer))
             data_start = -(-f.tell() // align) * align
         infos.sort()
         total = 0
-        for i, (off, is_exp) in enumerate(infos):
+        per_layer: Dict[int, int] = {}
+        for i, (off, is_exp, layer) in enumerate(infos):
             end = infos[i + 1][0] if i + 1 < len(infos) else st.st_size - data_start
             if is_exp:
                 total += end - off
-        result = (total, n_params)
+                if layer >= 0:
+                    per_layer[layer] = per_layer.get(layer, 0) + end - off
+        result = (total, n_params, per_layer)
     except (OSError, ValueError, KeyError, _st.error) as exc:
         logger.warning(f"[LocalModelManager] expert size: cannot read tensor table of {path.name}: {exc}")
     if len(_EXPERT_BYTES) > 256:
@@ -182,7 +191,44 @@ def _gguf_tensor_stats(path: Path) -> Optional[Tuple[int, int]]:
     return result
 
 
-_EXPERT_BYTES: Dict[Tuple[str, int, int], Optional[Tuple[int, int]]] = {}
+_EXPERT_BYTES: Dict[Tuple[str, int, int], Optional[Tuple[int, int, Dict[int, int]]]] = {}
+
+
+# Partial expert offload (2026-12-06). Measured on Inkling 2 Mini UD-Q2_K_XL, RTX 3070 8 GB, 4-core CPU:
+# all experts in RAM wrote 5.4 tok/s; looped layers 6-19 on the GPU wrote 26.3 tok/s; layers 6-21 filled the
+# card (7.85/8 GB, 338 MiB free) and fell to 12-16 tok/s as the driver spilled VRAM to system RAM; 6-19 ran
+# at full speed with 642 MiB free. _MOE_MARGIN_MIB sits between the two; the compute term is the measured
+# buffer at --ubatch-size 256 (328 MiB) plus slack.
+_MOE_MARGIN_MIB = 450
+_MOE_COMPUTE_MIB = 350
+_MOE_UBATCH = 256
+
+
+def _moe_cpu_layers(per_layer: Dict[int, int], budget_bytes: int, loop: Optional[Tuple[int, int, int]]) -> List[int]:
+    """Layers whose experts stay in system RAM. The GPU takes layers while they fit in budget_bytes: the layers
+    a loop model repeats first (they run loop_count times per token), then the largest of the rest (CPU time
+    per layer grows with its expert bytes)."""
+    order = sorted(per_layer, key=lambda i: (
+        0 if loop and loop[0] <= i < loop[1] else 1, -per_layer[i], i))
+    gpu: set = set()
+    left = budget_bytes
+    for i in order:
+        if per_layer[i] <= left:
+            gpu.add(i)
+            left -= per_layer[i]
+    return sorted(i for i in per_layer if i not in gpu)
+
+
+
+def _moe_threads() -> int:
+    """CPU threads for a load whose experts run on the CPU: the physical cores. Measured 2026-12-06 on a 4-core /
+    8-thread CPU: 4 threads read a 912-token prompt at 38 tok/s, 8 threads at 27 tok/s."""
+    try:
+        import psutil
+
+        return max(1, int(psutil.cpu_count(logical=False) or cpu_count()))
+    except Exception:  # noqa: BLE001 - no psutil: every logical CPU, the old value
+        return cpu_count()
 
 
 def _find_upstream_llama_server() -> Optional[str]:
@@ -1946,6 +1992,10 @@ class LocalModelManager:
                         elem_type = struct.unpack("<I", _take(4))[0]
                         count = struct.unpack("<Q", _take(8))[0]
                         elem_spec = self._GGUF_SCALARS.get(elem_type)
+                        if elem_spec is not None and count <= 256:
+                            # Small number arrays are per-layer values (Inkling 2: head_count_kv per layer,
+                            # 2026-12-06); read them. Large ones (token scores) stay skipped.
+                            return list(struct.unpack(f"<{count}{elem_spec[0].lstrip('<')}", _take(count * elem_spec[1])))
                         if elem_spec is not None:
                             f.seek(count * elem_spec[1], 1)
                         elif elem_type == self._GGUF_STRING:
@@ -2028,6 +2078,10 @@ class LocalModelManager:
             ("n_head_kv", "attention.head_count_kv"),
         ):
             val = _arch_key(suffix)
+            # Per-layer head counts (Inkling 2: head_count_kv is a list of 24) take the largest - an upper
+            # bound; skipping them fell back to the MHA formula and over-counted the KV cache 2.3x.
+            if isinstance(val, list):
+                val = max((v for v in val if isinstance(v, int)), default=None)
             if isinstance(val, int) and val > 0:
                 meta[key] = val
         if _arch_key("expert_count"):
@@ -3275,6 +3329,9 @@ class LocalModelManager:
                 self._find_drafter_for_model, model_path
             )
             attach_draft = bool(draft_path) and "mtp" not in Path(model_path).name.lower()
+            # Experts in RAM (decided below, once the profile and VRAM are known) turn the drafter off: the CPU
+            # must verify every drafted token, and each token routes to its own experts. Measured 2026-12-06
+            # (Inkling 2 Mini + DSpark): 22.6 tok/s without the drafter, 15.5 with it (accepted 154/303).
             if mmproj_path and not with_projector:
                 logger.info(
                     f"[LocalModelManager] vision projector available for "
@@ -3320,6 +3377,23 @@ class LocalModelManager:
             # froze WS heartbeats — the frontend dropdown + orb stall. Run it
             # off the loop and reuse the result for the deriver below.
             hw_info = await asyncio.to_thread(self.get_hardware_info)
+            # Expert offload for every GPU profile (2026-12-06, owner: profiles must serve any engine/model).
+            # An MoE whose file does not fit the free VRAM keeps its experts in RAM, and _moe_offload_args
+            # puts back on the GPU as many as fit. Without this only the custom profile could load one.
+            _free_gb = float(hw_info.get("vram_free_gb") or 0.0)
+            if (
+                model_meta.get("is_moe") and not params.get("cpu_moe")
+                and params.get("n_gpu_layers", -1) == -1 and _free_gb > 0
+                and file_size_gb * 1.05 > _free_gb * 0.92
+            ):
+                params["cpu_moe"] = True
+                logger.info(
+                    f"[LocalModelManager] {Path(model_path).name}: MoE {file_size_gb:.1f} GB > "
+                    f"{_free_gb:.1f} GB free VRAM - experts to RAM, best experts back on the GPU (profile {profile})"
+                )
+            if params.get("cpu_moe") and attach_draft:
+                logger.info(f"[LocalModelManager] DSpark drafter not attached: experts run in RAM ({Path(model_path).name})")
+                attach_draft = False
             try:
                 cached = self._config_cache.get(
                     model_path, model_meta, hw_info
@@ -3333,7 +3407,9 @@ class LocalModelManager:
                         f"(n_ctx={params['n_ctx']}, measured_tps="
                         f"{cached.measured_tps}) as known-good start"
                     )
-                elif not custom_params:
+                elif not custom_params and not params.get("cpu_moe"):
+                    # (Experts in RAM: the deriver sizes context against the WHOLE file on the GPU; the expert
+                    # plan in _moe_offload_args sizes against the real split instead, so it is skipped.)
                     # REQ-1: no known-good cache and no user override → DERIVE the
                     # optimal config from model + hardware. This is the primary
                     # path; PROFILES supply the KV type and kernel flags, the
@@ -4273,6 +4349,44 @@ class LocalModelManager:
         # Fall back to current interpreter even without CUDA
         return sys.executable
 
+    def _moe_offload_args(self, model_path: str, params: Dict[str, Any]) -> List[str]:
+        """llama-server args for 'MoE: experts in RAM'. Fills the free VRAM with experts (see _moe_cpu_layers)
+        and keeps the rest in RAM with -ot; --cpu-moe (all in RAM) when nothing fits or a value is unknown."""
+        path = Path(model_path)
+        try:
+            meta = self.parse_gguf_metadata(path)
+            stats = _gguf_tensor_stats(path)
+            free_mib = float(self.get_hardware_info().get("vram_free_gb") or 0.0) * 1024
+        except Exception as exc:  # noqa: BLE001 - a failed plan keeps every expert in RAM, which always fits
+            logger.warning(f"[LocalModelManager] MoE offload plan for {path.name} failed: {exc}; --cpu-moe")
+            return ["--cpu-moe"]
+        if not stats or not stats[2] or free_mib <= 0:
+            return ["--cpu-moe"]
+        expert_b, _n_params, per_layer = stats
+        file_b = path.stat().st_size
+        kv_bytes = 1 if str(params.get("cache_type_k", "f16")).lower() in _ONE_BYTE_KV_TYPES else 2
+        n_ctx = params.get("n_ctx", 8192)
+        kv_b = max(0.0, self.estimate_vram_gb(meta, n_ctx=n_ctx, file_size_gb=1.0, kv_bytes=kv_bytes) - 1.05) * 1024 ** 3
+        budget = int(free_mib * 1024 ** 2 - (_MOE_MARGIN_MIB + _MOE_COMPUTE_MIB) * 1024 ** 2
+                     - (file_b - expert_b) * 1.05 - kv_b)
+        arch = meta.get("architecture")
+        loop = None
+        if arch and meta.get(f"{arch}.loop.count"):
+            loop = (int(meta.get(f"{arch}.loop.start") or 0), int(meta.get(f"{arch}.loop.end") or 0),
+                    int(meta.get(f"{arch}.loop.count") or 1))
+        cpu = _moe_cpu_layers(per_layer, budget, loop)
+        logger.info(
+            f"[LocalModelManager] MoE offload {path.name}: free {free_mib:.0f} MiB, expert budget "
+            f"{max(budget, 0) / 1024 ** 2:.0f} MiB -> {len(per_layer) - len(cpu)}/{len(per_layer)} expert layers "
+            f"on GPU, in RAM: {cpu}"
+        )
+        if len(cpu) == len(per_layer):
+            return ["--cpu-moe"]
+        args = ["--ubatch-size", str(_MOE_UBATCH)]
+        if cpu:
+            args += ["-ot", "blk\\.(" + "|".join(str(i) for i in cpu) + ")\\.ffn_.*_exps\\.=CPU"]
+        return args
+
     def _build_server_cmd(
         self,
         model_path: str,
@@ -4324,7 +4438,7 @@ class LocalModelManager:
                 "--host",
                 "127.0.0.1",
                 "--threads",
-                str(cpu_count()),
+                str(_moe_threads() if params.get("cpu_moe") else cpu_count()),
             ]
             # ── Concurrency bound (2026-09-27, owner instruction) ──────────
             # The app never set the slot count, so the server used its own
@@ -4403,7 +4517,7 @@ class LocalModelManager:
             # choose a custom profile"); never set by a built-in profile, so no
             # existing load changes. A dense model ignores the flag.
             if params.get("cpu_moe"):
-                cmd += ["--cpu-moe"]
+                cmd += self._moe_offload_args(model_path, params)
             # Disable llama.cpp's own auto-fit search.
             #
             # b9591 defaults to `--fit on`, which probes device memory to adjust

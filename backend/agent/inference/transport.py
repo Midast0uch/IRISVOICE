@@ -1403,6 +1403,7 @@ class OpenAICompatTransport:
         budget_check: Optional[Callable[[], None]] = None,
         thinking: Optional[bool] = None,
         tool_choice: Optional[str] = None,
+        reasoning_effort: Optional[str] = None,
     ) -> Tuple[str, str, List[Dict[str, Any]]]:
         import httpx as _httpx
         from backend.utils.ssl_context import get_ssl_context
@@ -1441,6 +1442,15 @@ class OpenAICompatTransport:
         if thinking is not None:
             _body["chat_template_kwargs"] = {"enable_thinking": bool(thinking)}
             _body["extra_body"] = {"chat_template_kwargs": {"enable_thinking": bool(thinking)}}
+        # Templates that size their reasoning by `reasoning_effort` (Inkling 2: default 0.9 "high", and it
+        # ignores enable_thinking; gpt-oss: low|medium|high) get it as a template kwarg too (2026-12-06). Only
+        # low|medium|high go out - valid in both; a template without the variable ignores it. Measured on
+        # Inkling 2 Mini, a code task: default effort 1024+ tokens and no answer in 39 s, "low" 617 tokens and
+        # a full answer in 24 s.
+        _eff = reasoning_effort if reasoning_effort in ("low", "medium", "high") else (
+            "low" if thinking is False else None)
+        if _eff:
+            _body.setdefault("chat_template_kwargs", {})["reasoning_effort"] = _eff
 
         if chunk_callback:
             _text, _think, _tools = self._stream(
