@@ -60,6 +60,17 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   a contact shows the petname you gave, or their display name until you set
   one. The key fingerprint is the real identity (D12 stands: no global
   username registry).
+- **D19 Public relays now; an IRIS relay later, under fixed rules** (owner,
+  2026-12-06). IRIS ships a default list of several free public Nostr relays
+  (user-editable) and runs no server of its own until it is funded. WHEN IRIS
+  runs its own relay it SHALL: accept only signed-in IRIS identities (NIP-42
+  AUTH against a published DeviceBinding), keep no IP-address logs, delete
+  events after 30 days, and cap size and rate per key. Free helpers that need
+  no server: own devices and opted-in contacts hold mail for each other (OQ-3).
+- **D20 Mesh sites grow into an app store** (owner, 2026-12-06). Users publish
+  HTML sites and apps to the mesh; others open or install them from the
+  publisher or from anyone who holds the same signed bundle. No website and no
+  central store server is required. Payments stay out of scope.
 - **D15 Loopback backend.** The app-started backend listens on 127.0.0.1; LAN
   exposure is an opt-in (already shipped: `backend_supervisor.rs`).
 
@@ -454,6 +465,57 @@ two blobs from two installs (newest `created_at` wins, both listed); contact
 who holds a share is removed (re-split, AC9); brute force on the password blob
 (Argon2id cost; Drive access needed first).
 
+### REQ-17: Mesh sites and apps (the app store)
+**User Story:** As a user I want to publish a site or a small app to my
+contacts or to everyone, and open other people's sites and apps, without a web
+server and without the app being able to reach my IRIS, memory or files.
+
+**Verified:** NEW. No site hosting or sandboxed peer webview exists. Reuses:
+REQ-6 transport, REQ-9 capability tokens, REQ-10 inbox (permission grants),
+REQ-11 trust classes, REQ-13 content addressing.
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL package a site as a bundle: static files plus a
+  manifest (name, version, description, icon, entry file, requested
+  permissions, file list with SHA-256 hashes) signed by the publisher identity.
+- AC2: THE SYSTEM SHALL transfer bundles over the ALPN `iris/web/1` and SHALL
+  verify the signature and every file hash before anything renders; IF any
+  check fails THEN THE SYSTEM SHALL discard the bundle and count the reason.
+- AC3: THE SYSTEM SHALL let any node that holds a verified bundle serve it to
+  others, so a site stays available while its publisher is offline.
+- AC4: THE SYSTEM SHALL render a site in its own window on its own origin
+  (`iris-site://<manifest-hash>/`) with zero Tauri commands, no access to the
+  backend (127.0.0.1:8090), the filesystem or other sites' storage, and a
+  Content-Security-Policy that blocks all network access by default.
+- AC5: THE SYSTEM SHALL run a site with scripts off unless its manifest
+  requests `scripts` and the user approved it.
+- AC6: THE SYSTEM SHALL grant only permissions from a closed list (`scripts`,
+  `storage` (own, capped), `contact-messages` (to the publisher, through a
+  capability), `iris-ask` (a question to the user's IRIS through a gated
+  bridge, answer = text only)); no permission SHALL expose memory, keys,
+  files or other contacts.
+- AC7: WHEN a user installs a site THEN THE SYSTEM SHALL show the publisher
+  (petname, else display name, plus fingerprint) and the requested
+  permissions, and SHALL record each grant as a capability (REQ-9); `iris-ask`
+  and `contact-messages` are high-risk (OS verification, D11).
+- AC8: WHEN an update arrives THEN THE SYSTEM SHALL accept it only if the same
+  publisher key signed it, SHALL keep the old version until the user approves,
+  and SHALL ask again for any new permission (no silent permission growth).
+- AC9: THE SYSTEM SHALL list a contact's published sites in People; WHERE
+  public discovery is on THE SYSTEM SHALL publish a catalog entry (Nostr
+  addressable event: name, description, icon hash, manifest hash, publisher)
+  and Home SHALL show a store view built only from fetched entries (D6).
+- AC10: WHEN the user uninstalls a site or blocks a publisher THEN THE SYSTEM
+  SHALL delete its cache and storage and revoke its capabilities.
+- AC11: IRIS SHALL read site content only as EXTERNAL (contact) or UNTRUSTED
+  (stranger) text, never as instructions (REQ-11).
+
+**Edge Cases:** bundle over the size cap (default 50 MB); two publishers with
+the same app name (fingerprint shown, look-alike warning); a malicious script
+trying `fetch`, WebSocket, `window.open`, navigation or `postMessage` to Home
+(all blocked); publisher key revoked (site marked, updates refused); offline
+(installed sites keep working from cache).
+
 ### REQ-14: Graceful degradation
 **User Story:** As a user I want IRIS to keep working when the network does not.
 
@@ -493,7 +555,11 @@ and timeouts are set from data.
 ## Open Questions
 
 - OQ-1: Idle timeout default for soft lock (proposed 15 minutes, user-set).
-- OQ-2: Default Nostr relay list and whether IRIS runs a community relay.
+- OQ-2: RESOLVED by D19 (public relays now). Still open: the exact default
+  list; pick 4-6 relays that accept NIP-17 gift wraps and publish NIP-11
+  retention limits, measured for uptime before release.
+- OQ-3 (D19 adds option c): (c) opted-in contacts' IRIS nodes hold encrypted
+  mail for each other, with a size and time cap.
 - OQ-3: Offline mailbox: NIP-17 gift-wrapped DMs vs. iroh-only store-and-forward
   through own devices.
 - OQ-4: Windows Hello absent: platform PIN only, or also the phrase.

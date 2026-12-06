@@ -83,7 +83,7 @@
 ## Wave 4 — Nostr: announcements, invites, contacts
 
 - [ ] T4.1 (REQ-5 AC1-AC4): announcements (encrypted to contacts while
-  discovery is off); default relay list (OQ-2) — RIPPLE: Settings (relays)
+  discovery is off); default public relay list (D19; OQ-2 list measured) — RIPPLE: Settings (relays)
 - [ ] T4.2 (REQ-7 AC1-AC2): invites: link + QR, single use, expiry, revoke;
   redeem -> contact request — RIPPLE: deep link `iris://invite/...`
   (`main.rs` deep-link handler must route to Home, not the orb)
@@ -138,6 +138,21 @@
 - [ ] T7.3 (REQ-13 AC2): memory offers -> inbox -> foreign partition with
   provenance — RIPPLE: memory recall must label foreign records
 
+## Wave 7b — Mesh sites and the app store (D20, REQ-17)
+
+- [ ] T7.4 (REQ-17 AC4-AC5): site window + `iris-site://` protocol + empty
+  capability set + CSP; prove CT-10 with a hostile local test bundle FIRST,
+  before any network code — RIPPLE: `main.rs`, capabilities
+- [ ] T7.5 (REQ-17 AC1-AC3): bundle format, signing, hash check; transfer over
+  `iris/web/1`; any holder serves — RIPPLE: MeshNode, InboundGate
+- [ ] T7.6 (REQ-17 AC6-AC8, AC10): permissions as capabilities; install and
+  update approvals; uninstall/block — RIPPLE: approvals store, REQ-9
+- [ ] T7.7 (REQ-17 AC9): People shows contacts' sites; catalog events when
+  discovery is on; Home "Apps" section (appears when this ships) — RIPPLE:
+  Home sidebar, Settings (discovery)
+- [ ] T7.8 (REQ-17 AC6 `iris-ask`): gated bridge, text in / text out, EXTERNAL
+  label — RIPPLE: kyudo (CT-5), InferenceRouter lane
+
 ## Wave 8 — Degradation, observability, verification
 
 - [ ] T8.1 (REQ-14): path ladder direct -> relay -> mailbox (OQ-3) ->
@@ -161,6 +176,8 @@
   (contacts store/UI) can run in parallel.
 - Wave 5 needs T4.4 (contacts). T5.1 (frontend) and T5.2 (gateway) run in
   parallel; T5.3 needs both.
+- Wave 7b: T7.4 (sandbox) is local and can start any time; T7.5 needs
+  Wave 3 (iroh); T7.6-T7.8 need Wave 6 (capabilities) and T4.3 (inbox).
 - Waves 6 and 7 need Wave 5's outbound/inbound paths; they are independent of
   each other.
 - NO-CHANGE-verified areas that only need a contract test: `turn_protocol.py`

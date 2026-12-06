@@ -172,6 +172,15 @@ RecoveryShare (REQ-16 AC8; one per guardian contact)
 Profile (D18; NIP-01 kind 0 content, encrypted to contacts while discovery off)
   v: 1, display_name, avatar_hash?, identity_pub, seq, sig
 
+SiteManifest (REQ-17; signed; manifest_hash = SHA-256 of canonical JSON)
+  v: 1, publisher_pub, name, version, description, icon_path, entry,
+  permissions: ["scripts"|"storage"|"contact-messages"|"iris-ask"],
+  files: [{path, sha256, size}], created_at, sig
+
+InstalledSite (backend table sites; written on a lane)
+  manifest_hash, publisher_pub, version, installed_at, grants[] (capability
+  ids), storage_bytes, pinned: bool, blocked: bool
+
 SharedRecord (REQ-13; door open for network source control)
   content_hash, author_pub, parents[], payload_ref, created_at, sig
 memory_chain (+ nullable columns): content_hash, author_pub, parent_hashes, sig
@@ -192,6 +201,8 @@ memory_chain (+ nullable columns): content_hash, author_pub, parent_hashes, sig
 | K10 | Cloud recovery = ciphertext in the user's Drive app folder, wrapped by passkey PRF or Argon2id password | D17; Google stores the box, the user holds the key; `drive.appdata` cannot read user files | Google sign-in as the key (Google or an account thief owns the identity); IRIS-run backup server (a server we must secure and fund) |
 | K11 | Social recovery = Shamir 2-of-3 over contacts, approved in their inbox | D17; uses the network itself; one share leaks nothing | Single trusted contact (one point of failure) |
 | K12 | Display names not unique; petname + fingerprint decide identity | D12, D18; no registry to run or squat | Global usernames (needs a server, invites squatting and impersonation) |
+| K13 | Public relays now; own relay later with NIP-42 + no IP logs + 30-day retention | D19; no server cost until funded; the rules are fixed now so the later relay cannot drift | Paying for a relay before revenue; an open relay (spam and storage abuse) |
+| K14 | Sites are signed, content-addressed bundles rendered in a separate webview on a custom origin with no IPC | D20; any holder can serve a bundle safely; the sandbox is the browser's own origin isolation | Loading peer HTML inside Home (shares origin with the IRIS API); a central store server |
 | K9 | Supersede wallet-spec unlock (password/TOTP) with OS verification | D3, D11; one prompt users know | TOTP (OQ-5) |
 
 ## Ripple-Effect Map
@@ -222,6 +233,10 @@ memory_chain (+ nullable columns): content_hash, author_pub, parent_hashes, sig
 | `iris-launcher/src/pages/IdentityPage.tsx` | Yes | CHANGE NEEDED | Recovery card grows the helper list (REQ-16 AC10); restore screen gets "From Google" / "From my device" |
 | Google OAuth (new, Rust) | Yes | CHANGE NEEDED | PKCE desktop loopback, `drive.appdata` scope, token in OS keychain; no backend involvement (root seed stays in Rust, REQ-1 AC3) |
 | WebAuthn in WebView2 (Home window) | Unknown | CANNOT VERIFY | PRF support unconfirmed (OQ-6); password path is the fallback |
+| Tauri site window + `iris-site://` protocol (new, Rust) | Yes | CHANGE NEEDED | serves verified files from the bundle cache; the window's capability file grants nothing; CSP header per site |
+| `src-tauri/capabilities/` site window | Yes | CHANGE NEEDED | an empty capability set for `site-*` windows; CT-10 proves no `invoke` works |
+| Home "Apps" section | Yes | CHANGE NEEDED | installed sites + store view from fetched catalog entries only (D6) |
+| `iris-launcher/src/pages/IdentityPage.tsx` public key | Shipped | NO CHANGE | key hidden by default (first/last 8 hex), Show toggle, Copy copies the full key |
 | `docs/specs/dilithium-key-wallet.md` | Doc | CHANGE NEEDED | mark unlock section superseded (OQ-5) |
 | Frontend backend port 8090 (hard-coded) | No | CONTRACT LOCK | two-node tests run on two machines/VMs, not two ports (CT-8) |
 
@@ -266,6 +281,10 @@ Contract tests (CT):
   is refused.
 - CT-7 DeviceBinding verification: any missing or wrong signature rejects.
 - CT-8 Outbound @person payload contains no strand history (D7).
+- CT-10 Site sandbox: a test bundle's script cannot `fetch` 127.0.0.1:8090,
+  cannot call any Tauri command, cannot read another site's storage, cannot
+  navigate Home; a bundle with one changed byte is refused; an update that
+  adds a permission is held for approval.
 - CT-9 Recovery: `/dilithium/verify` writes nothing; replace returns 409 while
   key_source is "dilithium"; RecoveryBackup v1 round-trip restores the same
   `identity_pub`; the uploaded blob contains no phrase words and no 32-byte
@@ -281,6 +300,9 @@ Behavioral (emergent properties, real stack):
 - B-5 Fresh install on a second machine restores from the Drive backup with a
   passkey (or password): same Node ID, contacts recognize the device, memory
   opens through the re-wrapped DEK.
+- B-6 Publish a site on node A, install it on node B, take A offline, install
+  it on node C from B: same manifest hash, same content, all sandbox probes
+  blocked.
 - B-4 Kill the backend mid-conversation: peer session survives, queued
   messages deliver after restart.
 
