@@ -359,6 +359,10 @@ class InferenceConfig:
     # The "custom" profile's own values (Agent > Local model, 2026-12-06): every
     # load that names no profile uses the saved profile, and "custom" uses these.
     local_model_custom_params: Dict[str, Any] = field(default_factory=dict)
+    # User providers and user-added models (2026-12-06): [{id, label, kind, api_base_url}] and
+    # {provider_id: [model ids]}. Keys stay in the keyring (agent/inference/keyring.py), never here.
+    custom_providers: List[Dict[str, Any]] = field(default_factory=list)
+    extra_models: Dict[str, List[str]] = field(default_factory=dict)
     local_model_status: str = "unloaded"  # unloaded | loaded | loading | error
     models_directory: str = ""
     hardware_profile: str = "balanced"
@@ -655,6 +659,10 @@ class InferenceConfig:
             local_model_ctx=int(d.get("local_model_ctx", 16384)),
             local_model_custom_params=dict(d.get("local_model_custom_params") or {})
             if isinstance(d.get("local_model_custom_params"), dict) else {},
+            custom_providers=[dict(x) for x in (d.get("custom_providers") or []) if isinstance(x, dict)]
+            if isinstance(d.get("custom_providers"), list) else [],
+            extra_models={str(k): [str(m) for m in v if m] for k, v in (d.get("extra_models") or {}).items()
+                          if isinstance(v, list)} if isinstance(d.get("extra_models"), dict) else {},
             local_model_status=d.get("local_model_status", "unloaded"),
             models_directory=d.get("models_directory", ""),
             hardware_profile=d.get("hardware_profile", "balanced"),

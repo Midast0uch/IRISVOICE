@@ -734,6 +734,15 @@ class InferenceRouter:
             return ProviderKind.INPROCESS
         if p in ("ollama",):
             return ProviderKind.OLLAMA
+        # A user provider (inference.custom_providers) says its own kind: a keyless local server must not fall
+        # to API, which refuses to build a transport without a key.
+        from .provider import preset_kind
+
+        _k = preset_kind(provider)
+        if _k == "local_openai":
+            return ProviderKind.LOCAL_OPENAI
+        if _k == "ollama":
+            return ProviderKind.OLLAMA
         # cerebras, openai, cohere, deepseek, anthropic, chutes, opencodego,
         # vps, api, … all route over HTTP to a provider → API kind.
         return ProviderKind.API

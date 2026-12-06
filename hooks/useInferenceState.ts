@@ -24,6 +24,8 @@ interface ProviderPreset {
   kind: string;
   needs_key: boolean;
   api_base_url: string;
+  /** A provider the user added at runtime (inference.custom_providers). */
+  custom?: boolean;
 }
 
 interface RoleBinding {

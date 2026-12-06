@@ -485,6 +485,114 @@ class IRISGateway:
         except Exception as exc:
             self._logger.warning(f"[IRISGateway] embedding encoder pre-warm failed: {exc}")
 
+    async def _handle_custom_providers(self, session_id: str, client_id: str, message: dict) -> None:
+        """User providers and user-added models (2026-12-06; Personal and Developer mode alike).
+
+        custom_provider_save {id?, label, kind, api_base_url, api_key?} - add or edit a provider
+        custom_provider_delete {id}                                      - remove it and its added models
+        provider_model_add {provider_id, model_id}                       - add a model to ANY provider
+        provider_model_remove {provider_id, model_id}
+
+        Saved in inference.custom_providers / inference.extra_models; a key goes to the keyring only. Answers
+        `custom_provider_result` {ok, op, id?, error?} to the sender and re-broadcasts the inference snapshot.
+        """
+        import re as _re
+
+        from .agent.inference.provider import (
+            CUSTOM_PROVIDER_KINDS, PROVIDER_PRESETS, all_provider_presets, set_custom_providers,
+        )
+        from .agent.inference.provider_catalog import set_extra_models
+        from .iris_config import with_modify_config
+
+        msg_type = message.get("type")
+        p = message.get("payload", message) or {}
+        result: Dict[str, Any] = {"ok": False, "op": msg_type}
+        try:
+            if msg_type == "custom_provider_save":
+                label = str(p.get("label") or "").strip()
+                kind = str(p.get("kind") or "")
+                url = str(p.get("api_base_url") or "").strip().rstrip("/")
+                if not 1 <= len(label) <= 40:
+                    raise ValueError("give the provider a name (1-40 characters)")
+                if kind not in CUSTOM_PROVIDER_KINDS:
+                    raise ValueError(f"type must be one of {', '.join(CUSTOM_PROVIDER_KINDS)}")
+                if not _re.fullmatch(r"https?://[^\s/$.?#][^\s]*", url) or len(url) > 300:
+                    raise ValueError("the base URL must start with http:// or https://")
+                pid = str(p.get("id") or "").strip()
+                if not pid:
+                    slug = _re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:32] or "provider"
+                    pid = f"custom-{slug}"
+                taken = {x["id"] for x in PROVIDER_PRESETS}
+                if pid in taken or not _re.fullmatch(r"custom-[a-z0-9-]{1,40}", pid):
+                    raise ValueError("that provider id is reserved or not valid")
+                entry = {"id": pid, "label": label, "kind": kind, "api_base_url": url}
+
+                def _save(cfg):
+                    lst = [e for e in cfg.inference.custom_providers if e.get("id") != pid]
+                    if len(lst) >= 50:
+                        raise ValueError("50 user providers at most")
+                    cfg.inference.custom_providers = lst + [entry]
+
+                cfg = await asyncio.to_thread(with_modify_config, _save)
+                key = str(p.get("api_key") or "").strip()
+                if key:
+                    from .agent.inference.keyring import set_secret
+
+                    await asyncio.to_thread(set_secret, pid, key)
+                set_custom_providers(cfg.inference.custom_providers)
+                result.update(ok=True, id=pid)
+            elif msg_type == "custom_provider_delete":
+                pid = str(p.get("id") or "")
+                if not pid.startswith("custom-"):
+                    raise ValueError("only a user provider can be removed")
+
+                def _drop(cfg):
+                    cfg.inference.custom_providers = [e for e in cfg.inference.custom_providers if e.get("id") != pid]
+                    cfg.inference.extra_models.pop(pid, None)
+
+                cfg = await asyncio.to_thread(with_modify_config, _drop)
+                set_custom_providers(cfg.inference.custom_providers)
+                set_extra_models(cfg.inference.extra_models)
+                result.update(ok=True, id=pid)
+            else:
+                pid = str(p.get("provider_id") or "")
+                model = str(p.get("model_id") or "").strip()
+                if pid not in {x["id"] for x in all_provider_presets()}:
+                    raise ValueError("unknown provider")
+                if not 1 <= len(model) <= 200 or any(c.isspace() for c in model):
+                    raise ValueError("a model id is 1-200 characters with no spaces")
+
+                def _models(cfg):
+                    cur = list(cfg.inference.extra_models.get(pid, []))
+                    if msg_type == "provider_model_add":
+                        if model not in cur:
+                            if len(cur) >= 100:
+                                raise ValueError("100 added models per provider at most")
+                            cur.append(model)
+                    else:
+                        cur = [m for m in cur if m != model]
+                    if cur:
+                        cfg.inference.extra_models[pid] = cur
+                    else:
+                        cfg.inference.extra_models.pop(pid, None)
+
+                cfg = await asyncio.to_thread(with_modify_config, _models)
+                set_extra_models(cfg.inference.extra_models)
+                result.update(ok=True, id=pid, model_id=model)
+            self._logger.info(
+                f"[Session: {session_id}] {msg_type} ok id={result.get('id')}",
+                extra={"session_id": session_id, "client_id": client_id},
+            )
+        except Exception as exc:  # noqa: BLE001 - every failure is answered to the sender and logged
+            result["error"] = str(exc)
+            self._logger.warning(
+                f"[Session: {session_id}] {msg_type} refused: {exc}",
+                extra={"session_id": session_id, "client_id": client_id},
+            )
+        await self._ws_manager.send_to_client(client_id, {"type": "custom_provider_result", "payload": result})
+        if result["ok"]:
+            await self._broadcast_inference_snapshot(None)
+
     async def _broadcast_inference_snapshot(
         self, session_id: Optional[str], router: Any = None
     ) -> None:
@@ -770,6 +878,9 @@ class IRISGateway:
 
             elif msg_type == "set_role_binding":
                 await self._handle_set_role_binding(session_id, client_id, message)
+
+            elif msg_type in ("custom_provider_save", "custom_provider_delete", "provider_model_add", "provider_model_remove"):
+                await self._handle_custom_providers(session_id, client_id, message)
 
             elif msg_type in [
                 "voice_command_start",

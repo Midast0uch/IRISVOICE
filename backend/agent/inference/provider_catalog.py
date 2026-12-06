@@ -299,12 +299,43 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
 }
 
 
+# Models the user added to a provider (inference.extra_models in the app config, 2026-12-06): appended to the
+# provider's catalog wherever it is read, so they show in the Brain/Tool lists and pass the catalog check.
+_extra_models: Optional[Dict[str, List[str]]] = None
+
+
+def set_extra_models(extra: Dict[str, List[str]]) -> None:
+    global _extra_models
+    _extra_models = {str(k).lower().strip(): [str(m) for m in (v or []) if m] for k, v in (extra or {}).items()}
+
+
+def extra_models() -> Dict[str, List[str]]:
+    if _extra_models is None:
+        try:
+            from backend.iris_config import load_config
+
+            set_extra_models(load_config().inference.extra_models)
+        except Exception:  # noqa: BLE001 - the shipped catalog still works
+            set_extra_models({})
+    return dict(_extra_models or {})
+
+
+def merged_catalog() -> Dict[str, List[Dict[str, str]]]:
+    """PROVIDER_MODEL_CATALOG with the user's added models appended (marked user=True)."""
+    out = {k: list(v) for k, v in PROVIDER_MODEL_CATALOG.items()}
+    for pid, models in extra_models().items():
+        have = {m.get("id") for m in out.get(pid, [])}
+        out.setdefault(pid, [])
+        out[pid] += [{"id": m, "name": m, "user": True} for m in models if m not in have]
+    return out
+
+
 def get_catalog_for_provider(provider_id: Optional[str]) -> List[Dict[str, str]]:
-    """Return model catalog for a given provider id, falling back to empty list if unknown."""
+    """Return model catalog for a given provider id (shipped + user-added), falling back to empty list if unknown."""
     if not provider_id:
         return []
     p = provider_id.lower().strip()
-    return PROVIDER_MODEL_CATALOG.get(p, [])
+    return merged_catalog().get(p, [])
 
 
 def get_default_model_for_provider(provider_id: Optional[str]) -> Optional[str]:

@@ -82,8 +82,11 @@ def build_inference_snapshot(router: Any) -> Dict[str, Any]:
     site that emits inference state (REST + WS broadcasts) so the
     frontend never receives a partial payload.
     """
-    from .provider import PROVIDER_PRESETS
-    from .provider_catalog import PROVIDER_MODEL_CATALOG
+    from .provider import all_provider_presets
+    from .provider_catalog import merged_catalog
+
+    PROVIDER_PRESETS = all_provider_presets()
+    PROVIDER_MODEL_CATALOG = merged_catalog()
 
     base = router.snapshot() if router is not None else {
         "providers": [], "role_bindings": [], "default_role": None,

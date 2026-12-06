@@ -8,9 +8,12 @@ identity with its concrete kind, model name, and endpoint URL.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 
 class ProviderKind(str, Enum):
@@ -141,6 +144,51 @@ PROVIDER_PRESETS: list[dict] = [
 ]
 
 
+# ── User providers (2026-12-06, owner: "add new providers and their models ... without having to actually do it
+# to the code", Personal and Developer mode alike). Kept in inference.custom_providers of the app config; joined
+# with PROVIDER_PRESETS everywhere the list is read. Their keys use the same keyring as the built-in providers.
+CUSTOM_PROVIDER_KINDS = ("api", "local_openai", "ollama")
+_custom_presets: Optional[list[dict]] = None
+
+
+def set_custom_providers(entries: list) -> None:
+    """Replace the user providers (called at load and after every change)."""
+    global _custom_presets
+    builtin = {p["id"] for p in PROVIDER_PRESETS}
+    out = []
+    for e in entries or []:
+        if not isinstance(e, dict) or e.get("id") in builtin or e.get("kind") not in CUSTOM_PROVIDER_KINDS:
+            continue
+        out.append({"id": str(e["id"]), "label": str(e.get("label") or e["id"]), "kind": e["kind"],
+                    "needs_key": e["kind"] == "api", "api_base_url": str(e.get("api_base_url") or ""), "custom": True})
+    _custom_presets = out
+
+
+def custom_providers() -> list[dict]:
+    if _custom_presets is None:
+        try:
+            from backend.iris_config import load_config
+
+            set_custom_providers(load_config().inference.custom_providers)
+        except Exception as exc:  # noqa: BLE001 - the built-in list still works; counted in the log
+            logger.warning("[provider] user providers not loaded: %r", exc)
+            set_custom_providers([])
+    return list(_custom_presets or [])
+
+
+def all_provider_presets() -> list[dict]:
+    """The built-in presets, then the user's own providers."""
+    return list(PROVIDER_PRESETS) + custom_providers()
+
+
+def preset_kind(provider_id: Optional[str]) -> Optional[str]:
+    """'api' | 'local_openai' | 'ollama' for a known provider id, else None."""
+    for _p in all_provider_presets():
+        if _p["id"] == provider_id:
+            return _p.get("kind")
+    return None
+
+
 def get_provider_default_endpoint(provider_id: Optional[str]) -> Optional[str]:
     """Return the canonical default api_base_url for a provider preset id,
     or None if the provider is unknown / local-only. This is the dynamic
@@ -149,7 +197,7 @@ def get_provider_default_endpoint(provider_id: Optional[str]) -> Optional[str]:
     the provider id from the config, never a stale stored value."""
     if not provider_id:
         return None
-    for _p in PROVIDER_PRESETS:
+    for _p in all_provider_presets():
         if _p["id"] == provider_id:
             return _p.get("api_base_url")
     return None

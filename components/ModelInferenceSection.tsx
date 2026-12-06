@@ -33,17 +33,20 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
   sendInferenceMode,
   inferenceValues,
   model_catalog = {},
+  sendMessage,
 }: {
   providers: { id: string; label: string; kind: string; model: string; purpose?: string; has_key?: boolean; loaded?: boolean; loading?: boolean }[];
   role_bindings: { role: string; instance_id: string; model_override?: string }[];
   loading: boolean;
   sendRoleBinding: (role: string, instanceId: string, modelOverride?: string) => void;
   glowColor: string;
-  provider_presets: { id: string; label: string; kind: string; needs_key: boolean; api_base_url: string }[];
+  provider_presets: { id: string; label: string; kind: string; needs_key: boolean; api_base_url: string; custom?: boolean }[];
   sendModelSelection: (payload: { model_provider: string; api_key?: string; api_base_url?: string; lmstudio_endpoint?: string }) => void;
   sendInferenceMode: (values: Record<string, string>) => void;
   inferenceValues?: Record<string, any>;
-  model_catalog?: Record<string, { id: string; name: string }[]>;
+  model_catalog?: Record<string, { id: string; name: string; user?: boolean }[]>;
+  /** Raw WS send: user providers and added models (custom_provider_* / provider_model_*). */
+  sendMessage?: (type: string, payload?: any) => boolean;
 }) {
   const [useSameModel, setUseSameModel] = useState(true);
   const [bindError, setBindError] = useState<string | null>(null);
@@ -54,6 +57,39 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
   const [endpoint, setEndpoint] = useState<string>("http://localhost:1234");
   const [providerMsg, setProviderMsg] = useState<string | null>(null);
   const [providerStatus, setProviderStatus] = useState<"idle" | "applied">("idle");
+
+  // User providers and user-added models (both modes; saved in config, keys in the keyring).
+  const [addOpen, setAddOpen] = useState(false);
+  const [cpLabel, setCpLabel] = useState("");
+  const [cpUrl, setCpUrl] = useState("");
+  const [cpKind, setCpKind] = useState("api");
+  const [cpKey, setCpKey] = useState("");
+  const [newModel, setNewModel] = useState("");
+  const [customMsg, setCustomMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    const onMsg = (e: Event) => {
+      const d = (e as CustomEvent).detail as { type?: string; payload?: any } | undefined;
+      if (d?.type !== "custom_provider_result") return;
+      const r = d.payload || {};
+      if (!r.ok) { setCustomMsg({ ok: false, text: r.error || "Not saved" }); return; }
+      if (r.op === "custom_provider_save") {
+        setCustomMsg({ ok: true, text: "Provider saved" });
+        setAddOpen(false); setCpLabel(""); setCpUrl(""); setCpKey("");
+        if (r.id) setSelectedProvider(r.id);
+      } else if (r.op === "custom_provider_delete") {
+        setCustomMsg({ ok: true, text: "Provider removed" });
+        setSelectedProvider("");
+      } else if (r.op === "provider_model_add") {
+        setCustomMsg({ ok: true, text: `Added ${r.model_id}` });
+        setNewModel("");
+      } else {
+        setCustomMsg({ ok: true, text: `Removed ${r.model_id}` });
+      }
+    };
+    window.addEventListener("iris:ws_message", onMsg as EventListener);
+    return () => window.removeEventListener("iris:ws_message", onMsg as EventListener);
+  }, []);
 
   // Inference behaviour fields (from the old inference_mode card)
   const [thinkingStyle, setThinkingStyle] = useState<string>(inferenceValues?.agent_thinking_style ?? "balanced");
@@ -204,7 +240,7 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
   // Does the backend already hold a key for the selected provider instance?
   const providerHasKey = !!providers.find((p) => p.id === selectedProvider)?.has_key;
   // When a key is already configured we don't require the user to re-enter it.
-  const keyRequired = needsKey && !providerHasKey;
+  const keyRequired = needsKey && !providerHasKey && !selectedPreset?.custom;
 
   const handleApplyProvider = () => {
     if (!selectedProvider || providerStatus === "applied") return;
@@ -231,7 +267,11 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
       reasoning_model: modelForProvider,
       tool_execution_model: modelForProvider,
     };
-    if (needsKey) {
+    if (selectedPreset?.custom) {
+      // A user provider carries its own base URL; a key only when it needs one and the user typed it.
+      if (apiKey) payload.api_key = apiKey;
+      payload.api_base_url = selectedPreset.api_base_url;
+    } else if (needsKey) {
       // Only send the key if the user typed a new one; otherwise the backend
       // keeps the already-configured credential.
       if (apiKey) payload.api_key = apiKey;
@@ -335,6 +375,100 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
           </button>
           {providerMsg && <p className="text-[9px] text-white/50 mt-1">{providerMsg}</p>}
         </div>
+
+        {/* ── User providers and models (both modes) ── */}
+        {sendMessage && (
+          <div className="px-1 pt-2 space-y-1.5">
+            {selectedProvider && provider_presets.some((p) => p.id === selectedProvider) && (
+              <div>
+                <label className={labelCls}>Add a model to {selectedPreset?.label ?? selectedProvider}</label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={newModel}
+                    placeholder="model id, e.g. org/model-name"
+                    onChange={(e) => setNewModel(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && newModel.trim()) sendMessage("provider_model_add", { provider_id: selectedProvider, model_id: newModel.trim() }); }}
+                    className={inputCls}
+                    style={monoCls}
+                  />
+                  <button
+                    onClick={() => sendMessage("provider_model_add", { provider_id: selectedProvider, model_id: newModel.trim() })}
+                    disabled={!newModel.trim()}
+                    className="rounded-lg px-2.5 text-[10px] font-semibold uppercase tracking-wider disabled:opacity-40"
+                    style={{ background: `${glowColor}1a`, border: `1px solid ${glowColor}40`, color: glowColor }}
+                  >Add</button>
+                </div>
+                {(model_catalog[selectedProvider] ?? []).filter((m) => m.user).length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-1.5">
+                    {(model_catalog[selectedProvider] ?? []).filter((m) => m.user).map((m) => (
+                      <span key={m.id} className="inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded-full bg-white/5 border border-white/10 text-white/70" style={monoCls}>
+                        {m.id}
+                        <button
+                          title="Remove this model"
+                          onClick={() => sendMessage("provider_model_remove", { provider_id: selectedProvider, model_id: m.id })}
+                          className="text-white/40 hover:text-red-300"
+                        >×</button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex gap-1.5">
+              <button
+                onClick={() => { setAddOpen((v) => !v); setCustomMsg(null); }}
+                className="flex-1 rounded-lg py-1.5 text-[10px] font-semibold uppercase tracking-wider bg-white/5 border border-white/10 text-white/70 hover:text-white/90"
+              >{addOpen ? "Cancel" : "+ Add provider"}</button>
+              {selectedPreset?.custom && (
+                <button
+                  onClick={() => sendMessage("custom_provider_delete", { id: selectedProvider })}
+                  className="rounded-lg px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-wider bg-white/5 border border-white/10 text-red-300/80 hover:text-red-300"
+                >Remove</button>
+              )}
+            </div>
+
+            {addOpen && (
+              <div className="space-y-1.5 rounded-lg p-2 bg-white/[0.03] border border-white/10">
+                <div>
+                  <label className={labelCls}>Name</label>
+                  <input type="text" value={cpLabel} maxLength={40} placeholder="My provider" onChange={(e) => setCpLabel(e.target.value)} className={inputCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Base URL</label>
+                  <input type="text" value={cpUrl} placeholder="https://api.example.com/v1" onChange={(e) => setCpUrl(e.target.value)} className={inputCls} style={monoCls} />
+                </div>
+                <div>
+                  <label className={labelCls}>Type</label>
+                  <CustomDropdown
+                    value={cpKind}
+                    options={[
+                      { label: "Hosted API (OpenAI format, key)", value: "api" },
+                      { label: "Local server (OpenAI format)", value: "local_openai" },
+                      { label: "Ollama", value: "ollama" },
+                    ]}
+                    onChange={setCpKind}
+                    glowColor={glowColor}
+                    className="text-[10px] py-1 px-2 h-7 w-full"
+                    forceOpenUp
+                  />
+                </div>
+                <div>
+                  <label className={labelCls}>API key{cpKind === "api" ? "" : " (optional)"}</label>
+                  <input type="password" value={cpKey} placeholder="kept in the OS keyring" onChange={(e) => setCpKey(e.target.value)} className={inputCls} style={monoCls} />
+                </div>
+                <button
+                  onClick={() => sendMessage("custom_provider_save", { label: cpLabel.trim(), kind: cpKind, api_base_url: cpUrl.trim(), api_key: cpKey || undefined })}
+                  disabled={!cpLabel.trim() || !/^https?:\/\//.test(cpUrl.trim())}
+                  className="w-full rounded-lg py-1.5 text-[10px] font-semibold uppercase tracking-wider disabled:opacity-40"
+                  style={{ background: `${glowColor}1a`, border: `1px solid ${glowColor}40`, color: glowColor }}
+                >Save provider</button>
+              </div>
+            )}
+            {customMsg && <p className={`text-[9px] ${customMsg.ok ? "text-white/50" : "text-red-400"}`}>{customMsg.text}</p>}
+          </div>
+        )}
       </div>
 
       {/* ── Model routing ── */}

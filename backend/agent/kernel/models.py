@@ -5,6 +5,19 @@ from __future__ import annotations
 from backend.agent.vps_gateway import VPSGateway, VPSConfig
 from typing import Any, Dict, Optional, List, Callable, Tuple, Sequence
 import time
+
+
+def _user_provider_kind(provider_id: Any) -> Any:
+    """Kind of a provider the kernel does not know by name: a user provider says its own (inference.custom_providers,
+    2026-12-06); anything else is an API provider, as before. Module level so kernel stand-ins in tests keep it."""
+    from backend.agent.inference.provider import ProviderKind, preset_kind
+
+    _k = preset_kind(provider_id) if isinstance(provider_id, str) else None
+    if _k == "local_openai":
+        return ProviderKind.LOCAL_OPENAI
+    if _k == "ollama":
+        return ProviderKind.OLLAMA
+    return ProviderKind.API
 from backend.agent.kernel.base import (
     logger,
 )
@@ -750,7 +763,7 @@ class ModelsMixin:
                 _kind = ProviderKind.INPROCESS if _is_local and not api_base_url else (
                     ProviderKind.LOCAL_OPENAI if _is_local and api_base_url else (
                     ProviderKind.LOCAL_OPENAI if model_provider in ("lmstudio", "openai_compatible", "local_openai") else (
-                    ProviderKind.OLLAMA if model_provider == "ollama" else ProviderKind.API)))
+                    ProviderKind.OLLAMA if model_provider == "ollama" else _user_provider_kind(model_provider))))
                 # Persist credentials so the provider instance can authenticate
                 # and the UI can learn the key is already configured.
                 if api_key:

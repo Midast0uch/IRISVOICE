@@ -1949,6 +1949,7 @@ export function DarkGlassDashboard({
           sendInferenceMode={sendInferenceMode}
           inferenceValues={fieldValues?.inference_mode}
           model_catalog={model_catalog}
+          sendMessage={sendMessage}
         />
       </>
     ) : section.id === 'local_model' ? (

@@ -1679,6 +1679,7 @@ export function useIRISWebSocket(
       case "local_model_loading":
       case "gguf_download_progress":
       case "model_pin_updated":
+      case "custom_provider_result":
       case "hf_models_list":
       // ── Monitor analytics ─────────────────────────────────────────────────
       case "monitor_analytics_data":
