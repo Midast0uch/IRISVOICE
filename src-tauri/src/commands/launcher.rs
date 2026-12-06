@@ -109,10 +109,9 @@ pub fn build_launcher_window(app: &AppHandle) -> Result<tauri::WebviewWindow, St
         .build()
         .map_err(|e| e.to_string())?;
 
-    // Closing the launcher must never strand the user. RunEvent::ExitRequested
-    // calls prevent_exit(), so a process whose only visible window has just been
-    // closed stays alive with nothing on screen — and the widget is skipTaskbar,
-    // so it would not even appear in the taskbar.
+    // Closing the launcher must never strand the user. The widget starts
+    // hidden; if the launcher were the last visible window, closing it would
+    // leave the widget (skipTaskbar) unreachable. So show the widget first.
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { .. } = event {
             if let Some(widget) = &widget_fallback {

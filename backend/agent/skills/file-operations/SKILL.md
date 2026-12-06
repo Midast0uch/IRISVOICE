@@ -41,7 +41,7 @@ items = result.get("items", [])
 
 ## Guidelines
 
-- Always use absolute paths (e.g., `C:/Users/midas/...`)
+- Always use absolute paths (e.g., `C:/Users/<name>/Documents/...`)
 - Check `result.get("success")` before using content
 - For large files, read in chunks or summarize rather than loading everything
 - When writing, confirm the user wants to overwrite if the file already exists

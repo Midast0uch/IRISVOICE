@@ -252,6 +252,7 @@
     "tauri": "tauri",
     "dev:servers": "node scripts/dev-servers.mjs",
     "build:launcher": "npm --prefix iris-launcher exec -- vite build",
+    "build:backend": "python scripts/build/build_backend.py",
     "build:static": "node scripts/build-static.mjs",
     "launch": "npx tauri dev",
     "launch:build": "npx tauri build",

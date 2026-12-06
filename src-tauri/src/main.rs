@@ -1,18 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backend_supervisor;
 mod commands;
 pub mod ws_client;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use tauri::{Emitter, Listener, Manager, PhysicalSize, RunEvent};
-use tauri_plugin_shell::process::CommandChild;
-use tauri_plugin_shell::ShellExt;
 
 fn main() {
-    // Shared handle so the exit handler can kill the sidecar
-    let sidecar_child: Arc<Mutex<Option<CommandChild>>> = Arc::new(Mutex::new(None));
-    let sidecar_child_exit = sidecar_child.clone();
-
     let app = tauri::Builder::default()
         .manage(Arc::new(tokio::sync::Mutex::new(ws_client::WsClient::new())))
         .plugin(tauri_plugin_shell::init())
@@ -33,8 +28,17 @@ fn main() {
             commands::launcher::launch_widget,
             commands::wings::detach_wing,
             commands::wings::reattach_wing,
+            backend_supervisor::backend_status,
         ])
         .setup(move |app| {
+            // Start, watch and stop the backend in ONE place. The supervisor
+            // adopts a backend that already answers on 8090, spawns the
+            // bundled one only into an empty port, restarts it when it dies
+            // or hangs, and keeps its tree in a job that dies with the app.
+            // See backend_supervisor.rs for the measured reasons.
+            let supervisor = backend_supervisor::start(&app.handle());
+            app.manage(supervisor);
+
             let window = app.get_webview_window("main").unwrap();
 
             window.set_decorations(false).ok();
@@ -105,26 +109,21 @@ fn main() {
 
     app.run(move |app_handle, event| {
         match event {
-            RunEvent::ExitRequested { api, .. } => {
+            RunEvent::ExitRequested { .. } => {
+                // Exit is allowed. It used to be prevented here AFTER the
+                // backend was killed, which left an invisible process with no
+                // backend and no window once the last window closed.
                 println!("[Tauri] Exit requested - triggering cleanup");
-
-                // Notify frontend
                 if let Some(window) = app_handle.get_webview_window("main") {
                     window.emit("app-cleanup", ()).ok();
                 }
-
-                // Kill the backend sidecar so it doesn't linger after the UI closes
-                if let Ok(mut guard) = sidecar_child_exit.lock() {
-                    if let Some(child) = guard.take() {
-                        let pid: u32 = child.pid();
-                        println!("[Tauri] Stopping backend sidecar (pid={})", pid);
-                        child.kill().ok();
-                    }
-                }
-
-                api.prevent_exit();
             }
             RunEvent::Exit => {
+                // Stop the backend tree this app started. An adopted backend
+                // (started by someone else) is left running.
+                if let Some(sup) = app_handle.try_state::<Arc<backend_supervisor::Supervisor>>() {
+                    sup.shutdown();
+                }
                 println!("[Tauri] Application exiting - cleanup complete");
             }
             _ => {}

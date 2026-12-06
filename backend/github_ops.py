@@ -62,7 +62,9 @@ def connect_with_pat(token: str) -> dict:
         )
     except Exception as exc:
         logger.warning("[github] /user call failed: %r", exc)
-    _github_user = {"login": "user", "avatar_url": ""}
+    # The token is stored (git can still push with it), but GitHub would not
+    # say whose it is. Report that plainly instead of a placeholder login.
+    _github_user = {"login": None, "avatar_url": "", "limited": True}
     return {"status": "ok", **_github_user}
 
 
@@ -158,6 +160,9 @@ def get_repos() -> list[dict]:
                     "full_name": r["full_name"],
                     "description": r.get("description", ""),
                     "updated_at": r["updated_at"],
+                    "visibility": r.get("visibility") or ("private" if r.get("private") else "public"),
+                    "default_branch": r.get("default_branch", ""),
+                    "html_url": r.get("html_url", ""),
                 }
                 for r in resp.json()
             ]
@@ -195,12 +200,11 @@ def generate_ssh_key(name: str, key_type: str = "ed25519") -> dict:
                 return {"status": "error", "error": "ssh-keygen failed"}
             with open(key_path + ".pub", "r", encoding="utf-8") as f:
                 public_key = f.read().strip()
-            with open(key_path, "r", encoding="utf-8") as f:
-                private_key = f.read().strip()
+            # The private key is never read or returned: it leaves with the
+            # temporary folder. Only the public half is useful to a caller.
             return {
                 "status": "ok",
                 "public_key": public_key,
-                "private_key": private_key,
             }
     except FileNotFoundError:
         return {"status": "error", "error": "ssh-keygen not found"}
@@ -243,7 +247,10 @@ def get_ssh_keys() -> list[dict]:
             timeout=10,
         )
         if resp.status_code == 200:
-            return [{"id": k["id"], "title": k["title"]} for k in resp.json()]
+            return [
+                {"id": k["id"], "title": k.get("title", ""), "key": k.get("key", "")}
+                for k in resp.json()
+            ]
     except Exception:
         pass
     return []

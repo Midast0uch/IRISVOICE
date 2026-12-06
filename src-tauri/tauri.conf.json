@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "com.iris.widget",
   "build": {
-    "beforeBuildCommand": "npm run build:static",
+    "beforeBuildCommand": "npm run build:backend && npm run build:static",
     "beforeDevCommand": "npm run dev:servers",
     "devUrl": "http://localhost:3000",
     "frontendDist": "../dist"
@@ -58,11 +58,9 @@
       }
     },
     "resources": {
-      "../llama.cpp/build/bin/Release": "llama-server"
-    },
-    "externalBin": [
-      "binaries/iris-backend"
-    ]
+      "../llama.cpp/build/bin/Release": "llama-server",
+      "resources/iris-backend": "iris-backend"
+    }
   },
   "plugins": {
     "deep-link": {

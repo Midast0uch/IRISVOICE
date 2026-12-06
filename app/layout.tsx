@@ -6,10 +6,12 @@ import Script from "next/script"
 // to avoid Turbopack's PostCSS pipeline timeout. The source is css-src/globals.css
 // and must be re-compiled with `npx @tailwindcss/cli -i css-src/globals.css -o public/globals.css`.
 
-// FIRST import, deliberately. Its module body installs the /api origin bridge,
-// and module bodies evaluate in import order — so the bridge is in place before
-// any provider below can fire a request. See components/ApiOriginBridge.tsx.
-import "@/components/ApiOriginBridge"
+// The bridge MUST be rendered, not merely imported. A side-effect-only import
+// from this server layout was tree-shaken out of the static export, leaving
+// window.fetch native in the packaged widget: every /api/... call then returned
+// the widget's own index.html. Rendering the component keeps its module body in
+// the client bundle and runs it before any provider fires a request.
+import ApiOriginBridge from "@/components/ApiOriginBridge"
 
 import { NavigationProvider } from "@/contexts/NavigationContext"
 import { BrandColorProvider } from "@/contexts/BrandColorContext"
@@ -83,6 +85,7 @@ export default function RootLayout({
         <link rel="stylesheet" href="/globals.css" />
         {/* Pre-compiled Tailwind CSS — see note at top of file */}</head>
       <body className={`font-sans antialiased text-foreground`}>
+        <ApiOriginBridge />
         <CrawlProvider>
           <BrandColorProvider>
             <TransitionProvider>

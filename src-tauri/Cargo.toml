@@ -21,3 +21,8 @@ reqwest = { version = "0.12", features = ["blocking", "json"] }
 tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
 tokio-tungstenite = { version = "0.23", features = ["native-tls"] }
 futures-util = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+# Job Object (kill the backend tree with the app) and process liveness for
+# backend_supervisor.rs. Same version tauri already pulls in; no new crate.
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

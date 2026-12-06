@@ -2067,8 +2067,10 @@ async def get_launcher_status():
     """
     Returns live agent status for iris-launcher's dashboard.
 
-    iris-launcher displays: activeMode, agentActive, uptime, version.
-    Maps to the LauncherStatus type in mock-data.ts.
+    Every field is measured. sourceValid, driveConnected, pendingWrites and
+    version used to be literals (True, True, 0, "0.3.0-alpha") that the Home
+    window showed as status. driveConnected and version are gone: there is no
+    drive check, and the app version comes from Tauri, not from the backend.
     """
     import time as _time
 
@@ -2085,14 +2087,23 @@ async def get_launcher_status():
         h, m = divmod(elapsed // 60, 60)
         uptime_str = f"{h}h {m:02d}m" if h else f"{m}m"
 
+    # The agent's source is valid when it is a git checkout git can read.
+    from backend import git_ops as _git_ops
+
+    try:
+        source_valid = _git_ops._find_git_root(_git_ops._get_project_root()) is not None
+    except Exception as exc:  # noqa: BLE001 - a status probe never raises
+        logger.warning("[api/launcher/status] source check failed: %r", exc)
+        source_valid = False
+    pending = len(_git_ops.get_pending_writes().get("writes", []))
+
     return {
         "mode": mode,
-        "sourceValid": True,
-        "driveConnected": True,
+        "sourceValid": source_valid,
         "agentActive": agent_active,
-        "pendingWrites": 0,
+        "pendingWrites": pending,
         "uptime": uptime_str,
-        "version": "0.3.0-alpha",
+        "uptimeSeconds": int(_time.time() - started_at) if started_at else None,
     }
 
 
@@ -2117,7 +2128,7 @@ async def get_projects():
                 "id": "iris-main",
                 "name": "IRIS",
                 "path": project_root,
-                "mode": "developer" if mode == "developer" else "standard",
+                "mode": "developer" if mode == "developer" else "personal",
                 "driveType": "local",
             }
         ]
@@ -2143,7 +2154,10 @@ async def set_active_project(request: dict):
         )
     cfg = _load_iris_config()
     projects = cfg.get("projects") or []
-    if not any(p.get("id") == project_id for p in projects if isinstance(p, dict)):
+    # "iris-main" is the default entry GET /api/projects returns when none are
+    # saved; selecting it must not 404.
+    known = {p.get("id") for p in projects if isinstance(p, dict)} or {"iris-main"}
+    if project_id not in known:
         from fastapi import Response as FastAPIResponse
 
         return FastAPIResponse(
@@ -2593,7 +2607,8 @@ async def api_github_select_repo(request: dict):
 async def api_github_clone_status(job: str = ""):
     """Report clone progress. Never returns credentials."""
     with _clone_lock:
-        data = dict(_clone_jobs.get(job, {"state": "unknown"}))
+        data = {k: v for k, v in _clone_jobs.get(job, {"state": "unknown"}).items()
+                if not k.startswith("_")}
     return data
 
 
@@ -2759,7 +2774,7 @@ def _source_create_job(job_id: str, custom_path: str | None = None) -> None:
 
 
 @app.post("/api/source/create", dependencies=[_require_dev])
-async def api_source_create():
+async def api_source_create(request: dict | None = None):
     """Start an isolated worktree in the background.
 
     No GitHub token and no download. Worktree creation can take minutes on a
@@ -2768,7 +2783,7 @@ async def api_source_create():
     job_id = uuid.uuid4().hex[:12]
     with _clone_lock:
         _clone_jobs[job_id] = {"state": "starting", "detail": "Preparing…"}
-    custom = (request.get("path") or "").strip() or None
+    custom = ((request or {}).get("path") or "").strip() or None
     _threading.Thread(target=_source_create_job, args=(job_id, custom), daemon=True).start()
     return {"ok": True, "job": job_id, "state": "starting"}
 
@@ -2840,17 +2855,18 @@ async def api_github_ssh_list():
 
 @app.post("/api/github/ssh-keys/delete", dependencies=[_require_dev])
 async def api_github_ssh_delete(request: dict):
-    """Delete an SSH key."""
-    name = request.get("name", "").strip()
-    if not name:
+    """Delete an SSH key from the GitHub account by its numeric id."""
+    try:
+        key_id = int(request.get("id"))
+    except (TypeError, ValueError):
         from fastapi import Response as FastAPIResponse
 
         return FastAPIResponse(
-            content=json.dumps({"error": "name is required"}),
+            content=json.dumps({"error": "numeric key id is required"}),
             status_code=422,
             media_type="application/json",
         )
-    return delete_ssh_key(name)
+    return delete_ssh_key(key_id)
 
 
 # ============================================================================
@@ -2864,12 +2880,9 @@ async def api_network_status():
     Return Tailscale connection status and IRIS URLs.
     Used by the TailscalePage to show real data and QR codes.
     """
-    ts = get_tailscale_status()
-    urls = get_iris_urls(ts.get("ip"))
-    return {
-        "tailscale": ts,
-        "urls": urls,
-    }
+    from backend.network_ops import get_formatted_network_status
+
+    return get_formatted_network_status()
 
 
 @app.get("/api/network/qrcode")

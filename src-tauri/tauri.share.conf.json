@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "npm run build:static"
+  },
+  "bundle": {
+    "targets": ["nsis"],
+    "resources": {
+      "../llama.cpp/build/bin/Release": null,
+      "resources/llama-server": "llama-server",
+      "resources/iris-backend": "iris-backend"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

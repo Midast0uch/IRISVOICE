@@ -6,22 +6,22 @@
 #   cd IRISVOICE
 #   pyinstaller scripts/build/iris-backend.spec
 #
-# Output: dist/iris-backend.exe   (one-file mode — single self-contained executable)
+# Output: dist/iris-backend/   (one-directory mode with _internal/)
 #
-# After building, copy/rename to Tauri's expected sidecar path:
-#   copy dist\iris-backend.exe src-tauri\binaries\iris-backend-x86_64-pc-windows-msvc.exe
+# scripts/build/build_backend.py copies this folder to
+# src-tauri/resources/iris-backend/, which tauri.conf.json ships as a resource.
+# One-file mode was rejected because it extracted ~900 MB to %TEMP% on every
+# launch and took minutes to start.
 #
-# One-file mode: PyInstaller packs all DLLs and Python runtime into the exe.
-# On first run it extracts to a temp directory, then subsequent runs use the cache.
-# This is required for Tauri sidecars — only the single exe is copied to binaries/,
-# so the _internal/ folder approach (one-directory mode) does not work.
-#
-# NOTE: The .env file, models/ directory, and data/ directory must live
-# alongside the exe at runtime — they are NOT bundled inside it.
+# Runtime configuration, model files, and data JSON are copied into _internal/
+# by build_backend.py after PyInstaller finishes.
 
 import sys
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules, collect_data_files
+
+# SPECPATH is injected by PyInstaller. This spec lives in scripts/build/.
+PROJECT_ROOT = Path(SPECPATH).resolve().parents[1]
 
 block_cipher = None
 
@@ -66,8 +66,12 @@ hidden_imports = [
     # STT
     'faster_whisper', 'RealtimeSTT',
 
-    # TTS
+    # TTS. The Pocket-TTS worker runs through the frozen `-m` dispatcher in
+    # start-backend.py, so PyInstaller cannot discover these imports from the
+    # server entry point alone.
     'pyttsx3', 'pyttsx3.drivers', 'pyttsx3.drivers.sapi5',
+    'backend.audio.tts_worker', 'pocket_tts', 'torch',
+    'safetensors', 'safetensors.torch', 'sentencepiece', 'huggingface_hub',
 
     # Crypto / keyring
     'cryptography', 'keyring', 'keyring.backends',
@@ -93,14 +97,18 @@ hidden_imports = [
 ]
 
 # Collect all submodules for packages that use dynamic plugin loading
-for pkg in ['uvicorn', 'starlette', 'fastapi', 'pyttsx3', 'keyring']:
+for pkg in ['uvicorn', 'starlette', 'fastapi', 'pyttsx3', 'keyring', 'pocket_tts']:
     hidden_imports += collect_submodules(pkg)
 
 # ── Data files ─────────────────────────────────────────────────────────────────
 datas = []
 
 # The entire backend/ Python package (source files needed at import time)
-datas += [('backend', 'backend')]
+# A share build (build_backend.py --release) points IRIS_BACKEND_SRC at a
+# staged copy holding git-tracked files only; the default copies backend/ from
+# disk, including ignored logs, sessions and databases (private builds only).
+import os as _os
+datas += [(_os.environ.get('IRIS_BACKEND_SRC') or str(PROJECT_ROOT / 'backend'), 'backend')]
 
 # Porcupine resources (built-in keyword .ppn files)
 try:
@@ -110,24 +118,25 @@ try:
 except Exception:
     pass
 
-# Collect pydantic JSON schema data
+# Collect pydantic JSON schema data and Pocket-TTS model configuration.
 datas += collect_data_files('pydantic')
+datas += collect_data_files('pocket_tts')
 
 # ── Analysis ───────────────────────────────────────────────────────────────────
 a = Analysis(
-    ['scripts/start-backend.py'],
-    pathex=['.'],
+    [str(PROJECT_ROOT / 'scripts' / 'start-backend.py')],
+    pathex=[str(PROJECT_ROOT)],
     binaries=[],
     datas=datas,
     hiddenimports=hidden_imports,
-    hookspath=['pyinstaller_hooks'],
+    hookspath=[str(PROJECT_ROOT / 'pyinstaller_hooks')],
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
-        # Exclude heavy optional deps that aren't needed at runtime in the exe;
-        # torch/transformers are huge — if GPU inference is needed, keep them.
-        # Comment out these lines to include GPU support in the bundle.
-        'torch', 'torchvision', 'torchaudio',
+        # Exclude heavy optional deps that aren't needed at runtime in the exe.
+        # torch is REQUIRED: backend/audio/tts_worker.py loads Pocket-TTS with
+        # the CPU torch wheel. Excluding it leaves /health at 503 forever.
+        'torchvision', 'torchaudio',
         'transformers',
         'matplotlib', 'IPython', 'notebook', 'jupyter',
         'tkinter', 'wx',
@@ -143,10 +152,8 @@ pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,    # pack all native DLLs + python313.dll into the single exe
-    a.zipfiles,
-    a.datas,
-    exclude_binaries=False,  # one-file mode: no separate _internal/ directory
+    [],
+    exclude_binaries=True,  # one-directory mode: files live in _internal/
     name='iris-backend',
     debug=False,
     bootloader_ignore_signals=False,
@@ -158,6 +165,16 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon='src-tauri/icons/icon.ico',  # reuse the Tauri app icon
+    icon=str(PROJECT_ROOT / 'src-tauri' / 'icons' / 'icon.ico'),  # reuse the Tauri app icon
 )
-# No COLLECT step — one-file mode produces dist/iris-backend.exe directly.
+
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    strip=False,
+    upx=True,
+    upx_exclude=[],
+    name='iris-backend',
+)

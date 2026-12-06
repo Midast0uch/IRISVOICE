@@ -312,3 +312,9 @@ llama.cpp-prismml/bin-bak-*/
 # Kernel-split bookkeeping and the MCM pruning plugin's state file.
 .kernel_move_ledger.json
 .mcm_prune_last.json
+
+# PyInstaller output and the generated one-directory backend bundle. The
+# bundle is ~1 GB and is rebuilt by `npm run build:backend` before Tauri build.
+build_pyinstaller/
+src-tauri/resources/iris-backend/
+src-tauri/resources/llama-server/

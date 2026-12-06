@@ -42,6 +42,57 @@ os.chdir(base_dir)
 if str(base_dir) not in sys.path:
     sys.path.insert(0, str(base_dir))
 
+# Per-user data for a SHARE build. Every store path in the backend is anchored
+# to <bundle>/_internal/data (REPO_ROOT / "data"), which is inside the install
+# folder. A share build ships NO data folder (scripts/build/build_backend.py
+# --release), so on first start this links <bundle>/_internal/data to a
+# per-user folder and seeds it from <bundle>/_internal/seed/data. One link
+# moves every data path at once; the app never reads the build owner's files.
+# A private build (data folder present) is left exactly as it is.
+# The bundle's code root is sys._MEIPASS (<bundle>/_internal), NOT base_dir
+# (<bundle>): backend/memory/config.py anchors REPO_ROOT there.
+_bundle_root = Path(getattr(sys, "_MEIPASS", base_dir))
+if getattr(sys, "frozen", False) and not (_bundle_root / "data").exists():
+    _seed = _bundle_root / "seed" / "data"
+    _home = Path(
+        os.environ.get("IRIS_DATA_HOME")
+        or (Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "IRIS" / "data")
+    )
+    try:
+        _home.mkdir(parents=True, exist_ok=True)
+        if _seed.is_dir():
+            import shutil as _shutil
+
+            for _src in _seed.iterdir():
+                _dst = _home / _src.name
+                if _src.is_file() and not _dst.exists():
+                    _shutil.copy2(_src, _dst)
+        if sys.platform == "win32":
+            import _winapi
+
+            _winapi.CreateJunction(str(_home), str(_bundle_root / "data"))
+        else:
+            os.symlink(str(_home), str(_bundle_root / "data"), target_is_directory=True)
+        print(f"[start-backend] user data folder: {_home}")
+    except Exception as _exc:  # noqa: BLE001 - fail closed: no data folder, no start
+        print(f"[start-backend] could not set up the user data folder {_home}: {_exc!r}")
+        raise SystemExit(3)
+
+# Frozen one-directory builds have no Python interpreter to run `-m module`.
+# Child processes (TTS worker, crawler worker) still spawn `sys.executable -m`
+# with the frozen backend exe, so dispatch that module here before the server
+# starts. Without this, the child runs a second backend, fails to bind port
+# 8090, and the parent reports "worker exited during startup".
+if getattr(sys, "frozen", False) and "-m" in sys.argv:
+    _m_index = sys.argv.index("-m")
+    if _m_index + 1 < len(sys.argv):
+        _module_name = sys.argv[_m_index + 1]
+        sys.argv = [sys.argv[0], *sys.argv[_m_index + 2:]]
+        import runpy
+
+        runpy.run_module(_module_name, run_name="__main__", alter_sys=True)
+        raise SystemExit(0)
+
 # A native crash (an access violation in a C extension) leaves NO traceback:
 # the process dies with 0xC0000005 and the log has nothing (measured
 # 2026-11-02, the backend died during the eval and the cause was unknown).

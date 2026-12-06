@@ -79,6 +79,7 @@ def get_git_status() -> dict:
     branch = "unknown"
     modified = []
     untracked = []
+    files: list[dict] = []
 
     for line in lines:
         if line.startswith("##"):
@@ -86,16 +87,32 @@ def get_git_status() -> dict:
         elif len(line) >= 2:
             status = line[:2]
             path = line[3:].strip()
-            if status.strip():
-                modified.append(path)
-            elif status == "??":
+            # "??" was caught by the first test and counted as modified, so
+            # untracked was always empty.
+            if status == "??":
                 untracked.append(path)
+            elif status.strip():
+                modified.append(path)
+                files.append({"status": status.strip()[0], "path": path})
+
+    files.extend({"status": "?", "path": p} for p in untracked)
+
+    last = {"hash": "", "message": "", "time": ""}
+    rc, out, _ = _run_git(["log", "-1", "--pretty=format:%h%x1f%s%x1f%aI"], cwd=root)
+    if rc == 0 and out.strip():
+        parts = out.strip().split("\x1f")
+        if len(parts) == 3:
+            last = {"hash": parts[0], "message": parts[1], "time": parts[2]}
 
     return {
         "clean": not (modified or untracked),
         "branch": branch,
         "modified": modified,
         "untracked": untracked,
+        "files": files,
+        "lastCommit": last["hash"],
+        "lastCommitMessage": last["message"],
+        "lastCommitTime": last["time"],
     }
 
 
@@ -106,21 +123,23 @@ def get_git_log(limit: int = 20) -> dict:
         return {"commits": []}
 
     rc, out, _ = _run_git(
-        ["log", f"-{limit}", "--pretty=format:%H|%s|%an|%ad", "--date=short"],
+        ["log", f"-{limit}", "--pretty=format:%H%x1f%s%x1f%an%x1f%aI"],
         cwd=root,
     )
     if rc != 0:
         return {"commits": []}
 
+    # Unit separator, not "|": a commit subject may contain a pipe.
     commits = []
     for line in out.strip().splitlines():
-        parts = line.split("|", 3)
-        if len(parts) >= 3:
+        parts = line.split("\x1f")
+        if len(parts) == 4:
             commits.append({
                 "hash": parts[0][:8],
                 "message": parts[1],
                 "author": parts[2],
-                "date": parts[3] if len(parts) > 3 else "",
+                "date": parts[3][:10],
+                "time": parts[3],
             })
 
     return {"commits": commits}
@@ -160,6 +179,7 @@ def rollback(target: str) -> dict:
 # user action (/api/git/worktree/merge) — REQ-13 AC2.
 
 import threading
+from datetime import datetime, timezone
 
 _PENDING_LOCK = threading.Lock()
 _pending_writes: dict[str, list[dict]] = {}  # session_id -> bounded queue
@@ -193,6 +213,7 @@ def queue_write(path: str, diff: str, description: str = "",
             "diff": diff,
             "description": description,
             "status": "pending",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         })
     return write_id
 
