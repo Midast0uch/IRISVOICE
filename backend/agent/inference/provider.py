@@ -137,6 +137,10 @@ PROVIDER_PRESETS: list[dict] = [
     # (docs.api.nvidia.com: POST /v1/chat/completions). Owner 2026-10-02.
     {"id": "nvidia", "label": "NVIDIA", "kind": "api", "needs_key": True,
      "api_base_url": "https://integrate.api.nvidia.com/v1"},
+    # SubQ (docs.subq.ai, 2026-12-06): OpenAI-compatible chat, Bearer key. Its chat model reasons on every
+    # call and takes temperature 1 only (transport._FIXED_TEMPERATURE); subq-snap-* is a Decisions API, not chat.
+    {"id": "subq", "label": "SubQ", "kind": "api", "needs_key": True,
+     "api_base_url": "https://api.subq.ai/v1"},
     {"id": "lmstudio", "label": "LM Studio", "kind": "local_openai", "needs_key": False,
      "api_base_url": "http://localhost:1234"},
     {"id": "ollama", "label": "Ollama", "kind": "ollama", "needs_key": False,

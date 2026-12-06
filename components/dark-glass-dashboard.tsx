@@ -1974,16 +1974,22 @@ export function DarkGlassDashboard({
           ? `${lm.local_model_status === 'loaded' && lm.local_model_path ? String(lm.local_model_path).split(/[\\/]/).pop() : 'none loaded'} · ${String(lm.local_model_profile || 'balanced').replace('_', ' ')} profile`
           : sectionSummary(section.fields || [], fieldValues?.[section.id]);
       // Not a list of plain fields (model routing, tool and skill lists): a pane with
-      // its own layout and a small mono header, always open.
+      // its own layout and a small mono header. It folds like every other section, so a
+      // long place (Agent, Tools) never forces a scroll past content the user closed.
+      const isOpen = forceOpen || expandedSections.has(section.id);
       if (!isPlainFieldSection(section)) {
         return (
-          <section key={section.id} className="iris-pane" data-section={section.id} aria-label={section.label}>
-            <h4>{section.label}{n > 0 && <span className="chg">{n} changed</span>}<small>{summary}</small></h4>
-            <div className="iris-pane-body">{renderBody(section)}</div>
+          <section key={section.id} className={`iris-pane${isOpen ? ' open' : ''}`} data-section={section.id} aria-label={section.label}>
+            <h4>
+              <button type="button" aria-expanded={isOpen} onClick={() => toggleSection(section.id)}>
+                <span className="o" aria-hidden="true">{isOpen ? '●' : '○'}</span>
+                {section.label}{n > 0 && <span className="chg">{n} changed</span>}<small>{summary}</small>
+              </button>
+            </h4>
+            {isOpen && <div className="iris-pane-body">{renderBody(section)}</div>}
           </section>
         );
       }
-      const isOpen = forceOpen || expandedSections.has(section.id);
       return (
         <div key={section.id} className={`iris-sec${isOpen ? ' open' : ''}`} data-section={section.id}>
           <button type="button" className="iris-srow" aria-expanded={isOpen} onClick={() => toggleSection(section.id)}>

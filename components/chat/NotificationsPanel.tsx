@@ -2,7 +2,7 @@
 
 import React from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { AlertTriangle, Shield, AlertCircle, Loader, CheckCircle, Info } from 'lucide-react'
+import { AlertTriangle, Shield, AlertCircle, Loader, CheckCircle, Info, X } from 'lucide-react'
 import type { Notification } from "@/components/chat-view"
 import { clearAll } from "@/lib/notifications/store"
 
@@ -51,6 +51,8 @@ export interface NotificationsPanelProps {
   unreadCount: number
   handlePermissionGrant: (notificationId: string) => void
   handlePermissionDeny: (notificationId: string) => void
+  /** Closes the panel from its own header (before 2026-12-06 only the menu item closed it). */
+  onClose: () => void
 }
 
 export function NotificationsPanel({
@@ -60,6 +62,7 @@ export function NotificationsPanel({
   unreadCount,
   handlePermissionGrant,
   handlePermissionDeny,
+  onClose,
 }: NotificationsPanelProps) {
   return (
       <AnimatePresence>
@@ -92,14 +95,25 @@ export function NotificationsPanel({
                 <span className="text-[10px] font-semibold tracking-widest uppercase text-white/50">
                   Notifications
                 </span>
-                {notifications.length > 0 && (
+                <div className="flex items-center gap-1">
+                  {notifications.length > 0 && (
+                    <button
+                      onClick={clearAll}
+                      className="text-[9px] px-2 py-1 rounded transition-colors text-white/40 hover:text-white/70 hover:bg-white/5"
+                    >
+                      Clear all
+                    </button>
+                  )}
                   <button
-                    onClick={clearAll}
-                    className="text-[9px] px-2 py-1 rounded transition-colors text-white/40 hover:text-white/70 hover:bg-white/5"
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close notifications"
+                    title="Close (Esc)"
+                    className="p-1 rounded transition-colors text-white/40 hover:text-white/80 hover:bg-white/5"
                   >
-                    Clear all
+                    <X size={12} />
                   </button>
-                )}
+                </div>
               </div>
               
               {notifications.length === 0 ? (

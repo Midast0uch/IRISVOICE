@@ -3,7 +3,7 @@ Provider Model Catalog — Single Source of Truth for available models per provi
 
 Provides comprehensive, up-to-date model lists for all supported cloud & local AI providers,
 including Venice AI, OpenCodeGo, Cerebras, Chutes, CommandCode, Cohere, OpenAI, Anthropic, DeepSeek,
-Groq, Mistral, Together, OpenRouter, LM Studio, and Ollama.
+Groq, Mistral, Together, NVIDIA, Inception Labs, SubQ, OpenRouter, LM Studio, and Ollama.
 """
 
 from __future__ import annotations
@@ -11,7 +11,26 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
+    # Refreshed 2026-12-06 from each provider's live GET /models (or its docs where the list needs a key we
+    # lack). Rule for every list: the first entry is the default (get_default_model_for_provider); ids the
+    # provider no longer lists stay in an "older ids" tail so a saved config that names one still resolves.
     "venice": [
+        {"id": "kimi-k3-1-pro", "name": "Kimi K3.1 Pro"},
+        {"id": "claude-fable-5-2", "name": "Claude Fable 5.2"},
+        {"id": "openai-gpt-62-sol", "name": "GPT-6.2 Sol"},
+        {"id": "openai-gpt-62-astra", "name": "GPT-6.2 Astra"},
+        {"id": "openai-gpt-61-terra", "name": "GPT-6.1 Terra"},
+        {"id": "qwen-4-max", "name": "Qwen 4 Max"},
+        {"id": "qwen-4-35b-a3b", "name": "Qwen 4 35B A3B"},
+        {"id": "minimax-m4", "name": "MiniMax M4"},
+        {"id": "minimax-m3-1-flash", "name": "MiniMax M3.1 Flash"},
+        {"id": "deepseek-v4-1-flash-1017", "name": "DeepSeek V4.1 Flash"},
+        {"id": "gemini-4-neon", "name": "Gemini 4 Neon"},
+        {"id": "gemini-4-argon", "name": "Gemini 4 Argon"},
+        {"id": "inkling-2-mini", "name": "Inkling 2 Mini"},
+        {"id": "muse-spark-open", "name": "Muse Spark Open"},
+        {"id": "hy4", "name": "Hy4"},
+        # Older ids (still resolvable, no longer listed by the API).
         {"id": "default", "name": "Default (Venice Recommended)"},
         {"id": "default_reasoning", "name": "Default Reasoning (DeepSeek R1)"},
         {"id": "default_code", "name": "Default Code (Qwen Coder)"},
@@ -27,40 +46,46 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "llama-3.2-3b", "name": "Llama 3.2 3B"},
         {"id": "mistral-3b-venice", "name": "Mistral 3B Venice Edition"},
     ],
-    # Live list from https://opencode.ai/zen/go/v1/models (2026-11-02). The
-    # first entry is the recommended default (get_default_model_for_provider).
-    # The older ids stay below the live list: a config that still points at one
-    # of them keeps resolving.
+    # Live list from https://opencode.ai/zen/go/v1/models (2026-12-06). Decision, embedding and
+    # contributor-only ids are left out (not chat models for a role).
     "opencodego": [
         {"id": "deepseek-v4.1-flash", "name": "DeepSeek V4.1 Flash"},
         {"id": "deepseek-v4-pro", "name": "DeepSeek V4 Pro"},
+        {"id": "glm-5.4", "name": "GLM-5.4"},
         {"id": "glm-5.3-flash", "name": "GLM-5.3-Flash"},
         {"id": "glm-5.3", "name": "GLM-5.3"},
-        {"id": "glm-5.2", "name": "GLM-5.2"},
+        {"id": "minimax-m4", "name": "MiniMax M4"},
+        {"id": "minimax-m3.1-flash", "name": "MiniMax M3.1 Flash"},
+        {"id": "minimax-m3", "name": "MiniMax-M3"},
+        {"id": "qwen4-max", "name": "Qwen4 Max"},
+        {"id": "qwen3.8-max", "name": "Qwen3.8 Max"},
+        {"id": "qwen3.8-flash", "name": "Qwen3.8 Flash"},
+        {"id": "qwen3.7-plus", "name": "Qwen3.7 Plus"},
+        {"id": "kimi-k3.1-pro", "name": "Kimi K3.1 Pro"},
+        {"id": "kimi-k3", "name": "Kimi K3"},
         {"id": "grok-4.7", "name": "Grok 4.7"},
         {"id": "gpt-6-luna", "name": "GPT-6 Luna"},
         {"id": "gpt-5.6-luna", "name": "GPT-5.6 Luna"},
         {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5"},
-        {"id": "kimi-k3.1-pro", "name": "Kimi K3.1 Pro"},
-        {"id": "kimi-k3", "name": "Kimi K3"},
-        {"id": "kimi-k2.7-code", "name": "Kimi K2.7 Code"},
-        {"id": "mimo-v2.6-flash", "name": "MiMo-V2.6-Flash"},
-        {"id": "mimo-v2.6-pro", "name": "MiMo-V2.6-Pro"},
-        {"id": "minimax-m3.1-flash", "name": "MiniMax M3.1 Flash"},
-        {"id": "minimax-m3", "name": "MiniMax-M3"},
-        {"id": "qwen3.8-flash", "name": "Qwen3.8 Flash"},
-        {"id": "qwen3.8-max", "name": "Qwen3.8 Max"},
-        {"id": "qwen3.7-plus", "name": "Qwen3.7 Plus"},
         {"id": "gemini-4-argon", "name": "Gemini 4 Argon"},
-        {"id": "longcat-2.0", "name": "LongCat-2.0"},
-        {"id": "step-5-preview", "name": "Step 5 Preview"},
-        {"id": "hy3", "name": "Hy3"},
+        {"id": "mimo-v2.6-pro", "name": "MiMo-V2.6-Pro"},
+        {"id": "mimo-v2.6-flash", "name": "MiMo-V2.6-Flash"},
+        {"id": "longcat-2.5", "name": "LongCat-2.5"},
+        {"id": "step-5", "name": "Step 5"},
+        {"id": "hy4", "name": "Hy4"},
+        {"id": "hy4-flash", "name": "Hy4 Flash"},
         {"id": "hy4-preview", "name": "Hy4 preview"},
-        {"id": "beam-free", "name": "Beam Free"},
+        {"id": "hy3", "name": "Hy3"},
+        {"id": "subq-savant-1.4-free", "name": "SubQ Savant 1.4 (free)"},
         {"id": "iceman-contributor-free", "name": "Iceman Contributor Free"},
         {"id": "muse-spark-1.3-contributor", "name": "Muse Spark 1.3 Contributor"},
         {"id": "muse-spark-1.2-contributor", "name": "Muse Spark 1.2 Contributor"},
         # Older ids (still resolvable, no longer listed by the API).
+        {"id": "glm-5.2", "name": "GLM-5.2"},
+        {"id": "kimi-k2.7-code", "name": "Kimi K2.7 Code"},
+        {"id": "longcat-2.0", "name": "LongCat-2.0"},
+        {"id": "step-5-preview", "name": "Step 5 Preview"},
+        {"id": "beam-free", "name": "Beam Free"},
         {"id": "deepseek-v4-flash", "name": "DeepSeek V4 Flash"},
         {"id": "deepseek-v3", "name": "DeepSeek V3"},
         {"id": "deepseek-r1", "name": "DeepSeek R1"},
@@ -72,10 +97,14 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "glm-5.1", "name": "GLM 5.1"},
         {"id": "minimax-m2.7", "name": "MiniMax M2.7"},
     ],
+    # api-docs.deepseek.com (2026-12-06): deepseek-v4-pro and deepseek-flash; deepseek-v4-flash is retired and
+    # DeepSeek routes it to deepseek-flash.
     "deepseek": [
-        {"id": "deepseek-v4", "name": "DeepSeek V4 (Flagship)"},
-        {"id": "deepseek-v4-flash", "name": "DeepSeek V4 Flash"},
         {"id": "deepseek-v4-pro", "name": "DeepSeek V4 Pro"},
+        {"id": "deepseek-flash", "name": "DeepSeek Flash"},
+        # Older ids (still resolvable or routed by DeepSeek).
+        {"id": "deepseek-v4", "name": "DeepSeek V4 (Flagship)"},
+        {"id": "deepseek-v4-flash", "name": "DeepSeek V4 Flash (routes to deepseek-flash)"},
         {"id": "deepseek-reasoner", "name": "DeepSeek R1 (Reasoner)"},
         {"id": "deepseek-chat", "name": "DeepSeek V3 / V3.2 (Chat)"},
         {"id": "deepseek-r1-zero", "name": "DeepSeek R1 Zero"},
@@ -83,10 +112,12 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "deepseek-r1", "name": "DeepSeek R1 (Alias)"},
         {"id": "deepseek-v3", "name": "DeepSeek V3 (Alias)"},
     ],
+    # inference-docs.cerebras.ai (2026-12-06): the two models on shared inference.
     "cerebras": [
         {"id": "gpt-oss-120b", "name": "GPT OSS 120B (Recommended)"},
-        {"id": "zai-glm-4.7", "name": "Z.ai GLM 4.7"},
         {"id": "qwen-3.8-27b", "name": "Qwen 3.8 27B"},
+        # Older ids (still resolvable on some accounts, no longer listed).
+        {"id": "zai-glm-4.7", "name": "Z.ai GLM 4.7"},
         {"id": "qwen-3-235b-instruct", "name": "Qwen 3 235B Instruct"},
         {"id": "qwen-3-235b-thinking", "name": "Qwen 3 235B Thinking"},
         {"id": "qwen-3-32b", "name": "Qwen 3 32B"},
@@ -95,16 +126,28 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "llama-3.1-8b", "name": "Llama 3.1 8B"},
         {"id": "deepseek-r1-distill-llama-70b", "name": "DeepSeek R1 70B"},
     ],
+    # Live list from https://llm.chutes.ai/v1/models (2026-12-06).
     "chutes": [
+        {"id": "deepseek-ai/DeepSeek-V4.1-Flash-1017", "name": "DeepSeek V4.1 Flash"},
+        {"id": "deepseek-ai/DeepSeek-V4-Pro-0813", "name": "DeepSeek V4 Pro"},
+        {"id": "moonshotai/Kimi-K3-TEE", "name": "Kimi K3 TEE"},
+        {"id": "moonshotai/Kimi-K2.7-Code", "name": "Kimi K2.7 Code"},
+        {"id": "zai-org/GLM-5.3", "name": "GLM 5.3"},
+        {"id": "zai-org/GLM-5.2-TEE", "name": "GLM 5.2 TEE"},
+        {"id": "Qwen/Qwen4-Max", "name": "Qwen 4 Max"},
+        {"id": "Qwen/Qwen4-35B-A3B-TEE", "name": "Qwen 4 35B A3B TEE"},
+        {"id": "Qwen/Qwen3.8-27B-TEE", "name": "Qwen 3.8 27B TEE"},
+        {"id": "Qwen/Qwen3.5-397B-A17B-TEE", "name": "Qwen 3.5 397B TEE"},
+        {"id": "thinkingmachines/Inkling-2-Mini-TEE", "name": "Inkling 2 Mini TEE"},
+        {"id": "google/gemma-4-31B-turbo-TEE", "name": "Gemma 4 31B Turbo TEE"},
         {"id": "deepseek-ai/DeepSeek-V3.2-TEE", "name": "DeepSeek V3.2 TEE"},
+        {"id": "zai-org/GLM-5.1-TEE", "name": "GLM 5.1 TEE"},
+        {"id": "moonshotai/Kimi-K2.6-TEE", "name": "Kimi K2.6 TEE"},
+        # Older ids (still resolvable, no longer listed by the API).
         {"id": "deepseek-ai/DeepSeek-V3", "name": "DeepSeek V3"},
         {"id": "deepseek-ai/DeepSeek-R1", "name": "DeepSeek R1"},
         {"id": "Qwen/Qwen3.5-397B", "name": "Qwen 3.5 397B"},
         {"id": "Qwen/Qwen3-32B-TEE", "name": "Qwen3 32B TEE"},
-        {"id": "google/gemma-4-31B-turbo-TEE", "name": "Gemma 4 31B Turbo TEE"},
-        {"id": "zai-org/GLM-5.2-TEE", "name": "GLM 5.2 TEE"},
-        {"id": "zai-org/GLM-5.1-TEE", "name": "GLM 5.1 TEE"},
-        {"id": "moonshotai/Kimi-K2.6-TEE", "name": "Kimi K2.6 TEE"},
     ],
     "commandcode": [
         {"id": "gpt-5.5", "name": "GPT-5.5"},
@@ -135,16 +178,29 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "cline-pass/qwen3.7-max", "name": "Qwen3.7 Max"},
         {"id": "cline-pass/qwen3.7-plus", "name": "Qwen3.7 Plus"},
     ],
+    # docs.cohere.com/docs/models (2026-12-06).
     "cohere": [
         {"id": "command-a-plus-05-2026", "name": "Command A+ (latest)"},
+        {"id": "command-a-reasoning-08-2025", "name": "Command A Reasoning"},
+        {"id": "command-a-vision-07-2025", "name": "Command A Vision"},
+        {"id": "command-a-translate-08-2025", "name": "Command A Translate"},
         {"id": "command-a-03-2025", "name": "Command A"},
+        {"id": "north-mini-code-1.0", "name": "North Mini Code 1.0"},
         {"id": "command-r-plus-08-2024", "name": "Command R+"},
         {"id": "command-r-08-2024", "name": "Command R"},
         {"id": "command-r7b-12-2024", "name": "Command R7B"},
+        {"id": "c4ai-aya-expanse-32b", "name": "Aya Expanse 32B"},
+        # Older ids (deprecated by Cohere; kept so a saved config still resolves).
         {"id": "command-r-plus", "name": "Command R+ (Alias)"},
         {"id": "command-r", "name": "Command R (Alias)"},
     ],
+    # platform.openai.com/docs/models (2026-12-06).
     "openai": [
+        {"id": "gpt-6.2-astra", "name": "GPT-6.2 Astra"},
+        {"id": "gpt-6.2-sol", "name": "GPT-6.2 Sol"},
+        {"id": "gpt-6.1-terra", "name": "GPT-6.1 Terra"},
+        {"id": "gpt-6-luna", "name": "GPT-6 Luna"},
+        # Older ids (still resolvable).
         {"id": "gpt-5.5", "name": "GPT-5.5"},
         {"id": "gpt-5.4", "name": "GPT-5.4"},
         {"id": "gpt-5.4-mini", "name": "GPT-5.4 Mini"},
@@ -159,7 +215,13 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "gpt-4.5-preview", "name": "GPT-4.5 Preview"},
         {"id": "gpt-4-turbo", "name": "GPT-4 Turbo"},
     ],
+    # The Claude 5 family (2026-12-06).
     "anthropic": [
+        {"id": "claude-opus-5-5", "name": "Claude Opus 5.5"},
+        {"id": "claude-fable-5-2", "name": "Claude Fable 5.2"},
+        {"id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5"},
+        {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5"},
+        # Older ids (still resolvable).
         {"id": "claude-opus-5", "name": "Claude Opus 5"},
         {"id": "claude-sonnet-5", "name": "Claude Sonnet 5"},
         {"id": "claude-opus-4", "name": "Claude Opus 4"},
@@ -170,41 +232,48 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "claude-3-5-haiku-20241022", "name": "Claude 3.5 Haiku"},
         {"id": "claude-3-opus-20240229", "name": "Claude 3 Opus"},
     ],
+    # console.groq.com/docs/models (2026-12-06): production first, then preview.
     "groq": [
-        {"id": "deepseek-r1-distill-llama-70b", "name": "DeepSeek R1 Distill Llama 70B"},
-        {"id": "deepseek-r1-distill-qwen-32b", "name": "DeepSeek R1 Distill Qwen 32B"},
+        {"id": "openai/gpt-oss-120b", "name": "GPT-OSS 120B"},
+        {"id": "openai/gpt-oss-20b", "name": "GPT-OSS 20B"},
         {"id": "llama-3.3-70b-versatile", "name": "Llama 3.3 70B Versatile"},
-        {"id": "llama-3.3-70b-specdec", "name": "Llama 3.3 70B SpecDec"},
-        {"id": "llama-3.1-70b-versatile", "name": "Llama 3.1 70B Versatile"},
         {"id": "llama-3.1-8b-instant", "name": "Llama 3.1 8B Instant"},
-        {"id": "llama-3.2-3b-preview", "name": "Llama 3.2 3B Preview"},
-        {"id": "llama-3.2-1b-preview", "name": "Llama 3.2 1B Preview"},
-        {"id": "qwen-2.5-32b", "name": "Qwen 2.5 32B"},
+        {"id": "qwen/qwen3.8-27b", "name": "Qwen 3.8 27B (preview)"},
+        {"id": "minimaxai/minimax-m2.7", "name": "MiniMax M2.7 (preview)"},
+        {"id": "meta-models/muse-spark-open", "name": "Muse Spark Open (preview)"},
+        # Older ids (retired by Groq; kept so a saved config still resolves).
+        {"id": "deepseek-r1-distill-llama-70b", "name": "DeepSeek R1 Distill Llama 70B"},
         {"id": "qwen-2.5-coder-32b", "name": "Qwen 2.5 Coder 32B"},
         {"id": "gemma2-9b-it", "name": "Gemma 2 9B"},
-        {"id": "mixtral-8x7b-32768", "name": "Mixtral 8x7B"},
     ],
+    # docs.mistral.ai (2026-12-06): the -latest aliases follow Large 4, Small 4, Magistral and Ministral 3.
     "mistral": [
-        {"id": "mistral-large-latest", "name": "Mistral Large"},
+        {"id": "mistral-large-latest", "name": "Mistral Large 4"},
+        {"id": "mistral-small-latest", "name": "Mistral Small 4"},
+        {"id": "magistral-medium-latest", "name": "Magistral Medium (reasoning)"},
+        {"id": "magistral-small-latest", "name": "Magistral Small (reasoning)"},
+        {"id": "ministral-8b-latest", "name": "Ministral 8B"},
+        {"id": "ministral-3b-latest", "name": "Ministral 3B"},
         {"id": "pixtral-large-latest", "name": "Pixtral Large"},
         {"id": "codestral-latest", "name": "Codestral"},
-        {"id": "mistral-small-latest", "name": "Mistral Small"},
-        {"id": "open-mixtral-8x22b", "name": "Mixtral 8x22B"},
-        {"id": "open-mixtral-8x7b", "name": "Mixtral 8x7B"},
         {"id": "mistral-embed", "name": "Mistral Embed"},
     ],
+    # api.together.ai/models (2026-12-06).
     "together": [
+        {"id": "deepseek-ai/DeepSeek-V4.1-Flash", "name": "DeepSeek V4.1 Flash"},
+        {"id": "moonshotai/Kimi-K3.1-Pro", "name": "Kimi K3.1 Pro"},
+        {"id": "moonshotai/Kimi-K3", "name": "Kimi K3"},
+        {"id": "Qwen/Qwen4-Max", "name": "Qwen 4 Max"},
+        {"id": "zai-org/GLM-5.3", "name": "GLM 5.3"},
+        {"id": "zai-org/GLM-5.3-Flash", "name": "GLM 5.3 Flash"},
+        {"id": "MiniMaxAI/MiniMax-M3.1-Flash", "name": "MiniMax M3.1 Flash"},
+        {"id": "meta-models/Muse-Spark-Open-816B-A42B", "name": "Muse Spark Open 816B"},
+        # Older ids (still resolvable).
         {"id": "deepseek-ai/DeepSeek-R1", "name": "DeepSeek R1"},
         {"id": "deepseek-ai/DeepSeek-V3", "name": "DeepSeek V3"},
-        {"id": "deepseek-ai/DeepSeek-R1-Distill-Llama-70B", "name": "DeepSeek R1 Distill 70B"},
         {"id": "meta-llama/Llama-3.3-70B-Instruct-Turbo", "name": "Llama 3.3 70B Turbo"},
-        {"id": "meta-llama/Meta-Llama-3.1-405B-Instruct-Turbo", "name": "Llama 3.1 405B Turbo"},
-        {"id": "meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "name": "Llama 3.1 70B Turbo"},
-        {"id": "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo", "name": "Llama 3.1 8B Turbo"},
         {"id": "Qwen/Qwen2.5-72B-Instruct-Turbo", "name": "Qwen 2.5 72B Turbo"},
         {"id": "Qwen/Qwen2.5-Coder-32B-Instruct", "name": "Qwen 2.5 Coder 32B"},
-        {"id": "mistralai/Mistral-Small-24B-Instruct-2501", "name": "Mistral Small 24B"},
-        {"id": "mistralai/Mixtral-8x22B-Instruct-v0.1", "name": "Mixtral 8x22B"},
     ],
     "nvidia": [
         # owner's picks 2026-10-02 (NVIDIA NIM model ids)
@@ -212,6 +281,15 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "z-ai/glm-5.3-flash", "name": "GLM 5.3 Flash"},
         {"id": "moonshotai/kimi-k3", "name": "Kimi K3"},
         {"id": "google/gemma-4-31b-it", "name": "Gemma 4 31B IT"},
+        # newer, from integrate.api.nvidia.com/v1/models (2026-12-06)
+        {"id": "moonshotai/kimi-k3.1-pro", "name": "Kimi K3.1 Pro"},
+        {"id": "minimaxai/minimax-m3.1-flash", "name": "MiniMax M3.1 Flash"},
+        {"id": "mistralai/mistral-large-4-1t-a52b", "name": "Mistral Large 4"},
+        {"id": "nvidia/nemotron-3-ultra-550b-a55b", "name": "Nemotron 3 Ultra 550B"},
+        {"id": "nvidia/nemotron-3.5-super-vl-120b-a12b", "name": "Nemotron 3.5 Super VL 120B"},
+        {"id": "nvidia/nemotron-3.5-lightning-30b-a3b", "name": "Nemotron 3.5 Lightning 30B"},
+        {"id": "thinkingmachines/inkling-2-small", "name": "Inkling 2 Small"},
+        {"id": "stepfun-ai/step-5-preview", "name": "Step 5 Preview"},
     ],
     "inceptionlabs": [
         # docs.inceptionlabs.ai/get-started/models (2026-10-02); both support tool calling.
@@ -221,7 +299,36 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "mercury-2.5", "name": "Mercury 2.5"},
         {"id": "mercury-2", "name": "Mercury 2"},
     ],
+    # SubQ (docs.subq.ai/endpoints/models-api, 2026-12-06). subq-savant-1.4: preview, 4M-token window, always
+    # reasons, function calling, temperature fixed at 1. subq-savant-latest is its alias. subq-snap-* serve the
+    # Decisions API only (not chat), and subq-snap-1.2 / subq-preview / subq-1p2-medium are deprecated.
+    "subq": [
+        {"id": "subq-savant-1.4", "name": "SubQ Savant 1.4 (preview, 4M context)"},
+        {"id": "subq-savant-latest", "name": "SubQ Savant (latest alias)"},
+    ],
+    # Live list from https://openrouter.ai/api/v1/models (2026-12-06). Free models first: the first is the default.
     "openrouter": [
+        {"id": "nvidia/nemotron-3-ultra-550b-a55b:free", "name": "Nemotron 3 Ultra 550B (free)"},
+        {"id": "nvidia/nemotron-3.5-super-vl:free", "name": "Nemotron 3.5 Super VL (free)"},
+        {"id": "google/gemma-4-31b-it:free", "name": "Gemma 4 31B (free)"},
+        {"id": "liquid/lfm-3-1.7b:free", "name": "LFM 3 1.7B (free)"},
+        {"id": "openai/gpt-6.2-astra", "name": "GPT-6.2 Astra"},
+        {"id": "openai/gpt-6.2-sol", "name": "GPT-6.2 Sol"},
+        {"id": "anthropic/claude-opus-5.5", "name": "Claude Opus 5.5"},
+        {"id": "anthropic/claude-fable-5.2", "name": "Claude Fable 5.2"},
+        {"id": "anthropic/claude-sonnet-5.5", "name": "Claude Sonnet 5.5"},
+        {"id": "google/gemini-4-neon", "name": "Gemini 4 Neon"},
+        {"id": "z-ai/glm-5.4", "name": "GLM 5.4"},
+        {"id": "minimax/minimax-m4", "name": "MiniMax M4"},
+        {"id": "moonshotai/kimi-k3.1-pro", "name": "Kimi K3.1 Pro"},
+        {"id": "deepseek/deepseek-v4.1-flash-1017", "name": "DeepSeek V4.1 Flash"},
+        {"id": "deepseek/deepseek-v4-pro-0813", "name": "DeepSeek V4 Pro"},
+        {"id": "qwen/qwen4-max", "name": "Qwen 4 Max"},
+        {"id": "qwen/qwen4-35b-a3b", "name": "Qwen 4 35B A3B"},
+        {"id": "thinkingmachines/inkling-2-mini", "name": "Inkling 2 Mini"},
+        {"id": "stepfun/step-5", "name": "Step 5"},
+        {"id": "amazon/ergo-1.0", "name": "Ergo 1.0"},
+        # Older ids (still resolvable or no longer listed).
         {"id": "poolside/laguna-xs-2.1:free", "name": "Poolside Laguna XS 2.1 (free)"},
         {"id": "poolside/laguna-s-2.1:free", "name": "Poolside Laguna S 2.1 (free)"},
         {"id": "nvidia/nemotron-3-super-120b-a12b:free", "name": "Nemotron 3 Super 120B (free)"},
@@ -233,7 +340,6 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "openai/o3-mini", "name": "o3-mini"},
         {"id": "openai/o1", "name": "o1"},
         {"id": "google/gemini-2.0-flash-001", "name": "Gemini 2.0 Flash"},
-        {"id": "google/gemini-2.0-pro-exp-02-05", "name": "Gemini 2.0 Pro"},
         {"id": "meta-llama/llama-3.3-70b-instruct", "name": "Llama 3.3 70B"},
         {"id": "qwen/qwen-2.5-coder-32b-instruct", "name": "Qwen 2.5 Coder 32B"},
     ],
@@ -249,28 +355,39 @@ PROVIDER_MODEL_CATALOG: Dict[str, List[Dict[str, str]]] = {
         {"id": "qwen2.5-coder-32b-instruct", "name": "Qwen 2.5 Coder 32B Instruct"},
     ],
     "ollama": [
-        # ── Cloud models (run on ollama.com, proxied via local server) ──
-        # VERIFIED against ollama.com 2026-08-16: every id below pulls cleanly
-        # (`ollama pull` succeeds). The previous list was ~80% fabricated —
-        # nemotron-3-super-cloud, nemotron-3-ultra-cloud, glm-5.2-cloud,
-        # kimi-k3-cloud, kimi-k2.6-cloud, kimi-k2.7-code-cloud,
-        # minimax-*, qwen3.5:397b-cloud, mistral-large-3:675b-cloud
-        # and all deepseek-v4-* variants return "pull model manifest: file does
-        # not exist" and 404 at inference. IDs use the ollama `:` tag format
-        # (glm-5.1:cloud, NOT glm-5.1-cloud).
-        #
-        # CORRECTED 2026-09-27: gemma4:31b-cloud was in the fabricated list above
-        # and is NOT fabricated — it is present on this machine (`ollama list`:
-        # id ef09f235533c) and serves `/api/show` normally. The 2026-08-16 check
-        # was a `pull` probe, which fails for a model already resident and is not
-        # evidence about a model that exists. Measured live: it binds as a role
-        # model and answers. Moved out of the list and into the catalog below.
+        # ── Cloud models (run on ollama.com, proxied via the local server) ──
+        # From ollama.com's live cloud list (2026-12-06). Local tag format: a cloud id gets ":cloud", or "-cloud"
+        # after an existing tag (gemma4:31b -> gemma4:31b-cloud). REMOVED 2026-12-06 as retired (not in the cloud
+        # list; nemotron-3-nano and glm-5.1 answered "model not found", kimi-k2.5 and kimi-k2-thinking fail
+        # /api/show): nemotron-3-nano:30b-cloud, glm-5.1:cloud, kimi-k2.5:cloud, kimi-k2-thinking:cloud.
+        # The cloud models need an ollama.com account with cloud usage (a 402 means none is left).
         {"id": "gpt-oss:120b-cloud", "name": "GPT-OSS (120B, cloud)"},
         {"id": "gemma4:31b-cloud", "name": "Gemma 4 (31B, cloud)"},
-        {"id": "nemotron-3-nano:30b-cloud", "name": "Nemotron 3 Nano (30B, cloud)"},
-        {"id": "glm-5.1:cloud", "name": "GLM 5.1 (cloud)"},
-        {"id": "kimi-k2.5:cloud", "name": "Kimi K2.5 (cloud)"},
-        {"id": "kimi-k2-thinking:cloud", "name": "Kimi K2 Thinking (1T, cloud)"},
+        {"id": "gpt-oss:20b-cloud", "name": "GPT-OSS (20B, cloud)"},
+        {"id": "glm-5.4:cloud", "name": "GLM 5.4 (cloud)"},
+        {"id": "glm-5.3:cloud", "name": "GLM 5.3 (cloud)"},
+        {"id": "glm-5.3-flash:cloud", "name": "GLM 5.3 Flash (cloud)"},
+        {"id": "glm-5.2:cloud", "name": "GLM 5.2 (cloud)"},
+        {"id": "kimi-k3.1-pro:cloud", "name": "Kimi K3.1 Pro (cloud)"},
+        {"id": "kimi-k3:cloud", "name": "Kimi K3 (cloud)"},
+        {"id": "kimi-k2.7-code:cloud", "name": "Kimi K2.7 Code (cloud)"},
+        {"id": "kimi-k2.6:cloud", "name": "Kimi K2.6 (cloud)"},
+        {"id": "deepseek-v4-pro:0813-cloud", "name": "DeepSeek V4 Pro (cloud)"},
+        {"id": "deepseek-v4.1-flash:cloud", "name": "DeepSeek V4.1 Flash (cloud)"},
+        {"id": "deepseek-v4.1-flash:1017-cloud", "name": "DeepSeek V4.1 Flash 1017 (cloud)"},
+        {"id": "minimax-m3:cloud", "name": "MiniMax M3 (cloud)"},
+        {"id": "minimax-m3.1-flash:cloud", "name": "MiniMax M3.1 Flash (cloud)"},
+        {"id": "mimo-v2.6-pro:cloud", "name": "MiMo V2.6 Pro (cloud)"},
+        {"id": "mimo-v2.6-flash:cloud", "name": "MiMo V2.6 Flash (cloud)"},
+        {"id": "nemotron-3-ultra:cloud", "name": "Nemotron 3 Ultra (cloud)"},
+        {"id": "nemotron-3-super:cloud", "name": "Nemotron 3 Super (cloud)"},
+        {"id": "mistral-large-4:cloud", "name": "Mistral Large 4 (cloud)"},
+        {"id": "inkling-2-small:cloud", "name": "Inkling 2 Small (cloud)"},
+        {"id": "muse-spark-open:cloud", "name": "Muse Spark Open (cloud)"},
+        {"id": "hy4:cloud", "name": "Hy4 (cloud)"},
+        {"id": "ergo:cloud", "name": "Ergo (cloud)"},
+        {"id": "beam:cloud", "name": "Beam (cloud)"},
+        {"id": "clef:27b-cloud", "name": "Clef (27B, cloud)"},
         # ── Local models (run on this machine) ──
         {"id": "deepseek-r1:7b", "name": "DeepSeek R1 (7B)"},
         {"id": "deepseek-r1:8b", "name": "DeepSeek R1 (8B)"},

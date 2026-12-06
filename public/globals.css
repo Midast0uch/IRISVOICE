@@ -10662,9 +10662,17 @@ body {
    lists) is a pane: a small mono header, no orb row. Concept: the hub's `.lane h4`. */
 .iris-pane { margin: 8px 0 12px; border: 1px solid var(--iris-hair); border-radius: 10px; background: var(--iris-ink-2); min-width: 0; }
 .iris-pane > h4 {
-  margin: 0; display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--iris-hair);
+  margin: 0; padding: 0;
   font: 600 10px/1 var(--iris-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--iris-muted);
 }
+.iris-pane.open > h4 { border-bottom: 1px solid var(--iris-hair); }
+.iris-pane > h4 > button {
+  display: flex; gap: 8px; align-items: center; width: 100%; padding: 8px 10px; min-width: 0;
+  background: none; border: 0; cursor: pointer; text-align: left; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit;
+}
+.iris-pane > h4 > button .o { flex: none; width: 12px; text-align: center; letter-spacing: 0; font-size: 12px; }
+.iris-pane.open > h4 > button .o { color: var(--b2, #6b9bff); }
+.iris-pane > h4 > button:focus-visible { outline: 1px solid var(--b2, #6b9bff); outline-offset: -2px; border-radius: 10px; }
 .iris-pane > h4 small { margin-left: auto; min-width: 0; letter-spacing: 0; text-transform: none; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .iris-pane > h4 .chg { flex: none; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--iris-run); border: 1px solid color-mix(in oklab, var(--iris-run) 45%, transparent); border-radius: 999px; padding: 3px 6px; }
 .iris-pane-body { padding: 4px 12px 10px; display: flex; flex-direction: column; min-width: 0; }

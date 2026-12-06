@@ -308,6 +308,7 @@ export function DashboardWing({
                 unreadCount={unreadCount}
                 handlePermissionGrant={handlePermissionGrant}
                 handlePermissionDeny={handlePermissionDeny}
+                onClose={() => setShowNotifications(false)}
               />
               <div className="flex-1 overflow-hidden">
                 <DarkGlassDashboard

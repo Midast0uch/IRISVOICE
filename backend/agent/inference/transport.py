@@ -563,6 +563,9 @@ _REASONING_RESEND_FLOOR = 1024
 # 2026-10-05, mercury-2.5 planner prompt: low = ~250 hidden reasoning tokens
 # vs ~1,300-1,650 (default), 2.5-3.2 s vs ~4 s, 6/6 valid plans.
 _REASONING_EFFORT_PROVIDERS = frozenset({"inceptionlabs"})
+# Providers that accept ONE temperature only. SubQ (docs.subq.ai, 2026-12-06): any value other than 1 is a 400
+# ("temperature is fixed at 1"), so every call to it carries 1 whatever the caller asked for.
+_FIXED_TEMPERATURE = {"subq": 1.0}
 # WITHDRAWN 2026-11-12 (was S168): asking opencodego deepseek to skip or
 # lower its hidden reasoning made calls ~3x faster and cost correctness on a
 # multi-file task. Eval c03 (rename across files), repeated runs: default
@@ -926,6 +929,11 @@ class ApiHttpxTransport:
             body["tool_choice"] = _tool_choice_field(tool_choice)
         if reasoning_effort and getattr(self, "_provider_id", "") in _REASONING_EFFORT_PROVIDERS:
             body["reasoning_effort"] = reasoning_effort
+        _fixed_t = _FIXED_TEMPERATURE.get(getattr(self, "_provider_id", "") or "")
+        if _fixed_t is None and "api.subq.ai" in self._api_base_url:
+            _fixed_t = _FIXED_TEMPERATURE["subq"]
+        if _fixed_t is not None:
+            body["temperature"] = _fixed_t
         # Only a call that carries tools (a node's tool-call turn): the plan and
         # the synthesis keep their reasoning. Measured 2026-11-12, eval c03
         # (rename across files): thinking off on EVERY call passed 2 of 5 runs,

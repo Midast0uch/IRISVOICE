@@ -87,7 +87,8 @@ interface DownloadRow {
   filename: string
   pct: number
   speedMb: number
-  status: 'downloading' | 'done' | 'cancelled' | 'failed'
+  /** cancelling: the user pressed cancel, the worker has not confirmed yet */
+  status: 'downloading' | 'cancelling' | 'done' | 'cancelled' | 'failed'
   error?: string
   /** a split model: part i of n (done only after the last part) */
   part?: number
@@ -127,6 +128,12 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [downloads, setDownloads] = useState<Record<string, DownloadRow>>({})
+  // Rows the user closed: a late progress frame for one of them must not bring it back.
+  const dismissedRef = useRef<Set<string>>(new Set())
+  const dismissDownload = useCallback((jobId: string) => {
+    dismissedRef.current.add(jobId)
+    setDownloads((prev) => { const nx = { ...prev }; delete nx[jobId]; return nx })
+  }, [])
   // the Hub's own next-page link (backend /api/models/hf/search returns it); "" = no more pages
   const [next, setNext] = useState('')
   // a repo can hold hundreds of .gguf files: show FILES_SHOWN, the rest on request
@@ -178,7 +185,7 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
     const handler = (e: Event) => {
       const d = (e as CustomEvent<Record<string, unknown>>).detail || {}
       const jobId = String(d.job_id || '')
-      if (!jobId) return
+      if (!jobId || dismissedRef.current.has(jobId)) return
       setDownloads((prev) => ({
         ...prev,
         [jobId]: {
@@ -187,7 +194,9 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
           pct: typeof d.pct === 'number' ? d.pct : prev[jobId]?.pct ?? 0,
           speedMb: typeof d.speed_mb === 'number' ? d.speed_mb : prev[jobId]?.speedMb ?? 0,
           status: d.cancelled ? 'cancelled' : d.error ? 'failed'
-            : typeof d.pct === 'number' && d.pct >= 100 && (typeof d.parts !== 'number' || d.part === d.parts) ? 'done' : 'downloading',
+            : typeof d.pct === 'number' && d.pct >= 100 && (typeof d.parts !== 'number' || d.part === d.parts) ? 'done'
+            // a frame already in flight when cancel was pressed must not flip the row back to downloading
+            : prev[jobId]?.status === 'cancelling' ? 'cancelling' : 'downloading',
           error: typeof d.error === 'string' ? d.error : undefined,
           part: typeof d.part === 'number' ? d.part : prev[jobId]?.part,
           parts: typeof d.parts === 'number' ? d.parts : prev[jobId]?.parts,
@@ -408,17 +417,52 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
     }
   }, [])
 
+  const setRowStatus = useCallback((jobId: string, status: DownloadRow['status'], error?: string) => {
+    setDownloads((prev) => prev[jobId] ? { ...prev, [jobId]: { ...prev[jobId], status, ...(error ? { error } : {}) } } : prev)
+  }, [])
+  // Cancel shows at once (cancelling), then the worker's "cancelled" frame settles the row. A job the backend no
+  // longer knows (restart) is over; if no frame comes, the status endpoint settles it, so a row never hangs.
   const cancelDownload = useCallback(async (jobId: string) => {
+    setRowStatus(jobId, 'cancelling')
     try {
-      await fetch('/api/models/hf/download/cancel', {
+      const res = await fetch('/api/models/hf/download/cancel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ job_id: jobId }),
       })
+      if (res.status === 404) { setRowStatus(jobId, 'cancelled'); return }
+      if (!res.ok) { setRowStatus(jobId, 'downloading', `cancel refused (${res.status})`); return }
     } catch {
-      /* the worker's cancel flag is best-effort from here */
+      setRowStatus(jobId, 'downloading', 'cancel did not reach the backend')
+      return
     }
-  }, [])
+    window.setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/models/hf/download/status?job_id=${encodeURIComponent(jobId)}`)
+        const j = r.ok ? await r.json() : { status: 'cancelled' }
+        setDownloads((prev) => {
+          const row = prev[jobId]
+          if (!row || row.status !== 'cancelling') return prev
+          const st = j.status === 'done' ? 'done' : j.status === 'failed' ? 'failed' : j.status === 'downloading' ? 'cancelling' : 'cancelled'
+          return { ...prev, [jobId]: { ...row, status: st, error: j.error || row.error } }
+        })
+      } catch { /* the frame may still come; the row keeps its close button */ }
+    }, 3000)
+  }, [setRowStatus])
+  // An ended row clears itself after a short look; a failed one stays until closed, so its reason can be read.
+  // One timer per row: progress frames of another download must not keep restarting it.
+  const clearTimersRef = useRef<Map<string, number>>(new Map())
+  useEffect(() => {
+    for (const d of Object.values(downloads)) {
+      if ((d.status === 'done' || d.status === 'cancelled') && !clearTimersRef.current.has(d.jobId)) {
+        clearTimersRef.current.set(d.jobId, window.setTimeout(() => {
+          clearTimersRef.current.delete(d.jobId)
+          dismissDownload(d.jobId)
+        }, 6000))
+      }
+    }
+  }, [downloads, dismissDownload])
+  useEffect(() => () => { clearTimersRef.current.forEach((t) => window.clearTimeout(t)) }, [])
 
   return (
     <div className="flex flex-col gap-3 p-3 min-h-0">
@@ -499,10 +543,14 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
                     <span className="text-[9px] tabular-nums text-white/50 min-w-[80px] text-right">
                       {d.parts && d.parts > 1 ? `part ${d.part ?? 1}/${d.parts} · ` : ''}{d.pct.toFixed(0)}% · {d.speedMb.toFixed(1)} MB/s
                     </span>
-                    <button onClick={() => cancelDownload(d.jobId)} title="Cancel download" className="text-white/40 hover:text-red-400">
+                    {d.error && <span className="text-[9px] text-red-400 truncate max-w-[140px]" title={d.error}>{d.error}</span>}
+                    <button onClick={() => cancelDownload(d.jobId)} title="Cancel download" aria-label="Cancel download" className="text-white/40 hover:text-red-400">
                       <X size={11} />
                     </button>
                   </>
+                )}
+                {d.status === 'cancelling' && (
+                  <span className="text-[9px] text-white/50 flex items-center gap-1"><Loader2 size={9} className="animate-spin" /> cancelling…</span>
                 )}
                 {d.status === 'done' && <span className="text-[9px]" style={{ color: '#34d399' }}>✓ done — rescanned</span>}
                 {d.status === 'cancelled' && <span className="text-[9px] text-white/40">cancelled · partial removed</span>}
@@ -510,6 +558,11 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
                   <span className="text-[9px] text-red-400 truncate max-w-[200px]" title={d.error}>
                     failed · partial removed{d.error ? ` — ${d.error}` : ''}
                   </span>
+                )}
+                {d.status !== 'downloading' && (
+                  <button onClick={() => dismissDownload(d.jobId)} title="Remove from the list" aria-label="Remove from the list" className="text-white/40 hover:text-white/80">
+                    <X size={11} />
+                  </button>
                 )}
               </div>
             ))}

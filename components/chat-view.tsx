@@ -3175,6 +3175,7 @@ ${message.text}`;
               unreadCount={unreadCount}
               handlePermissionGrant={handlePermissionGrant}
               handlePermissionDeny={handlePermissionDeny}
+              onClose={() => setShowNotifications(false)}
             />
 
             {/* Top strip, dev mode only: the archive count (T6). The T5 project

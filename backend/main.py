@@ -3731,10 +3731,12 @@ async def api_hf_download(body: dict = {}):
     job_id = uuid.uuid4().hex[:12]
     job = {"status": "queued", "repo_id": repo_id, "filename": filename, "cancel": False}
     _HF_DOWNLOAD_JOBS[job_id] = job
+    # The task handle lets cancel interrupt a stalled stream or a slow connect: the flag alone is only read
+    # between chunks, so a cancel there could wait forever (2026-12-06, "cancel is not consistent").
     if len(remotes) == 1:
-        asyncio.create_task(_hf_download_job(job_id, repo_id, filename, dests[0], job, remote=remotes[0]))
+        job["task"] = asyncio.create_task(_hf_download_job(job_id, repo_id, filename, dests[0], job, remote=remotes[0]))
     else:
-        asyncio.create_task(_hf_download_parts(job_id, repo_id, remotes, locals_, dests, job))
+        job["task"] = asyncio.create_task(_hf_download_parts(job_id, repo_id, remotes, locals_, dests, job))
     return {"job_id": job_id, "status": "queued", "filename": filename, "parts": len(remotes)}
 
 
@@ -3757,8 +3759,11 @@ async def _hf_download_parts(job_id: str, repo_id: str, remotes: list, locals_: 
     once after the last part. A failed or cancelled part removes the parts already written (no half model)."""
     n = len(remotes)
     for i, (remote, name, dest) in enumerate(zip(remotes, locals_, dests), start=1):
-        await _hf_download_job(job_id, repo_id, name, dest, job, remote=remote,
-                               extra={"part": i, "parts": n}, rescan=(i == n))
+        try:
+            await _hf_download_job(job_id, repo_id, name, dest, job, remote=remote,
+                                   extra={"part": i, "parts": n}, rescan=(i == n))
+        except asyncio.CancelledError:  # cancelled between two parts: the part job never saw it
+            job.update(status="cancelled")
         if job.get("status") != "done":
             for d in dests[:i]:
                 d.unlink(missing_ok=True)
@@ -3773,7 +3778,12 @@ async def api_hf_download_cancel(body: dict = {}):
     job = _HF_DOWNLOAD_JOBS.get(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="unknown job_id")
+    if job.get("status") in ("done", "cancelled", "failed"):
+        return {"status": job["status"], "job_id": job_id}
     job["cancel"] = True
+    task = job.get("task")
+    if task is not None and not task.done():
+        task.cancel()  # the worker's CancelledError path deletes the partial and broadcasts "cancelled"
     return {"status": "cancelling", "job_id": job_id}
 
 
@@ -3783,7 +3793,7 @@ async def api_hf_download_status(job_id: str = ""):
     job = _HF_DOWNLOAD_JOBS.get(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="unknown job_id")
-    return {k: v for k, v in job.items() if k != "cancel"}
+    return {k: v for k, v in job.items() if k not in ("cancel", "task")}
 
 
 @app.post("/api/swarm/start")
