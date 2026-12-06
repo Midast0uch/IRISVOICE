@@ -2218,6 +2218,7 @@ class IRISGateway:
                     profile = values.get("local_model_profile", "balanced")
                     ctx = int(values.get("local_model_ctx", 16384))
                     gpu_layers = int(values.get("local_model_gpu_layers", -1))
+                    custom_p = values.get("local_model_custom_params")
                     models_dir = values.get("models_directory", "").strip()
 
                     # Auto-unload previous model ONLY when the user actually
@@ -2260,6 +2261,12 @@ class IRISGateway:
                     cfg.inference.local_model_profile = profile
                     cfg.inference.local_model_ctx = ctx
                     cfg.inference.local_model_gpu_layers = gpu_layers
+                    if isinstance(custom_p, dict):
+                        cfg.inference.local_model_custom_params = {
+                            k: v for k, v in custom_p.items()
+                            if k in ("n_ctx", "n_gpu_layers", "cache_type_k", "cache_type_v",
+                                     "n_batch", "flash_attn", "cpu_moe")
+                        }
                     if models_dir:
                         cfg.inference.models_directory = models_dir
                         from .agent.local_model_manager import get_local_model_manager
@@ -9845,8 +9852,21 @@ class IRISGateway:
 
         payload = message.get("payload", message)
         model_path = payload.get("model_path", "")
-        profile = payload.get("profile", "balanced")
-        custom_params = payload.get("custom_params", {})
+        profile = payload.get("profile")
+        custom_params = payload.get("custom_params") or {}
+        # A load that names no profile (the Models surface's Load button) uses
+        # the profile saved in Agent > Local model, not a hard "balanced"
+        # (2026-12-06: the surface always loaded "balanced" whatever the user
+        # chose); "custom" brings its saved values.
+        if not profile:
+            try:
+                _cfg_p = (await asyncio.to_thread(load_config)).inference
+                profile = _cfg_p.local_model_profile or "balanced"
+                if profile == "custom" and not custom_params:
+                    custom_params = dict(_cfg_p.local_model_custom_params or {})
+            except Exception as _p_e:  # noqa: BLE001 - a load never fails on this
+                self._logger.warning(f"[Session: {session_id}] saved profile unreadable, using balanced: {_p_e}")
+                profile = "balanced"
         # docs/specs/vision-single-server (2026-09-18): the standalone vision server
         # is gone — the local model server IS the vision server. Loading a
         # model that has a projector therefore means loading it WITH the

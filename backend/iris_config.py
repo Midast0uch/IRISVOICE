@@ -356,6 +356,9 @@ class InferenceConfig:
     )
     local_model_gpu_layers: int = -1
     local_model_ctx: int = 16384
+    # The "custom" profile's own values (Agent > Local model, 2026-12-06): every
+    # load that names no profile uses the saved profile, and "custom" uses these.
+    local_model_custom_params: Dict[str, Any] = field(default_factory=dict)
     local_model_status: str = "unloaded"  # unloaded | loaded | loading | error
     models_directory: str = ""
     hardware_profile: str = "balanced"
@@ -650,6 +653,8 @@ class InferenceConfig:
             local_model_profile=d.get("local_model_profile", "balanced"),
             local_model_gpu_layers=int(d.get("local_model_gpu_layers", -1)),
             local_model_ctx=int(d.get("local_model_ctx", 16384)),
+            local_model_custom_params=dict(d.get("local_model_custom_params") or {})
+            if isinstance(d.get("local_model_custom_params"), dict) else {},
             local_model_status=d.get("local_model_status", "unloaded"),
             models_directory=d.get("models_directory", ""),
             hardware_profile=d.get("hardware_profile", "balanced"),

@@ -79,11 +79,13 @@ export function LocalModelSection({ glowColor, values, sendMessage, updateField,
   const [busy, setBusy] = useState<'' | 'loading' | 'unloading'>('')
   const [showAll, setShowAll] = useState(false)
   const [custom, setCustomState] = useState<CustomParams>(readCustom)
-  const setCustom = (patch: Partial<CustomParams>) => setCustomState((c) => {
-    const nx = { ...c, ...patch }
+  // Saved with the section (Apply), so the Models surface's Load and a later session use the same values.
+  const setCustom = (patch: Partial<CustomParams>) => {
+    const nx = { ...custom, ...patch }
+    setCustomState(nx)
     try { window.localStorage.setItem(CUSTOM_KEY, JSON.stringify(nx)) } catch { /* private window: not remembered */ }
-    return nx
-  })
+    updateField('local_model', 'local_model_custom_params', toParams(nx))
+  }
 
   const status: string = values?.local_model_status || 'unloaded'
   const profile: string = values?.local_model_profile || 'balanced'

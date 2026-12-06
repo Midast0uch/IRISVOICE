@@ -3896,6 +3896,11 @@ async def api_config_save(body: dict = {}):
             cfg.inference.local_model_profile = profile
             cfg.inference.local_model_ctx = ctx
             cfg.inference.local_model_gpu_layers = gpu
+            if isinstance(values.get("local_model_custom_params"), dict):
+                cfg.inference.local_model_custom_params = {
+                    k: v for k, v in values["local_model_custom_params"].items()
+                    if k in ("n_ctx", "n_gpu_layers", "cache_type_k", "cache_type_v", "n_batch", "flash_attn", "cpu_moe")
+                }
             if md:
                 cfg.inference.models_directory = md
 

@@ -442,7 +442,7 @@ export function ModelsSurface({ glowColor, sendMessage }: { glowColor: string; f
           </>
         )}
         {folderMsg && <span className="text-white/50">{folderMsg}</span>}
-        <span className="basis-full text-white/30 text-[9px]">IRIS finds models in this folder and its sub-folders; downloads from the Hub go here too.</span>
+        <span className="basis-full text-white/30 text-[9px]">IRIS finds models in this folder and its sub-folders; downloads from the Hub go here too. Load uses the profile saved in Agent › Local model.</span>
       </div>
       <ModelBrowserPanel key={scanKey} glowColor={glowColor} fontColor="white" sendMessage={sendMessage} />
 
