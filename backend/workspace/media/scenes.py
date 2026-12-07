@@ -108,8 +108,16 @@ def _lower_html(headline: str, sub: str = "", kicker: str = "", brand: str = BRA
             f"{f'<div class=s>{e(sub)}</div>' if sub else ''}</div></body></html>")
 
 
-async def _render_card(page, html_text: str, seconds: float, out_mp4: str, fps: int, size) -> None:
+async def _fresh(page, html_text: str) -> None:
+    """A NEW document for each render. set_content alone keeps the page's script scope, so
+    the second layer's `const` threw and only the first layer of a batch was placed
+    (measured 2026-12-07, layer test: titles stuck at the top-left)."""
+    await page.goto("about:blank")
     await page.set_content(html_text, wait_until="load")
+
+
+async def _render_card(page, html_text: str, seconds: float, out_mp4: str, fps: int, size) -> None:
+    await _fresh(page, html_text)
     n = int(round(seconds * fps))
     proc = subprocess.Popen(
         [ff.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", str(fps),
@@ -140,7 +148,7 @@ async def render_cards(cards: list, size=(1920, 1080), fps: int = 30, brand: str
             page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
             for c in cards:
                 if c["kind"] == "lower":
-                    await page.set_content(_lower_html(c["headline"], c.get("sub", ""), c.get("kicker", ""), brand))
+                    await _fresh(page, _lower_html(c["headline"], c.get("sub", ""), c.get("kicker", ""), brand))
                     await page.screenshot(path=c["out"], type="png", omit_background=True)
                     continue
                 secs = max(1.5, min(float(c.get("seconds", 4.0)), CARD_MAX_S))
@@ -186,7 +194,7 @@ async def _shot(page, **kw) -> bytes:
 
 
 async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: int, size, transparent: bool) -> None:
-    await page.set_content(html_text, wait_until="load")
+    await _fresh(page, html_text)
     try:
         await page.evaluate("() => document.fonts && document.fonts.ready")
     except Exception:  # noqa: BLE001 - fonts are a nicety
@@ -329,7 +337,7 @@ async def render_stills(items: list, size=(1920, 1080)) -> None:
         try:
             page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
             for it in items:
-                await page.set_content(it["html"], wait_until="load")
+                await _fresh(page, it["html"])
                 await page.evaluate("() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = 2000 } }")
                 await page.screenshot(path=it["out"], type="png", omit_background=True)
         finally:

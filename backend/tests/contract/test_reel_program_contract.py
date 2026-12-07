@@ -21,6 +21,8 @@ LGPL_FILTERS = {
     "fade", "xfade", "concat", "colorchannelmixer", "setsar", "settb", "color", "adelay", "atrim",
     "asetpts", "volume", "amix", "apad", "sidechaincompress", "afade", "loudnorm", "aresample",
     "aformat", "asplit", "anull",
+    # REQ-24 / D28 (2026-12-07): shot effects and picture layers
+    "rgbashift", "blend",
 }
 
 
@@ -30,7 +32,7 @@ def _full_program():
                 {"clip": "a.mp4", "in": 0, "out": 5, "motion": {"from": {"zoom": 1}, "to": {"zoom": 1.3, "x": .6}},
                  "color": {"brightness": .02, "contrast": 1.1, "saturation": 1.1, "gamma": 1, "temperature": 6000,
                            "grade": g, "vignette": .4, "grain": 6, "blur": .5, "sharpen": .6},
-                 "caption": "cap.png", "vo": "vo.wav"}
+                 "caption": "cap.png", "vo": "vo.wav", "effects": list(reel.EFFECTS)}
                 for g in reel.GRADES if g != "none"] + [
                 {"clip": "b.mov", "in": 0, "out": 3, "alpha": True, "speed": 1.5, "reverse": True,
                  "transition": {"kind": "smoothleft", "dur": .5}},
@@ -40,7 +42,10 @@ def _full_program():
                          {"clip": "logo.png", "still": True, "at": 2, "in": 0, "out": 2}],
             "audio": [{"src": "s.wav", "at": 2, "in": 0, "out": 1, "gain_db": -3, "fade_in": .1, "fade_out": .2}],
             "subtitles": [{"png": "sub.png", "t0": 1, "t1": 3}],
-            "music": {"src": "m.wav", "gain_db": -18, "duck": True}, "mix": {"loudness": -14}}
+            "music": {"src": "m.wav", "gain_db": -18, "duck": True, "in": 11.0}, "mix": {"loudness": -14},
+            "beats": [11.2, 11.7, 12.2, 12.6, 13.1, 13.6, 14.0, 14.5],
+            "layers_rendered": [{"clip": f"l{m}.mov", "at": 1, "length": 2, "blend": m, "glitch": True, "chroma": True}
+                                for m in ("normal", "screen", "add", "multiply", "overlay", "lighten", "darken")]}
 
 
 def _filters_used(args):
@@ -102,3 +107,30 @@ def test_timeline_length_is_shots_minus_overlaps():
 def test_a_bad_program_is_refused_at_its_path(bad, path):
     errs = reel.validate(dict({"reel": 1}, **bad), check_files=False)
     assert any(e.startswith(path) for e in errs), errs
+
+
+def test_layers_in_one_page_each_get_placed():
+    """Layer test (2026-12-07): set_content kept the page's script scope, so the SECOND layer
+    of a batch threw ("Identifier 'L' has already been declared") and sat at the top-left."""
+    import asyncio
+
+    from backend.workspace.media import chromium, layers as lay
+    from backend.workspace.media.scenes import _fresh
+
+    async def run():
+        from playwright.async_api import async_playwright
+
+        async with async_playwright() as pw:
+            br = await pw.chromium.launch(headless=True, **chromium.launch_kwargs(pw))
+            pg = await br.new_page(viewport={"width": 1920, "height": 1080})
+            boxes = []
+            for x in (.25, .75):
+                await _fresh(pg, lay.layer_html({"type": "text", "text": "T", "x": x, "y": .5, "w": .2, "h": .1},
+                                                3.0, 1920, 1080, "#8fb2ff"))
+                await pg.evaluate("(t) => window.render(t)", 1.5)
+                boxes.append(await pg.evaluate("() => document.getElementById('L').getBoundingClientRect().x"))
+            await br.close()
+            return boxes
+
+    first, second = asyncio.run(run())
+    assert first > 100 and second > first + 600, (first, second)

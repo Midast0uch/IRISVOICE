@@ -507,6 +507,21 @@ def video_beats(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
 
 # ── the video plate (its edit program) ─────────────────────────────────────
 
+def _caption_layer(prog: Dict[str, Any], cap: Dict[str, Any], shot_id: str) -> Dict[str, Any]:
+    style = cap.get("style") or "lower"
+    pos = cap.get("position") or ("center" if style in ("headline", "kinetic") else "bottom-left")
+    xy = {"center": (.5, .5), "bottom-left": (.3, .82), "bottom": (.5, .84), "left": (.3, .5),
+          "top": (.5, .16), "top-left": (.3, .16)}.get(pos, (.3, .82))
+    big = style in ("headline", "kinetic")
+    return {"id": _next_id(prog, "l"), "type": "text", "on": shot_id, "x": xy[0], "y": xy[1],
+            "w": .8 if big else .52, "h": .3 if big else .16, "text": cap.get("headline", ""),
+            "sub": cap.get("sub", ""), "kicker": cap.get("kicker", ""),
+            "style": {"size": 96 if big else 46, "align": "center" if big else "left",
+                      **({} if big else {"bg": "rgba(6,8,18,.82)", "radius": 16, "pad": 22})},
+            "enter": {"anim": cap.get("animation") or ("rise" if big else "slide-right"), "dur": .5},
+            "exit": {"anim": "fade", "dur": .35}, "effects": {"shadow": .6}, "from_caption": True}
+
+
 def _new_program(size: List[int], fps: int) -> Dict[str, Any]:
     return {"reel": 1, "fps": fps, "size": size, "items": [], "overlays": [], "audio": [],
             "subtitles": [], "transition": {"kind": "fade", "dur": 0.5}, "music": None,
@@ -524,9 +539,50 @@ def _load(ctx: bt.BoardToolContext, oid: str):
         assert prog.get("reel") == 1
     except Exception as exc:  # noqa: BLE001
         raise BoardError(f"obj:{oid} is a video file, not an edit program") from exc
-    for k in ("overlays", "audio", "subtitles"):
+    for k in ("overlays", "audio", "subtitles", "layers"):
         prog.setdefault(k, [])
+    # every shot and layer has an id (shot:s3, layer:l2) - one edit changes one element (REQ-24 AC3)
+    for it in prog["items"]:
+        if not it.get("id"):
+            it["id"] = _next_id(prog, "s")
+    for ly in prog["layers"]:
+        if not ly.get("id"):
+            ly["id"] = _next_id(prog, "l")
     return obj, prog
+
+
+def _next_id(prog: Dict[str, Any], kind: str) -> str:
+    n = int(prog.get("next_id", 1) or 1)
+    prog["next_id"] = n + 1
+    return f"{kind}{n}"
+
+
+LAYER_KEYS = ("type", "at", "on", "length", "x", "y", "w", "h", "keys", "enter", "exit", "effects", "blend",
+              "opacity", "text", "sub", "kicker", "style", "src", "fit", "radius", "shape", "fill", "stroke",
+              "stroke_w", "html")
+LAYERS_MAX = 120
+
+
+def _layer_from(params: Dict[str, Any], prog: Dict[str, Any], ctx) -> Dict[str, Any]:
+    from backend.workspace.media import layers as lay
+
+    ly = {k: params[k] for k in LAYER_KEYS if k in params and params[k] is not None}
+    ly.setdefault("type", "text")
+    if ly.get("on", "").startswith("shot:") if isinstance(ly.get("on"), str) else False:
+        ly["on"] = ly["on"][5:]
+    if ly["type"] == "image":
+        src = _media_path(ctx, str(ly.get("src") or ""))
+        head = src.read_bytes()[:16]
+        if not (head.startswith((b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"<svg", b"<?xml"))
+                or (head.startswith(b"RIFF") and head[8:12] == b"WEBP")):
+            raise BoardError("an image layer needs a picture (PNG, JPG, GIF, WebP, SVG); a video goes in "
+                             "as op=overlay_add (picture in picture) or a shot")
+    errs = lay.validate_layer(ly, "layer")
+    if errs:
+        raise BoardError("; ".join(errs))
+    if not ly.get("on") and ly.get("at") is None:
+        raise BoardError("a layer needs at (seconds on the video) or on (a shot id, e.g. s3)")
+    return ly
 
 
 def _media_len(ctx, ref: str) -> float:
@@ -550,7 +606,7 @@ def _summary(ctx: bt.BoardToolContext, prog: Dict[str, Any]) -> Dict[str, Any]:
     starts = reel.timeline(prog) if prog["items"] else []
     for i, it in enumerate(prog["items"]):
         L = reel._len(it)
-        row = {"index": i, "at": round(starts[i], 2), "seconds": round(L, 2), "clip": it["clip"][:18] + "…"}
+        row = {"index": i, "id": it.get("id"), "at": round(starts[i], 2), "seconds": round(L, 2), "clip": it["clip"]}
         for k in ("motion", "color", "transition", "speed", "still"):
             if it.get(k):
                 row[k] = it[k] if k != "color" else ",".join(f"{a}={b}" for a, b in it[k].items())
@@ -573,6 +629,9 @@ def _summary(ctx: bt.BoardToolContext, prog: Dict[str, Any]) -> Dict[str, Any]:
                          "box": [o.get("x", 0), o.get("y", 0), o.get("w", 1), o.get("h", 1)]} for j, o in enumerate(prog["overlays"])],
            "audio": [{"index": j, "at": a.get("at")} for j, a in enumerate(prog["audio"])],
            "subtitles": len(prog["subtitles"]), "transition": prog.get("transition"),
+           "layers": [{"id": l.get("id"), "type": l.get("type"), **({"on": l["on"]} if l.get("on") else {"at": l.get("at")}),
+                       **({"text": str(l.get("text"))[:40]} if l.get("text") else {}), "blend": l.get("blend") or "normal"}
+                      for l in prog.get("layers") or []],
            "music": bool(prog.get("music"))}
     if total > 90:
         warnings.append(f"the video runs {total:.0f} s: a promo usually runs 30-60 s (the music never sets "
@@ -674,7 +733,12 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             if not still and not 0 <= it["in"] < it["out"] <= length + 0.05:
                 return _err(f"in/out must be inside the clip (0..{length:.2f} s)")
             pos = int(params["index"]) if params.get("index") is not None else len(items)
+            it["id"] = _next_id(prog, "s")
+            cap = it.pop("caption", None)
             items.insert(max(0, min(pos, len(items))), it)
+            if cap:
+                # the caption is its OWN text layer on this shot - movable, restylable, never baked in
+                prog["layers"].append(_caption_layer(prog, cap, it["id"]))
         elif op == "update":
             it = items[idx(items)]
             _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
@@ -690,6 +754,27 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         elif op == "move":
             it = items.pop(idx(items))
             items.insert(max(0, min(int(params.get("to", 0)), len(items))), it)
+        elif op == "layer_add":
+            if len(prog["layers"]) >= LAYERS_MAX:
+                return _err(f"at most {LAYERS_MAX} layers")
+            ly = _layer_from(params, prog, ctx)
+            ly["id"] = _next_id(prog, "l")
+            prog["layers"].append(ly)
+        elif op in ("layer_update", "layer_remove", "layer_move"):
+            lid = str(params.get("layer") or params.get("id") or "").removeprefix("layer:")
+            k = next((n for n, l in enumerate(prog["layers"]) if l.get("id") == lid), None)
+            if k is None:
+                return _err(f"no layer {lid!r}; layers: {[l.get('id') for l in prog['layers']]}")
+            if op == "layer_remove":
+                prog["layers"].pop(k)
+            elif op == "layer_move":          # z-order: 0 = bottom, last = top
+                ly = prog["layers"].pop(k)
+                prog["layers"].insert(max(0, min(int(params.get("to", len(prog["layers"]))), len(prog["layers"]))), ly)
+            else:
+                merged = {**prog["layers"][k], **{kk: params[kk] for kk in LAYER_KEYS if kk in params}}
+                ly = _layer_from(merged, prog, ctx)
+                ly["id"] = lid
+                prog["layers"][k] = ly
         elif op == "overlay_add":
             if len(prog["overlays"]) >= OVERLAYS_MAX:
                 return _err(f"at most {OVERLAYS_MAX} overlays")
@@ -774,7 +859,8 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     # the edit was assembled): items / overlays / sounds / subtitles lists. All apply, then
     # one version is saved; the first bad element refuses the whole batch (nothing saved).
     batch = [(k, o) for k, o in (("items", "add"), ("overlays", "overlay_add"), ("sounds", "audio_add"),
-                                  ("subtitles", "subtitle_add")) if isinstance(params.get(k), list)]
+                                  ("subtitles", "subtitle_add"), ("layers", "layer_add"))
+             if isinstance(params.get(k), list)]
     if batch:
         n = 0
         for key, default_op in batch:
@@ -794,7 +880,9 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         if e:
             return e
     from backend.workspace.media import reel
-    bad = reel.validate(_resolved(ctx, prog, render=False), check_files=False)
+    # an empty program is fine while it is being built (music and look first): export needs shots
+    bad = [e for e in reel.validate(_resolved(ctx, prog, render=False), check_files=False)
+           if not e.startswith("items: at least one")]
     if bad and op not in ("remove", "overlay_remove", "audio_remove", "subtitle_remove"):
         return _err("this edit would break the program: " + "; ".join(bad))
     res = svc.upsert(ctx.project_id, object_id=oid, kind="video", title=obj["title"],
@@ -854,6 +942,41 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
     run["subtitles"] = subs
     if run.get("music"):
         run["music"] = dict(run["music"], src=path(run["music"]["src"]))
+    # picture layers (REQ-24): each renders as its own transparent clip at its own time
+    run["layers_rendered"] = []
+    if run.get("layers") and run["items"]:
+        from backend.workspace.media import layers as lay
+
+        starts = reel.timeline(run)
+        span = {it.get("id"): (starts[i], reel._len(it)) for i, it in enumerate(run["items"])}
+        total = reel.total_length(run)
+        W, H = (int(v) for v in run.get("size") or [1920, 1080])
+        for ly in run.pop("layers"):
+            if ly.get("on"):
+                if ly["on"] not in span:
+                    continue                          # its shot was removed: the layer goes with it
+                at, ln = span[ly["on"]]
+                at += float(ly.get("at_offset", 0) or 0)
+                ln = float(ly.get("length") or ln)
+            else:
+                at, ln = float(ly.get("at", 0)), float(ly.get("length") or 3.0)
+            ln = max(0.2, min(ln, total - at))
+            if ln <= 0.2 or at >= total:
+                continue
+            if ly.get("from_caption") and look.get("caption_anim"):
+                ly = dict(ly, enter={"anim": look["caption_anim"], "dur": .5})
+            if not render:
+                continue
+            if ly.get("type") == "image":
+                ly = dict(ly, src=str(_media_path(ctx, str(ly["src"]))))
+            clip = tmp / f"layer_{ly.get('id', len(graphics))}.mov"
+            graphics.append({"html": lay.layer_html(ly, ln, W, H, brand), "seconds": ln, "out": str(clip)})
+            fx = ly.get("effects") or {}
+            run["layers_rendered"].append({"clip": str(clip), "at": at, "length": ln,
+                                           "blend": ly.get("blend") or "normal",
+                                           "glitch": bool(fx.get("glitch")), "chroma": bool(fx.get("chroma"))})
+    else:
+        run.pop("layers", None)
     if render and look.get("cut_sound") and len(run["items"]) > 1:
         # sound design on the cuts: one effect, placed at every transition
         snd = tmp / f"cut_{look['cut_sound']}.wav"

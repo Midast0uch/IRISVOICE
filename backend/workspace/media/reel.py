@@ -471,6 +471,33 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
         fl.append(f"[{cur}][ov{j}]overlay=x='{x}':y='{y}':eval=frame:eof_action=pass:"
                   f"enable='between(t,{at:.3f},{at + L:.3f})',format=yuv420p[o{j}]")
         cur = f"o{j}"
+    # picture layers (REQ-24): each a full-frame transparent clip rendered on its own (layers.py),
+    # laid over the footage at its time - normal, or a real blend mode against a neutral canvas
+    for k, ly in enumerate(program.get("layers_rendered") or []):
+        at, L = float(ly["at"]), float(ly["length"])
+        li = add_input("-i", str(ly["clip"]))
+        ch = ["format=rgba", f"fps={fps}", f"scale={W}:{H}", f"trim=duration={L:.3f}", "setpts=PTS-STARTPTS"]
+        if ly.get("glitch"):
+            ch.append("rgbashift=rh=12:gv=3:bh=-12:enable='lt(mod(t,0.9),0.07)'")
+        if ly.get("chroma"):
+            ch.append("rgbashift=rh=3:bh=-3")
+        mode = ly.get("blend") or "normal"
+        if mode == "normal":
+            ch.append(f"setpts=PTS+{at:.3f}/TB")
+            fl.append(f"[{li}:v]" + ",".join(ch) + f"[ly{k}]")
+            fl.append(f"[{cur}][ly{k}]overlay=0:0:eof_action=pass:enable='between(t,{at:.3f},{at + L:.3f})',"
+                      f"format=yuv420p[lo{k}]")
+        else:
+            neutral = {"add": "black", "screen": "black", "lighten": "black", "multiply": "white",
+                       "darken": "white", "overlay": "0x808080"}[mode]
+            fmode = {"add": "addition"}.get(mode, mode)
+            ch.append(f"setpts=PTS+{at:.3f}/TB")
+            fl.append(f"[{li}:v]" + ",".join(ch) + f"[ly{k}]")
+            fl.append(f"color=c={neutral}:s={W}x{H}:r={fps}:d={total:.3f},format=rgba[cv{k}]")
+            fl.append(f"[cv{k}][ly{k}]overlay=0:0:eof_action=pass,format=gbrp[lc{k}]")
+            fl.append(f"[{cur}]format=gbrp[lb{k}]")
+            fl.append(f"[lb{k}][lc{k}]blend=all_mode={fmode}:shortest=0,format=yuv420p,settb=1/{fps}[lo{k}]")
+        cur = f"lo{k}"
     for j, s in enumerate(program.get("subtitles") or []):
         t0, t1 = float(s["t0"]), float(s["t1"])
         si = add_input("-loop", "1", "-framerate", str(fps), "-t", f"{t1:.3f}", "-i", str(s["png"]))

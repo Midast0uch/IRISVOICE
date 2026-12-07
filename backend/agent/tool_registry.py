@@ -673,7 +673,9 @@ def _board_tool_specs() -> List[ToolSpec]:
             "thread (thread:..), xur (obj:..), narrate (text), keel (true/false), pace (camera speed: 0.03 "
             "slow cinematic .. 0.16 normal .. 0.4 snappy), pointer (obj:.. or [x,y] 0..1: a demo cursor "
             "glides there), click, hidePointer, clear, wait. start = the first framing (a move or "
-            "{do,arg}), chrome=false hides the header. Give camera moves about 1.5-3 s each."),
+            "{do,arg}), chrome=false hides the header. Give camera moves about 1.5-3 s each. The film shows what is "
+            "ON the board: an empty region films as empty field (board_read empty_regions) - put the plates you "
+            "want to show there first (board_add), or record yourself building them (board_record)."),
             parameters={"seconds": {"type": "number", "description": "Clip length, 1-60"},
                         "moves": {"type": "array", "items": {"type": "object", "properties": {
                                       "at": {"type": "number", "description": "Seconds into the clip"},
@@ -785,7 +787,15 @@ def _board_tool_specs() -> List[ToolSpec]:
             "transition (the default for all cuts), settings (size, fps, lufs, fade {in,out}, background, look: tech / "
             "energetic / cinematic / clean = grade + effects + caption motion + transitions + cut sounds for the "
             "whole video; a shot's own settings win). Captions animate (caption.animation: rise, fade, scale, slide, "
-            "blur; caption.style kinetic or typewriter for word motion). MANY "
+            "blur; caption.style kinetic or typewriter for word motion) - a caption is its own text LAYER. LAYERS: every "
+            "picture element is its own layer above the shots, with its own time and look: layer_add {type: text | "
+            "image | shape | html, on: a shot id (follows that shot) or at + length (seconds), x, y (centre 0..1), "
+            "w, h, keys {x|y|scale|rotation|opacity: [[t, v, ease]]}, enter/exit {anim: fade, rise, drop, "
+            "slide-left, slide-right, scale, blur, pop, wipe; dur}, effects {blur, shadow, glow, brightness, "
+            "contrast, saturate, hue, glitch, chroma}, blend: normal | screen | add | multiply | overlay | lighten | "
+            "darken; text: text, sub, kicker, style {size, weight, color, align, font, bg, radius, pad}; image: src "
+            "(media:), fit; shape: shape rect | circle | line | arrow | underline, fill, stroke, stroke_w; html: an "
+            "HTML fragment}, layer_update (layer: l3 + fields), layer_remove, layer_move (to = z-order). MANY "
             "edits in ONE call: items=[{clip, seconds, caption, motion, transition, ...}] (adds shots in order), "
             "overlays=[...], sounds=[{src, at, ...}], subtitles=[{text, t0, t1}]. Returns the program with "
             "total_seconds, warnings and problems to fix."),
@@ -832,7 +842,21 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "items": {"type": "array", "items": {"type": "object"}, "description": "Many shots in one call, each like op=add", **o},
                         "overlays": {"type": "array", "items": {"type": "object"}, "description": "Many overlays in one call", **o},
                         "sounds": {"type": "array", "items": {"type": "object"}, "description": "Many audio clips in one call", **o},
-                        "subtitles": {"type": "array", "items": {"type": "object"}, "description": "Many subtitles in one call", **o}},
+                        "subtitles": {"type": "array", "items": {"type": "object"}, "description": "Many subtitles in one call", **o},
+                        "layers": {"type": "array", "items": {"type": "object"}, "description": "Many layers in one call, each like op=layer_add", **o},
+                        "layer": {"type": "string", "description": "layer_update/remove/move: the layer id (l3)", **o},
+                        "type": {"type": "string", "description": "layer_add: text, image, shape or html", **o},
+                        "on": {"type": "string", "description": "layer_add: the shot id it rides on (s2)", **o},
+                        "length": {"type": "number", "description": "layer_add: seconds", **o},
+                        "enter": {"type": "object", "description": "layer: {anim, dur}", **o},
+                        "exit": {"type": "object", "description": "layer: {anim, dur}", **o},
+                        "blend": {"type": "string", "description": "layer: blend mode", **o},
+                        "style": {"type": "object", "description": "text layer style", **o},
+                        "shape": {"type": "string", "description": "shape layer: rect, circle, line, arrow, underline", **o},
+                        "src": {"type": "string", "description": "image layer: media:", **o},
+                        "html": {"type": "string", "description": "html layer fragment", **o},
+                        "sub": {"type": "string", "description": "text layer second line", **o},
+                        "kicker": {"type": "string", "description": "text layer small label", **o}},
             required=["op"], **ro),
         ToolSpec(name="video_export", description=(
             "Render a video plate's program to an MP4 (H.264 + AAC) in the user's Videos/IRIS folder and put it "
