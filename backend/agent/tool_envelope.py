@@ -79,13 +79,13 @@ _ACTION_TOOLS = frozenset({
     "board_add", "board_update", "board_remove", "board_layout", "board_task", "board_reply",
     "board_comment", "board_snapshot", "board_film", "board_record", "video_graphic", "video_text", "video_card",
     "video_voice", "video_music", "video_sound", "video_import", "video_edit", "video_export",
-    "image_edit", "image_export", "page_edit",
+    "image_edit", "image_export", "page_edit", "board_verdict",
 })
 _READ_TOOLS = frozenset({
     "read_file", "get_document", "read_document", "get_rendered_document",
     # the board and media READS (see _ACTION_TOOLS): the reference resolved
     "board_read", "board_find", "board_open", "board_comments", "board_view", "video_inspect",
-    "video_beats", "page_check",
+    "video_beats", "page_check", "craft_guide",
 })
 
 _STOPWORDS = frozenset(

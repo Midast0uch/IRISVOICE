@@ -107,7 +107,7 @@ NODE_BOARD_TOOLS = (
     "board_view", "board_film", "board_record",
     "video_graphic", "video_text", "video_card", "video_voice", "video_music", "video_sound",
     "video_import", "video_beats", "video_edit", "video_export", "video_inspect",
-    "image_edit", "image_export", "page_edit", "page_check",
+    "image_edit", "image_export", "page_edit", "page_check", "craft_guide", "board_verdict",
 )
 # What counts as a step making progress (the sub-loop continuation, der/physics.py
 # _split_step): calls that leave something behind - files, board changes, media. Not
@@ -123,7 +123,7 @@ _BOARD_PREFIXES = (
     "board", "whiteboard", "plate", "video", "promo", "film", "footage", "clip", "storyboard",
     "music", "soundtrack", "audio", "voiceover", "voice-over", "narrat", "trailer", "montage",
     "animat", "scene", "keyframe", "subtitle", "caption", "b-roll", "reel", "teaser", "motion",
-    "poster", "banner", "thumbnail", "flyer", "mockup", "landing",
+    "poster", "banner", "thumbnail", "flyer", "mockup", "landing", "craft", "verdict",
 )
 
 
@@ -142,6 +142,9 @@ def board_relevant(goal: str) -> bool:
 # tool, so the code never learned tools.video_beats existed - it wrote its own beat
 # tracker, needed librosa, hit the 512 MB worker cap and spent ~5 min of the turn.
 _BOARD_NEED = (
+    # the craft notebook first: style and quality words open it (D29)
+    (("style", "look", "lens", "promo", "vlog", "podcast", "cinematic", "trailer", "apple", "google",
+      "creative", "professional", "polish", "aesthetic", "brand", "music-video", "gaming"), ("craft_guide",)),
     (("beat", "bpm", "tempo", "rhythm", "music", "track", "song", "soundtrack"), ("video_import", "video_beats")),
     (("film", "footage", "capture", "b-roll", "clip", "shot"), ("board_film",)),
     (("record", "yourself", "working", "build", "demo", "live"), ("board_record",)),

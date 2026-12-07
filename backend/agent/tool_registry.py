@@ -315,6 +315,8 @@ ORACLE_HINTS: Dict[str, str] = {
     "image_edit": "Create or edit a layered design on the board: posters, banners, thumbnails, graphics",
     "image_export": "Render a design plate to a PNG, JPG or WebP picture and check it",
     "page_edit": "Change a web page plate by CSS selector: text, styles, attributes, insert or remove parts",
+    "craft_guide": "Read the craft notebook for a medium: what makes it work, styles (lenses) and how to judge it",
+    "board_verdict": "Record the user's verdict (good, mixed, bad) on an output they judged",
     "page_check": "See a web page plate at phone, tablet and desktop sizes; find errors and accessibility issues",
     "video_beats": "Find a music track's tempo, beats, bars and drops to cut a video on the music",
     "video_voice": "Make a voice-over line in IRIS's voice for a video",
@@ -662,6 +664,24 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "snapshot_id": {"type": "string", "description": "restore: the snapshot id", **o}},
             required=["action"], **ro),
         # ── media on the board (video_tools.py): small steps the agent combines ──
+        ToolSpec(name="craft_guide", description=(
+            "The craft notebook for a medium - video, audio, image, page, board: its grammar (what makes it "
+            "work), its levers (which tools create which effect), named lenses (styles like product-minimal, "
+            "launch-friendly, vlog, podcast, music-video, gaming-hype, cinematic-trailer, social-short ...: what "
+            "each feels like and which levers make that feeling) and a critique to judge the result. Lenses are "
+            "SEEDS: blend them, invert them, or invent your own when the work asks. Read it before you make "
+            "anything with a style; give lens=<name> for one lens in full."),
+            parameters={"medium": {"type": "string", "description": "video, audio, image, page or board"},
+                        "lens": {"type": "string", "description": "One lens in full (from the medium's list)", **o}},
+            required=["medium"], parallel_safe=True, **ro),
+        ToolSpec(name="board_verdict", description=(
+            "Record the USER's verdict on an output they judged - good, mixed or bad, with their note. Only "
+            "from the user's own words, never your own opinion: it is the evidence that lets a good result be "
+            "reused and iterated on."),
+            parameters={"object_id": {"type": "string", "description": "The plate the user judged (an export)"},
+                        "verdict": {"type": "string", "enum": ["good", "mixed", "bad"], "description": "The user's verdict"},
+                        "note": {"type": "string", "description": "What the user said", **o}},
+            required=["object_id", "verdict"], **ro),
         ToolSpec(name="board_view", description=(
             "Take a PNG picture of the real board as the user sees it, after optional stage moves "
             "[{do, arg}]: fit, region (build/make/media/run), frame ([obj:..]), reveal (obj:..), zoom "

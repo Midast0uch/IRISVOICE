@@ -556,6 +556,25 @@ class BoardService:
             obj["view_state"] = dict(view_state)
             return self._commit(project_id, st, None)
 
+    VERDICTS = frozenset({"good", "mixed", "bad"})
+
+    def set_verdict(self, project_id: str, object_id: str, verdict: str, note: str = "",
+                    by: str = "user") -> Dict[str, Any]:
+        """The user's verdict on an output (D29 lineage): outside evidence for node chains.
+        Not a version and not in the undo history - like view_state."""
+        if verdict not in self.VERDICTS:
+            raise BoardError(f"verdict is one of {sorted(self.VERDICTS)}")
+        st = self._state(project_id)
+        with st.lock:
+            self._writable(st)
+            obj = self._obj(st, object_id)
+            obj["verdict"] = {"verdict": verdict, "note": (note or "")[:500], "by": by, "at": _now()}
+            rev = self._commit(project_id, st, None)
+            snap = copy.deepcopy(obj)
+        self._emit("board:object_upserted", {"project_id": project_id, "object": snap,
+                                             "version": snap["head_version"], "rev": rev})
+        return snap["verdict"]
+
     def link(self, project_id: str, from_id: str, to_id: str, kind: str = "user", *,
              by: str = "user", group: Optional[str] = None, remove: bool = False) -> Dict[str, Any]:
         if kind not in LINK_KINDS:

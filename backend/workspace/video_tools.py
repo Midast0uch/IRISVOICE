@@ -990,6 +990,16 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
 
 # ── export and check ───────────────────────────────────────────────────────
 
+def _lineage(ctx, oid: str, obj: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str, Any]:
+    """Where an output came from (D29): the turn, the program version, the lenses read and
+    the look - what node chains (Stage C) extract from, and what "make another like this"
+    forks."""
+    from backend.workspace import craft
+
+    return {"turn_id": ctx.turn_id, "session_id": ctx.session_id, "program": f"{bt._addr(oid)}@v{obj['head_version']}",
+            "lenses": craft.lenses_used(ctx.turn_id), "look": prog.get("look")}
+
+
 def _export_dir() -> Path:
     d = Path(os.environ.get("IRIS_EXPORT_DIR") or (Path.home() / "Videos" / "IRIS"))
     d.mkdir(parents=True, exist_ok=True)
@@ -1059,7 +1069,8 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     res = svc.upsert(ctx.project_id, object_id=exp_id, kind="video",
                      title=f"{obj['title']} ({'export' if preset == 'final' else 'draft'})",
                      blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"],
-                                                           "duration": check["duration"]},
+                                                           "duration": check["duration"],
+                                                           "lineage": _lineage(ctx, oid, obj, prog)},
                      by="agent", source={"turn_id": ctx.turn_id},
                      layout=None if lay else placement.place_new(svc.read(ctx.project_id)["objects"], "video"),
                      group=ctx.turn_id)

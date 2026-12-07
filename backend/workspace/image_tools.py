@@ -197,7 +197,8 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     exp_id = f"{oid}-render"
     lay = next((o["layout"] for o in svc.read(ctx.project_id)["objects"] if o["id"] == exp_id), None)
     res = svc.upsert(ctx.project_id, object_id=exp_id, kind="image", title=f"{obj['title']} (render)",
-                     blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"]},
+                     blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"],
+                                                           "lineage": vt._lineage(ctx, oid, obj, prog)},
                      by="agent", source={"turn_id": ctx.turn_id}, group=ctx.turn_id,
                      layout=None if lay else placement.place_new(svc.read(ctx.project_id)["objects"], "image"))
     svc.link(ctx.project_id, oid, exp_id, "produced", by="agent", group=ctx.turn_id)

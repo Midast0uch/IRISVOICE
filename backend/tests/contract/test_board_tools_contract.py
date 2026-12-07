@@ -357,3 +357,35 @@ def test_a_page_plate_is_edited_by_its_dom_and_checked_at_three_sizes(svc):
     assert chk["ok"] and [v["size"] for v in chk["views"]] == ["phone", "desktop"]
     assert any("wider than the screen" in p for p in chk["problems"])
     assert any("image without alt" in i for i in chk["accessibility"])
+
+
+def test_every_craft_notebook_has_grammar_levers_lenses_critique_and_stays_small():
+    """D29: the craft notebooks are seeds the agent reads on demand - each medium has all
+    four parts, every lens says what it feels like, which levers make it and where it can
+    branch, and one call stays under the bound (anti-bloat)."""
+    import json as _j
+
+    from backend.workspace import craft
+
+    assert {"video", "audio", "image", "page", "board"} <= set(craft.media())
+    for m in craft.media():
+        g = craft.guide(m)
+        assert g["ok"] and g["grammar"] and g["levers"] and g["critique"] and g["lenses"], m
+        assert "seeds" in g["seeds"].lower() or "starting point" in g["seeds"].lower(), m
+        assert len(_j.dumps(g)) <= craft.OUT_MAX + 1500, m
+        for name in g["lenses"]:
+            body = craft.guide(m, name, turn_id="t-craft")["text"]
+            assert "Feels like" in body and "Levers" in body and "Branch off" in body, (m, name)
+    assert "video/product-minimal" in craft.lenses_used("t-craft")
+
+
+def test_a_user_verdict_is_kept_on_the_plate_without_a_version(svc):
+    """D29 lineage: the user's verdict is outside evidence for reuse; it never adds a version."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    a = bt.run("board_add", {"kind": "note", "title": "Cut", "body": "x"}, ctx)["address"]
+    v = bt.run("board_verdict", {"object_id": a, "verdict": "good", "note": "best so far"}, ctx)
+    assert v["ok"] and v["verdict"] == "good" and v["by"] == "user"
+    assert bt.run("board_verdict", {"object_id": a, "verdict": "amazing"}, ctx)["ok"] is False
+    o = svc.read("shop")["objects"][0]
+    assert o["verdict"]["verdict"] == "good" and o["head_version"] == 1
+    assert bt.run("board_read", {}, ctx)["regions"]["region:build"][0]["verdict"] == "good"

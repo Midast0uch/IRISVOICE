@@ -123,6 +123,19 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   the depth of a professional tool, and every visual element is its own addressable layer with
   its own time, transform, effects and blend - never baked into another element. Each plate type
   gets a completion gate like the promo gate (D26): one prompt, IRIS alone, A/B against a hint.
+- **D29 (owner, 2026-12-07) Craft lenses that spark the agent, and lineage for reuse.** "These have
+  to empower the agent's creativity for each medium ... I don't want a deterministic instructional
+  manual but playbooks for plates and the workboard ... so a lightbulb goes off for the agent."
+  Each medium has a craft notebook (lib/workspace/craft/<medium>.md, editable by the owner):
+  grammar, levers (which tools make which effect), named lenses (styles: how they feel, which
+  levers make the feeling, where they branch - seeds to blend, invert or leave) and a critique.
+  The agent reads them on demand (craft_guide, bounded). Seeds are written once, general, not
+  tuned by runs. References: the agent may study a video in the browser without saving it, and
+  may download YouTube files for study without asking. Every export carries LINEAGE (turn,
+  program version, lenses read, look) and the user's VERDICT (board_verdict, outside evidence,
+  never a version) - the substrate node chains (wormhole-aperture Stage C) will extract from;
+  full chain extraction stays in that spec's order. Next: a critic per medium (video_review),
+  media_reference style profiles, the audio plate effect chain, CAD and the 3D engine.
 - **D21 Dependency list approved (owner, 2026-12-07; C7).** `@xyflow/react`, `manifold3d`,
   `cadquery-ocp`, an LGPL FFmpeg build. Each is installed only after its license is verified and its
   installed size measured; an item that fails is removed and reported. Nothing else without a new

@@ -109,6 +109,8 @@ def _plate(o: Dict[str, Any], head: Optional[Dict[str, Any]], *, excerpt: bool =
         entry["state"] = state
     if o.get("links"):
         entry["links"] = [f"{l['kind']}->{_addr(l['to'])}" for l in o["links"]]
+    if o.get("verdict"):
+        entry["verdict"] = o["verdict"].get("verdict")
     entry["box"] = [round(lay.get("x", 0)), round(lay.get("y", 0)), round(lay.get("w", 0)), round(lay.get("h", 0))]
     if excerpt:
         ex = _excerpt(head)
@@ -513,7 +515,29 @@ def board_snapshot(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, A
     return _err("action is save, restore, undo, redo or list")
 
 
+# ── craft and verdicts (D29) ─────────────────────────────────────────────
+
+def craft_guide(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """The craft notebook for a medium: grammar, levers, lenses (seeds), critique."""
+    from backend.workspace import craft
+
+    return craft.guide(str(params.get("medium") or ""), params.get("lens"), ctx.turn_id)
+
+
+def board_verdict(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """Record the USER's verdict on an output the user judged (their words, not yours)."""
+    svc = get_board_service()
+    try:
+        v = svc.set_verdict(ctx.project_id, _oid(params.get("object_id"), ctx), str(params.get("verdict") or ""),
+                            str(params.get("note") or ""), by="user")
+    except BoardError as exc:
+        return _err(str(exc))
+    return {"ok": True, **v}
+
+
 HANDLERS: Dict[str, Callable[[Dict[str, Any], BoardToolContext], Dict[str, Any]]] = {
+    "craft_guide": craft_guide,
+    "board_verdict": board_verdict,
     "board_read": board_read,
     "board_find": board_find,
     "board_open": board_open,
