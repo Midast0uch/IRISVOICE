@@ -68,6 +68,36 @@ GRADES = {
     "soft": "eq=contrast=.92:brightness=.03:saturation=.9,gblur=sigma=.6",
 }
 EASES = ("linear", "in", "out", "inout")
+# Shot effects (owner 2026-12-07: "any style as if it was using Final Cut or Premiere").
+# Beat effects use the program's beat grid (beats/music_in, set when the music is added).
+EFFECTS = ("punch", "shake", "glitch", "flash", "chroma", "drift")
+_BEAT_FX_MAX = 24          # beat events per shot (bounded expressions)
+# Looks: a whole-video style in one word. Each fills only what a shot did not set itself.
+LOOKS = {
+    "tech": {"grade": "teal_orange", "vignette": 0.25, "effects": ["punch"], "caption_anim": "rise",
+             "transition": {"kind": "smoothleft", "dur": 0.35}, "cut_sound": "whoosh"},
+    "energetic": {"grade": "punch", "effects": ["punch", "glitch", "flash"], "caption_anim": "scale",
+                  "transition": {"kind": "zoomin", "dur": 0.3}, "cut_sound": "swipe"},
+    "cinematic": {"grade": "film", "vignette": 0.45, "effects": ["drift"], "caption_anim": "blur",
+                  "transition": {"kind": "fadeblack", "dur": 0.6}, "cut_sound": None},
+    "clean": {"grade": None, "effects": ["drift"], "caption_anim": "fade",
+              "transition": {"kind": "fade", "dur": 0.4}, "cut_sound": None},
+}
+
+
+def _local_beats(program: Dict[str, Any], start: float, length: float, every: int = 1) -> List[float]:
+    """Beat times inside one shot, in the shot's own seconds (0..length)."""
+    m_in = float((program.get("music") or {}).get("in", 0) or 0)
+    out = []
+    for k, b in enumerate(program.get("beats") or []):
+        t = float(b) - m_in - start
+        if 0.02 <= t < length - 0.02 and k % max(1, every) == 0:
+            out.append(round(t, 3))
+    return out[:_BEAT_FX_MAX]
+
+
+def _windows(times: List[float], dur: float) -> str:
+    return "+".join(f"between(t,{t:.3f},{t + dur:.3f})" for t in times) or "0"
 ITEM_MAX_S = 600.0
 
 
@@ -225,6 +255,9 @@ def validate(program: Dict[str, Any], check_files: bool = True) -> List[str]:
                 z = float((m.get(end) or {}).get("zoom", 1.0))
                 if not 1.0 <= z <= 4.0:
                     errs.append(f"{p}.motion.{end}.zoom: 1..4")
+        bad_fx = [e for e in (it.get("effects") or []) if e not in EFFECTS]
+        if bad_fx:
+            errs.append(f"{p}.effects: {bad_fx} - one of {list(EFFECTS)}")
         c = it.get("color") or {}
         if c.get("grade") and c["grade"] not in GRADES:
             errs.append(f"{p}.color.grade: one of {list(GRADES)}")
@@ -338,7 +371,10 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
         if sp != 1.0 and not still:
             ch.append(f"setpts=PTS/{sp:.4f}")
         ch.append(f"fps={fps}")
-        m = it.get("motion")
+        fx = set(it.get("effects") or [])
+        m = it.get("motion") or ({"from": {"zoom": 1.0}, "to": {"zoom": 1.0}} if "punch" in fx else None)
+        if "drift" in fx and not it.get("motion"):
+            m = {"from": {"zoom": 1.06, "x": 0.47, "y": 0.5}, "to": {"zoom": 1.12, "x": 0.53, "y": 0.5}, "ease": "linear"}
         if m:
             # upscale first so the moving crop stays smooth, then zoompan one frame per frame
             up = 1.5
@@ -351,12 +387,28 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
             x0, x1 = float(f0.get("x", .5)), float(f1.get("x", .5))
             y0, y1 = float(f0.get("y", .5)), float(f1.get("y", .5))
             z = f"({z0}+({z1 - z0})*{e})"
+            if "punch" in fx:
+                # a quick zoom hit on each beat that decays over ~0.2 s (on = output frame)
+                hits = _local_beats(program, starts[i], L)
+                if hits:
+                    z = f"{z}*(1+0.045*(" + "+".join(
+                        f"gte(on,{round(h * fps)})*max(0,1-(on-{round(h * fps)})/{max(2, round(0.2 * fps))})"
+                        for h in hits) + "))"
             x = f"max(0,min(iw-iw/zoom,({x0}+({x1 - x0})*{e})*iw-iw/zoom/2))"
             y = f"max(0,min(ih-ih/zoom,({y0}+({y1 - y0})*{e})*ih-ih/zoom/2))"
             ch.append(f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={W}x{H}:fps={fps}")
         else:
             ch.append(f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}")
         ch += _color_chain(it.get("color") or {})
+        if "shake" in fx:            # a hand-held feel: a small, smooth wander of the frame
+            ch.append(f"crop=w=iw-28:h=ih-28:x='14+11*sin(t*23)+4*sin(t*61)':y='14+9*cos(t*19)+3*cos(t*53)',"
+                      f"scale={W}:{H}")
+        if "chroma" in fx:
+            ch.append("rgbashift=rh=3:bh=-3")
+        if "glitch" in fx:           # an RGB split for 2-3 frames on each beat
+            ch.append(f"rgbashift=rh=14:gv=4:bh=-14:enable='{_windows(_local_beats(program, starts[i], L), 3 / fps)}'")
+        if "flash" in fx:            # a white hit on every bar (4 beats)
+            ch.append(f"eq=brightness=0.38:enable='{_windows(_local_beats(program, starts[i], L, 4), 2 / fps)}'")
         # one time base for every item: xfade refuses inputs whose time bases differ
         if it.get("alpha"):
             # a see-through clip (a graphic, animated text, a PNG) sits on the program's background
@@ -370,7 +422,13 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
             ch += [f"trim=duration={L:.3f}", "setpts=PTS-STARTPTS", "setsar=1", "format=yuv420p", f"settb=1/{fps}"]
             fl.append(f"[{ci}:v]" + ",".join(ch) + f"[v{i}]")
         lab = f"v{i}"
-        if it.get("caption"):
+        if it.get("caption") and str(it["caption"]).lower().endswith((".mov", ".webm")):
+            # an animated caption clip (it moves in and out by itself), timed to the shot
+            oi = add_input("-i", str(it["caption"]))
+            fl.append(f"[{oi}:v]format=rgba,scale={W}:{H},fps={fps},trim=duration={L:.3f},setpts=PTS-STARTPTS[c{i}]")
+            fl.append(f"[v{i}][c{i}]overlay=0:0:eof_action=pass,format=yuv420p,settb=1/{fps}[vc{i}]")
+            lab = f"vc{i}"
+        elif it.get("caption"):
             oi = add_input("-loop", "1", "-framerate", str(fps), "-t", f"{L:.3f}", "-i", str(it["caption"]))
             c_in = float(it.get("caption_in", 0.5))
             c_out = float(it.get("caption_out", max(c_in + 1.0, L - 0.6)))

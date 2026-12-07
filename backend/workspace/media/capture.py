@@ -93,9 +93,11 @@ class Stage:
         await self.page.screenshot(path=out_png, type="png")
         return out_png
 
-    async def record(self, steps: List[Dict[str, Any]], seconds: float, out_mp4: str, fps: int = 30) -> Dict[str, Any]:
-        """Film `seconds` of the stage while `steps` ([{at, do, arg}]) run on their times."""
-        seconds = max(0.5, min(float(seconds), SHOT_MAX_S))
+    async def record(self, steps: List[Dict[str, Any]], seconds: float, out_mp4: str, fps: int = 30,
+                     stop_evt: Optional[threading.Event] = None, max_s: float = SHOT_MAX_S) -> Dict[str, Any]:
+        """Film `seconds` of the stage while `steps` ([{at, do, arg}]) run on their times.
+        With `stop_evt`: film until it is set (or `max_s`) - a recording of IRIS at work."""
+        seconds = max(0.5, min(float(seconds), max_s))
         tmp = Path(tempfile.mkdtemp(prefix="iris_shot_"))
         frames: List[tuple] = []
         loop = asyncio.get_running_loop()
@@ -118,9 +120,14 @@ class Stage:
                 if wait > 0:
                     await asyncio.sleep(wait)
                 await self.act(st["do"], st.get("arg"))
-            rest = seconds - (time.perf_counter() - t0)
-            if rest > 0:
-                await asyncio.sleep(rest)
+            if stop_evt is not None:
+                while not stop_evt.is_set() and time.perf_counter() - t0 < seconds:
+                    await asyncio.sleep(0.25)
+                seconds = max(0.5, time.perf_counter() - t0)
+            else:
+                rest = seconds - (time.perf_counter() - t0)
+                if rest > 0:
+                    await asyncio.sleep(rest)
             await self.cdp.send("Page.stopScreencast")
             await asyncio.sleep(0.15)
         finally:
@@ -168,6 +175,59 @@ async def _with_stage(project_id: str, fn: Callable[[Stage], Awaitable[Any]], si
             return await fn(Stage(page, cdp, size))
         finally:
             await browser.close()
+
+
+# ── a recording of IRIS at work (board_record start / stop) ────────────────
+RECORD_MAX_S = float(os.environ.get("IRIS_BOARD_RECORD_MAX_S", "300"))
+_recorder: Dict[str, Any] = {}
+
+
+def recording_active() -> bool:
+    t = _recorder.get("thread")
+    return bool(t and t.is_alive())
+
+
+def record_start(project_id: str, out_mp4: str, *, pace: Any = None, chrome: bool = True,
+                 size=(1920, 1080), max_s: float = RECORD_MAX_S) -> None:
+    """Start filming the live board in the background; the agent keeps working (its board
+    changes play on the stage as they happen: plates arriving, IRIS's light, narration)."""
+    if recording_active():
+        raise StageError("a recording is already running (board_record action=stop first)")
+    stop_evt = threading.Event()
+    box: Dict[str, Any] = {}
+
+    async def film(stage):
+        await stage.prepare("fit", pace, chrome)
+        return await stage.record([], max_s, out_mp4, stop_evt=stop_evt, max_s=max_s)
+
+    def worker():
+        try:
+            box["info"] = run_stage(project_id, film, size=size)
+        except Exception as exc:  # noqa: BLE001 - reported at stop
+            box["error"] = f"{type(exc).__name__}: {exc}"
+            logger.warning("[media] recording failed project=%s: %s", project_id, exc)
+
+    t = threading.Thread(target=worker, name=f"board-record-{project_id}", daemon=True)
+    _recorder.clear()
+    _recorder.update({"thread": t, "stop": stop_evt, "box": box, "out": out_mp4, "project": project_id,
+                      "t0": time.time()})
+    t.start()
+
+
+def record_stop(timeout: float = 240.0) -> Dict[str, Any]:
+    t = _recorder.get("thread")
+    if not t:
+        raise StageError("no recording is running (board_record action=start first)")
+    _recorder["stop"].set()
+    t.join(timeout)
+    if t.is_alive():
+        raise StageError("the recording did not finish encoding in time")
+    box = _recorder.get("box") or {}
+    out = _recorder.get("out")
+    _recorder.clear()
+    if box.get("error"):
+        raise StageError(box["error"])
+    return dict(box.get("info") or {}, path=out)
 
 
 def run_stage(project_id: str, fn: Callable[[Stage], Awaitable[Any]], size=(1920, 1080)) -> Any:

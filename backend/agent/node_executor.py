@@ -104,7 +104,7 @@ NODE_SCREEN_TOOLS = (
 NODE_BOARD_TOOLS = (
     "board_read", "board_find", "board_open", "board_add", "board_update", "board_remove",
     "board_layout", "board_task", "board_comments", "board_reply", "board_comment", "board_snapshot",
-    "board_view", "board_film",
+    "board_view", "board_film", "board_record",
     "video_graphic", "video_text", "video_card", "video_voice", "video_music", "video_sound",
     "video_import", "video_beats", "video_edit", "video_export", "video_inspect",
 )
@@ -114,7 +114,7 @@ NODE_BOARD_TOOLS = (
 NODE_PRODUCING_TOOLS = frozenset({
     "write_file", "edit_file", "create_directory", "create_artifact",
     "board_add", "board_update", "board_layout", "board_task", "board_reply", "board_comment",
-    "board_film", "board_view", "video_graphic", "video_text", "video_card", "video_voice",
+    "board_film", "board_record", "board_view", "video_graphic", "video_text", "video_card", "video_voice",
     "video_music", "video_sound", "video_import", "video_edit", "video_export",
 })
 _BOARD_PREFIXES = (
@@ -140,7 +140,8 @@ def board_relevant(goal: str) -> bool:
 # tracker, needed librosa, hit the 512 MB worker cap and spent ~5 min of the turn.
 _BOARD_NEED = (
     (("beat", "bpm", "tempo", "rhythm", "music", "track", "song", "soundtrack"), ("video_import", "video_beats")),
-    (("film", "footage", "record", "capture", "b-roll", "clip", "shot"), ("board_film",)),
+    (("film", "footage", "capture", "b-roll", "clip", "shot"), ("board_film",)),
+    (("record", "yourself", "working", "build", "demo", "live"), ("board_record",)),
     (("still", "screenshot", "picture", "image", "look"), ("board_view",)),
     (("edit", "cut", "assemble", "timeline", "sequence", "compose", "montage"), ("video_edit",)),
     (("export", "render", "deliver", "mp4", "file"), ("video_export", "video_inspect")),

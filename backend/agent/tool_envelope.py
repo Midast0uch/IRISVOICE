@@ -77,7 +77,7 @@ _ACTION_TOOLS = frozenset({
     # ("step s1 load-bearing match=unclear", promo gate A6). Each one CHANGES the board or
     # MAKES a media file: an action, confirmed by its success marker.
     "board_add", "board_update", "board_remove", "board_layout", "board_task", "board_reply",
-    "board_comment", "board_snapshot", "board_film", "video_graphic", "video_text", "video_card",
+    "board_comment", "board_snapshot", "board_film", "board_record", "video_graphic", "video_text", "video_card",
     "video_voice", "video_music", "video_sound", "video_import", "video_edit", "video_export",
 })
 _READ_TOOLS = frozenset({

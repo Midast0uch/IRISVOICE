@@ -306,6 +306,7 @@ ORACLE_HINTS: Dict[str, str] = {
     "board_snapshot": "Save or restore a board snapshot, or undo the last board change",
     "board_view": "Take a picture of the board as the user sees it, to look at it",
     "board_film": "Film the real board as a video clip while it flies, zooms and steps into plates",
+    "board_record": "Record the live board while you work on it (start, do the work, stop)",
     "video_card": "Make a title, feature or end card clip in the IRIS look",
     "video_graphic": "Film an HTML/CSS animation you write: motion graphics, logos, charts, kinetic type",
     "video_text": "Make animated text to overlay: headline, kinetic, typewriter, counter, lower third",
@@ -556,7 +557,7 @@ def to_function_schema(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-_SAVE_AS_TOOLS = frozenset({"board_view", "board_film", "video_graphic", "video_text", "video_card",
+_SAVE_AS_TOOLS = frozenset({"board_view", "board_film", "board_record", "video_graphic", "video_text", "video_card",
                             "video_voice", "video_music", "video_sound"})
 
 
@@ -685,6 +686,16 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "chrome": {"type": "boolean", "description": "Show the hub header (default true)", **o},
                         "size": {"type": "string", "enum": ["landscape", "vertical", "square"], "description": "Frame shape", **o}},
             required=["seconds", "moves"], long_running=True, **ro),
+        ToolSpec(name="board_record", description=(
+            "Record the live board WHILE you work on it: action=start, then do the board work (board_add, "
+            "board_layout, ...) - every change plays on the stage as it happens (plates arriving, your light "
+            "moving, the narration line) - then action=stop returns the clip (media:, file). Authentic "
+            "footage of IRIS at work. One recording at a time; board_view/board_film wait for its stop."),
+            parameters={"action": {"type": "string", "enum": ["start", "stop"], "description": "start or stop"},
+                        "pace": {"type": "number", "description": "Camera speed (default 0.16)", **o},
+                        "chrome": {"type": "boolean", "description": "Show the hub header (default true)", **o},
+                        "size": {"type": "string", "enum": ["landscape", "vertical", "square"], "description": "Frame shape", **o}},
+            required=["action"], long_running=True, **ro),
         ToolSpec(name="video_graphic", description=(
             "Film ANY animation you write as a self-contained HTML page: CSS @keyframes/transitions (stepped "
             "exactly frame by frame) or window.render(t) drawing on a canvas/SVG. transparent=true (default) "
@@ -761,7 +772,9 @@ def _board_tool_specs() -> List[ToolSpec]:
             "speed (0.1-8), reverse, motion {from:{zoom,x,y}, to:{zoom,x,y}, ease: linear/in/out/inout} "
             "(a camera push/pan inside the shot; zoom 1-4, x/y the center 0..1), color {brightness, contrast, "
             "saturation, gamma, temperature, grade: teal_orange/warm/cool/mono/vintage/punch/film/neon/soft, "
-            "vignette 0-1, grain, blur, sharpen}, transition {kind, dur} INTO the item (cut, fade, fadeblack, "
+            "vignette 0-1, grain, blur, sharpen}, effects [punch (zoom hit on every beat), shake, glitch (RGB split on "
+            "beats), flash (white hit on bars), chroma, drift (slow camera float)], beats (the shot's length in "
+            "beats of the music - cuts land on the beat), transition {kind, dur} INTO the item (cut, fade, fadeblack, "
             "fadewhite, dissolve, smoothleft/right/up/down, slideleft.., wipeleft.., circleopen, circleclose, "
             "zoomin, hblur, pixelize, radial, squeezeh, coverleft, revealleft ...), caption {headline, sub, "
             "kicker, style, position} (a text layer for the shot), voice (media: line), voice_at. Overlay "
@@ -769,7 +782,10 @@ def _board_tool_specs() -> List[ToolSpec]:
             "fade_in, fade_out, keys {x|y: [[t, v], ...]} to move it), overlay_update, overlay_remove. "
             "Sound: audio_add (src, at, in, out, gain_db, fade_in, fade_out), audio_update, audio_remove; "
             "music (music, gain_db, duck). Words: subtitle_add (text, t0, t1), subtitle_remove. "
-            "transition (the default for all cuts), settings (size, fps, lufs, fade {in,out}, background). MANY "
+            "transition (the default for all cuts), settings (size, fps, lufs, fade {in,out}, background, look: tech / "
+            "energetic / cinematic / clean = grade + effects + caption motion + transitions + cut sounds for the "
+            "whole video; a shot's own settings win). Captions animate (caption.animation: rise, fade, scale, slide, "
+            "blur; caption.style kinetic or typewriter for word motion). MANY "
             "edits in ONE call: items=[{clip, seconds, caption, motion, transition, ...}] (adds shots in order), "
             "overlays=[...], sounds=[{src, at, ...}], subtitles=[{text, t0, t1}]. Returns the program with "
             "total_seconds, warnings and problems to fix."),
@@ -809,6 +825,9 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "duck": {"type": "boolean", "description": "music: lower it under the voice (default true)", **o},
                         "lufs": {"type": "number", "description": "settings: loudness target (default -14)", **o},
                         "background": {"type": "string", "description": "settings: color behind see-through shots #rrggbb", **o},
+                        "look": {"type": "string", "description": "settings: tech, energetic, cinematic or clean", **o},
+                        "effects": {"type": "array", "items": {"type": "string"}, "description": "Shot effects: punch, shake, glitch, flash, chroma, drift", **o},
+                        "beats": {"type": "number", "description": "The shot's length in beats of the music", **o},
                         "fade": {"type": "object", "description": "settings: {in, out} seconds of picture fade", **o},
                         "items": {"type": "array", "items": {"type": "object"}, "description": "Many shots in one call, each like op=add", **o},
                         "overlays": {"type": "array", "items": {"type": "object"}, "description": "Many overlays in one call", **o},

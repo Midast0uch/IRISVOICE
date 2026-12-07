@@ -303,6 +303,23 @@ def text_html(text: str, style: str = "headline", *, sub: str = "", kicker: str 
     return f"<!doctype html><html><head><meta charset='utf-8'><style>{css}</style></head><body>{body}</body></html>"
 
 
+async def render_graphics(jobs: list, size=(1920, 1080), fps: int = 30) -> None:
+    """[{html, seconds, out}] -> transparent clips, all in ONE headless browser."""
+    from playwright.async_api import async_playwright
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True, args=["--force-color-profile=srgb"],
+                                           **chromium.launch_kwargs(pw))
+        try:
+            page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
+            await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
+            for j in jobs:
+                await _render_graphic(page, j["html"], max(0.2, min(float(j["seconds"]), GRAPHIC_MAX_S)),
+                                      j["out"], fps, size, True)
+        finally:
+            await browser.close()
+
+
 async def render_stills(items: list, size=(1920, 1080)) -> None:
     """[{html, out}] -> transparent PNGs (subtitles and lower thirds at export)."""
     from playwright.async_api import async_playwright

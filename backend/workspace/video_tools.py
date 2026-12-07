@@ -48,7 +48,7 @@ PROGRAM_ITEMS_MAX = 80
 OVERLAYS_MAX = 80
 SIZES = {"landscape": [1920, 1080], "vertical": [1080, 1920], "square": [1080, 1080], "4k": [3840, 2160]}
 ITEM_KEYS = ("in", "out", "still", "speed", "reverse", "motion", "color", "transition", "caption",
-             "voice", "voice_at")
+             "voice", "voice_at", "effects")
 OVERLAY_KEYS = ("clip", "at", "in", "out", "still", "x", "y", "w", "h", "keys", "opacity", "fade_in", "fade_out")
 AUDIO_KEYS = ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out")
 
@@ -274,6 +274,8 @@ def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             await asyncio.sleep(1.6)
             await stage.screenshot(str(out))
 
+    if capture.recording_active():
+        return _err("a board_record recording holds the stage: stop it first (board_record action=stop)")
     capture.run_stage(ctx.project_id, shoot, size=size)
     pictures = []
     for name, _, save_as, out in plan:
@@ -284,6 +286,30 @@ def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         return {"ok": True, **pictures[0],
                 "note": "the board as the user sees it; read image_path with a vision tool to check it"}
     return {"ok": True, "pictures": pictures}
+
+
+def board_record(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """Film the live board WHILE IRIS works on it: start, do the work, stop -> a clip."""
+    from backend.workspace.media import capture
+
+    action = str(params.get("action") or "")
+    try:
+        if action == "start":
+            out = _tmp("record", ".mp4")
+            size = SIZES.get(str(params.get("size") or "landscape"), SIZES["landscape"])
+            capture.record_start(ctx.project_id, str(out), pace=params.get("pace"),
+                                 chrome=bool(params.get("chrome", True)), size=tuple(size))
+            return {"ok": True, "recording": True, "max_seconds": capture.RECORD_MAX_S,
+                    "next": "do the board work now (board_add, board_layout ...); then board_record action=stop"}
+        if action == "stop":
+            info = capture.record_stop()
+            out = Path(info["path"])
+            stored = _store(ctx, out, "video/mp4", params.get("save_as"))
+            return {"ok": True, **stored, "seconds": round(float(info.get("seconds", 0)), 2),
+                    "paint_fps": info.get("paint_fps")}
+    except capture.StageError as exc:
+        return _err(str(exc))
+    return _err("action is start or stop")
 
 
 def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -309,6 +335,8 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         await stage.prepare(params.get("start") or "fit", params.get("pace"), bool(params.get("chrome", True)))
         return await stage.record(steps, seconds, str(out))
 
+    if capture.recording_active():
+        return _err("a board_record recording holds the stage: stop it first (board_record action=stop)")
     info = capture.run_stage(ctx.project_id, film, size=tuple(size))
     black = ff.black_spans(str(out), 0.8)
     stored = _store(ctx, out, "video/mp4", params.get("save_as"))
@@ -573,7 +601,7 @@ def _apply_item_fields(ctx, it: Dict[str, Any], params: Dict[str, Any]) -> None:
     for k in ("reverse", "still"):
         if params.get(k) is not None:
             it[k] = bool(params[k])
-    for k in ("motion", "color", "transition"):
+    for k in ("motion", "color", "transition", "effects"):
         if k in params:
             v = params[k]
             if v:
@@ -638,6 +666,11 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             if len(items) >= PROGRAM_ITEMS_MAX:
                 return _err(f"a program holds at most {PROGRAM_ITEMS_MAX} items")
             _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
+            if params.get("beats"):
+                if not prog.get("beat_s"):
+                    return _err("beats needs the music first (op=music) - it carries the beat grid")
+                n = float(params["beats"])
+                it["out"] = float(it.get("in", 0)) + n * float(prog["beat_s"]) * float(it.get("speed", 1) or 1)
             if not still and not 0 <= it["in"] < it["out"] <= length + 0.05:
                 return _err(f"in/out must be inside the clip (0..{length:.2f} s)")
             pos = int(params["index"]) if params.get("index") is not None else len(items)
@@ -699,6 +732,16 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 _media_path(ctx, str(src))
                 prog["music"] = {"src": str(src), "gain_db": float(params.get("gain_db", -20)),
                                  "duck": bool(params.get("duck", True)), "in": float(params.get("in") or 0)}
+                # the beat grid travels with the program: shots can be `beats` long and the beat
+                # effects (punch, glitch, flash) land on the music
+                try:
+                    from backend.workspace.media import beats as _beats
+
+                    bt_map = _beats.analyze(str(_media_path(ctx, str(src))))
+                    prog["bpm"], prog["beat_s"] = bt_map.get("bpm"), bt_map.get("beat_seconds")
+                    prog["beats"] = bt_map.get("beats", [])[:600]
+                except Exception as exc:  # noqa: BLE001 - music without a grid still plays
+                    logger.warning("[video] beat grid failed project=%s: %s", ctx.project_id, exc)
             else:
                 prog["music"] = None
         elif op == "settings":
@@ -715,6 +758,11 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 prog["background"] = str(params["background"])
             if params.get("lufs") is not None:
                 prog["mix"] = {"loudness": float(params["lufs"])}
+            if "look" in params:
+                from backend.workspace.media.reel import LOOKS
+                if params["look"] and params["look"] not in LOOKS:
+                    return _err(f"look is one of {list(LOOKS)}")
+                prog["look"] = params["look"] or None
             if "fade" in params:
                 prog["fade"] = params["fade"] or {}
         else:
@@ -755,7 +803,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
 
 
 def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path] = None,
-              stills: Optional[list] = None) -> Dict[str, Any]:
+              stills: Optional[list] = None, graphics: Optional[list] = None) -> Dict[str, Any]:
     """The stored program -> the renderer's program (media names -> files, captions and
     subtitles -> PNG layers to make). With render=False, files are not looked up."""
     from backend.workspace.media import scenes
@@ -763,22 +811,33 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
     run = copy.deepcopy(prog)
     path = (lambda r: str(_media_path(ctx, r))) if render else (lambda r: r)
     brand = scenes.brand_color()
+    from backend.workspace.media import reel
+
+    look = reel.LOOKS.get(run.get("look") or "") or {}
+    if look and look.get("transition"):
+        run["transition"] = dict(look["transition"])
     for i, it in enumerate(run["items"]):
         it["clip"] = path(it["clip"])
         if it.get("voice"):
             it["vo"] = path(it.pop("voice"))
             it["vo_at"] = float(it.get("voice_at", 0.35))
+        if look:                                   # a look fills only what the shot left open
+            if not it.get("color") and (look.get("grade") or look.get("vignette")):
+                it["color"] = {k: v for k, v in (("grade", look.get("grade")), ("vignette", look.get("vignette"))) if v}
+            if "effects" not in it:
+                it["effects"] = list(look.get("effects") or [])
         cap = it.pop("caption", None)
         if cap and render:
-            png = tmp / f"cap{i}.png"
-            stills.append({"html": scenes.text_html(cap.get("headline", ""), cap.get("style") or "lower",
-                                                     sub=cap.get("sub", ""), kicker=cap.get("kicker", ""),
-                                                     anim="none", position=cap.get("position") or "bottom-left",
-                                                     brand=brand, seconds=10), "out": str(png)})
-            it["caption"] = str(png)
-            from backend.workspace.media import reel
             L = reel._len(it)
-            it["caption_in"], it["caption_out"] = 0.5, max(1.0, L - 0.8)
+            # captions MOVE (owner 2026-12-07: A10's captions were static pictures that faded)
+            anim = cap.get("animation") or look.get("caption_anim") or "rise"
+            clip = tmp / f"cap{i}.mov"
+            graphics.append({"html": scenes.text_html(cap.get("headline", ""), cap.get("style") or "lower",
+                                                       sub=cap.get("sub", ""), kicker=cap.get("kicker", ""),
+                                                       anim=anim if anim in scenes.TEXT_ANIMS else "rise",
+                                                       position=cap.get("position") or "bottom-left",
+                                                       brand=brand, seconds=L), "seconds": L, "out": str(clip)})
+            it["caption"] = str(clip)
     for ov in run["overlays"]:
         ov["clip"] = path(ov["clip"])
     for a in run["audio"]:
@@ -795,6 +854,14 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
     run["subtitles"] = subs
     if run.get("music"):
         run["music"] = dict(run["music"], src=path(run["music"]["src"]))
+    if render and look.get("cut_sound") and len(run["items"]) > 1:
+        # sound design on the cuts: one effect, placed at every transition
+        snd = tmp / f"cut_{look['cut_sound']}.wav"
+        reel.sound_effect(look["cut_sound"], str(snd))
+        starts = reel.timeline(run)
+        for i in range(1, len(run["items"])):
+            _, T = reel._tr(run, i)
+            run["audio"].append({"src": str(snd), "at": max(0.0, starts[i] - 0.25 + T / 2), "gain_db": -9})
     return run
 
 
@@ -833,9 +900,12 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     preset = "draft" if params.get("draft") else "final"
     tmp = Path(tempfile.mkdtemp(prefix="iris_export_", dir=_work_dir()))
     stills: list = []
-    run = _resolved(ctx, prog, render=True, tmp=tmp, stills=stills)
+    graphics: list = []
+    run = _resolved(ctx, prog, render=True, tmp=tmp, stills=stills, graphics=graphics)
     if stills:
         _run_async(scenes.render_stills(stills, size=tuple(prog["size"])))
+    if graphics:
+        _run_async(scenes.render_graphics(graphics, size=tuple(prog["size"]), fps=int(prog.get("fps") or 30)))
     # "IRIS — Product Promo" lost its dash and became "IRIS  Product Promo" (A10): one space
     name = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 _.-]+", " ", str(params.get("name") or obj["title"]))).strip() or "IRIS video"
     if preset == "draft":
@@ -894,7 +964,7 @@ def video_inspect(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
 
 
 HANDLERS = {
-    "board_view": board_view, "board_film": board_film,
+    "board_view": board_view, "board_film": board_film, "board_record": board_record,
     "video_graphic": video_graphic, "video_text": video_text, "video_card": video_card,
     "video_voice": video_voice, "video_music": video_music, "video_sound": video_sound,
     "video_import": video_import, "video_beats": video_beats, "video_edit": video_edit, "video_export": video_export,
