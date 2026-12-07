@@ -1,0 +1,359 @@
+# Requirements: Workspace Hub — the project whiteboard
+
+Status: Spec (2026-12-06), not started. Source: owner request 2026-12-06 ("it was supposed to be a
+whiteboard where you can track work and view artifacts of every kind ... missing port connection of
+other projects ... modular and modded to do everything from video editing, CAD editing and generation
+... the user should be able to make comments or edit things in the workspace hub and agent see them
+... maybe add https://github.com/wrong-nebula/forma ... the source code we need, not the MCP server").
+Handoff pin: see `tasks.md` header. Code map traced 2026-12-06 (cited below as file:line).
+
+## Decisions Locked
+
+Owner decisions. Do not re-litigate; propose changes in a new decision instead.
+
+- **D1 One board per project.** The hub is a whiteboard (a free canvas with pan and zoom) that holds
+  every kind of work object for ONE project: tasks, artifacts, diffs, files, notes, comments, and
+  module objects (video, 3D/CAD, ...). Switching project switches the board.
+- **D2 Every artifact kind lands on the board.** What the agent makes appears on the board of the
+  project it works in, without a drag. The drag and "To dashboard" stay as manual routes.
+- **D3 The user's comments and edits reach the agent.** A comment or an edit on a board object is
+  something the agent can see and answer, the same way it sees a chat message.
+- **D4 Modular.** Viewers and editors are modules. Video editing and CAD editing/generation are
+  modules, not special cases in the hub.
+- **D5 Forma: source, not its MCP server.** The CAD module uses forma's engine (forma-core /
+  forma-lang), never forma-mcp. HOW it is taken in is OQ-1 (license).
+- **D6 The spec ends with a beta build.** The last task produces a fresh Windows installer (Tauri
+  NSIS .exe) that someone else can download and install: none of the owner's settings, keys,
+  conversations or memory inside; the app is ready for beta testing at that point.
+
+## Introduction
+
+The hub today is a set of parts with no writers. Sections, cards, archive and pop-outs exist in the
+store but nothing creates them; undo/redo call a handle that does not exist; snapshots live only in
+memory; agent task events reach the board only while the hub is open; agent artifacts never reach it.
+IRIS also has a project list that does not route the agent. This spec turns the hub into the place
+where a project's work is tracked, seen, discussed with the agent and edited — for any kind of
+artifact, through modules.
+
+### Success criteria
+- A fresh developer-mode task on project P puts its plan, its live status and every artifact it
+  produced on P's board, with no user action; a reload shows the same board.
+- A user comment on a board object appears in the agent's next turn context for that project and the
+  agent's reply attaches to the same object (measured: comment -> visible to agent within one turn).
+- Switching the active project changes the agent's working root, its file allowlist and the board.
+- A video can be trimmed and a 3D part generated and edited from the board, by the user and by the
+  agent, each producing a new versioned board object.
+- `build_share.py` produces an installer that, on a clean Windows user profile, starts with default
+  settings, an empty memory store, no keys and no owner paths.
+
+## Requirements
+
+### REQ-1: The hub's existing parts work
+**User Story:** As the owner I want the buttons the hub already shows to do what they say, so that I
+can trust the board before it grows.
+
+**Verified:** undo/redo call `getState().temporal` (components/workspace/DeveloperWorkspace.tsx:208,
+:353-354); zundo exposes `temporal` on the store API, not the state (node_modules/zundo/dist/index.js
+:63-66). `addSection`/`addCard`/`setProcessing` have no caller outside stores/workspaceStore.ts (grep
+2026-12-06). Snapshots are not persisted (stores/workspaceStore.ts:410-441). Task events are heard
+only while the hub is mounted (hooks/useAgentTaskEvents.ts:126-140). Views are not persisted
+(stores/workspaceStore.ts:128-129). `useFileWatcher` only logs (DeveloperWorkspace.tsx:241-257).
+Dead: TerminalSection (DeveloperWorkspace.tsx:25-124), WorkspaceToolbar.tsx, backend/config/
+workspace_manager.py.
+
+**Acceptance Criteria:**
+- AC1: WHEN the user presses Undo or Redo THEN THE SYSTEM SHALL revert or reapply the last board
+  change, and the buttons SHALL be enabled exactly when a step exists.
+- AC2: WHEN the user saves a snapshot THEN THE SYSTEM SHALL persist it with the board, and Restore
+  SHALL work after a reload.
+- AC3: THE SYSTEM SHALL record agent task events for the board whether or not the hub is open.
+- AC4: THE SYSTEM SHALL persist board views and objects across a reload.
+- AC5: THE SYSTEM SHALL remove each control that has no behavior behind it, or give it one; no
+  control SHALL render that never changes state (dead code removed, not hidden).
+
+**Edge Cases:** undo past the first change (disabled); snapshot of an empty board; a task event for a
+board of a project not loaded (stored, shown on open); a corrupted saved board (load fails loud,
+keeps the file, starts empty).
+
+### REQ-2: The board is a whiteboard
+**User Story:** As a user I want a free canvas where I arrange, group and connect my work, so that I
+can see a project at a glance instead of in fixed columns.
+
+**Verified:** NEW. Today: fixed kanban column + Views lane (DeveloperWorkspace.tsx:389-407). No canvas
+library installed (package.json: @dnd-kit, framer-motion, zustand, zundo, three; no xyflow, tldraw,
+excalidraw).
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL show the board as a canvas with pan, zoom, fit-to-content and a minimap.
+- AC2: THE SYSTEM SHALL let the user place, move, resize, group (frames) and connect (arrows) board
+  objects, and add a free note anywhere.
+- AC3: THE SYSTEM SHALL keep the agent task board as a frame on the canvas (the four lanes of
+  AgentKanbanBoard.tsx:28-33), with BACKLOG fed by the plan (REQ-4).
+- AC4: WHILE an object is selected THE SYSTEM SHALL show its actions (open, comment, edit with its
+  module, version history, remove).
+- AC5: THE SYSTEM SHALL stay responsive (60 fps pan) with 500 objects on one board; object bodies
+  outside the view SHALL render as lightweight placeholders.
+
+**Edge Cases:** an object whose module is missing (generic card with the raw data and a "module not
+installed" note); 0 objects (a short how-to on the empty canvas); a very large artifact (preview
+truncated, full body opened on demand).
+
+### REQ-3: Every artifact kind reaches the board
+**User Story:** As a user I want everything the agent makes to appear on the project's board, so that
+nothing lives only in a scrolled-away chat.
+
+**Verified:** the backend emits `document:render` (backend/agent/event_bus.py:97, turn_protocol.py:
+510); the frontend forwards it to `iris:document_render` (hooks/useIRISWebSocket.ts:1993-1997); only
+chat-view listens (components/chat-view.tsx:1535). Kinds: backend/agent/artifact_policy.py:327
+(document, code, data, diagram, page, image); frontend formats components/chat/lens/artifactMeta.ts:
+15-23; diff shape lib/diffs/api.ts:5-26; drag MIME lib/lens/dragPayload.ts:10.
+
+**Acceptance Criteria:**
+- AC1: WHEN the agent produces an artifact or a diff in a task THEN THE SYSTEM SHALL add a board
+  object for it on that task's project board, linked to the task and the strand.
+- AC2: THE SYSTEM SHALL support at least these kinds: document, code, data, diagram, page, image,
+  diff, file, video, audio, 3D model (GLB/STL/OBJ/3MF), CAD source (Forma-Pipe), PDF.
+- AC3: WHEN the same artifact is updated THEN THE SYSTEM SHALL add a version to the existing object,
+  never a duplicate object.
+- AC4: THE SYSTEM SHALL keep the manual routes (drag, "To dashboard") and they SHALL produce the same
+  object shape as AC1.
+- AC5: IF an HTML page artifact is shown THEN THE SYSTEM SHALL render it in a sandboxed frame with no
+  access to the app, the API or the user's keys.
+
+**Edge Cases:** an artifact in a chat with no project (goes to the "Personal" board); a binary over
+the size budget (stored by reference to its file, not inline); an artifact deleted from disk (object
+marked missing, history kept).
+
+### REQ-4: Work is tracked on the board
+**User Story:** As the owner I want to see what is planned, running, waiting for review and learned,
+so that I can steer the agent's work.
+
+**Verified:** AgentKanbanBoard.tsx:18-19 (BACKLOG never filled), :35-38 (status map); task events
+mapped at hooks/useIRISWebSocket.ts:1961-1980; only start/done/fail change status
+(useAgentTaskEvents.ts:51-62).
+
+**Acceptance Criteria:**
+- AC1: WHEN a DER plan is made THEN THE SYSTEM SHALL put its steps in BACKLOG as task objects that
+  move through IN PROGRESS, REVIEW and LEARNED as the steps run.
+- AC2: THE SYSTEM SHALL let the user add a task by hand, and the agent SHALL see hand-made tasks as
+  requests (REQ-5).
+- AC3: WHEN a step fails THEN THE SYSTEM SHALL show it in REVIEW with the failure reason; the board
+  SHALL never show a success the ledger does not hold (no phantom card).
+- AC4: THE SYSTEM SHALL link each task object to its artifacts and diffs (connectors) and to its
+  strand (open thread).
+
+**Edge Cases:** a plan replaced mid-run (old steps marked superseded, not deleted); 50+ tasks (older
+LEARNED tasks fold into a summary object; cap stays MAX_AGENT_TASKS per live frame).
+
+### REQ-5: The user's comments and edits reach the agent
+**User Story:** As a user I want to comment on or edit anything on the board and have the agent see
+it, so that the board is a conversation surface, not a display.
+
+**Verified:** NEW for the hub: views have only a close button (components/workspace/ViewsLane.tsx:
+86-93). The only correction path today is memory (backend/memory/corrections.py, POST
+/api/memory/correct; backend/api/memory.py:14-16).
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL let the user attach a comment to a board object or to a region/line/frame/
+  timecode/part inside it (the anchor depends on the module).
+- AC2: WHEN the user comments THEN THE SYSTEM SHALL deliver it to the agent as a turn input for the
+  object's project, with the object reference and the anchor, and the agent's reply SHALL attach to
+  the same comment thread.
+- AC3: WHEN the user edits an object with its module THEN THE SYSTEM SHALL save a new version and the
+  agent SHALL see the edit as a diff against the version it made.
+- AC4: THE SYSTEM SHALL give the agent tools to read the board, read and answer comments, and add or
+  update objects on the active project's board; every agent change SHALL be a new version the user
+  can undo.
+- AC5: THE SYSTEM SHALL bring an open comment into the agent's context only when it belongs to the
+  active project and is unresolved or new since the agent's last turn (relevance, not a dump).
+
+**Edge Cases:** a comment while the agent is mid-turn (queued for the next turn, shown as pending);
+a comment on a deleted object (kept with the history); a user edit and an agent edit on the same
+version (the second becomes a branch version, never a silent overwrite).
+
+### REQ-6: Other projects connect to IRIS
+**User Story:** As the owner I want to connect other projects (folders and repos) to IRIS and switch
+between them, so that the agent and the board work on the project I choose.
+
+**Verified:** /api/projects list/add/active exist (backend/main.py:2110-2190); "active" only writes
+config and does not move anything (:2143-2146); `active_project_id` is read but never assigned
+(backend/agent/kernel/surface.py:2025); the tool allowlist already includes every configured project
+path (backend/agent/tool_bridge.py:4171-4190); developer mode uses a worktree (backend/dev_worktree.py,
+kernel/context.py:713-727). .mcm/GOALS.md:75 asks the hub to list running dev servers.
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL let the user connect a project by folder path or git URL (clone) and give it
+  a name; it SHALL appear in the hub's project switcher and in the composer's project bar.
+- AC2: WHEN the user switches the active project THEN THE SYSTEM SHALL set the agent's working root
+  and file allowlist to that project for new turns, load its board, and show the project in the turn
+  context.
+- AC3: THE SYSTEM SHALL show the dev servers and ports of the active project (detected listeners and
+  the project's run commands) with start, stop, logs and open-in-preview.
+- AC4: IF a project path is missing or not readable THEN THE SYSTEM SHALL mark the project offline and
+  refuse to make it active, with the reason.
+- AC5: THE SYSTEM SHALL keep IRIS's own source (iris-main, developer mode worktree) as one project
+  among others, with its existing protections.
+
+**Edge Cases:** two IRIS windows on different projects (the project is per strand/turn, not a global
+singleton); a project inside another project (the deepest root wins); a port held by another app
+(shown as "in use by <process>", never killed by IRIS).
+
+### REQ-7: Modules
+**User Story:** As a user and as a module author I want viewers and editors to be modules, so that the
+hub can open any kind of work and new kinds can be added without changing the hub.
+
+**Verified:** NEW. SURFACE_IDS is a fixed array (components/dark-glass-dashboard.tsx:116); tools are a
+static ToolSpec class (backend/agent/tool_registry.py:45). The set of modules is large from day one
+(REQ-3 AC2 kinds + REQ-8 + REQ-9), so a registry is not an abstraction over one.
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL describe each module by a manifest: id, version, the object kinds it opens,
+  its viewer, its optional editor, its optional agent tools, its optional backend part (a sidecar
+  process with a declared command), and the permissions it needs.
+- AC2: THE SYSTEM SHALL ship built-in modules for: markdown/text, code (with syntax), diff, data
+  table/JSON, diagram, HTML page (sandboxed), image, PDF, audio, video (REQ-8), 3D/CAD (REQ-9), and
+  terminal/dev server (REQ-6 AC3).
+- AC3: WHERE a module declares agent tools THE SYSTEM SHALL register them only while the module is
+  enabled, and they SHALL pass the same permission and approval rules as built-in tools.
+- AC4: IF a module fails to load or crashes THEN THE SYSTEM SHALL show the object in the generic card
+  and keep the hub running.
+- AC5: WHERE a module has a backend part THE SYSTEM SHALL run it as a separate process with a bounded
+  lifetime, stopped when unused, and never inside the answer path.
+
+**Edge Cases:** two modules claim one kind (the user picks a default per kind); a module removed with
+objects on boards (generic card, data kept); a module's sidecar missing its binary (module disabled
+with the reason).
+
+### REQ-8: Video editing module
+**User Story:** As a user I want to view, cut and join video clips on the board, and ask the agent to
+do it, so that video work happens where the project lives.
+
+**Verified:** NEW.
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL play video objects with a timeline, frame step and timecode comments.
+- AC2: THE SYSTEM SHALL support trim, split, join, mute/replace audio, and export (MP4/WebM), each
+  edit saved as a new version with an edit list (non-destructive; the source file is never changed).
+- AC3: THE SYSTEM SHALL give the agent the same operations as tools taking the same edit list.
+- AC4: THE SYSTEM SHALL run the media work in a separate process (FFmpeg) with progress and cancel.
+
+**Edge Cases:** a codec the viewer cannot play (transcode a preview proxy); a long export (progress
+on the object, cancel removes the partial file); FFmpeg not found (module disabled, reason shown).
+
+### REQ-9: CAD and 3D module (forma engine)
+**User Story:** As a user I want to generate and edit 3D parts on the board — by hand and by asking the
+agent — and export them for printing or CAD, so that design work is part of a project.
+
+**Verified:** NEW. three ^0.160.0 is installed (used by lib/memory/scene). forma (wrong-nebula/forma
+0.4.5, read 2026-12-06): pure-Rust polyhedral modeling engine; source of truth is a Forma-Pipe script;
+mesh invariants checked after each evaluation with rollback; exports GLB, STEP (AP214), 3MF, STL,
+OBJ, SVG, PNG; CLI (`forma eval|inspect|lint|render|draw|spec`), HTTP server (forma-server: POST
+/v1/eval, /v1/process), WASM package (forma-3d, session API eval/inspect/tx/exportBytes). License
+GPL-3.0-or-later. IRIS: src-tauri/Cargo.toml license MIT, package.json license ISC.
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL store a CAD object as its Forma-Pipe script (the editable source) plus its
+  last evaluation (mesh invariants, parts, warnings) and a GLB preview.
+- AC2: THE SYSTEM SHALL show the part in a 3D viewer (orbit, section, measure) and the script in an
+  editor; WHEN the script changes THEN THE SYSTEM SHALL re-evaluate and show the invariants (watertight,
+  volume, bbox) and any error at its line.
+- AC3: THE SYSTEM SHALL give the agent tools to generate a part from a request, edit its script, read
+  its invariants and export it; an evaluation that breaks an invariant SHALL be rolled back and reported,
+  never saved as the current version.
+- AC4: THE SYSTEM SHALL export STL, 3MF, STEP, GLB, SVG drawing and PNG render.
+- AC5: THE SYSTEM SHALL take forma in the way OQ-1 decides, and SHALL NOT include forma-mcp.
+
+**Edge Cases:** a script that never ends (evaluation timeout, statement cap as forma-server: 1,024);
+an imported mesh that is not watertight (shown with the invariant report, editable only as a mesh);
+units (mm default for print, shown on the object).
+
+### REQ-10: Storage and memory boundary
+**User Story:** As the owner I want boards stored safely, per project, outside the repo, and the agent
+to learn from comments without the memory store filling with board data.
+
+**Verified:** boards save to `<repo>/data/workspaces/<conversation_id>.json` (backend/main.py:
+2210-2254), keyed by conversation, not project; the app store is `data/memory.db` via
+resolve_memory_store_path and db.app_write (CLAUDE.md); Immortus chain holds references, never payloads.
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL store each board per project under the resolved app data folder (the same
+  resolver family as the memory store), never inside a project's source tree.
+- AC2: THE SYSTEM SHALL store large binaries (video, meshes) as files by content hash, referenced by
+  the board, with a size budget per board and a visible total.
+- AC3: THE SYSTEM SHALL write board changes on an ordered lane (backend/utils/durability_queue), never
+  inline in a turn's answer path.
+- AC4: WHEN the agent reads a comment or a user edit THEN THE SYSTEM SHALL record the transition with a
+  reference (object id, version, comment id) in the app memory, never the payload.
+- AC5: THE SYSTEM SHALL migrate existing per-conversation boards into the matching project board once,
+  keeping the old files until the migration is confirmed.
+
+**Edge Cases:** disk full (the save fails loud, the board stays in memory, the user is told); two
+writers (one lane per board); a board file from a newer version (opened read-only).
+
+### REQ-11: Observability
+**User Story:** As the tuner I want measured signals for the board, so that I can see whether it is
+used and whether it is fast.
+
+**Verified:** NEW.
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL log, scoped by project and strand: objects added by source (agent, drag,
+  user), comments delivered to the agent and answered, module load time and failures, sidecar runs
+  (duration, exit code), board save time and size.
+- AC2: THE SYSTEM SHALL expose these counts on the Monitor place.
+- AC3: THE SYSTEM SHALL keep a guard that fails if a turn's answer path waits on a board write.
+
+**Edge Cases:** high event volume (aggregated per minute, off the answer path); no project (logged as
+"personal").
+
+### REQ-12: Beta installer
+**User Story:** As the owner I want a fresh installer to give to testers, so that they install IRIS
+with none of my data and test it themselves.
+
+**Verified:** scripts/build/build_share.py (release backend from git-tracked source only, no .env, no
+data/, secrets/DB/owner-path scan; llama-server .exe/.dll only; tauri build with
+src-tauri/tauri.share.conf.json, per-user NSIS); first start links data to %LOCALAPPDATA%\IRIS\data
+(scripts/start-backend.py). The share config bundles ../llama.cpp-upstream (a junction to
+D:\IRIS\engines\llama.cpp-b13034).
+
+**Acceptance Criteria:**
+- AC1: WHEN all other requirements pass their gates THEN THE SYSTEM SHALL be built with
+  `python scripts/build/build_share.py` into one NSIS installer, with its path, size and SHA-256
+  reported.
+- AC2: THE SYSTEM SHALL pass a clean-profile install test: a new Windows user account (or a clean VM)
+  installs without admin rights, starts, shows onboarding, has default settings, an empty memory store,
+  no API keys in the keyring, no conversations, no owner paths in any UI or log.
+- AC3: THE SYSTEM SHALL fail the build if the release scan finds secrets, databases, owner paths,
+  owner benchmark logs or model files that were not meant to ship, inside every bundled resource
+  (including the upstream engine folder).
+- AC4: THE SYSTEM SHALL include the modules' sidecar binaries (FFmpeg, forma per OQ-1) with their
+  license notices, or disable those modules with a clear reason when a binary is not shipped.
+- AC5: THE SYSTEM SHALL ship a short tester note (what to try, how to report, where logs are).
+
+**Edge Cases:** the tester has no GPU (local model features fall back to API providers, stated in the
+note); the tester's port 8000/8090 is taken (the backend supervisor reports port_busy); a second
+install over an old beta (data kept, schema migrated).
+
+## Non-Requirements (Out of Scope)
+- Real-time multi-user editing of one board (the torus mesh spec covers sharing later).
+- A module store / downloading third-party modules from the internet (manifests are local for now).
+- A NURBS/B-rep CAD kernel; forma is polyhedral (STEP export lifts analytic surfaces only).
+- Non-linear video compositing, effects or color grading beyond REQ-8 AC2.
+- Signing the installer with a paid code-signing certificate (testers may see SmartScreen).
+
+## Open Questions
+- **OQ-1 Forma license (blocks REQ-9 packaging).** forma is GPL-3.0-or-later; IRIS is MIT/ISC.
+  Copying forma source into IRIS or linking its WASM/crates into the app makes the distributed app a
+  GPL combined work. Options: (a) RECOMMENDED: build forma's CLI/server unmodified from its source as a
+  separate sidecar program, call it over stdin/HTTP, ship its source link and license notice — IRIS
+  stays MIT/ISC, and "we use the source we need" holds because we build only forma-core/lang/cli or
+  forma-server, never forma-mcp; (b) relicense IRIS under GPL-3.0 and embed forma-wasm in the frontend;
+  (c) a clean-room CAD engine. Owner decides; get licensing advice before a public release.
+- **OQ-2 Canvas library.** xyflow/React Flow (MIT; node/edge board, good for cards + connectors) vs
+  Excalidraw (MIT; hand-drawn whiteboard, free drawing) vs tldraw (production use needs a license key).
+  Recommended: xyflow for the board, with a free-draw layer later if needed. Measure 500 objects first.
+- **OQ-3 "Port connection".** This spec reads it as BOTH connecting other projects (REQ-6 AC1-AC2) and
+  showing their dev-server ports (REQ-6 AC3). Confirm, or name a third meaning (for example a remote
+  machine over the mesh).
+- **OQ-4 Comment delivery.** A board comment starts a turn at once (like a chat message) or waits for
+  the next turn in that project. Recommended: waits, with a "send now" button.

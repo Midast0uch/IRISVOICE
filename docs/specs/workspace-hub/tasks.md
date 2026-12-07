@@ -1,0 +1,132 @@
+# Tasks: Workspace Hub — the project whiteboard
+
+> Each task links to a requirement. Waves run in order; tasks inside a wave may run in parallel where
+> the notes say so. Each wave ends with its live gate (CLAUDE.md "A FLAG IS NOT DONE").
+> Before starting: read `requirements.md` (Decisions Locked + Open Questions) and `design.md`.
+> Resolve OQ-1 (forma license) before Wave 5 and OQ-2 (canvas library) before Wave 2.
+> Handoff context: MCM pin pin_8acb9b5ff53e "Handoff: Workspace Hub spec" (2026-12-06).
+
+## Wave 0 — Decisions and baseline
+- [ ] T0.1 (OQ-1..OQ-4): put the four open questions to the owner; write each answer into
+  requirements.md "Decisions Locked". — RIPPLE: OQ-1 decides REQ-9 packaging and REQ-12 AC4.
+- [ ] T0.2 (all): baseline — run the three hub jest files (tests/frontend/workspace/viewsLane.test.tsx,
+  tests/frontend/turnui/workspaceDrop.test.tsx, tests/frontend/stores/workspaceStore.focus.test.ts) and
+  record pass state; run one developer-mode eval task that makes an artifact; note reply_s. — RIPPLE:
+  none (read only).
+
+## Wave 1 — Make today's hub honest (REQ-1)
+- [ ] T1.1 (REQ-1 AC1): undo/redo read `useWorkspaceStore.temporal` (store API), enable state from
+  `temporal.getState().pastStates/futureStates`; fix `useCanUndo/useCanRedo` (stores/workspaceStore.ts:
+  445-463). — RIPPLE: DeveloperWorkspace.tsx:208, :353-354.
+- [ ] T1.2 (REQ-1 AC2, AC4): persist snapshots and views (partialize, stores/workspaceStore.ts:424-441);
+  restore agentTasks in applyState (hooks/useWorkspacePersistence.ts:63-78). — RIPPLE: backend save
+  payload size (main.py:2210).
+- [ ] T1.3 (REQ-1 AC3): move the task-event listener into an always-mounted `boardSync` hook at the app
+  root. — RIPPLE: useAgentTaskEvents.ts:126-140; dark-glass-dashboard.tsx running count (:674-676).
+- [ ] T1.4 (REQ-1 AC5): delete dead code: TerminalSection, useFileWatcher stub, WorkspaceToolbar.tsx,
+  setProcessing/Xur spinner (or wire it to boardSync activity), backend/config/workspace_manager.py. —
+  RIPPLE: grep importers first; state deletions in the commit.
+- [ ] T1.5 gate: jest files from T0.2 + new behavior in the browser pane (undo, snapshot survives reload,
+  task event while the hub is closed shows when opened).
+
+## Wave 2 — Backend board + projects (REQ-6, REQ-10, part of REQ-3/4)
+- [ ] T2.1 (REQ-10): `backend/workspace/board_service.py` — BoardObject/BoardVersion/CommentThread
+  records, operations (upsert, version, move, link, comment, snapshot), one durability lane per board,
+  storage under the resolved data dir, blobs by sha256 with a per-board budget. — RIPPLE: data-dir
+  resolver (scripts/start-backend.py), durability_queue.
+- [ ] T2.2 (REQ-10 AC5): one-time migration of data/workspaces/<conversation>.json into project boards
+  (dry-run flag; keep old files). — RIPPLE: main.py:2210-2254 old routes answer from migrated data for
+  one release.
+- [ ] T2.3 (REQ-6 AC1, AC2, AC4, AC5): `backend/workspace/projects.py` — connect by folder or git URL,
+  offline check, active project per strand; fill `active_project_id` (kernel/surface.py:2025) from the
+  strand; context block (kernel/context.py:713-727); allowlist = active root (tool_bridge.py:4171-4190).
+  — RIPPLE: run `python scripts/kernel_split_check.py globals --check`; manifest --write if a body
+  changed on purpose; CT-5.
+- [ ] T2.4 (REQ-6 AC3): ports panel data — listeners per project (psutil net_connections filtered to
+  the project's processes) + run commands start/stop/logs; never kill a process IRIS did not start. —
+  RIPPLE: Tauri preview/open; .mcm/GOALS.md:75.
+- [ ] T2.5: REST `/api/board/<project>/*` + WS `board:*` events; CT-1. — RIPPLE: useIRISWebSocket.ts.
+- [ ] T2.6 gate: unit + CT-1, CT-5 + behavioral B-5; live: connect a second folder project, switch,
+  ask the agent to list files (root changes), switch back.
+
+## Wave 3 — The canvas and objects (REQ-2, REQ-3, REQ-4)
+- [ ] T3.1 (REQ-2 AC1-AC2, AC5): canvas host with the OQ-2 library (xyflow recommended): pan, zoom,
+  fit, minimap, frames, connectors, notes; offscreen placeholders; measure 500 objects at 60 fps. —
+  RIPPLE: npm install needs the owner's check (CLAUDE.md safety rail).
+- [ ] T3.2 (REQ-2 AC3, REQ-4): AgentKanbanBoard becomes a frame object; plan steps -> BACKLOG via
+  board_service from kernel/planning.py (on a lane); status from the ledger only (no phantom card). —
+  RIPPLE: B-1; useAgentTaskEvents deriveStatus (:51-62).
+- [ ] T3.3 (REQ-3 AC1, AC3): artifact/diff emit sites (event_bus.py:97, turn_protocol.py:510) also call
+  board_service off the answer path; dedupe -> versions; CT-2, CT-4 (prove CT-4 fails on an inline
+  write). — RIPPLE: kernel_split_check if kernel parts change.
+- [ ] T3.4 (REQ-3 AC4): drag and "To dashboard" (LensHost.tsx:70, :103; ArtifactChip.tsx; DiffMark.tsx;
+  addLensItem.ts) produce the same BoardObject. — RIPPLE: tests/frontend/turnui/workspaceDrop.test.tsx
+  (update, state it).
+- [ ] T3.5 (REQ-2 AC4): selection actions (open, comment, edit, versions, remove) + project switcher in
+  the hub header. — RIPPLE: composer ProjectBar.tsx:36.
+- [ ] T3.6 gate: B-1 behavioral; live Mode B: a developer-mode task fills the board with no drag; reload
+  keeps it; eval reply_s within baseline tolerance.
+
+## Wave 4 — Modules and comments (REQ-7, REQ-5)
+- [ ] T4.1 (REQ-7 AC1, AC3, AC4, AC5): manifest format, registry (frontend + backend), per-object error
+  boundary, sidecar job runner (bounded queue, idle stop, cancel, progress events `module:*`). — RIPPLE:
+  tool_registry.py:45 registration while enabled.
+- [ ] T4.2 (REQ-7 AC2): built-in modules: text/markdown, code, diff (reuse components/chat/diff/*),
+  data/JSON, diagram, HTML page in a sandboxed iframe (REQ-3 AC5), image, PDF, audio, terminal/dev
+  server (T2.4 data). — RIPPLE: ViewsLane.tsx ViewBody (:15-42) folds in.
+- [ ] T4.3 (REQ-5 AC1-AC3): comment threads with module anchors; user edit -> new version + diff vs the
+  agent's version. — RIPPLE: CT-6.
+- [ ] T4.4 (REQ-5 AC2, AC4, AC5): agent tools board_read/board_comments/board_reply/board_add/
+  board_update; open comments into context by relevance (kernel/context.py); comment_read and user_edit
+  transitions as memory references (REQ-10 AC4). — RIPPLE: CT-3, CT-6; Oracle tool choice sees new
+  tools (keep calibration rows, CLAUDE.md "THE ORACLE EARNS ITS JOBS").
+- [ ] T4.5 gate: B-2 behavioral; live: comment on a code line -> agent answers on the thread and adds a
+  version; undo restores.
+
+## Wave 5 — Video and CAD modules (REQ-8, REQ-9)
+- [ ] T5.1 (REQ-8): video module — player with timeline/timecode comments; edit list (trim, split,
+  join, audio mute/replace); FFmpeg sidecar with progress/cancel; preview proxy for odd codecs;
+  `video_edit` tool. — RIPPLE: FFmpeg binary + LGPL/GPL build notice in REQ-12.
+- [ ] T5.2 (REQ-9, per OQ-1): forma sidecar — build forma-cli or forma-server from the wrong-nebula/forma
+  source (NOT forma-mcp), pin the commit, ship the binary + license + source link; call over stdin or
+  HTTP (POST /v1/eval {code, unit, format}); statement cap 1,024, timeout. — RIPPLE: Rust toolchain
+  already present for Tauri; share build bundle.
+- [ ] T5.3 (REQ-9 AC1-AC4): CAD module — Forma-Pipe editor with line errors, three.js viewer of the GLB
+  (orbit, section, measure), invariant panel (watertight, volume, bbox), exports STL/3MF/STEP/GLB/SVG/PNG;
+  tools cad_generate/cad_edit/cad_export; rollback on invariant failure. — RIPPLE: three ^0.160.0
+  (lib/memory/scene uses it; do not upgrade blindly).
+- [ ] T5.4 gate: B-3, B-4 behavioral; live: ask the agent for a 40 mm cube with a 10 mm through-hole,
+  export STL, open it; trim a clip by hand and by the agent.
+
+## Wave 6 — Observability and standards (REQ-11)
+- [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
+  module load/fail, sidecar runs, save time/size).
+- [ ] T6.2 (REQ-11 AC3): CT-4 as a standing guard; add a PROGRESS "Standards" row for board save time
+  and the answer-path guard; pin before/after numbers (CLAUDE.md measured standards).
+- [ ] T6.3: landmark per completed feature only after its live gate passes (record_test with the eval
+  result -> define_feature -> crystallize_landmark).
+
+## Wave 7 — Beta installer (REQ-12) — LAST
+- [ ] T7.1 (REQ-12 AC3, AC4): extend the release scan in scripts/build/build_backend.py /
+  build_share.py to every bundled resource (llama.cpp-upstream junction included: binaries only, no
+  logs, no models), and bundle module sidecars with notices (or disable modules with a reason).
+- [ ] T7.2 (REQ-12 AC1): `python scripts/build/build_share.py` -> one NSIS installer; report path, size,
+  SHA-256.
+- [ ] T7.3 (REQ-12 AC2): clean-profile test on a new Windows user account (or clean VM): install without
+  admin, first run onboarding, defaults, empty store, no keyring entries, no conversations, no owner
+  paths in UI/logs; try the board, a project connect, a CAD part, a video trim.
+- [ ] T7.4 (REQ-12 AC5): tester note (what to try, how to report, where logs are:
+  %LOCALAPPDATA%\IRIS\data and logs/), placed next to the installer.
+- [ ] T7.5: give the owner the installer path, hash and the tester note. Do not upload it anywhere
+  unless the owner asks.
+
+## Dependency / parallelization notes
+- Wave 1 is frontend-only and can run while Wave 2 (backend) starts; they meet at T2.5/T3.x.
+- T2.1-T2.2 (board storage) and T2.3-T2.4 (projects) touch different files and may run in parallel.
+- T3.1 waits on OQ-2 and on the owner's OK for the npm install.
+- Wave 4 T4.2 modules are independent of each other and may be split across agents (one module per
+  agent; they share only the manifest format from T4.1).
+- T5.1 (video) and T5.2-T5.3 (CAD) are independent; T5.2 waits on OQ-1.
+- NO-CHANGE-verified areas (chat-view inline artifacts, dev_worktree, durability_queue) only need the
+  contract tests listed; do not edit them.
+- Wave 7 runs last, after every gate above has passed on the real app.
