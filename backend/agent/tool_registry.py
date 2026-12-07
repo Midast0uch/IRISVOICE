@@ -556,6 +556,10 @@ def to_function_schema(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
+_SAVE_AS_TOOLS = frozenset({"board_view", "board_film", "video_graphic", "video_text", "video_card",
+                            "video_voice", "video_music", "video_sound"})
+
+
 def _board_tool_specs() -> List[ToolSpec]:
     """The workspace hub board tools (backend/workspace/board_tools.py, REQ-15).
 
@@ -567,7 +571,7 @@ def _board_tool_specs() -> List[ToolSpec]:
     kinds = ["note", "document", "code", "data", "diagram", "page", "image", "video", "audio",
              "animation", "model3d", "cad", "pdf", "file", "task", "frame", "terminal"]
     ro = dict(category="board", executor="internal", requires_internet=False, permission_tier="read_only")
-    return [
+    specs = [
         ToolSpec(name="board_read", description=(
             "Read the project's whiteboard as a map: regions with their plates (address, title, kind, "
             "status, version, made by), links, open comments, the Keel (what waits for the user, the "
@@ -658,7 +662,8 @@ def _board_tool_specs() -> List[ToolSpec]:
             "[{do, arg}]: fit, region (build/make/media/run), frame ([obj:..]), reveal (obj:..), zoom "
             "(0.22-1.6), pan ([dx, dy] screen fractions), inside, fill, out, select, thread, keel. Returns "
             "image_path to look at and a media: name."),
-            parameters={"moves": {"type": "array", "items": {"type": "object"}, "description": "[{do, arg}] stage moves before the picture", **o}},
+            parameters={"moves": {"type": "array", "items": {"type": "object"}, "description": "[{do, arg}] stage moves before the picture", **o},
+                        "shots": {"type": "array", "items": {"type": "object"}, "description": "Several pictures in ONE call: [{name, moves, save_as}]", **o}},
             long_running=True, **ro),
         ToolSpec(name="board_film", description=(
             "Film the REAL board of this project as a clip (the product itself, live). Each move runs at "
@@ -819,6 +824,12 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "frames": {"type": "array", "items": {"type": "number"}, "description": "Times for frame pictures", **o}},
             parallel_safe=True, **ro),
     ]
+    # every media maker can save its file where the plan wants it (A8, 2026-12-07)
+    for sp in specs:
+        if sp.name in _SAVE_AS_TOOLS:
+            sp.parameters["save_as"] = {"type": "string", "optional": True, "description":
+                                        "Also save the file at this path in the project, e.g. assets/stills/01.png"}
+    return specs
 
 
 def get_registry_tools(also_allow=frozenset()) -> List[Dict[str, Any]]:

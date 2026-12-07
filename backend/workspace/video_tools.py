@@ -71,7 +71,7 @@ def _tmp(prefix: str, ext: str) -> Path:
     return _work_dir() / f"{prefix}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}{ext}"
 
 
-def _store(ctx: bt.BoardToolContext, path: Path, mime: str) -> Dict[str, Any]:
+def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None) -> Dict[str, Any]:
     """Keep a made file in the board's blob store; return its media name, and - in a
     project with a folder - a copy at <project>/iris-media/<name> ("file").
 
@@ -83,18 +83,28 @@ def _store(ctx: bt.BoardToolContext, path: Path, mime: str) -> Dict[str, Any]:
     out: Dict[str, Any] = {"media": f"media:{blob['sha256']}", "bytes": blob["bytes"]}
     if ctx.project_root and Path(ctx.project_root).is_dir():
         try:
-            d = Path(ctx.project_root) / "iris-media"
-            d.mkdir(exist_ok=True)
-            dest = d / path.name
+            dest = _save_path(ctx, save_as) if save_as else Path(ctx.project_root) / "iris-media" / path.name
+            dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
             out["file"] = str(dest)
-        except OSError as exc:
+        except (OSError, BoardError) as exc:
+            out["save_error"] = str(exc)
             logger.warning("[video] project copy failed project=%s: %s", ctx.project_id, exc)
     try:
         path.unlink()
     except OSError:
         pass
     return out
+
+
+def _save_path(ctx: bt.BoardToolContext, save_as: Any) -> Path:
+    """`save_as` -> a path inside the project folder (never outside it)."""
+    root = Path(ctx.project_root).resolve()
+    p = Path(str(save_as))
+    p = (p if p.is_absolute() else root / p).resolve()
+    if root != p and root not in p.parents:
+        raise BoardError(f"save_as must be inside the project folder ({root})")
+    return p
 
 
 def _media_path(ctx: bt.BoardToolContext, ref: str) -> Path:
@@ -216,24 +226,45 @@ def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     """A PNG of the real board, after optional stage moves (REQ-22 AC5)."""
     from backend.workspace.media import capture
 
-    moves = _norm_moves(params.get("moves"))
-    bad = [m["do"] for m in moves if m["do"] not in capture.STAGE_ACTIONS | {"wait"}]
-    if bad:
-        return _err(f"unknown stage moves {bad}; one of {sorted(capture.STAGE_ACTIONS | {'wait'})}")
-    out = _tmp("view", ".png")
+    # one picture (moves, save_as) or several in ONE call: shots = [{name, moves, save_as}].
+    # A8 (2026-12-07): ten pictures took ten calls plus copies; the step hit its 12-call limit
+    # three times and the turn gave up before the edit.
+    shots = params.get("shots")
+    if not shots:
+        shots = [{"name": "view", "moves": params.get("moves"), "save_as": params.get("save_as")}]
+    if not isinstance(shots, list) or len(shots) > 24:
+        return _err("shots is a list of at most 24 {name, moves, save_as}")
+    plan = []
+    for i, sh in enumerate(shots):
+        sh = sh if isinstance(sh, dict) else {"moves": sh}
+        mv = _norm_moves(sh.get("moves"))
+        bad = [m["do"] for m in mv if m["do"] not in capture.STAGE_ACTIONS | {"wait"}]
+        if bad:
+            return _err(f"shot {i}: unknown stage moves {bad}; one of {sorted(capture.STAGE_ACTIONS | {'wait'})}")
+        name = re.sub(r"[^A-Za-z0-9_-]+", "_", str(sh.get("name") or f"view{i + 1}"))[:40]
+        plan.append((name, mv, sh.get("save_as"), _tmp(f"view_{name}", ".png")))
+    size = tuple(params.get("size") or (1920, 1080)) if isinstance(params.get("size"), list) else (1920, 1080)
 
     async def shoot(stage):
-        for m in moves:
-            await stage.act(m.get("do"), _stage_arg(m.get("arg"), ctx))
-        await asyncio.sleep(1.4 if moves else 0.2)
-        await stage.screenshot(str(out))
+        for _, mv, _, out in plan:
+            await stage.act("clear")
+            await stage.act("out")
+            await stage.act("fit")
+            for m in mv:
+                await stage.act(m["do"], _stage_arg(m["arg"], ctx))
+            await asyncio.sleep(1.6)
+            await stage.screenshot(str(out))
 
-    capture.run_stage(ctx.project_id, shoot, size=(1600, 900))
-    keep = _work_dir() / f"board_{ctx.project_id}_{int(time.time())}.png"
-    keep.write_bytes(out.read_bytes())
-    stored = _store(ctx, out, "image/png")
-    return {"ok": True, "image_path": str(keep), **stored,
-            "note": "the board as the user sees it; read image_path with a vision tool to check it"}
+    capture.run_stage(ctx.project_id, shoot, size=size)
+    pictures = []
+    for name, _, save_as, out in plan:
+        keep = _work_dir() / f"board_{ctx.project_id}_{name}_{int(time.time())}.png"
+        keep.write_bytes(out.read_bytes())
+        pictures.append({"name": name, "image_path": str(keep), **_store(ctx, out, "image/png", save_as)})
+    if len(pictures) == 1:
+        return {"ok": True, **pictures[0],
+                "note": "the board as the user sees it; read image_path with a vision tool to check it"}
+    return {"ok": True, "pictures": pictures}
 
 
 def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -261,7 +292,7 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
 
     info = capture.run_stage(ctx.project_id, film, size=tuple(size))
     black = ff.black_spans(str(out), 0.8)
-    stored = _store(ctx, out, "video/mp4")
+    stored = _store(ctx, out, "video/mp4", params.get("save_as"))
     res = {"ok": True, **stored, "seconds": round(seconds, 2), "paint_fps": info["paint_fps"]}
     if black:
         res["warning"] = f"black picture at {black}: the board may not have painted; film again"
@@ -284,7 +315,7 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
     size = SIZES.get(str(params.get("size") or "landscape"), SIZES["landscape"])
     out = _tmp("graphic", ".mov" if transparent else ".mp4")
     _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size), transparent=transparent))
-    return {"ok": True, **_store(ctx, out, "video/quicktime" if transparent else "video/mp4"),
+    return {"ok": True, **_store(ctx, out, "video/quicktime" if transparent else "video/mp4", params.get("save_as")),
             "seconds": round(min(seconds, scenes.GRAPHIC_MAX_S), 2), "alpha": transparent,
             "use": "video_edit op=overlay_add (alpha) or op=add (full frame)"}
 
@@ -309,7 +340,7 @@ def video_text(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     size = SIZES.get(str(params.get("size") or "landscape"), SIZES["landscape"])
     out = _tmp("text", ".mov")
     _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size), transparent=True))
-    return {"ok": True, **_store(ctx, out, "video/quicktime"), "seconds": round(seconds, 2), "alpha": True,
+    return {"ok": True, **_store(ctx, out, "video/quicktime", params.get("save_as")), "seconds": round(seconds, 2), "alpha": True,
             "use": "video_edit op=overlay_add with at = when it appears"}
 
 
@@ -327,7 +358,7 @@ def video_card(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     _run_async(scenes.render_cards([{"kind": style, "headline": headline, "sub": str(params.get("sub") or ""),
                                      "kicker": str(params.get("kicker") or ""), "seconds": seconds,
                                      "out": str(out)}], brand=str(params.get("accent") or scenes.brand_color())))
-    return {"ok": True, **_store(ctx, out, "video/mp4"), "seconds": round(seconds, 2)}
+    return {"ok": True, **_store(ctx, out, "video/mp4", params.get("save_as")), "seconds": round(seconds, 2)}
 
 
 def video_voice(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -342,7 +373,7 @@ def video_voice(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
     secs = reel.synth_voice(text, str(out))
     if secs is None:
         return _err("IRIS's voice is off or not loaded (Settings > Voice); make the video without voice or try again")
-    return {"ok": True, **_store(ctx, out, "audio/wav"), "seconds": round(secs, 2)}
+    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as")), "seconds": round(secs, 2)}
 
 
 def video_music(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -356,7 +387,7 @@ def video_music(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
         return _err(f"mood is one of {list(reel.MUSIC_MOODS)}")
     out = _tmp("music", ".wav")
     reel.music_bed(seconds, str(out), mood, int(params.get("bpm") or 100))
-    return {"ok": True, **_store(ctx, out, "audio/wav"), "seconds": round(seconds, 2), "mood": mood}
+    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as")), "seconds": round(seconds, 2), "mood": mood}
 
 
 def video_sound(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -368,7 +399,7 @@ def video_sound(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
     out = _tmp("sound", ".wav")
     reel.sound_effect(kind, str(out), params.get("seconds"))
     secs = ff.probe(str(out))["duration"]
-    return {"ok": True, **_store(ctx, out, "audio/wav"), "kind": kind, "seconds": round(secs, 2),
+    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as")), "kind": kind, "seconds": round(secs, 2),
             "use": "video_edit op=audio_add with at = the moment it plays"}
 
 

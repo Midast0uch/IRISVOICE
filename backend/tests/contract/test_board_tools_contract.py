@@ -236,3 +236,20 @@ def test_code_mode_steps_are_told_the_media_tools_their_words_need():
     assert len(board_tools_for_goal(" ".join(w for ws, _ in __import__(
         "backend.agent.node_executor", fromlist=["_BOARD_NEED"])._BOARD_NEED for w in ws), allowed)) <= 5
     assert "board_tools_for_goal(goal, _wb_allowed)" in kernel_function_source("_der_run_node")
+
+
+def test_media_files_land_where_the_plan_wants_them(svc, tmp_path):
+    """A8 (2026-12-07): ten stills took ten calls plus copies into assets/stills; the step hit
+    its call limit three times. save_as writes the file in the same call - inside the project only."""
+    from backend.workspace import video_tools as vt
+
+    ctx = bt.BoardToolContext(project_id="shop", project_root=str(tmp_path))
+    f = tmp_path / "made.png"
+    f.write_bytes(b"\x89PNG....")
+    out = vt._store(ctx, f, "image/png", "assets/stills/01_field.png")
+    assert out["file"] == str(tmp_path / "assets" / "stills" / "01_field.png")
+    assert (tmp_path / "assets" / "stills" / "01_field.png").read_bytes() == b"\x89PNG...."
+    g = tmp_path / "made2.png"
+    g.write_bytes(b"x")
+    bad = vt._store(ctx, g, "image/png", "../outside.png")
+    assert "file" not in bad and "inside the project" in bad["save_error"]
