@@ -219,3 +219,18 @@ def test_long_running_tool_time_is_turn_budget_credit_capped():
     assert der_run.der_turn_elapsed(k, start) == pytest.approx(580.0, abs=1.0)
     k._der_media_credit_s = 10_000.0
     assert der_run.der_turn_elapsed(k, start) == pytest.approx(700.0 - der_run._DER_MEDIA_CREDIT_MAX_S, abs=1.0)
+
+
+def test_code_mode_steps_are_told_the_media_tools_their_words_need():
+    """A6 (2026-12-07): the music step's code never heard of tools.video_beats, wrote its own
+    tracker, needed librosa and hit the 512 MB worker cap (~5 min lost)."""
+    from backend.agent.node_executor import NODE_BOARD_TOOLS, board_tools_for_goal
+    from backend.tests._kernel_source import kernel_function_source
+
+    allowed = set(NODE_BOARD_TOOLS)
+    assert "video_beats" in board_tools_for_goal("Analyse the supplied NCS track so the cuts land on the beat", allowed)
+    assert "board_film" in board_tools_for_goal("Capture footage of the workspace", allowed)
+    assert "video_export" in board_tools_for_goal("Export the finished promo and verify it plays", allowed)
+    assert len(board_tools_for_goal(" ".join(w for ws, _ in __import__(
+        "backend.agent.node_executor", fromlist=["_BOARD_NEED"])._BOARD_NEED for w in ws), allowed)) <= 5
+    assert "board_tools_for_goal(goal, _wb_allowed)" in kernel_function_source("_der_run_node")

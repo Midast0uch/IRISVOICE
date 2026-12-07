@@ -125,6 +125,35 @@ def board_relevant(goal: str) -> bool:
     return any(t.startswith(_BOARD_PREFIXES) and not t.startswith(_NOT_BOARD) for t in toks if t)
 
 
+# Which board/media tools a step's code is told about (Workbench code mode lists only the
+# tools a step names, <= 5). Measured 2026-12-07 (promo gate A6): no step named a media
+# tool, so the code never learned tools.video_beats existed - it wrote its own beat
+# tracker, needed librosa, hit the 512 MB worker cap and spent ~5 min of the turn.
+_BOARD_NEED = (
+    (("beat", "bpm", "tempo", "rhythm", "music", "track", "song", "soundtrack"), ("video_import", "video_beats")),
+    (("film", "footage", "record", "capture", "b-roll", "clip", "shot"), ("board_film",)),
+    (("still", "screenshot", "picture", "image", "look"), ("board_view",)),
+    (("edit", "cut", "assemble", "timeline", "sequence", "compose", "montage"), ("video_edit",)),
+    (("export", "render", "deliver", "mp4", "file"), ("video_export", "video_inspect")),
+    (("title", "card", "intro", "outro", "end"), ("video_card",)),
+    (("text", "caption", "headline", "kinetic", "typography", "credit", "lower"), ("video_text",)),
+    (("graphic", "animation", "motion", "logo", "chart", "overlay"), ("video_graphic",)),
+    (("voice", "narrat", "voiceover", "voice-over"), ("video_voice",)),
+    (("sound", "sfx", "whoosh", "effect"), ("video_sound",)),
+    (("board", "whiteboard", "plate", "feature", "capabilit", "offer", "inventory"), ("board_read",)),
+)
+
+
+def board_tools_for_goal(goal: str, allowed, limit: int = 5) -> frozenset:
+    """The board/media tools a step's code should know about, by the words of its goal."""
+    toks = [t.strip(",.?!:;()[]\"'").lower() for t in (goal or "").split()]
+    picked: list = []
+    for words, tools in _BOARD_NEED:
+        if any(t.startswith(words) for t in toks):
+            picked += [n for n in tools if n in allowed and n not in picked]
+    return frozenset(picked[:limit])
+
+
 _SYSTEM = (
     "You are doing ONE step of a larger task. Files are in the project folder "
     "(written `.`). Use the tools to do the step, then answer with a short plain "

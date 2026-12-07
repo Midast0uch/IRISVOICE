@@ -29,6 +29,7 @@ import mimetypes
 import os
 import re
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -63,7 +64,11 @@ def _work_dir() -> Path:
 
 
 def _tmp(prefix: str, ext: str) -> Path:
-    return _work_dir() / f"{prefix}_{int(time.time() * 1000)}_{os.getpid()}{ext}"
+    """A unique work file. A5 (2026-12-07): eleven parallel video_text calls built names from
+    the millisecond clock; two shared a file and one lost it (FileNotFoundError)."""
+    import uuid
+
+    return _work_dir() / f"{prefix}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}{ext}"
 
 
 def _store(ctx: bt.BoardToolContext, path: Path, mime: str) -> Dict[str, Any]:
@@ -195,8 +200,14 @@ def _norm_moves(raw: Any, spacing: float = 2.0) -> List[Dict[str, Any]]:
     return out
 
 
+# At most two headless renders at once (Chromium is ~150-300 MB each; A5 ran eleven in
+# parallel, every one took 61 s, and one screenshot failed under the load).
+_RENDER_SLOTS = threading.BoundedSemaphore(int(os.environ.get("IRIS_MEDIA_RENDERS", "2")))
+
+
 def _run_async(coro) -> Any:
-    return asyncio.run(coro)
+    with _RENDER_SLOTS:
+        return asyncio.run(coro)
 
 
 # ── look and film ──────────────────────────────────────────────────────────

@@ -237,6 +237,9 @@ The old hub is replaced, not fixed. Its former tasks move:
   bodies. Gate: run A (prompt alone) and run B (prompt + hint) with
   scripts/gates/workspace_hub_promo.py; write the gaps; close them; repeat until A passes REQ-23 AC6.
   Follow-up (owner): the agent finds/extracts/makes audio with the browser and Phonon on its own plate.
+  Follow-up (owner, 2026-12-07): after a successful gate run, keep named media assets in the app memory
+  store (memory.db, by the agent's own names) instead of, or beside, the project folder, so no return
+  path is needed. NOT before: assets in memory now would leak into later gate runs and spoil them.
 
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,

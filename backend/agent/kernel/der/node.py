@@ -2791,6 +2791,11 @@ class DerNodeMixin:
                     else set(_menu) - _WB_BROWSER_TOOLS
                 _wb_allowed = frozenset(n for n in _wb_menu if n != "run_python" and n in _wb_offered)
                 _wb_need = _wb_needed_tools(item, _wb_allowed)
+                if any(n in _wb_allowed for n in ("board_read", "video_edit")):
+                    # the board/media family is on the menu: name the ones this step's words need
+                    from backend.agent.node_executor import board_tools_for_goal
+
+                    _wb_need = frozenset(set(_wb_need) | board_tools_for_goal(goal, _wb_allowed))
                 _wb_cb_calls: list = []
                 _wb_node = uuid.uuid4().hex   # F2: this node's own callback slot
                 # D3: the ground, ONCE per node - in the first message, and in the repair prompt

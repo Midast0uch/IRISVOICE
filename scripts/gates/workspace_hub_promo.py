@@ -49,6 +49,26 @@ def rest(method: str, path: str, body=None):
         return e.code, json.loads(e.read() or b"{}")
 
 
+SCRATCH_ROOT = Path(r"D:\IRIS\scratch")
+
+
+def clear_folder(project_id: str) -> int:
+    """A clean run also starts with an empty project folder - only for a project under the
+    scratch root (never a real project of the owner's)."""
+    import shutil
+
+    _, projects = rest("GET", "/api/board/projects")
+    proj = next((p for p in projects.get("projects", []) if p.get("id") == project_id), None)
+    root = Path(proj["path"]).resolve() if proj and proj.get("path") else None
+    if root is None or SCRATCH_ROOT.resolve() not in root.parents:
+        return 0
+    n = 0
+    for child in root.iterdir():
+        shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink(missing_ok=True)
+        n += 1
+    return n
+
+
 def clear_board(project_id: str) -> int:
     """A clean run starts on an empty board (soft remove: the user can restore)."""
     _, snap = rest("GET", f"/api/board/{project_id}")
@@ -126,7 +146,7 @@ def main() -> None:
     a = ap.parse_args()
     text = PROMPT.format(music=a.music) + (f"\n\n{a.hint}" if a.hint else "")
     name = a.name or ("B" if a.hint else "A") + time.strftime("-%Y%m%d-%H%M%S")
-    cleared = 0 if a.keep_board else clear_board(a.project)
+    cleared = 0 if a.keep_board else clear_board(a.project) + clear_folder(a.project)
     rec = asyncio.run(run(text, a.project, a.timeout, a.thread, f"{a.thread}:{name}", a.new_thread))
     rec["board_cleared"] = cleared
     OUT.mkdir(parents=True, exist_ok=True)
