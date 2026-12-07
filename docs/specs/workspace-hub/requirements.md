@@ -1076,11 +1076,15 @@ the result does not depend on a hand-made workflow or on the model's luck.
   constraints, features (extrude, revolve, fillet, chamfer, shell, holes, patterns, sweep, loft),
   assemblies with mates, measure and mass, drawings, STEP/STL/3MF export, renders for video
   layers. Gate: "design a wall bracket for a 2 kg shelf" - checks pass, STEP re-imports.
-- AC4 (3D scene plate, Blender): scenes as a JSON program run by Blender in the background (its own
-  process; GPL kept separate): objects (primitives, imports, CAD parts), modifiers, materials (PBR),
-  lights, cameras, keyframed animation, Eevee/Cycles stills and turntables; renders land as image
-  or video plates and as layers of a video. Gate: "a product scene of the whiteboard on a laptop,
-  rendered as a 6 s turntable" used in the promo. Needs the owner's OK to install Blender.
+- AC4 (3D scene plate - IRIS's OWN engine, owner 2026-12-07: "I don't want a Blender install, just
+  our own version of 3D image generation, rigging and scene creation"): scenes as a JSON program
+  (like Forge and Reel) rendered by three.js (already a dependency) in the headless browser - no
+  install, no GPU needed (software WebGL): objects (primitives, Forge/CAD meshes, GLB/OBJ imports),
+  PBR materials, lights, cameras, offline environment lighting, fog; rigging (skeletons, skinned
+  meshes, procedural rigs, IK) and keyframed animation; stills, turntables and camera moves
+  rendered frame by frame; GLB export; renders land as image/video plates and as video layers.
+  Real-time PBR quality (Eevee-like); a path tracer is a later module. Gate: "a product scene of the
+  whiteboard on a laptop, rendered as a 6 s turntable" used in the promo.
 - AC5: every plate's tools follow the board rules: small schemas, batches, versions per edit, undo,
   save_as, envelope families, the step-menu family, short media names.
 

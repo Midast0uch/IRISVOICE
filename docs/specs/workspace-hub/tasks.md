@@ -249,8 +249,9 @@ The old hub is replaced, not fixed. Its former tasks move:
   text, export) + the poster gate (A/B).
 - [ ] T8.3 (REQ-25 AC2): page plate DOM tools + responsive checks + the landing-page gate.
 - [ ] T8.4 (REQ-25 AC3): CAD - T5.2/T5.3/T5.7 to full depth + the bracket gate.
-- [ ] T8.5 (REQ-25 AC4): 3D scene plate on Blender (after the owner's OK to install) + the
-  turntable gate; renders feed video layers.
+- [ ] T8.5 (REQ-25 AC4): IRIS Scene - our own 3D engine on three.js in the headless browser (scene
+  program, materials, lights, cameras, rigs + IK, animation, frame-exact renders, GLB export; no
+  Blender) + the turntable gate; renders feed video layers.
 
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
