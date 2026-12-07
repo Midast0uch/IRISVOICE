@@ -1882,6 +1882,11 @@ class DerFinalizeMixin:
             loud_error(_wm2_exc, "append_working_history")
 
         completed_items.append(item)
+        if step_success:
+            # the graph moved: the turn's stagnation window starts again (der/run.py)
+            from backend.agent.kernel.der.run import der_note_progress
+
+            der_note_progress(self)
 
         # Session-318 T16 (REQ-9 AC9.5/AC9.6): VLM in-site recovery trigger.
         # Dead fetch + unvisited same-site candidates + budget remaining â†’

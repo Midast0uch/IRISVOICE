@@ -124,18 +124,29 @@ def _der_topology_halt(owner, session_id: str) -> None:
 # See the DER main loop â€” last-resort bound only; the sufficiency gate and
 # zero-yield cutoff are the rational stops, this catches everything else.
 _DER_TURN_BUDGET_S = float(os.environ.get("IRIS_DER_TURN_BUDGET_S", "600"))
-# Media time credit (workspace hub REQ-23, 2026-12-07): the wall clock inside a
-# long_running tool (filming the board in real time, rendering, encoding) is real work,
-# not the model wandering, so it does not count against the turn budget - up to this cap.
-# Measured: promo gate run A5 stopped at 609 s with the inventory and music done and the
-# edit not started; filming a 60 s promo alone takes 60 s+ of real time.
-_DER_MEDIA_CREDIT_MAX_S = float(os.environ.get("IRIS_DER_MEDIA_CREDIT_S", "1800"))
+# Progress, not age (owner 2026-12-07: "why a clock and not the progression of the work
+# through the graph?"). _DER_TURN_BUDGET_S is now the STAGNATION window: the time a turn
+# may go with no plan step completing. Each successfully finalized step resets it
+# (der_note_progress, called from _der_finalize_step). A turn whose graph keeps moving
+# keeps working; a stuck one still stops after the same 600 s. The backstop bounds a
+# pathological turn that "progresses" forever. Measured before: promo gate runs A5/A6
+# stopped at 609/635 s with steps completing steadily and the edit not yet started.
+_DER_TURN_BACKSTOP_S = float(os.environ.get("IRIS_DER_TURN_BACKSTOP_S", "3600"))
+
+
+def der_note_progress(kernel) -> None:
+    """A plan step completed: the stagnation window starts again."""
+    kernel._der_last_progress = time.perf_counter()
 
 
 def der_turn_elapsed(kernel, start: float) -> float:
-    """Seconds this turn has used against its budget (wall time minus media credit)."""
-    credit = min(float(getattr(kernel, "_der_media_credit_s", 0.0) or 0.0), _DER_MEDIA_CREDIT_MAX_S)
-    return time.perf_counter() - start - credit
+    """Seconds counted against the turn budget: the time since the last completed step
+    (or the turn start) - or the whole budget once the backstop is passed."""
+    now = time.perf_counter()
+    if now - start >= _DER_TURN_BACKSTOP_S:
+        return max(_DER_TURN_BUDGET_S, now - start)
+    last = max(start, float(getattr(kernel, "_der_last_progress", 0.0) or 0.0))
+    return now - last
 
 
 class DerRunMixin:
@@ -454,7 +465,7 @@ class DerRunMixin:
         # ended. _der_last_client_check throttles the WS lookup in
         # _turn_choke_check â€” the stream chunk loops call it per SSE line.
         self._der_start_time = _der_start_time
-        self._der_media_credit_s = 0.0          # long_running tool time this turn (budget credit)
+        self._der_last_progress = _der_start_time   # the stagnation window starts with the turn
         self._der_session = _session
         self._der_turn_id = _turn_id
         self._der_turn_active = True
@@ -964,8 +975,7 @@ class DerRunMixin:
             _der_topology_halt(self, _session)
             _steer = self._der_check_steering(
                 _session, plan, queue,
-                budget_deadline=_der_start_time + _DER_TURN_BUDGET_S
-                + min(float(getattr(self, "_der_media_credit_s", 0.0) or 0.0), _DER_MEDIA_CREDIT_MAX_S),
+                budget_deadline=time.perf_counter() + max(0.0, _DER_TURN_BUDGET_S - der_turn_elapsed(self, _der_start_time)),
             )
             if _steer:
                 if _steer.get("stop"):

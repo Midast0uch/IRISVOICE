@@ -201,24 +201,26 @@ def test_media_tools_take_a_file_path_too(svc, tmp_path):
         _media_path(ctx, "assets/missing.wav")
 
 
-def test_long_running_tool_time_is_turn_budget_credit_capped():
-    """Run A5 (2026-12-07) stopped at 609 s before the edit: filming and rendering are
-    real-time work. Their wall time is credit against the turn budget, capped; the
-    model's own time is not credited."""
+def test_the_turn_budget_follows_graph_progress_not_age():
+    """Owner 2026-12-07: progress through the graph, not a clock. A5/A6 stopped at
+    609/635 s while steps completed steadily. Now the budget is a stagnation window:
+    a completed step resets it; a stuck turn still stops; the backstop bounds the rest."""
     import time as _t
     from types import SimpleNamespace
 
-    from backend.agent.kernel.der import node as der_node
     from backend.agent.kernel.der import run as der_run
+    from backend.tests._kernel_source import kernel_function_source
 
-    k = SimpleNamespace(_der_media_credit_s=0.0)
-    der_node._der_credit_media_time(k, "board_film", 120.0)      # long_running
-    der_node._der_credit_media_time(k, "board_read", 50.0)       # not long_running
-    assert k._der_media_credit_s == 120.0
-    start = _t.perf_counter() - 700.0
-    assert der_run.der_turn_elapsed(k, start) == pytest.approx(580.0, abs=1.0)
-    k._der_media_credit_s = 10_000.0
-    assert der_run.der_turn_elapsed(k, start) == pytest.approx(700.0 - der_run._DER_MEDIA_CREDIT_MAX_S, abs=1.0)
+    W, B = der_run._DER_TURN_BUDGET_S, der_run._DER_TURN_BACKSTOP_S
+    k = SimpleNamespace()
+    start = _t.perf_counter() - (W + 300)                 # an old turn ...
+    k._der_last_progress = _t.perf_counter() - 60         # ... whose last step finished 60 s ago
+    assert der_run.der_turn_elapsed(k, start) == pytest.approx(60, abs=2)   # keeps working
+    k._der_last_progress = start                          # a stuck turn: nothing completed
+    assert der_run.der_turn_elapsed(k, start) >= W        # stops as before
+    der_run.der_note_progress(k)
+    assert der_run.der_turn_elapsed(k, _t.perf_counter() - (B + 1)) >= W   # the backstop
+    assert "der_note_progress(self)" in kernel_function_source("_der_finalize_step")
 
 
 def test_code_mode_steps_are_told_the_media_tools_their_words_need():
