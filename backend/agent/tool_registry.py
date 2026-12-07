@@ -312,6 +312,8 @@ ORACLE_HINTS: Dict[str, str] = {
     "video_text": "Make animated text to overlay: headline, kinetic, typewriter, counter, lower third",
     "video_sound": "Make a sound effect for a video: whoosh, riser, impact, tick, chime, swipe",
     "video_import": "Bring the user's own image, video or audio file into a video",
+    "image_edit": "Create or edit a layered design on the board: posters, banners, thumbnails, graphics",
+    "image_export": "Render a design plate to a PNG, JPG or WebP picture and check it",
     "video_beats": "Find a music track's tempo, beats, bars and drops to cut a video on the music",
     "video_voice": "Make a voice-over line in IRIS's voice for a video",
     "video_music": "Make a music bed for a video: ambient, pulse, cinematic or bright",
@@ -866,6 +868,55 @@ def _board_tool_specs() -> List[ToolSpec]:
             parameters={"object_id": {"type": "string", "description": "The video plate"},
                         "name": {"type": "string", "description": "File name (default: the plate title)", **o},
                         "draft": {"type": "boolean", "description": "A quick low-resolution check render", **o}},
+            required=["object_id"], long_running=True, **ro),
+        ToolSpec(name="image_edit", description=(
+            "A layered design plate (a poster, banner, thumbnail, social post, slide, mockup) - like a "
+            "Photoshop/Figma frame. op=create (title, size: square, portrait, story, landscape, poster, banner, "
+            "thumbnail, og, or [w, h]; bg: a color or {gradient: [c1, c2], angle, radial}). Then layer_add {type: "
+            "text | image | shape | html, x, y (centre 0..1), w, h, scale, rotation, opacity, blend (normal, "
+            "multiply, screen, overlay, lighten, darken, add, difference, soft-light, hard-light, color-dodge), "
+            "effects {blur, brightness, contrast, saturate, hue, grayscale, sepia, invert, shadow, glow}, mask "
+            "{shape: circle | rounded | fade-bottom | fade-top | fade-left | fade-right, radius}, crop [l, t, r, b], "
+            "name; text: text, sub, kicker, style {size, weight, color, align, font, bg, radius, pad}; image: src "
+            "(media: or a file), fit, radius; shape: shape rect | circle | line | arrow | underline, fill, stroke, "
+            "stroke_w; html: any HTML/CSS fragment}, layer_update (layer: id or name + fields), layer_remove, "
+            "layer_move (to = z-order, 0 bottom), layer_duplicate, settings (size, bg). layers=[...] = many in one "
+            "call. Each edit is a version the user can undo."),
+            parameters={"op": {"type": "string", "description": "The edit"},
+                        "object_id": {"type": "string", "description": "The design plate (not for create)", **o},
+                        "title": {"type": "string", "description": "create: the title", **o},
+                        "size": {"description": "create/settings: a size name or [w, h]", **o},
+                        "bg": {"description": "Background color or {gradient, angle, radial}", **o},
+                        "layer": {"type": "string", "description": "layer id or name", **o},
+                        "layers": {"type": "array", "items": {"type": "object"}, "description": "Many layer edits in one call", **o},
+                        "type": {"type": "string", "description": "text, image, shape or html", **o},
+                        "x": {"type": "number", "description": "centre x 0..1", **o}, "y": {"type": "number", "description": "centre y 0..1", **o},
+                        "w": {"type": "number", "description": "width 0..1", **o}, "h": {"type": "number", "description": "height 0..1", **o},
+                        "scale": {"type": "number", "description": "scale", **o}, "rotation": {"type": "number", "description": "degrees", **o},
+                        "opacity": {"type": "number", "description": "0..1", **o},
+                        "blend": {"type": "string", "description": "blend mode", **o},
+                        "effects": {"type": "object", "description": "filters", **o},
+                        "mask": {"type": "object", "description": "{shape, radius}", **o},
+                        "crop": {"type": "array", "items": {"type": "number"}, "description": "[l, t, r, b] 0..1", **o},
+                        "text": {"type": "string", "description": "text layer words", **o},
+                        "sub": {"type": "string", "description": "second line", **o},
+                        "kicker": {"type": "string", "description": "small label", **o},
+                        "style": {"type": "object", "description": "text style", **o},
+                        "src": {"type": "string", "description": "image layer: media: or a file", **o},
+                        "shape": {"type": "string", "description": "shape kind", **o},
+                        "html": {"type": "string", "description": "html layer fragment", **o},
+                        "name": {"type": "string", "description": "a name for the layer", **o},
+                        "to": {"type": "integer", "description": "layer_move: z position", **o}},
+            required=["op"], **ro),
+        ToolSpec(name="image_export", description=(
+            "Draw a design plate to a picture (png, jpg or webp; scale 0.25-4 for print sizes) in the user's "
+            "Pictures/IRIS folder and as a picture plate on the board. Returns image_path - look at it before "
+            "you call the design done."),
+            parameters={"object_id": {"type": "string", "description": "The design plate"},
+                        "format": {"type": "string", "enum": ["png", "jpg", "webp"], "description": "File type", **o},
+                        "scale": {"type": "number", "description": "Pixel scale (default 1)", **o},
+                        "name": {"type": "string", "description": "File name", **o},
+                        "save_as": {"type": "string", "description": "Also save at this project path", **o}},
             required=["object_id"], long_running=True, **ro),
         ToolSpec(name="video_inspect", description=(
             "Check a clip or an exported video: duration, streams, loudness, black spans and frame pictures."),

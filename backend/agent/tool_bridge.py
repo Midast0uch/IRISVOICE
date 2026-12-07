@@ -3291,7 +3291,7 @@ class AgentToolBridge:
                 return await self._execute_create_artifact(params, session_id)
 
             # Workspace hub board tools (T4.4/T4.6): the turn's project board.
-            if tool_name.startswith(("board_", "video_")):
+            if tool_name.startswith(("board_", "video_", "image_")):
                 return await self._execute_board_tool(tool_name, params, session_id)
 
             if tool_name in vision_tools:

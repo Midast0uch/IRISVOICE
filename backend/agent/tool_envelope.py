@@ -79,6 +79,7 @@ _ACTION_TOOLS = frozenset({
     "board_add", "board_update", "board_remove", "board_layout", "board_task", "board_reply",
     "board_comment", "board_snapshot", "board_film", "board_record", "video_graphic", "video_text", "video_card",
     "video_voice", "video_music", "video_sound", "video_import", "video_edit", "video_export",
+    "image_edit", "image_export",
 })
 _READ_TOOLS = frozenset({
     "read_file", "get_document", "read_document", "get_rendered_document",

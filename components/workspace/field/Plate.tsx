@@ -116,6 +116,27 @@ function ReelProgram({ body }: { body: string }) {
   )
 }
 
+type DesignLayer = { id?: string; type?: string; text?: string; name?: string; blend?: string; hidden?: boolean }
+
+/** An image plate's design program (T8.2): canvas and layer stack, top layer first. Its picture is the
+ *  linked "(render)" plate that image_export makes. */
+function DesignProgram({ body }: { body: string }) {
+  let prog: { w?: number; h?: number; layers?: DesignLayer[] } | null = null
+  try { prog = JSON.parse(body) } catch { prog = null }
+  if (!prog) return <div className="ifr-text">{body}</div>
+  const layers = [...(prog.layers ?? [])].reverse()
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div className="ifr-kv"><span>canvas</span><b>{prog.w}x{prog.h}</b><span>layers</span><b>{layers.length}</b></div>
+      <div className="ifr-text" style={{ fontSize: 11.5, opacity: 0.85 }}>
+        {layers.slice(0, 14).map((l, i) => (
+          <div key={i} style={{ opacity: l.hidden ? 0.4 : 1 }}>{l.id} · {l.type}{l.name ? ` · ${l.name}` : ''}{l.text ? ` · "${l.text.slice(0, 28)}"` : ''}{l.blend && l.blend !== 'normal' ? ` · ${l.blend}` : ''}</div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function Body({ projectId, o, inside }: { projectId: string; o: BoardObject; inside: boolean }) {
   const { head, error, retry } = useHead(projectId, o)
   if (error) {
@@ -140,6 +161,7 @@ function Body({ projectId, o, inside }: { projectId: string; o: BoardObject; ins
       return <div className="ifr-text">{inside ? body : body.slice(0, 1200)}</div>
     case 'image':
     case 'diagram':
+      if (body.trimStart().startsWith('{"image"')) return <DesignProgram body={body} />
       if (head?.blob) return <img alt={o.title} src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ maxWidth: '100%', borderRadius: 8 }} />
       if (body.startsWith('data:image/')) return <img alt={o.title} src={body} style={{ maxWidth: '100%', borderRadius: 8 }} />
       // an SVG body draws as a picture (an <img> runs no script: safe without the sandbox frame)

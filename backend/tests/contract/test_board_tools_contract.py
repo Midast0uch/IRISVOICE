@@ -29,9 +29,9 @@ def _ctx(project="shop", turn="t1"):
 
 def test_ct3_board_schemas_are_provider_agnostic_and_registered():
     specs = {s.name: s for s in get_all_specs() if s.category == "board"}
-    from backend.workspace import video_tools
+    from backend.workspace import image_tools, video_tools
 
-    assert set(specs) == set(bt.HANDLERS) | set(video_tools.HANDLERS), \
+    assert set(specs) == set(bt.HANDLERS) | set(video_tools.HANDLERS) | set(image_tools.HANDLERS), \
         "a board tool without a handler, or a handler without a spec"
     for spec in specs.values():
         entry = to_function_schema([{"name": spec.name, "description": spec.description,
@@ -151,8 +151,8 @@ def test_every_family_tool_is_registered_and_the_node_menu_uses_the_family():
 
     names = {s.name for s in get_all_specs()}
     assert set(NODE_BOARD_TOOLS) <= names, set(NODE_BOARD_TOOLS) - names
-    from backend.workspace import video_tools
-    assert set(NODE_BOARD_TOOLS) == set(bt.HANDLERS) | set(video_tools.HANDLERS)
+    from backend.workspace import image_tools, video_tools
+    assert set(NODE_BOARD_TOOLS) == set(bt.HANDLERS) | set(video_tools.HANDLERS) | set(image_tools.HANDLERS)
     src = kernel_function_source("_der_run_node")
     assert "NODE_BOARD_TOOLS" in src and "board_relevant(task)" in src
 
@@ -312,3 +312,21 @@ def test_a_productive_bound_stop_folds_into_a_same_depth_continuation():
     src = kernel_function_source("_split_step")
     assert "item.depth_layer + (0 if _continuation else 1)" in src
     assert "elif width < 1 or item.depth_layer >= MAX_DEPTH" in src
+
+
+def test_a_design_plate_exports_its_layers_at_size(svc, tmp_path, monkeypatch):
+    """T8.2 (REQ-25 AC1): a layered design plate exports a picture of its canvas size, each
+    edit a version; a bad layer is refused by name."""
+    from PIL import Image
+
+    monkeypatch.setenv("IRIS_IMAGE_EXPORT_DIR", str(tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    plate = bt.run("image_edit", {"op": "create", "title": "Post", "size": [640, 400],
+                                  "bg": {"gradient": ["#000000", "#334499"]}}, ctx)["address"]
+    r = bt.run("image_edit", {"object_id": plate, "layers": [
+        {"type": "text", "text": "Hello", "x": .5, "y": .5, "w": .6, "h": .2, "effects": {"glow": .5}},
+        {"type": "shape", "shape": "circle", "x": .2, "y": .3, "w": .2, "h": .3, "fill": "#ff00aa", "blend": "screen"}]}, ctx)
+    assert r["ok"] and [l["type"] for l in r["design"]["layers"]] == ["text", "shape"]
+    assert bt.run("image_edit", {"object_id": plate, "op": "layer_add", "type": "shape", "shape": "star"}, ctx)["ok"] is False
+    ex = bt.run("image_export", {"object_id": plate}, ctx)
+    assert ex["ok"] and Image.open(ex["path"]).size == (640, 400)

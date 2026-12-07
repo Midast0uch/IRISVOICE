@@ -533,8 +533,8 @@ def run(name: str, params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, A
     """Dispatch one board tool. Never raises: an error is a result the model reads."""
     fn = HANDLERS.get(name)
     if fn is None:
-        from backend.workspace import video_tools
-        fn = video_tools.HANDLERS.get(name)
+        from backend.workspace import image_tools, video_tools
+        fn = video_tools.HANDLERS.get(name) or image_tools.HANDLERS.get(name)
     if fn is None:
         return _err(f"unknown board tool {name}")
     try:

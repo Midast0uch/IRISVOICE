@@ -1,0 +1,168 @@
+"""The image plate's compositor (workspace hub T8.2, REQ-25 AC1, D28).
+
+Plain picture: a layered design file, like a Photoshop or Figma frame. The plate's body is
+a JSON program - a canvas and a stack of layers - and this module draws it in ONE page of
+the headless browser, so layers really blend with each other (CSS mix-blend-mode), masks
+cut them (CSS mask), and filters adjust each one (blur, brightness, contrast, saturate,
+hue, drop shadow, glow). The same layer kinds as the video's layers (layers.py).
+
+Program:
+  {"image": 1, "w": 1080, "h": 1350, "bg": "#04050c" | {"gradient": ["#0b1020", "#2a1b5e"], "angle": 135},
+   "layers": [{"id": "l1", "type": "text|image|shape|html", "x": .5, "y": .5, "w": .8, "h": .2,
+               "scale": 1, "rotation": 0, "opacity": 1, "blend": "normal|multiply|screen|overlay|...",
+               "effects": {...}, "mask": {"shape": "circle|rounded|fade-bottom|fade-top|fade-left|fade-right",
+                                          "radius": 40}, "crop": [l, t, r, b] (fractions), "hidden": false, ...}]}
+"""
+from __future__ import annotations
+
+import html as _html
+import json
+from typing import Any, Dict, List
+
+from backend.workspace.media import layers as lay
+
+BLENDS_CSS = {"normal": "normal", "multiply": "multiply", "screen": "screen", "overlay": "overlay",
+              "lighten": "lighten", "darken": "darken", "add": "plus-lighter", "difference": "difference",
+              "color-dodge": "color-dodge", "soft-light": "soft-light", "hard-light": "hard-light"}
+MASKS = ("circle", "rounded", "fade-bottom", "fade-top", "fade-left", "fade-right")
+CANVAS_MAX = 8192
+
+
+def _bg_css(bg: Any) -> str:
+    if isinstance(bg, dict) and bg.get("gradient"):
+        cols = ", ".join(_html.escape(str(c)) for c in bg["gradient"])
+        if bg.get("radial"):
+            return f"radial-gradient(circle at 50% 40%, {cols})"
+        return f"linear-gradient({float(bg.get('angle', 135))}deg, {cols})"
+    return _html.escape(str(bg or "transparent"))
+
+
+def _mask_css(mask: Dict[str, Any]) -> str:
+    shp = mask.get("shape")
+    if shp == "circle":
+        return "clip-path:circle(50% at 50% 50%);"
+    if shp == "rounded":
+        return f"clip-path:inset(0 round {float(mask.get('radius', 40))}px);"
+    d = {"fade-bottom": "to bottom", "fade-top": "to top", "fade-left": "to left", "fade-right": "to right"}.get(shp)
+    if d:
+        g = f"linear-gradient({d}, #000 {float(mask.get('from', 55))}%, transparent)"
+        return f"-webkit-mask-image:{g};mask-image:{g};"
+    return ""
+
+
+def _filter_css(fx: Dict[str, Any], brand: str) -> str:
+    fl = []
+    if fx.get("blur"):
+        fl.append(f"blur({float(fx['blur'])}px)")
+    for k, css in (("brightness", "brightness"), ("contrast", "contrast"), ("saturate", "saturate")):
+        if fx.get(k) is not None:
+            fl.append(f"{css}({float(fx[k])})")
+    if fx.get("hue"):
+        fl.append(f"hue-rotate({float(fx['hue'])}deg)")
+    if fx.get("grayscale"):
+        fl.append(f"grayscale({float(fx['grayscale'])})")
+    if fx.get("sepia"):
+        fl.append(f"sepia({float(fx['sepia'])})")
+    if fx.get("invert"):
+        fl.append(f"invert({float(fx['invert'])})")
+    if fx.get("shadow"):
+        s = float(fx["shadow"])
+        fl.append(f"drop-shadow(0 {10 * s:.0f}px {30 * s:.0f}px rgba(0,0,0,{.7 * s:.2f}))")
+    if fx.get("glow"):
+        fl.append(f"drop-shadow(0 0 {26 * float(fx['glow']):.0f}px {brand})")
+    return f"filter:{' '.join(fl)};" if fl else ""
+
+
+def compose_html(program: Dict[str, Any], brand: str = "#8fb2ff") -> str:
+    """One page that draws the whole picture at its canvas size."""
+    W, H = int(program.get("w", 1920)), int(program.get("h", 1080))
+    parts: List[str] = []
+    for ly in program.get("layers") or []:
+        if ly.get("hidden"):
+            continue
+        if ly.get("type") == "image":
+            ly = dict(ly, _data=lay._data_url(str(ly["src"])))
+        content = lay._content(ly, W, H, brand)
+        x, y = float(ly.get("x", .5)) * W, float(ly.get("y", .5)) * H
+        tr = (f"transform:translate({x:.1f}px,{y:.1f}px) translate(-50%,-50%) "
+              f"rotate({float(ly.get('rotation', 0))}deg) scale({float(ly.get('scale', 1))});")
+        crop = ""
+        if ly.get("crop"):
+            l, t, r, b = (float(v) * 100 for v in ly["crop"])
+            crop = f"clip-path:inset({t:.2f}% {r:.2f}% {b:.2f}% {l:.2f}%);"
+        style = (f"position:absolute;left:0;top:0;{tr}opacity:{float(ly.get('opacity', 1))};"
+                 f"mix-blend-mode:{BLENDS_CSS.get(ly.get('blend') or 'normal', 'normal')};"
+                 f"{_filter_css(ly.get('effects') or {}, brand)}{_mask_css(ly.get('mask') or {})}{crop}")
+        parts.append(f"<div data-id='{_html.escape(str(ly.get('id', '')))}' style=\"{style}\">{content}</div>")
+    css = ("*{margin:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:transparent}"
+           f"#C{{position:relative;width:{W}px;height:{H}px;overflow:hidden;background:{_bg_css(program.get('bg'))};"
+           "isolation:isolate}"
+           ".k{font:500 20px/1 'Cascadia Mono',Consolas,monospace;letter-spacing:.3em;text-transform:uppercase;margin-bottom:14px}"
+           ".h{line-height:1.05;letter-spacing:-.02em}"
+           ".s{font-size:28px;line-height:1.35;opacity:.8;margin-top:14px}")
+    return (f"<!doctype html><html><head><meta charset='utf-8'><style>{css}</style></head><body>"
+            f"<div id='C'>{''.join(parts)}</div></body></html>")
+
+
+def validate(program: Dict[str, Any]) -> List[str]:
+    errs = []
+    W, H = int(program.get("w", 0) or 0), int(program.get("h", 0) or 0)
+    if not (16 <= W <= CANVAS_MAX and 16 <= H <= CANVAS_MAX):
+        errs.append(f"w/h: 16..{CANVAS_MAX}")
+    for i, ly in enumerate(program.get("layers") or []):
+        p = f"layers[{i}]"
+        if ly.get("type") not in lay.LAYER_TYPES:
+            errs.append(f"{p}.type: one of {list(lay.LAYER_TYPES)}")
+        if ly.get("blend") and ly["blend"] not in BLENDS_CSS:
+            errs.append(f"{p}.blend: one of {list(BLENDS_CSS)}")
+        m = (ly.get("mask") or {}).get("shape")
+        if m and m not in MASKS:
+            errs.append(f"{p}.mask.shape: one of {list(MASKS)}")
+        if ly.get("crop") and (len(ly["crop"]) != 4 or any(not 0 <= float(v) < 1 for v in ly["crop"])):
+            errs.append(f"{p}.crop: [left, top, right, bottom] fractions 0..1")
+    return errs
+
+
+async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: float = 1.0,
+                 brand: str = "#8fb2ff", quality: int = 92) -> None:
+    """Draw the picture to `out` (png / jpeg / webp via FFmpeg from the PNG)."""
+    from playwright.async_api import async_playwright
+
+    from backend.workspace.media import chromium
+    from backend.workspace.media.scenes import _fresh
+
+    W, H = int(program.get("w", 1920)), int(program.get("h", 1080))
+    async with async_playwright() as pw:
+        br = await pw.chromium.launch(headless=True, args=["--force-color-profile=srgb"],
+                                      **chromium.launch_kwargs(pw))
+        try:
+            pg = await br.new_page(viewport={"width": W, "height": H}, device_scale_factor=float(scale))
+            await pg.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
+            await _fresh(pg, compose_html(program, brand))
+            el = await pg.query_selector("#C")
+            png = out if fmt == "png" else out + ".png"
+            await el.screenshot(path=png, type="png", omit_background=True)
+        finally:
+            await br.close()
+    if fmt != "png":
+        from backend.workspace.media import ffmpeg as ff
+
+        args = ["-i", png] + (["-q:v", str(max(2, int((100 - quality) / 4)))] if fmt == "jpeg" else
+                              ["-quality", str(quality)] if fmt == "webp" else [])
+        ff.run([*args, out], timeout=60, label="image encode")
+        import os
+
+        os.remove(png)
+
+
+def summary(program: Dict[str, Any]) -> Dict[str, Any]:
+    return {"canvas": [program.get("w"), program.get("h")], "bg": program.get("bg"),
+            "layers": [{"id": l.get("id"), "type": l.get("type"),
+                        **({"text": str(l.get("text"))[:40]} if l.get("text") else {}),
+                        "box": [l.get("x", .5), l.get("y", .5), l.get("w"), l.get("h")],
+                        **({"blend": l["blend"]} if l.get("blend") else {}),
+                        **({"hidden": True} if l.get("hidden") else {})} for l in program.get("layers") or []]}
+
+
+def dumps(program: Dict[str, Any]) -> str:
+    return json.dumps(program, indent=1)
