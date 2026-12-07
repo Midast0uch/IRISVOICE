@@ -3,9 +3,10 @@
 > Each task links to a requirement. Waves run in order; tasks inside a wave may run in parallel where
 > the notes say so. Each wave ends with its live gate (CLAUDE.md "A FLAG IS NOT DONE").
 > Before starting: read `requirements.md` (Decisions Locked + Open Questions) and `design.md`.
-> OQ-1 and OQ-3 are resolved (D5, D7). Resolve OQ-2 (canvas library) before Wave 3 and OQ-4 before Wave 4.
-> Read design.md "Constraints and solutions" (C1-C9) before any wave: every task keeps its guard.
-> Handoff context: MCM pin pin_8acb9b5ff53e "Handoff: Workspace Hub spec" (2026-12-06).
+> All open questions are resolved (D5, D7, D19, D20). UX is a primary goal equal to function (D22):
+> every wave gate includes the REQ-21 AC7 UX pass.
+> Read design.md "Constraints and solutions" (C1-C10) before any wave: every task keeps its guard.
+> Handoff context: MCM pin pin_bf7430dd2fe8 (master, 2026-12-06) and pin_4c635cb84df8 (Wave 0, 2026-12-07).
 
 ## Wave 0 — Decisions and baseline
 - [x] T0.1 (OQ-2, OQ-4) DONE 2026-12-07: D19 xyflow, D20 comments wait + "send now" and the owner's
@@ -73,15 +74,18 @@
   at three levels, the `◉` menu, comments as apertures, video/CAD/animation editors in place. The owner
   approves it before T3.1 starts; record the approval in Decisions Locked.
 - [ ] T3.1 (REQ-2 AC1-AC2, AC5; REQ-16 AC1-AC9): canvas host with the OQ-2 library (xyflow recommended): pan, zoom,
-  fit, minimap, frames, connectors, notes; offscreen placeholders; measure 500 objects at 60 fps. —
-  RIPPLE: npm install needs the owner's check (CLAUDE.md safety rail).
+  fit, minimap, frames, connectors, notes; offscreen placeholders; measure 500 objects at 60 fps and the
+  REQ-2 AC5 budgets (open ≤ 500 ms, drag same frame); OS drop + paste (REQ-2 AC6); soft remove into
+  "Removed" (REQ-2 AC4). Build T3.9 together with this task: the router owns every gesture from the
+  first canvas commit. — RIPPLE: npm install approved (D21).
 - [ ] T3.8 (REQ-18, D17): the Keel — fixed column outside the camera; sections Waits for you, Plan,
   Dock, Live, Views, Filter (fold rows in the settings style); icon strip; K key; drop zone for parking.
   — RIPPLE: T3.2 (Plan section hosts the spine), REQ-6 ports (Live), job runner (Live), REQ-1 snapshots
   (Views).
 - [ ] T3.9 (REQ-19, D18): input model — the gesture router (`components/workspace/field/input.ts`),
   BOARD / INSIDE / FILL states, click/drag split, camera goal with cancel, zoom hysteresis, keyboard
-  parity, agent-action queue during user gestures; CT-14. Do this BEFORE module work (Wave 5): every
+  parity, agent-action queue during user gestures; shortcut routing, find and multi-select (REQ-19
+  AC11-AC13); CT-14. Do this BEFORE module work (Wave 5): every
   module mounts inside this router. — RIPPLE: T3.1 canvas library (OQ-2: if xyflow, disable its own
   wheel/drag handlers where they conflict — `panOnScroll`, `zoomOnDoubleClick` off — and route through
   input.ts); every module's wheel/drag handlers.
@@ -105,8 +109,14 @@
   CT-15. —
   RIPPLE: src-tauri capabilities (second webview label); Next route for the plate page; BoardObject
   schema (CT-1).
+- [ ] T3.10 (REQ-21, D22): board states — save state and offline queue in the Keel header (persisted,
+  ordered, re-applied), progress and errors on the plate, first-run guide, one operation history in
+  board_service with inverse ops (store undo calls it; zundo kept only for view state or removed), agent
+  turn grouping (one narration, one undo); CT-19, CT-20. — RIPPLE: T1.1 interim undo, T2.1 operations,
+  T3.7 narration.
 - [ ] T3.6 gate: B-1 behavioral; live Mode B: a developer-mode task fills the board with no drag; reload
-  keeps it; eval reply_s within baseline tolerance.
+  keeps it; eval reply_s within baseline tolerance; REQ-21 AC7 UX pass with screenshots against concept
+  v2.
 
 ## Wave 4 — Modules and comments (REQ-7, REQ-5)
 - [ ] T4.1 (REQ-7 AC1, AC3, AC4, AC5): manifest format, registry (frontend + backend), per-object error
@@ -197,11 +207,11 @@
 ## Dependency / parallelization notes
 - Wave 1 is frontend-only and can run while Wave 2 (backend) starts; they meet at T2.5/T3.x.
 - T2.1-T2.2 (board storage) and T2.3-T2.4 (projects) touch different files and may run in parallel.
-- T3.1 waits on OQ-2 and on the owner's OK for the npm install.
+- T3.1 and T3.9 go together (one router from the first canvas commit); OQ-2 and the npm OK are done.
 - Wave 4 T4.2 modules are independent of each other and may be split across agents (one module per
   agent; they share only the manifest format from T4.1).
 - T5.1 (video) and T5.2-T5.3 (CAD) are independent; T5.5 (animation) needs T5.1's FFmpeg job runner.
-- T5.2 and T0.3: the pip install of manifold3d waits on the owner's approval.
+- T5.2 and T0.3: the pip installs are approved (D21); install after the license and size checks.
 - NO-CHANGE-verified areas (chat-view inline artifacts, dev_worktree, durability_queue) only need the
   contract tests listed; do not edit them.
 - Wave 7 runs last, after every gate above has passed on the real app.

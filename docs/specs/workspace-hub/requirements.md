@@ -1,6 +1,6 @@
 # Requirements: Workspace Hub — the project whiteboard
 
-Status: Spec (2026-12-06), not started. Source: owner request 2026-12-06 ("it was supposed to be a
+Status: Spec (2026-12-06); readiness review 2026-12-07 (UX fixes below); Wave 0 in progress. Source: owner request 2026-12-06 ("it was supposed to be a
 whiteboard where you can track work and view artifacts of every kind ... missing port connection of
 other projects ... modular and modded to do everything from video editing, CAD editing and generation
 ... the user should be able to make comments or edit things in the workspace hub and agent see them
@@ -73,6 +73,9 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   delivers it at once. The owner added: the chat view and every way the agent and the user talk must work
   with the board without friction. The board is one more surface of the SAME conversation, never a
   second channel with its own rules (REQ-20).
+- **D22 UX is a primary goal, equal to function (owner, 2026-12-07).** "Exceptional UX is a primary
+  goal along with the functionality." A wave whose function passes but whose UX checks (REQ-21) fail is
+  not done. The readiness review of 2026-12-07 added REQ-21 and the UX criteria marked "(UX review)".
 - **D21 Dependency list approved (owner, 2026-12-07; C7).** `@xyflow/react`, `manifold3d`,
   `cadquery-ocp`, an LGPL FFmpeg build. Each is installed only after its license is verified and its
   installed size measured; an item that fails is removed and reported. Nothing else without a new
@@ -147,9 +150,16 @@ excalidraw).
   the four states of AgentKanbanBoard.tsx:28-33 (backlog, in progress, review, learned), backlog fed by
   the plan (REQ-4).
 - AC4: WHILE an object is selected THE SYSTEM SHALL show its actions (open, comment, edit with its
-  module, version history, remove).
+  module, version history, remove). Remove is soft (UX review): the object goes to a "Removed" list in
+  the Keel's Views section, restorable with its versions and comments, and Undo brings it back at once.
+- AC6 (UX review): THE SYSTEM SHALL create objects from what the user brings: files dropped from the OS
+  (Tauri drag-drop) or pasted (Ctrl+V: files, images, text, URLs) land at the pointer as objects of the
+  detected kind (a URL becomes a page object through the in-app browser path, C9); an unknown file
+  becomes a file object, never an error.
 - AC5: THE SYSTEM SHALL stay responsive (60 fps pan) with 500 objects on one board; object bodies
-  outside the view SHALL render as lightweight placeholders.
+  outside the view SHALL render as lightweight placeholders. Measured budgets (UX review): the hub shows
+  the last view and is interactive within 500 ms of opening (warm, 200 objects); a dragged plate follows
+  the pointer in the same frame; an agent object appears on the board within 1 s of its event.
 
 **Edge Cases:** an object whose module is missing (generic card with the raw data and a "module not
 installed" note); 0 objects (a short how-to on the empty canvas); a very large artifact (preview
@@ -469,8 +479,9 @@ D:\IRIS\engines\llama.cpp-b13034).
 - AC3: THE SYSTEM SHALL fail the build if the release scan finds secrets, databases, owner paths,
   owner benchmark logs or model files that were not meant to ship, inside every bundled resource
   (including the upstream engine folder).
-- AC4: THE SYSTEM SHALL include FFmpeg (an LGPL build, see design "Constraints") and the Manifold
-  notice (Apache-2.0) with their license notices, or disable those modules with a clear reason when a binary is not shipped.
+- AC4: THE SYSTEM SHALL include FFmpeg (an LGPL build, see design "Constraints"), the Manifold
+  notice (Apache-2.0) and the OpenCascade / cadquery-ocp notices (LGPL-2.1 with exception, Apache-2.0)
+  with their license notices and source links, or disable those modules with a clear reason when a binary is not shipped.
 - AC5: THE SYSTEM SHALL ship a short tester note (what to try, how to report, where logs are).
 
 **Edge Cases:** the tester has no GPU (local model features fall back to API providers, stated in the
@@ -659,7 +670,9 @@ another screen while I work.
 - AC6: THE SYSTEM SHALL give the agent the same actions through `board_layout` (move, fold, unfold,
   resize, own window, dock) on the same object state, and SHALL show each agent action on the board
   (the Xur goes to the plate, the plate's edge light turns to the brand colour, a one-line narration,
-  and an undo toast).
+  and an undo toast). (UX review) The agent's layout actions of ONE turn group into ONE narration line
+  and ONE undo entry ("IRIS arranged 12 plates · undo"), so a busy turn never stacks toasts (REQ-16 AC9:
+  visible but quiet).
 - AC7: IF the user holds or drags a plate THEN THE SYSTEM SHALL NOT let the agent move it; IF the user
   has not asked and has set no rule THEN THE SYSTEM SHALL NOT let the agent open a plate in its own
   window.
@@ -780,6 +793,18 @@ body flew the camera, and the wheel over any plate zoomed the board.
   selected; the keys of REQ-17 AC1 work on the selected plate.
 - AC10 (IRIS never steals input): WHILE the user is in a gesture or INSIDE a plate THE SYSTEM SHALL NOT
   let an agent action move the camera, the plate under the pointer, or the focus.
+- AC11 (shortcuts have one owner, UX review): THE SYSTEM SHALL route editing shortcuts by input state:
+  INSIDE or FILL -> the module first (Ctrl+Z undoes the text edit, Delete deletes the selected sketch
+  line); BOARD -> the board (Ctrl+Z undoes the last board operation, Delete soft-removes the selected
+  plates, Ctrl+C / Ctrl+V copy and paste plates, Ctrl+A selects the plates in view). Esc goes to the
+  module first only while the module has an action in progress (a line being drawn, a trim being
+  dragged); otherwise Esc steps out. A shortcut the module does not handle passes to the board.
+- AC12 (find, UX review): THE SYSTEM SHALL let the user press Ctrl+F (or type `/find`) to find a plate by
+  title, kind or content, list the matches as the user types, and bring the chosen one into view (an
+  intent camera move, AC6).
+- AC13 (multi-select, UX review): THE SYSTEM SHALL select several plates by Shift+click or by a
+  Shift+drag rectangle on the field, and SHALL move, fold, park, group into a frame, link or remove them
+  as one operation with one undo entry.
 
 **Edge Cases:** a touchpad that sends pinch as Ctrl+wheel (treated as pinch, AC4); a mouse with only a
 wheel (zoom is the default; a setting swaps wheel to pan and Ctrl+wheel to zoom); a plate larger than
@@ -805,7 +830,8 @@ FINDING: `active_project_id` is read (kernel/surface.py:2025) but never set, so 
 project today (fixed by T2.3, REQ-6).
 
 **Acceptance Criteria:**
-- AC1 (one thread): THE SYSTEM SHALL run every board turn in the project's conversation, so a comment
+- AC1 (one thread): THE SYSTEM SHALL run every board turn in the project's conversation (the chat
+  thread the user last used for that project; if none exists, a new thread named after the project), so a comment
   turn appears in the chat view as a user message with a chip of the object and anchor, and the agent's
   reply is ONE turn whose text shows both in the chat and on the comment thread (one `turn.end`, never
   two copies that can differ).
@@ -833,6 +859,42 @@ the project switcher show the count); the hub closed when the agent asks (chat a
 board shows it on open); two surfaces answer at once (first wins, the second gets "already answered");
 voice "this" with nothing selected (IRIS asks which plate); a permission for an object on a parked plate
 (the Dock entry carries the mark).
+
+### REQ-21: The board never surprises or loses the user (UX review, D22)
+**User Story:** As a user I want the board to feel calm and trustworthy — it always tells me what it is
+doing, never loses my work, and never makes me wait without a sign — so that I can rely on it as my
+working place.
+
+**Verified:** NEW (readiness review 2026-12-07). The spec covered function and input, but not these
+cross-cutting states.
+
+**Acceptance Criteria:**
+- AC1 (offline): IF the backend is not reachable THEN THE SYSTEM SHALL keep showing the last board,
+  show one quiet "offline — changes wait" line in the Keel header, keep the user's edits in an ordered
+  local queue (persisted), and send them when the connection is back; nothing is dropped silently.
+- AC2 (saved state): THE SYSTEM SHALL show the save state of the board in the Keel header (saved / saving
+  / not saved with the reason) and never show "saved" for a write the lane did not confirm.
+- AC3 (progress): WHEN an action takes longer than 300 ms (a module load, a Forge evaluation, a render)
+  THEN THE SYSTEM SHALL show progress ON the plate that waits (not a global spinner), with cancel where
+  the work can be cancelled.
+- AC4 (errors in place): IF an action fails THEN THE SYSTEM SHALL show the reason on the plate that
+  failed, in plain words, with the next step ("Retry", "Open the log", "Ask IRIS to fix it"); a failure
+  never only goes to a log.
+- AC5 (first run): WHEN a board is empty THEN THE SYSTEM SHALL show a short, dismissible guide on the
+  field: the three gestures (wheel zooms, drag pans, double-click enters), drop a file, ask IRIS — and
+  SHALL show it again only from the help entry.
+- AC6 (undo is safe): THE SYSTEM SHALL make every user and agent board change undoable through ONE
+  operation history kept by the board service (inverse operations), so undo works the same after a
+  reload, across own windows, and for agent changes.
+- AC7 (UX gate): each wave's live gate SHALL include a Mode B UX pass in the browser pane with
+  screenshots checked against concept v2 and this requirement (no layout jump on open, no flicker at a
+  zoom boundary, focus always visible, no lost input), and the measured budgets of REQ-2 AC5.
+
+**Edge Cases:** the backend comes back with a newer board version than the local queue's base (the
+queued operations re-apply on top; a real conflict becomes a branch version, never a silent overwrite);
+an undo of an agent change while the agent still works on that plate (the undo wins; the agent's next
+step sees the restored version); a very slow disk (the save state stays "saving" with the time, never a
+false "saved").
 
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).

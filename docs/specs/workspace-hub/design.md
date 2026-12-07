@@ -1,6 +1,6 @@
 # Design: Workspace Hub — the project whiteboard
 
-Requirements: `requirements.md` (REQ-1..REQ-12). Code map traced 2026-12-06.
+Requirements: `requirements.md` (REQ-1..REQ-21). Code map traced 2026-12-06; readiness review 2026-12-07.
 
 ## Context
 
@@ -162,7 +162,8 @@ WebSocket events (CONTRACT LOCK): `board:object_upserted`, `board:object_removed
 `board:comment_added`, `board:comment_answered`, `board:snapshot_saved`, `board:project_changed`,
 `module:job_progress`, `module:job_done`, `module:job_failed`.
 
-Agent tools (REQ-5 AC4, REQ-8 AC3, REQ-9 AC3): `board_read(project?, query?)`,
+Agent tools (first list; the canonical, complete list is the "Agent facet matrix" below) (REQ-5 AC4,
+REQ-8 AC3, REQ-9 AC3): `board_read(project?, query?)`,
 `board_comments(open_only)`, `board_reply(comment_id, text)`, `board_add(kind, title, body|file,
 links?)`, `board_update(object_id, body|edit_list|script)`, `video_edit(object_id, edit_list)`,
 `cad_generate(program)`, `cad_edit(object_id, json_patch)`, `cad_inspect(object_id)`,
@@ -188,6 +189,10 @@ while their module is enabled (REQ-7 AC3).
    evaluation (see "Constraints and solutions").
 6. **Versions, never overwrites.** Agent and user edits append versions; concurrent edits branch.
    Undo on the board is history over operations; undo of an object edit is "restore version n".
+   (Readiness review) The operation history lives in board_service from Wave 2 on: each operation stores
+   its inverse, so undo works after a reload, across own windows and for agent changes (REQ-21 AC6). The
+   zundo fix of Wave 1 (T1.1) is the interim; in Wave 3 the store's undo calls the board service and zundo
+   keeps only view-only state (selection, camera) or is removed. Shortcut routing: REQ-19 AC11.
 7. **Comments enter context by relevance** (REQ-5 AC5): open/new threads of the active project only,
    capped, with references — the same rule as the Immortus chain (references, not payloads).
 8. **Canvas: xyflow (OQ-2 recommendation) as the ENGINE only** (pan, zoom, hit-testing, edges,
@@ -211,8 +216,8 @@ capability beside the answer path, never inside it.
 | C6 | Sandbox for agent HTML/JS | Agent code reaches the app, keys or network | Iframe `sandbox="allow-scripts"` (never allow-same-origin), content from `srcdoc`, CSP `default-src 'none'; script-src 'unsafe-inline'; img-src data: blob:; style-src 'unsafe-inline'` (no connect-src, so no network); talk only by `postMessage` with a fixed message set. Same frame type for HTML pages and animations. | CT-8: a script in the frame that tries fetch, parent access, cookies or storage fails; the messages outside the set are dropped |
 | C7 | npm/pip installs need the owner's OK | Dependency creep mid-implementation | ONE approval list in Wave 0, nothing added later without a new approval: `@xyflow/react` (MIT, canvas), `manifold3d` (pip, Apache-2.0, mesh kernel), `cadquery-ocp` (pip, the OCP binding of OpenCascade: binding Apache-2.0, OCCT LGPL-2.1 with exception — verify both; B-rep kernel, D14), FFmpeg Windows binary (LGPL build). Everything else is already installed (three, zustand, zundo, framer-motion) or written by us (GLB/3MF/STL writers, the animation runner). Forge removes the Rust/WASM toolchain a forma sidecar needed. | `package.json`/requirements diff reviewed against the list in each wave's commit |
 | C8 | Licenses | A GPL piece forces IRIS to GPL | No forma code (D5). Manifold Apache-2.0 (notice shipped). OpenCascade LGPL-2.1 as shared libraries loaded by the Python package (replaceable; notice + source link). No GPL filters in FFmpeg (REQ-8 AC6, CT-13). Sketch solver is our own (no SolveSpace, GPL). FFmpeg as a SEPARATE program from an LGPL build (no `--enable-gpl`, so no libx264): H.264 via the Windows Media Foundation encoder (`h264_mf`) or the GPU encoder when present, WebM via libvpx (BSD), audio AAC/Opus built in. Notices + source link in the installer. | REQ-12 AC3 release scan: fails if a bundled binary lacks a notice or if `ffmpeg -version` shows `--enable-gpl` |
-| C10 | Other operating systems (owner question, 2026-12-07) | A Windows-only piece blocks the Linux build (GOALS domain 15; Tauri targets msi, deb, appimage) | `@xyflow/react` is plain JavaScript. `manifold3d` and `cadquery-ocp` ship wheels for Windows, Linux and macOS (verify the Linux wheel when domain 15 starts). FFmpeg: one LGPL build per OS, found through one resolver; the H.264 encoder is chosen by probe: `h264_mf` (Windows), `h264_vaapi`/`h264_nvenc` when present, else `libopenh264` (BSD) or WebM (libvpx). `h264_mf` is never hard-coded. Tauri `WebviewWindow` (own-window plates) works on all three. | CT-13 runs on each built OS; an encoder probe test with `h264_mf` missing picks the next encoder |
 | C9 | Egress guard | A project preview opens the door to localhost for any page | Separate project-preview path, loopback only for ports of connected projects, the general proxy guard unchanged (D7, CT-7). Animations and pages have no network at all (C6). | CT-7 |
+| C10 | Other operating systems (owner question, 2026-12-07) | A Windows-only piece blocks the Linux build (GOALS domain 15; Tauri targets msi, deb, appimage) | `@xyflow/react` is plain JavaScript. `manifold3d` and `cadquery-ocp` ship wheels for Windows, Linux and macOS (verify the Linux wheel when domain 15 starts). FFmpeg: one LGPL build per OS, found through one resolver; the H.264 encoder is chosen by probe: `h264_mf` (Windows), `h264_vaapi`/`h264_nvenc` when present, else `libopenh264` (BSD) or WebM (libvpx). `h264_mf` is never hard-coded. Tauri `WebviewWindow` (own-window plates) works on all three. | CT-13 runs on each built OS; an encoder probe test with `h264_mf` missing picks the next encoder |
 
 How Forge helps these constraints (versus a forma sidecar):
 - C1: evaluation is in-process and fast (Manifold booleans are milliseconds for typical parts); a
@@ -232,8 +237,9 @@ Approaches considered:
    license, fast, robust booleans; the backend already owns tools and the board.
 2. Manifold WASM in the frontend. Rejected for v1: the agent's tools would need an open window (lost when
    the hub is closed) or a second evaluator in the backend (two truths).
-3. OpenCascade (B-rep, exact curves, STEP). Rejected for v1: large (tens of MB of WASM/native), slower,
-   harder for an agent; kept as the later STEP phase (Non-Requirements).
+3. OpenCascade (B-rep, exact curves, STEP). Rejected as the FIRST kernel (large, slower, harder for an
+   agent); D14 then moved B-rep into scope, so it joins as the second kernel in T5.7 — see "Professional
+   CAD: two kernels behind one program".
 
 Program (the source of truth, JSON):
 ```text
@@ -379,7 +385,8 @@ stateDiagram-v2
   BOARD --> BOARD: click plate = select (camera still)
   INSIDE --> FILL: M / ⤢
   BOARD --> FILL: M / ⤢ on selected
-  FILL --> INSIDE: Esc / M / ⤡
+  FILL --> INSIDE: Esc / M / ⤡ (entered from INSIDE)
+  FILL --> BOARD: Esc / M / ⤡ (entered from BOARD; the plate stays selected)
 ```
 
 Gesture router (one module, `components/workspace/field/input.ts`), decided at pointer-down:
@@ -402,6 +409,25 @@ Gesture router (one module, `components/workspace/field/input.ts`), decided at p
   it (a mouse wheel cannot be told apart from a touchpad reliably, so it is a setting, not a guess).
 - Agent actions queue while the user holds a gesture or is INSIDE, then run (REQ-19 AC10); a queued
   camera move is dropped, a layout change is applied without moving the camera.
+- FILL behaves as INSIDE for input (the module owns the body); Esc leaves FILL to the state it came from.
+- Shortcuts (REQ-19 AC11): the router asks the module first in INSIDE/FILL (`module.onKey(e)` returns
+  handled or not); Esc goes to the module only while `module.busy()` is true. Multi-select (AC13) and
+  find (AC12) live in the same router so no second key handler exists.
+- OS drop and paste (REQ-2 AC6): Tauri's drag-drop event and the `paste` event both go through the
+  router, which turns them into `board_add` operations at the pointer.
+
+### UX budgets and states (REQ-21, D22)
+
+| State or budget | Where it shows | Measured by |
+|---|---|---|
+| hub open to interactive ≤ 500 ms warm, 200 objects | - | T3.1 perf test (same harness as C5) |
+| drag follows the pointer in the same frame | - | CT-14 DOM driver + frame time |
+| agent object on the board ≤ 1 s after its event | - | B-1 timing |
+| saved / saving / not saved | Keel header | CT-19 (no "saved" before the lane confirms) |
+| offline, changes wait (queued, persisted) | Keel header | CT-19 (queue survives reload, re-applies) |
+| progress > 300 ms | on the waiting plate | Mode B UX pass |
+| error with next step | on the failed plate | Mode B UX pass |
+| agent turn = one narration + one undo | field + Keel | CT-20 |
 
 ## Plates: fold, drag, resize, own window (D15, REQ-17)
 
@@ -628,6 +654,11 @@ Contract tests (CT):
   same reply id and text; the comment appears in the chat as a user message with the object chip.
 - **CT-18 no lost input**: a steer sent after `turn.end` becomes the next turn's input; a pending comment
   survives a backend restart.
+- **CT-19 save truth and offline queue**: the Keel shows "saved" only after the lane confirms the
+  write; with the backend stopped, three user edits queue, survive a reload, and apply in order when the
+  backend returns; a conflict becomes a branch version.
+- **CT-20 quiet agent**: an agent turn with 12 `board_layout` actions yields one narration line and one
+  undo entry; one undo restores all 12; a removed plate restores from "Removed" with its versions.
 - **CT-6 comment context**: only open/new comments of the active project enter context, capped, as
   references.
 
@@ -640,11 +671,12 @@ Behavioral tests:
 - **B-3** video: trim + join edit list via tool -> new version, source untouched, cancel removes partial.
 - **B-4** CAD: cad_generate -> watertight part, STL export bytes valid; an edit that breaks the mesh is
   rolled back and reported.
+- **B-5** project switch: allowlist, context block and board change together; offline project refused.
 - **B-6** one conversation: comment "send now" on a code line while a turn runs -> steer consumed at the
   next step; the agent asks a question -> answered by voice -> the board and chat both clear; the reply
   shows once in chat and on the thread.
-- **B-5** project switch: allowlist, context block and board change together; offline project refused.
 
 Live gates (each phase): Mode B UI drive in the browser pane (board, comments, modules) and Mode A
 evals for the agent-facing tools (`evals/run_evals.py` on tasks that produce artifacts), reply_s not
-regressed vs baseline. REQ-12: clean-profile install test.
+regressed vs baseline; plus the Mode B UX pass of REQ-21 AC7 (screenshots against concept v2, the UX
+budgets above). REQ-12: clean-profile install test.
