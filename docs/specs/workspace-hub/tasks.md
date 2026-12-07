@@ -86,7 +86,10 @@ The old hub is replaced, not fixed. Its former tasks move:
   "developer mode" empty-state text. — RIPPLE: tool_registry.py:808/:824, main.py `_require_dev` routes,
   tool_bridge.py:2644-2660 (folder prompt stays for paths outside projects). Run in BOTH modes at the gate.
 - [x] T2.5 DONE 2026-12-07 (8d803143; CT-1 both sides). REST `/api/board/<project>/*` + WS `board:*` events; CT-1. — RIPPLE: useIRISWebSocket.ts.
-- [ ] T2.6 gate: unit + CT-1, CT-5 + behavioral B-5; live: connect a second folder project, switch,
+- [~] T2.6 gate 2026-12-07: unit + CT-1/CT-5/CT-7/CT-10 PASS. Live board half PASS (connect, board:*
+  events incl. board:saved to a WS client, read "saved", ports, offline project refused before the
+  turn). Live AGENT half BLOCKED by the model provider (429, then 402 free_tier_quota_exceeded - the
+  owner's account); re-run `python scripts/gates/workspace_hub_wave2.py` when the provider answers. Original: unit + CT-1, CT-5 + behavioral B-5; live: connect a second folder project, switch,
   ask the agent to list files (root changes), switch back.
 
 ## Wave 3 — The canvas and objects (REQ-2, REQ-3, REQ-4)
