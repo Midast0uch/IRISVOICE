@@ -71,9 +71,20 @@ _ACTION_TOOLS = frozenset({
     # `direct`. It stays out of `gather` so it never inherits gather's recovery
     # semantics, which are about a fetch that returned nothing.
     "browser_act",
+    # Workspace hub board + media tools (2026-12-07, owner: "is it because tool call
+    # envelopes are not wired into the whiteboard tools?" - yes): they fell to `direct`,
+    # judged by the planner's words in the result, and a good board_film read `unclear`
+    # ("step s1 load-bearing match=unclear", promo gate A6). Each one CHANGES the board or
+    # MAKES a media file: an action, confirmed by its success marker.
+    "board_add", "board_update", "board_remove", "board_layout", "board_task", "board_reply",
+    "board_comment", "board_snapshot", "board_film", "video_graphic", "video_text", "video_card",
+    "video_voice", "video_music", "video_sound", "video_import", "video_edit", "video_export",
 })
 _READ_TOOLS = frozenset({
     "read_file", "get_document", "read_document", "get_rendered_document",
+    # the board and media READS (see _ACTION_TOOLS): the reference resolved
+    "board_read", "board_find", "board_open", "board_comments", "board_view", "video_inspect",
+    "video_beats",
 })
 
 _STOPWORDS = frozenset(

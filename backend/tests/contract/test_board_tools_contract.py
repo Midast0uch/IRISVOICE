@@ -253,3 +253,17 @@ def test_media_files_land_where_the_plan_wants_them(svc, tmp_path):
     g.write_bytes(b"x")
     bad = vt._store(ctx, g, "image/png", "../outside.png")
     assert "file" not in bad and "inside the project" in bad["save_error"]
+
+
+def test_every_board_and_media_tool_has_an_envelope_family():
+    """Owner 2026-12-07: the envelopes were not wired into the whiteboard tools - they fell
+    to `direct` and a good result read `unclear` (promo gate A6)."""
+    from backend.agent.node_executor import NODE_BOARD_TOOLS
+    from backend.agent.tool_envelope import derive_match, tool_family
+
+    fams = {t: tool_family(t) for t in NODE_BOARD_TOOLS}
+    assert "direct" not in fams.values(), {t: f for t, f in fams.items() if f == "direct"}
+    ok = '{"success": true, "result": {"ok": true, "media": "media:ab12", "seconds": 9.0}}'
+    assert derive_match(tool_family("board_film"), ok, "footage of the board", "") == "matched"
+    assert derive_match(tool_family("board_read"), '{"success": true, "result": {"ok": true, "regions": {"region:build": ['
+                        + '{"address": "obj:1"}' * 5 + ']}}}', "the map", "") == "matched"
