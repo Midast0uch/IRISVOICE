@@ -160,14 +160,19 @@ describe.each(MODES)("artifacts open in the lens — %s mode", (_m, isDeveloper)
 
   it("To dashboard puts the artifact in the dashboard workspace and says so", () => {
     const { useWorkspaceStore } = require("@/stores/workspaceStore")
-    useWorkspaceStore.setState({ tabs: [], sections: [], archived: [], views: [] })
+    const { boardApi } = require("@/lib/workspace/boardApi")
+    const upsert = jest.spyOn(boardApi, "upsert").mockResolvedValue({ object: { id: "art:doc-1" }, version: 1 })
+    useWorkspaceStore.setState({ tabs: [], activeTabId: null })
     const { container } = mount()
     fireEvent.click(container.querySelector('[data-artifact-chip="doc-1"]') as HTMLElement)
     fireEvent.click(screen.getByRole("button", { name: "To dashboard" }))
     expect(screen.getByRole("status")).toHaveTextContent("Opened in the dashboard workspace.")
-    // Owner-approved requirement change (rev 4): the artifact becomes a Views-lane view, not a tab.
-    expect(useWorkspaceStore.getState().views[0]).toMatchObject({ title: "Router budget plan", kind: "artifact" })
+    // Workspace hub D23 / REQ-3 AC4 (owner plan, 2026-12-07; was a Views-lane view): the
+    // artifact becomes the board object art:<id> on the active project's board, never a tab.
+    expect(upsert).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+      object_id: "art:doc-1", title: "Router budget plan", kind: "document", by: "drag" }))
     expect(useWorkspaceStore.getState().tabs).toHaveLength(0)
+    upsert.mockRestore()
   })
 
   it("the card is draggable and carries the artifact for the dashboard workspace", () => {

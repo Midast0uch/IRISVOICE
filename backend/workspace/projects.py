@@ -148,6 +148,13 @@ class ProjectService:
                     self._by_conversation.popitem(last=False)
         return project
 
+    def project_of_conversation(self, conversation_id: Optional[str]) -> Optional[str]:
+        """The project this conversation's last turn worked in (memory only), or None."""
+        if not conversation_id:
+            return None
+        with self._lock:
+            return self._by_conversation.get(conversation_id)
+
     def set_default(self, project_id: str) -> Dict[str, Any]:
         project = self.get(project_id)
         if not project.get("online"):

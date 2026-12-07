@@ -535,6 +535,9 @@ async def lifespan(app: FastAPI):
                 from backend.api.board import install_board_events
 
                 install_board_events(_main_loop)
+                from backend.workspace.board_feed import install_board_feed
+
+                install_board_feed()      # agent work -> its project's board (T3.2/T3.3)
             except Exception as _board_exc:  # noqa: BLE001 - the hub degrades to REST only
                 logger.error(f"[Boot] board events not installed: {_board_exc}")
             audio_engine.set_wake_word_callback(lambda word: _on_wake_word_sync(word))

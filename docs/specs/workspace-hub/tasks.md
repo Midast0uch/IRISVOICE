@@ -117,10 +117,13 @@ The old hub is replaced, not fixed. Its former tasks move:
   module mounts inside this router. — RIPPLE: T3.1 canvas library (OQ-2: if xyflow, disable its own
   wheel/drag handlers where they conflict — `panOnScroll`, `zoomOnDoubleClick` off — and route through
   input.ts); every module's wheel/drag handlers.
-- [ ] T3.2 (REQ-2 AC3, REQ-4): AgentKanbanBoard becomes the work spine (REQ-16 AC3, same four states); plan steps -> BACKLOG via
+- [x] T3.2 2026-12-07 (backend/workspace/board_feed.py: plan steps -> task objects BACKLOG / IN PROGRESS /
+  LEARNED / REVIEW from tool:call / result / error - the ledger, never a phantom; revisions supersede; the Keel
+  Plan reads them; old AgentKanbanBoard + useAgentTaskEvents removed, D23). (REQ-2 AC3, REQ-4): AgentKanbanBoard becomes the work spine (REQ-16 AC3, same four states); plan steps -> BACKLOG via
   board_service from kernel/planning.py (on a lane); status from the ledger only (no phantom card). —
   RIPPLE: B-1; useAgentTaskEvents deriveStatus (:51-62).
-- [ ] T3.3 (REQ-3 AC1, AC3): artifact/diff emit sites (event_bus.py:97, turn_protocol.py:510) also call
+- [x] T3.3 2026-12-07 (feed = event-bus subscriber, zero kernel edits; artifacts art:<document_id|turn_id>,
+  diffs linked to their step; CT-2 + CT-4 (proven to fail on an inline write: 1.61 s)). (REQ-3 AC1, AC3): artifact/diff emit sites (event_bus.py:97, turn_protocol.py:510) also call
   board_service off the answer path; dedupe -> versions; CT-2, CT-4 (prove CT-4 fails on an inline
   write). — RIPPLE: kernel_split_check if kernel parts change.
 - [x] T3.4 2026-12-07 (addLensItem -> board object art:<id>; workspaceDrop + projectBarLens tests rewritten, viewsLane test removed with the Views lane - D23). (REQ-3 AC4): drag and "To dashboard" (LensHost.tsx:70, :103; ArtifactChip.tsx; DiffMark.tsx;

@@ -27,7 +27,7 @@ import { IntegrationsSettingsCard } from './integrations/IntegrationsSettingsCar
 import { useLauncherMode } from '@/hooks/useLauncherMode';
 import { useInferenceState } from '@/hooks/useInferenceState';
 import { useCrawlContext } from '@/hooks/CrawlProvider';
-import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { useBoardStore } from '@/stores/boardStore';
 import { Xur } from '@/components/Xur';
 import { WingMenu, type WingMenuItem } from '@/components/chrome/WingMenu';
 import { ModelRoutingTable } from '@/components/dashboard/ModelRoutingTable';
@@ -670,10 +670,12 @@ export function DarkGlassDashboard({
   // ── T7 telemetry badge sources (REQ-7 AC2) — EXISTING stores only, no new
   // telemetry backend. If a source is unavailable the badge renders dimmed
   // rather than fabricating a count (design.md Error Handling).
-  // [● N Running] ← workspaceStore active agent tasks (T9 store).
-  const runningAgentTasks = useWorkspaceStore(
-    (s) => s.agentTasks.filter((t) => t.status === 'in_progress').length
-  );
+  // [● N Running] ← the active project's board: plan steps IRIS is running now
+  // (workspace hub T3.2; the board feed files them from the agent's events).
+  const runningAgentTasks = useBoardStore((s) => {
+    const b = s.boards[s.activeProjectId || 'personal'];
+    return b ? Object.values(b.objects).filter((o) => o.kind === 'task' && o.status === 'in_progress').length : 0;
+  });
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(['input', 'model_inference', 'tools', 'power', 'theme', 'analytics']));
   const [isApplying, setIsApplying] = useState(false);
   const [applyStatus, setApplyStatus] = useState<"idle" | "applying" | "applied">("idle");
