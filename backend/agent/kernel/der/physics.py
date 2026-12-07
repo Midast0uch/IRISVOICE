@@ -2,6 +2,7 @@
 # Bodies are byte-identical to the originals (guard: kernel_split_check.py manifest --check).
 from __future__ import annotations
 
+import os
 import re
 import threading
 from typing import Any, Dict, Optional, List, Callable, Tuple, Sequence
@@ -102,6 +103,27 @@ def _gathered_by(step_result: str) -> str:
     if k < 0:
         return ""
     return text[k + len("Tool results:"):].strip()[:_GATHERED_MAX]
+
+DER_CONTINUATIONS_MAX = int(os.environ.get("IRIS_DER_CONTINUATIONS_MAX", "12"))
+_BOUND_STOP_RE = re.compile(r"step call limit reached|node time budget used up")
+
+
+def _der_productive_stop(item, trigger: str, step_result: str) -> bool:
+    """The node stopped at its bound (calls or time) and its calls PRODUCED something:
+    the split is a same-depth continuation (coupling), not a failure layer. Counts the
+    chain on the item; stops being a continuation after DER_CONTINUATIONS_MAX."""
+    if trigger != "verify_failed" or not _BOUND_STOP_RE.search(step_result or ""):
+        return False
+    from backend.agent.node_executor import NODE_PRODUCING_TOOLS
+
+    made = [t for t, ok in (getattr(item, "node_calls", None) or []) if ok and t in NODE_PRODUCING_TOOLS]
+    n = int(getattr(item, "continuation_n", 0) or 0)
+    if not made or n >= DER_CONTINUATIONS_MAX:
+        return False
+    logger.info("[DER] step %s stopped at its bound while producing (%d made) - continuation %d at depth %s",
+                getattr(item, "step_id", "?"), len(made), n + 1, getattr(item, "depth_layer", "?"))
+    return True
+
 
 class DerPhysicsMixin:
     def _growth_width(self, u: float) -> int:
@@ -662,7 +684,19 @@ class DerPhysicsMixin:
         width = self._der_split_width(u, _steer_frac)
         # Cap at DER_MAX_GRAFTS AND bounded by remaining work units.
         width = min(width, DER_MAX_GRAFTS, max(0, work_units))
-        if width < 1 or item.depth_layer >= MAX_DEPTH:
+        # COUPLING, not a deeper failure (owner 2026-12-07: long-horizon work "should happen
+        # naturally as part of the DAG ... either folding or coupling"): a node that stopped
+        # only at its bound WHILE PRODUCING (files, board changes, media) folds back with its
+        # work, and ONE continuation picks up at the SAME depth - so productive work is never
+        # cut by MAX_DEPTH or by the work units a failure split prepays. A continuation that
+        # produces nothing is an ordinary split again (depth, units, refusal). The turn's
+        # stagnation window and backstop (der/run.py) bound the chain; so does
+        # DER_CONTINUATIONS_MAX per step. Measured: promo gate A8 - a stills step made 9 board
+        # pictures per attempt, hit the call bound 3 times, depth ran out, the turn ended.
+        _continuation = _der_productive_stop(item, trigger, step_result)
+        if _continuation:
+            width = 1
+        elif width < 1 or item.depth_layer >= MAX_DEPTH:
             return []  # refused -> step forced atomic
 
         from backend.agent.der_loop import QueueItem, NodeRecord
@@ -798,7 +832,7 @@ class DerPhysicsMixin:
                 # the parent's plain text, for the spoken "part done" line
                 # (the child's own description is a machine anchor)
                 parent_description=item.description or "",
-                depth_layer=item.depth_layer + 1,
+                depth_layer=item.depth_layer + (0 if _continuation else 1),
                 expected_output=item.expected_output,
                 is_subloop=True,  # collapses back to parent as one COMPRESS
                 critical=item.critical,
@@ -836,6 +870,8 @@ class DerPhysicsMixin:
                     size_bytes=len(_prior_summary.encode("utf-8", "replace")),
                 ),
             )
+            if _continuation:
+                child.continuation_n = int(getattr(item, "continuation_n", 0) or 0) + 1
             children.append(child)
         logger.info(
             "[DER] _split_step trigger=%s u=%.2f width=%d depth=%d",

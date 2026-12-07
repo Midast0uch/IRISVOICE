@@ -80,7 +80,7 @@ def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None)
     and its checks look for files; a media: name alone was invisible to them."""
     data = path.read_bytes()
     blob = get_board_service().put_blob(ctx.project_id, data, mime)
-    out: Dict[str, Any] = {"media": f"media:{blob['sha256']}", "bytes": blob["bytes"]}
+    out: Dict[str, Any] = {"media": _mname(blob['sha256']), "bytes": blob["bytes"]}
     if ctx.project_root and Path(ctx.project_root).is_dir():
         try:
             dest = _save_path(ctx, save_as) if save_as else Path(ctx.project_root) / "iris-media" / path.name
@@ -95,6 +95,15 @@ def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None)
     except OSError:
         pass
     return out
+
+
+MEDIA_NAME_LEN = 16
+
+
+def _mname(sha: str) -> str:
+    """A media name short enough to survive result digests. A9 (2026-12-07): the 64-char
+    hash came back as "media:3d051f…6f144c" and the edit could not name the clip."""
+    return f"media:{sha[:MEDIA_NAME_LEN]}"
 
 
 def _save_path(ctx: bt.BoardToolContext, save_as: Any) -> Path:
@@ -113,10 +122,20 @@ def _media_path(ctx: bt.BoardToolContext, ref: str) -> Path:
     'assets/music.mp3' to video_beats and was refused."""
     ref = str(ref or "").strip()
     if ref.startswith("media:"):
-        p = get_board_service().blob_path(ctx.project_id, ref[6:])
-        if not p.exists():
-            raise BoardError(f"no media {ref} on this board")
-        return p
+        key = ref[6:].strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{8,64}", key):
+            raise BoardError(f"{ref!r} is not a media name (media:<16 hex>)")
+        if len(key) == 64:
+            p = get_board_service().blob_path(ctx.project_id, key)
+            if p.exists():
+                return p
+        d = get_board_service().blob_path(ctx.project_id, "0" * 64).parent
+        hits = [h for h in (d.glob(f"{key}*") if d.is_dir() else []) if not h.name.endswith(".tmp")]
+        if len(hits) == 1:
+            return hits[0]
+        if len(hits) > 1:
+            raise BoardError(f"{ref} names {len(hits)} files; give more of the name")
+        raise BoardError(f"no media {ref} on this board")
     p = Path(ref)
     if not p.is_absolute() and ctx.project_root:
         p = Path(ctx.project_root) / p
@@ -422,7 +441,7 @@ def video_import(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     svc = get_board_service()
     blob = svc.put_blob(ctx.project_id, p.read_bytes(), mime)
     kind = mime.split("/")[0]
-    out = {"ok": True, "media": f"media:{blob['sha256']}", "bytes": blob["bytes"], "kind": kind,
+    out = {"ok": True, "media": _mname(blob['sha256']), "bytes": blob["bytes"], "kind": kind,
            "seconds": round(info["duration"], 2), "still": kind == "image"}
     if params.get("plate", True):
         # the file gets its own plate (an audio track, a source video, a picture) so the
@@ -447,7 +466,7 @@ def video_beats(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
         blob = (get_board_service().read(ctx.project_id)["heads"].get(oid) or {}).get("blob")
         if not blob:
             return _err(f"{bt._addr(oid)} has no audio file")
-        ref = f"media:{blob['sha256']}"
+        ref = _mname(blob['sha256'])
     if not ref:
         return _err("give media or object_id")
     r = beats.analyze(str(_media_path(ctx, ref)))
@@ -527,6 +546,9 @@ def _summary(ctx: bt.BoardToolContext, prog: Dict[str, Any]) -> Dict[str, Any]:
            "audio": [{"index": j, "at": a.get("at")} for j, a in enumerate(prog["audio"])],
            "subtitles": len(prog["subtitles"]), "transition": prog.get("transition"),
            "music": bool(prog.get("music"))}
+    if total > 90:
+        warnings.append(f"the video runs {total:.0f} s: a promo usually runs 30-60 s (the music never sets "
+                        "the length - video_beats promo_windows gives where to start it for a short cut)")
     if warnings:
         out["warnings"] = warnings
     errs = reel.validate(_resolved(ctx, prog, render=False), check_files=False) if prog["items"] else []
@@ -595,105 +617,134 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     obj, prog = _load(ctx, oid)
     items: List[Dict[str, Any]] = prog["items"]
 
-    def idx(seq: list, key: str = "index") -> int:
-        i = params.get(key)
-        if i is None or not (0 <= int(i) < len(seq)):
-            raise BoardError(f"{key} must be 0..{len(seq) - 1}")
-        return int(i)
+    def apply(op: str, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """One edit on `prog` in memory; an error result, or None when it applied."""
+        def idx(seq: list, key: str = "index") -> int:
+            i = params.get(key)
+            if i is None or not (0 <= int(i) < len(seq)):
+                raise BoardError(f"{key} must be 0..{len(seq) - 1}")
+            return int(i)
 
-    if op == "add":
-        clip = str(params.get("clip") or "")
-        still = bool(params.get("still")) or _is_still(ctx, clip)
-        length = 3600.0 if still else _media_len(ctx, clip)
-        it: Dict[str, Any] = {"clip": clip, "in": 0.0, "out": float(params.get("seconds") or 4.0) if still else length}
-        if still:
-            it["still"] = True
-        if _has_alpha(ctx, clip):
-            it["alpha"] = True
-        if len(items) >= PROGRAM_ITEMS_MAX:
-            return _err(f"a program holds at most {PROGRAM_ITEMS_MAX} items")
-        _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
-        if not still and not 0 <= it["in"] < it["out"] <= length + 0.05:
-            return _err(f"in/out must be inside the clip (0..{length:.2f} s)")
-        pos = int(params["index"]) if params.get("index") is not None else len(items)
-        items.insert(max(0, min(pos, len(items))), it)
-    elif op == "update":
-        it = items[idx(items)]
-        _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
-        if params.get("clip"):
-            it["clip"] = str(params["clip"])
-            it["alpha"] = _has_alpha(ctx, it["clip"])
-        if not it.get("still"):
-            length = _media_len(ctx, it["clip"])
-            if not 0 <= float(it.get("in", 0)) < float(it["out"]) <= length + 0.05:
+        if op == "add":
+            clip = str(params.get("clip") or "")
+            _media_path(ctx, clip)                      # the clip must exist (a still too)
+            still = bool(params.get("still")) or _is_still(ctx, clip)
+            length = 3600.0 if still else _media_len(ctx, clip)
+            it: Dict[str, Any] = {"clip": clip, "in": 0.0, "out": float(params.get("seconds") or 4.0) if still else length}
+            if still:
+                it["still"] = True
+            if _has_alpha(ctx, clip):
+                it["alpha"] = True
+            if len(items) >= PROGRAM_ITEMS_MAX:
+                return _err(f"a program holds at most {PROGRAM_ITEMS_MAX} items")
+            _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
+            if not still and not 0 <= it["in"] < it["out"] <= length + 0.05:
                 return _err(f"in/out must be inside the clip (0..{length:.2f} s)")
-    elif op == "remove":
-        items.pop(idx(items))
-    elif op == "move":
-        it = items.pop(idx(items))
-        items.insert(max(0, min(int(params.get("to", 0)), len(items))), it)
-    elif op == "overlay_add":
-        if len(prog["overlays"]) >= OVERLAYS_MAX:
-            return _err(f"at most {OVERLAYS_MAX} overlays")
-        clip = str(params.get("clip") or "")
-        still = bool(params.get("still")) or _is_still(ctx, clip)
-        ln = float(params.get("seconds") or 4.0) if still else _media_len(ctx, clip)
-        ov = {"clip": clip, "at": float(params.get("at", 0)), "in": 0.0, "out": ln}
-        if still:
-            ov["still"] = True
-        ov.update({k: params[k] for k in OVERLAY_KEYS if k in params and k not in ("clip",)})
-        prog["overlays"].append(ov)
-    elif op == "overlay_update":
-        ov = prog["overlays"][idx(prog["overlays"])]
-        ov.update({k: params[k] for k in OVERLAY_KEYS if k in params})
-    elif op == "overlay_remove":
-        prog["overlays"].pop(idx(prog["overlays"]))
-    elif op == "audio_add":
-        src = str(params.get("src") or params.get("clip") or "")
-        _media_path(ctx, src)
-        prog["audio"].append({"src": src, **{k: params[k] for k in AUDIO_KEYS if k in params and k != "src"}})
-    elif op == "audio_update":
-        prog["audio"][idx(prog["audio"])].update({k: params[k] for k in AUDIO_KEYS if k in params})
-    elif op == "audio_remove":
-        prog["audio"].pop(idx(prog["audio"]))
-    elif op == "subtitle_add":
-        text = str(params.get("text") or "").strip()
-        t0, t1 = float(params.get("t0", 0)), float(params.get("t1", 0))
-        if not text or t1 <= t0:
-            return _err("subtitle_add needs text, t0 and t1 > t0")
-        prog["subtitles"].append({"text": text, "t0": t0, "t1": t1})
-    elif op == "subtitle_remove":
-        prog["subtitles"].pop(idx(prog["subtitles"]))
-    elif op == "transition":
-        kind = params.get("kind") or "cut"
-        prog["transition"] = {"kind": kind, "dur": float(params.get("dur", 0.5))}
-    elif op == "music":
-        src = params.get("music") or params.get("src")
-        if src:
-            _media_path(ctx, str(src))
-            prog["music"] = {"src": str(src), "gain_db": float(params.get("gain_db", -20)),
-                             "duck": bool(params.get("duck", True))}
+            pos = int(params["index"]) if params.get("index") is not None else len(items)
+            items.insert(max(0, min(pos, len(items))), it)
+        elif op == "update":
+            it = items[idx(items)]
+            _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
+            if params.get("clip"):
+                it["clip"] = str(params["clip"])
+                it["alpha"] = _has_alpha(ctx, it["clip"])
+            if not it.get("still"):
+                length = _media_len(ctx, it["clip"])
+                if not 0 <= float(it.get("in", 0)) < float(it["out"]) <= length + 0.05:
+                    return _err(f"in/out must be inside the clip (0..{length:.2f} s)")
+        elif op == "remove":
+            items.pop(idx(items))
+        elif op == "move":
+            it = items.pop(idx(items))
+            items.insert(max(0, min(int(params.get("to", 0)), len(items))), it)
+        elif op == "overlay_add":
+            if len(prog["overlays"]) >= OVERLAYS_MAX:
+                return _err(f"at most {OVERLAYS_MAX} overlays")
+            clip = str(params.get("clip") or "")
+            _media_path(ctx, clip)
+            still = bool(params.get("still")) or _is_still(ctx, clip)
+            ln = float(params.get("seconds") or 4.0) if still else _media_len(ctx, clip)
+            ov = {"clip": clip, "at": float(params.get("at", 0)), "in": 0.0, "out": ln}
+            if still:
+                ov["still"] = True
+            ov.update({k: params[k] for k in OVERLAY_KEYS if k in params and k not in ("clip",)})
+            prog["overlays"].append(ov)
+        elif op == "overlay_update":
+            ov = prog["overlays"][idx(prog["overlays"])]
+            ov.update({k: params[k] for k in OVERLAY_KEYS if k in params})
+        elif op == "overlay_remove":
+            prog["overlays"].pop(idx(prog["overlays"]))
+        elif op == "audio_add":
+            src = str(params.get("src") or params.get("clip") or "")
+            _media_path(ctx, src)
+            prog["audio"].append({"src": src, **{k: params[k] for k in AUDIO_KEYS if k in params and k != "src"}})
+        elif op == "audio_update":
+            prog["audio"][idx(prog["audio"])].update({k: params[k] for k in AUDIO_KEYS if k in params})
+        elif op == "audio_remove":
+            prog["audio"].pop(idx(prog["audio"]))
+        elif op == "subtitle_add":
+            text = str(params.get("text") or "").strip()
+            t0, t1 = float(params.get("t0", 0)), float(params.get("t1", 0))
+            if not text or t1 <= t0:
+                return _err("subtitle_add needs text, t0 and t1 > t0")
+            prog["subtitles"].append({"text": text, "t0": t0, "t1": t1})
+        elif op == "subtitle_remove":
+            prog["subtitles"].pop(idx(prog["subtitles"]))
+        elif op == "transition":
+            kind = params.get("kind") or "cut"
+            prog["transition"] = {"kind": kind, "dur": float(params.get("dur", 0.5))}
+        elif op == "music":
+            src = params.get("music") or params.get("src")
+            if src:
+                _media_path(ctx, str(src))
+                prog["music"] = {"src": str(src), "gain_db": float(params.get("gain_db", -20)),
+                                 "duck": bool(params.get("duck", True)), "in": float(params.get("in") or 0)}
+            else:
+                prog["music"] = None
+        elif op == "settings":
+            if params.get("size"):
+                size = SIZES.get(str(params["size"]))
+                if size is None:
+                    return _err(f"size is one of {list(SIZES)}")
+                prog["size"] = list(size)
+            if params.get("fps"):
+                prog["fps"] = int(params["fps"])
+            if params.get("background"):
+                if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(params["background"])):
+                    return _err("background is a color #rrggbb")
+                prog["background"] = str(params["background"])
+            if params.get("lufs") is not None:
+                prog["mix"] = {"loudness": float(params["lufs"])}
+            if "fade" in params:
+                prog["fade"] = params["fade"] or {}
         else:
-            prog["music"] = None
-    elif op == "settings":
-        if params.get("size"):
-            size = SIZES.get(str(params["size"]))
-            if size is None:
-                return _err(f"size is one of {list(SIZES)}")
-            prog["size"] = list(size)
-        if params.get("fps"):
-            prog["fps"] = int(params["fps"])
-        if params.get("background"):
-            if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(params["background"])):
-                return _err("background is a color #rrggbb")
-            prog["background"] = str(params["background"])
-        if params.get("lufs") is not None:
-            prog["mix"] = {"loudness": float(params["lufs"])}
-        if "fade" in params:
-            prog["fade"] = params["fade"] or {}
+            return _err("op is create, add, update, remove, move, overlay_add, overlay_update, overlay_remove, "
+                        "audio_add, audio_update, audio_remove, subtitle_add, subtitle_remove, transition, music or settings")
+        return None
+
+    # Many edits in ONE call (A9, 2026-12-07: 22 shots = 22 calls hit the step limit before
+    # the edit was assembled): items / overlays / sounds / subtitles lists. All apply, then
+    # one version is saved; the first bad element refuses the whole batch (nothing saved).
+    batch = [(k, o) for k, o in (("items", "add"), ("overlays", "overlay_add"), ("sounds", "audio_add"),
+                                  ("subtitles", "subtitle_add")) if isinstance(params.get(k), list)]
+    if batch:
+        n = 0
+        for key, default_op in batch:
+            for i, el in enumerate(params[key]):
+                if not isinstance(el, dict):
+                    return _err(f"{key}[{i}] must be an object")
+                try:
+                    e = apply(str(el.get("op") or default_op), {**el, "object_id": params.get("object_id")})
+                except (BoardError, ff.MediaError, ValueError, TypeError) as exc:
+                    e = {"error": str(exc)}
+                if e:
+                    return _err(f"{key}[{i}]: {e['error']} (nothing saved)")
+                n += 1
+        op = "batch"
     else:
-        return _err("op is create, add, update, remove, move, overlay_add, overlay_update, overlay_remove, "
-                    "audio_add, audio_update, audio_remove, subtitle_add, subtitle_remove, transition, music or settings")
+        e = apply(op, params)
+        if e:
+            return e
     from backend.workspace.media import reel
     bad = reel.validate(_resolved(ctx, prog, render=False), check_files=False)
     if bad and op not in ("remove", "overlay_remove", "audio_remove", "subtitle_remove"):
@@ -835,7 +886,7 @@ def video_inspect(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
         blob = head.get("blob")
         if not blob:
             return _err(f"obj:{oid} has no video file (export it first)")
-        ref = f"media:{blob['sha256']}"
+        ref = _mname(blob['sha256'])
     if not ref:
         return _err("give media or object_id")
     return {"ok": True, **_inspect_file(_media_path(ctx, ref), params.get("frames"))}

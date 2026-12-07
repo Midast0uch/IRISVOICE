@@ -108,6 +108,15 @@ NODE_BOARD_TOOLS = (
     "video_graphic", "video_text", "video_card", "video_voice", "video_music", "video_sound",
     "video_import", "video_beats", "video_edit", "video_export", "video_inspect",
 )
+# What counts as a step making progress (the sub-loop continuation, der/physics.py
+# _split_step): calls that leave something behind - files, board changes, media. Not
+# reads, searches or clicks.
+NODE_PRODUCING_TOOLS = frozenset({
+    "write_file", "edit_file", "create_directory", "create_artifact",
+    "board_add", "board_update", "board_layout", "board_task", "board_reply", "board_comment",
+    "board_film", "board_view", "video_graphic", "video_text", "video_card", "video_voice",
+    "video_music", "video_sound", "video_import", "video_edit", "video_export",
+})
 _BOARD_PREFIXES = (
     "board", "whiteboard", "plate", "video", "promo", "film", "footage", "clip", "storyboard",
     "music", "soundtrack", "audio", "voiceover", "voice-over", "narrat", "trailer", "montage",

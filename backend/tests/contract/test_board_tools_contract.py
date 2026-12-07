@@ -267,3 +267,48 @@ def test_every_board_and_media_tool_has_an_envelope_family():
     assert derive_match(tool_family("board_film"), ok, "footage of the board", "") == "matched"
     assert derive_match(tool_family("board_read"), '{"success": true, "result": {"ok": true, "regions": {"region:build": ['
                         + '{"address": "obj:1"}' * 5 + ']}}}', "the map", "") == "matched"
+
+
+def test_many_shots_in_one_edit_and_short_media_names(svc, tmp_path, monkeypatch):
+    """A9 (2026-12-07): 22 shots needed 22 video_edit calls (step limit) and the 64-char media
+    names came back shortened by the result digest, so the edit could not name its clips."""
+    from backend.workspace import video_tools as vt
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    sha = svc.put_blob("shop", b"\x89PNG still", "image/png")["sha256"]
+    name = vt._mname(sha)
+    assert len(name) == len("media:") + vt.MEDIA_NAME_LEN
+    assert vt._media_path(ctx, name).read_bytes() == b"\x89PNG still"
+    monkeypatch.setattr(vt, "_is_still", lambda c, r: True)
+    monkeypatch.setattr(vt, "_has_alpha", lambda c, r: False)
+    plate = vt.video_edit({"op": "create", "title": "Promo"}, ctx)["address"]
+    r = vt.video_edit({"object_id": plate, "items": [{"clip": name, "seconds": 3, "caption": f"Shot {i}"}
+                                                     for i in range(22)]}, ctx)
+    assert r["ok"] and len(r["program"]["items"]) == 22
+    assert svc.versions("shop", bt._oid(plate, ctx))[-1]["n"] == 2          # ONE version for the batch
+    bad = vt.video_edit({"object_id": plate, "items": [{"clip": name, "seconds": 3}, {"clip": "media:ffffffffffffffff"}]}, ctx)
+    assert bad["ok"] is False and "items[1]" in bad["error"]
+    assert len(vt._load(ctx, bt._oid(plate, ctx))[1]["items"]) == 22          # nothing saved
+
+
+def test_a_productive_bound_stop_folds_into_a_same_depth_continuation():
+    """Owner 2026-12-07: long-horizon work continues through the DAG (fold / couple), not
+    through a private counter in a node. A node that stopped at its bound WHILE PRODUCING
+    gets one continuation at the SAME depth; a non-producing stop (the wandering browser
+    node) stays an ordinary split; the chain has its own backstop."""
+    from types import SimpleNamespace
+
+    from backend.agent.kernel.der import physics as ph
+    from backend.tests._kernel_source import kernel_function_source
+
+    stop = "Made 9 pictures.\n[node error: step call limit reached (12 calls)]"
+    made = SimpleNamespace(step_id="s2", depth_layer=3, node_calls=[("board_view", True)] * 9)
+    clicked = SimpleNamespace(step_id="s2", depth_layer=1, node_calls=[("browser_act", True)] * 12)
+    assert ph._der_productive_stop(made, "verify_failed", stop) is True
+    assert ph._der_productive_stop(clicked, "verify_failed", stop) is False
+    assert ph._der_productive_stop(made, "verify_failed", "STATUS: failed: wrong page") is False
+    made.continuation_n = ph.DER_CONTINUATIONS_MAX
+    assert ph._der_productive_stop(made, "verify_failed", stop) is False
+    src = kernel_function_source("_split_step")
+    assert "item.depth_layer + (0 if _continuation else 1)" in src
+    assert "elif width < 1 or item.depth_layer >= MAX_DEPTH" in src

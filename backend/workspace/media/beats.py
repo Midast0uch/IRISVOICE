@@ -105,6 +105,21 @@ def analyze(path: str, max_s: float = 900.0) -> Dict[str, Any]:
         for s in merged:
             s["start_bar"] = round(float(bars[np.argmin(np.abs(bars - s["start"]))]), 3)
     drops = [s["start_bar"] for s in merged if s["energy"] == "full" and "start_bar" in s]
+    # Promo windows (owner 2026-12-07: "it's a promo, not a vlog" - never stretch the edit
+    # to the whole track): for each common promo length, where to START the music so its
+    # first drop lands about a third in and the cut ends on a bar.
+    windows = []
+    if len(bars) and drops:
+        for L in (15, 30, 45, 60):
+            if L > dur:
+                continue
+            want = max(0.0, drops[0] - L / 3.0)
+            start = float(bars[np.argmin(np.abs(bars - want))])
+            end = float(bars[np.argmin(np.abs(bars - (start + L)))])
+            if end - start < L * 0.8 or end > dur:
+                end = min(dur, start + L)
+            windows.append({"seconds": round(end - start, 2), "music_in": round(start, 3),
+                            "music_out": round(end, 3), "drop_at": round(drops[0] - start, 2)})
     return {
         "duration": round(dur, 2),
         "bpm": round(60 * fps / period, 1) if period else None,
@@ -113,4 +128,5 @@ def analyze(path: str, max_s: float = 900.0) -> Dict[str, Any]:
         "bars": [round(float(b), 3) for b in bars[:200]],
         "sections": merged,
         "drops": drops,
+        "promo_windows": windows,
     }

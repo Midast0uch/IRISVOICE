@@ -459,8 +459,10 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
         fl.append(f"{''.join(al)}amix=inputs={len(al)}:normalize=0:dropout_transition=0,apad=whole_dur={total:.3f}[voice]")
     if music.get("src"):
         mi = add_input("-i", str(music["src"]))
+        m_in = float(music.get("in", 0) or 0)            # start the bed inside the track (a promo window)
         fl.append(f"[{mi}:a]aresample={VO_RATE},aformat=channel_layouts=stereo,"
-                  f"volume={float(music.get('gain_db', -20)):.1f}dB,atrim=0:{total:.3f}[bed]")
+                  f"atrim=start={m_in:.3f}:end={m_in + total:.3f},asetpts=PTS-STARTPTS,"
+                  f"volume={float(music.get('gain_db', -20)):.1f}dB,afade=t=in:d=0.3[bed]")
         if al and music.get("duck", True):
             fl.append("[voice]asplit=2[voice1][key]")
             fl.append("[bed][key]sidechaincompress=threshold=0.03:ratio=6:attack=40:release=600[ducked]")

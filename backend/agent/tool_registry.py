@@ -746,8 +746,9 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "plate": {"type": "boolean", "description": "Also show it as a plate on the board (default true)", **o}},
             required=["path"], **ro),
         ToolSpec(name="video_beats", description=(
-            "Listen to a music track: tempo (bpm), beat and bar times, sections (quiet / build / full) and "
-            "drops, so cuts land on the music and the big moment lands on a drop."),
+            "Listen to a music track: tempo (bpm), beat and bar times, sections (quiet / build / full), "
+            "drops, and promo_windows (for a 15/30/45/60 s cut: where to start the music so a drop lands a "
+            "third in). The video's length comes from its content, never from the track."),
             parameters={"media": {"type": "string", "description": "A media: track", **o},
                         "object_id": {"type": "string", "description": "An audio plate", **o},
                         "from": {"type": "number", "description": "Only beats after this second", **o},
@@ -768,8 +769,10 @@ def _board_tool_specs() -> List[ToolSpec]:
             "fade_in, fade_out, keys {x|y: [[t, v], ...]} to move it), overlay_update, overlay_remove. "
             "Sound: audio_add (src, at, in, out, gain_db, fade_in, fade_out), audio_update, audio_remove; "
             "music (music, gain_db, duck). Words: subtitle_add (text, t0, t1), subtitle_remove. "
-            "transition (the default for all cuts), settings (size, fps, lufs, fade {in,out}, background). Returns the "
-            "program with total_seconds, warnings and problems to fix."),
+            "transition (the default for all cuts), settings (size, fps, lufs, fade {in,out}, background). MANY "
+            "edits in ONE call: items=[{clip, seconds, caption, motion, transition, ...}] (adds shots in order), "
+            "overlays=[...], sounds=[{src, at, ...}], subtitles=[{text, t0, t1}]. Returns the program with "
+            "total_seconds, warnings and problems to fix."),
             parameters={"op": {"type": "string", "description": "The edit (see the description)"},
                         "object_id": {"type": "string", "description": "The video plate (not for create)", **o},
                         "title": {"type": "string", "description": "create: plate title", **o},
@@ -802,11 +805,15 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "t0": {"type": "number", "description": "subtitle start", **o}, "t1": {"type": "number", "description": "subtitle end", **o},
                         "kind": {"type": "string", "description": "transition: the default kind", **o},
                         "dur": {"type": "number", "description": "transition seconds", **o},
-                        "music": {"type": "string", "description": "music: a media: bed (empty removes it)", **o},
+                        "music": {"type": "string", "description": "music: a media: bed (empty removes it); with in = where in the track it starts", **o},
                         "duck": {"type": "boolean", "description": "music: lower it under the voice (default true)", **o},
                         "lufs": {"type": "number", "description": "settings: loudness target (default -14)", **o},
                         "background": {"type": "string", "description": "settings: color behind see-through shots #rrggbb", **o},
-                        "fade": {"type": "object", "description": "settings: {in, out} seconds of picture fade", **o}},
+                        "fade": {"type": "object", "description": "settings: {in, out} seconds of picture fade", **o},
+                        "items": {"type": "array", "items": {"type": "object"}, "description": "Many shots in one call, each like op=add", **o},
+                        "overlays": {"type": "array", "items": {"type": "object"}, "description": "Many overlays in one call", **o},
+                        "sounds": {"type": "array", "items": {"type": "object"}, "description": "Many audio clips in one call", **o},
+                        "subtitles": {"type": "array", "items": {"type": "object"}, "description": "Many subtitles in one call", **o}},
             required=["op"], **ro),
         ToolSpec(name="video_export", description=(
             "Render a video plate's program to an MP4 (H.264 + AAC) in the user's Videos/IRIS folder and put it "
