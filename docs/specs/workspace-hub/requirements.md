@@ -115,6 +115,14 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   makes the clip. `board_view` uses the same stage. Chromium is already installed for IRIS's
   browser tools, so this adds no runtime. Future (owner): the agent also uses the browser and
   Phonon to find, listen to and extract audio, or makes it, on its own plate.
+- **D28 (owner, 2026-12-07) Depth on every plate, element by element.** "Effects and other tools
+  should be able to affect individual elements, clips, images etc ... I hope you are expanding this
+  level of depth and detail to other plate types - images, artifacts, CAD editing and generation, a
+  blender plate for 3D images and scenes ... there are several layers of depth for all these things
+  that must be built in and available to the agent." Every plate is an editor the agent drives at
+  the depth of a professional tool, and every visual element is its own addressable layer with
+  its own time, transform, effects and blend - never baked into another element. Each plate type
+  gets a completion gate like the promo gate (D26): one prompt, IRIS alone, A/B against a hint.
 - **D21 Dependency list approved (owner, 2026-12-07; C7).** `@xyflow/react`, `manifold3d`,
   `cadquery-ocp`, an LGPL FFmpeg build. Each is installed only after its license is verified and its
   installed size measured; an item that fails is removed and reported. Nothing else without a new
@@ -1041,6 +1049,40 @@ the result does not depend on a hand-made workflow or on the model's luck.
   scripts/gates/workspace_hub_promo.py, IRIS alone exports a promo that shows the board's features
   (the element registry), is cut on the music, credits the music, and passes AC5; the A/B gaps are
   written down and closed.
+
+### REQ-24: The video is layers, not baked shots (D28)
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL keep a video program as tracks of elements: footage shots on the main track
+  and LAYERS above it; a layer is text, image, graphic (HTML/JS), clip or shape, with its own start
+  and length, entrance and exit animation, transform keyframes (x, y, scale, rotation, opacity,
+  anchor), effects (blur, glow, shadow, glitch, chroma, color) and a blend mode (normal, screen,
+  add, multiply, overlay, lighten, darken).
+- AC2: A caption SHALL be a text layer the agent can edit, move, retime and restyle on its own; the
+  `caption` shortcut on a shot creates that layer, never a baked picture.
+- AC3: Every layer and shot SHALL be addressable (`layer:<n>`, `shot:<n>`) so one edit changes one
+  element; a batch edits many in one call.
+- AC4: The export check (REQ-23 AC5) holds; every filter stays LGPL (CT-13).
+
+### REQ-25: Depth on the other plates (D28)
+**Acceptance Criteria:**
+- AC1 (image plate): a layered image editor - layers (image, text, shape, graphic), masks, crop and
+  transform, adjustments (exposure, contrast, curves, color, blur, sharpen), filters, blend modes,
+  smart objects from board plates, export PNG/JPG/WebP/SVG. Gate: "design a launch poster for the
+  whiteboard" from one prompt, judged by A/B.
+- AC2 (page/artifact plate): DOM-aware edits (select by selector, change text/style/attributes,
+  insert components), responsive previews (phone, tablet, desktop), screenshots, accessibility
+  check, export. Gate: "build a landing page for the whiteboard" checked at three sizes.
+- AC3 (CAD plate): the Forge program of REQ-9 to its full depth (T5.2/T5.3/T5.7): sketches with
+  constraints, features (extrude, revolve, fillet, chamfer, shell, holes, patterns, sweep, loft),
+  assemblies with mates, measure and mass, drawings, STEP/STL/3MF export, renders for video
+  layers. Gate: "design a wall bracket for a 2 kg shelf" - checks pass, STEP re-imports.
+- AC4 (3D scene plate, Blender): scenes as a JSON program run by Blender in the background (its own
+  process; GPL kept separate): objects (primitives, imports, CAD parts), modifiers, materials (PBR),
+  lights, cameras, keyframed animation, Eevee/Cycles stills and turntables; renders land as image
+  or video plates and as layers of a video. Gate: "a product scene of the whiteboard on a laptop,
+  rendered as a 6 s turntable" used in the promo. Needs the owner's OK to install Blender.
+- AC5: every plate's tools follow the board rules: small schemas, batches, versions per edit, undo,
+  save_as, envelope families, the step-menu family, short media names.
 
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).

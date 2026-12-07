@@ -241,6 +241,17 @@ The old hub is replaced, not fixed. Its former tasks move:
   store (memory.db, by the agent's own names) instead of, or beside, the project folder, so no return
   path is needed. NOT before: assets in memory now would leak into later gate runs and spoil them.
 
+## Wave 8 — Depth on every plate (D28, REQ-24, REQ-25)
+- [ ] T8.1 (REQ-24): Reel layers - tracks of text/image/graphic/clip/shape layers with transform
+  keyframes (x, y, scale, rotation, opacity), entrance/exit animations, effects and blend modes;
+  captions become text layers; `layer:<n>` / `shot:<n>` addresses; batches; CT-13 stays green.
+- [ ] T8.2 (REQ-25 AC1): image plate editor + tools (image_edit program: layers, masks, adjustments,
+  text, export) + the poster gate (A/B).
+- [ ] T8.3 (REQ-25 AC2): page plate DOM tools + responsive checks + the landing-page gate.
+- [ ] T8.4 (REQ-25 AC3): CAD - T5.2/T5.3/T5.7 to full depth + the bracket gate.
+- [ ] T8.5 (REQ-25 AC4): 3D scene plate on Blender (after the owner's OK to install) + the
+  turntable gate; renders feed video layers.
+
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
   module load/fail, sidecar runs, save time/size).
