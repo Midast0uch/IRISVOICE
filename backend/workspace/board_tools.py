@@ -109,6 +109,7 @@ def _plate(o: Dict[str, Any], head: Optional[Dict[str, Any]], *, excerpt: bool =
         entry["state"] = state
     if o.get("links"):
         entry["links"] = [f"{l['kind']}->{_addr(l['to'])}" for l in o["links"]]
+    entry["box"] = [round(lay.get("x", 0)), round(lay.get("y", 0)), round(lay.get("w", 0)), round(lay.get("h", 0))]
     if excerpt:
         ex = _excerpt(head)
         if ex:
@@ -371,7 +372,8 @@ def board_layout(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any
     action = str(params.get("action") or "")
     ids = [_oid(x, ctx) for x in (params.get("object_ids") or ([params["object_id"]] if params.get("object_id") else []))]
     if action not in LAYOUT_ACTIONS:
-        return _err(f"unknown action {action!r}; one of {list(LAYOUT_ACTIONS)}")
+        return _err(f"unknown action {action!r}; one of {list(LAYOUT_ACTIONS)} "
+                    "(board_read shows every plate's address and box = [x, y, w, h])")
     if not ids:
         return _err("object_ids is required")
     try:
@@ -499,9 +501,11 @@ def board_snapshot(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, A
             return {"ok": True, **svc.undo(ctx.project_id)}
         if action == "redo":
             return {"ok": True, **svc.redo(ctx.project_id)}
+        if action == "list":
+            return {"ok": True, "snapshots": svc.read(ctx.project_id)["snapshots"]}
     except BoardError as exc:
         return _err(str(exc))
-    return _err("action is save, restore, undo or redo")
+    return _err("action is save, restore, undo, redo or list")
 
 
 HANDLERS: Dict[str, Callable[[Dict[str, Any], BoardToolContext], Dict[str, Any]]] = {

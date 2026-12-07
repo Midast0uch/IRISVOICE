@@ -175,3 +175,47 @@ def test_stage_moves_in_the_shapes_models_write_are_accepted():
         got = _norm_moves(raw)
         assert [(m["do"], m["arg"]) for m in got] == want, (raw, got)
         assert [m["at"] for m in got] == [0.0, 2.0]
+
+
+def test_the_words_models_reach_for_map_to_stage_moves():
+    """Run A5 (2026-12-07): reset, focus, open, hover and zoom_out were refused one by one."""
+    from backend.workspace.media.capture import STAGE_ACTIONS
+    from backend.workspace.video_tools import _norm_moves
+
+    got = _norm_moves(["reset", "focus obj:a", "open obj:a", "hover obj:a", "zoom_out", "pan", "exit"])
+    assert [m["do"] for m in got] == ["fit", "reveal", "inside", "pointer", "zoom", "pan", "out"]
+    assert all(m["do"] in STAGE_ACTIONS for m in got)
+
+
+def test_media_tools_take_a_file_path_too(svc, tmp_path):
+    """Run A5: video_beats('assets/music.mp3') was refused - a path is stored on first use."""
+    from backend.workspace.video_tools import _media_path
+
+    f = tmp_path / "assets" / "music.wav"
+    f.parent.mkdir()
+    f.write_bytes(b"RIFF0000WAVEdata")
+    ctx = bt.BoardToolContext(project_id="shop", project_root=str(tmp_path))
+    p = _media_path(ctx, "assets/music.wav")
+    assert p.is_file() and p.read_bytes() == f.read_bytes()
+    with pytest.raises(bs.BoardError):
+        _media_path(ctx, "assets/missing.wav")
+
+
+def test_long_running_tool_time_is_turn_budget_credit_capped():
+    """Run A5 (2026-12-07) stopped at 609 s before the edit: filming and rendering are
+    real-time work. Their wall time is credit against the turn budget, capped; the
+    model's own time is not credited."""
+    import time as _t
+    from types import SimpleNamespace
+
+    from backend.agent.kernel.der import node as der_node
+    from backend.agent.kernel.der import run as der_run
+
+    k = SimpleNamespace(_der_media_credit_s=0.0)
+    der_node._der_credit_media_time(k, "board_film", 120.0)      # long_running
+    der_node._der_credit_media_time(k, "board_read", 50.0)       # not long_running
+    assert k._der_media_credit_s == 120.0
+    start = _t.perf_counter() - 700.0
+    assert der_run.der_turn_elapsed(k, start) == pytest.approx(580.0, abs=1.0)
+    k._der_media_credit_s = 10_000.0
+    assert der_run.der_turn_elapsed(k, start) == pytest.approx(700.0 - der_run._DER_MEDIA_CREDIT_MAX_S, abs=1.0)

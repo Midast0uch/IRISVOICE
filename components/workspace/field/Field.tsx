@@ -54,6 +54,7 @@ export interface FieldHandle {
     narrate: (text: string) => void
     clear: () => void
     pace: (k: number) => void
+    pan: (d: [number, number] | number) => void
     pointer: (target: string | [number, number]) => void
     click: () => void
     hidePointer: () => void
@@ -896,11 +897,15 @@ export function Field(props: Props) {
         reveal: (id) => { const k = sid(id); select([k]); frameObject(k, false) },
         region: (id) => { const r = regions[id]; if (r) goal.current = frameRect(r, size.current.w, size.current.h, 0, 40, 1.3) },
         frame: (ids) => {
-          const rs = ids.map((i) => byId[sid(i)]).filter(Boolean).map(rectOf)
+          const rs = (Array.isArray(ids) ? ids : [ids]).map((i) => byId[sid(String(i))]).filter(Boolean).map(rectOf)
           if (!rs.length) return
           const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y))
           const x2 = Math.max(...rs.map((r) => r.x + r.w)), y2 = Math.max(...rs.map((r) => r.y + r.h))
           goal.current = frameRect({ x, y, w: x2 - x, h: y2 - y }, size.current.w, size.current.h, 0, 70, 1.4)
+        },
+        pan: (d) => {
+          const [dx, dy] = Array.isArray(d) ? d.map(Number) : [Number(d) || 0, 0]
+          goal.current = { ...goal.current, x: goal.current.x - dx * size.current.w, y: goal.current.y - dy * size.current.h }
         },
         zoom: (z) => { goal.current = zoomAt(cam.current, size.current.w / 2, size.current.h / 2, clampScale(z) / cam.current.s) },
         inside: (id) => stepInside(sid(id)),

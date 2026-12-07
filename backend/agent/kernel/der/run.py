@@ -124,6 +124,18 @@ def _der_topology_halt(owner, session_id: str) -> None:
 # See the DER main loop â€” last-resort bound only; the sufficiency gate and
 # zero-yield cutoff are the rational stops, this catches everything else.
 _DER_TURN_BUDGET_S = float(os.environ.get("IRIS_DER_TURN_BUDGET_S", "600"))
+# Media time credit (workspace hub REQ-23, 2026-12-07): the wall clock inside a
+# long_running tool (filming the board in real time, rendering, encoding) is real work,
+# not the model wandering, so it does not count against the turn budget - up to this cap.
+# Measured: promo gate run A5 stopped at 609 s with the inventory and music done and the
+# edit not started; filming a 60 s promo alone takes 60 s+ of real time.
+_DER_MEDIA_CREDIT_MAX_S = float(os.environ.get("IRIS_DER_MEDIA_CREDIT_S", "1800"))
+
+
+def der_turn_elapsed(kernel, start: float) -> float:
+    """Seconds this turn has used against its budget (wall time minus media credit)."""
+    credit = min(float(getattr(kernel, "_der_media_credit_s", 0.0) or 0.0), _DER_MEDIA_CREDIT_MAX_S)
+    return time.perf_counter() - start - credit
 
 
 class DerRunMixin:
@@ -356,7 +368,7 @@ class DerRunMixin:
         if not getattr(self, "_der_turn_active", False):
             return
         start = getattr(self, "_der_start_time", None)
-        if start is not None and (time.perf_counter() - start) >= _DER_TURN_BUDGET_S:
+        if start is not None and der_turn_elapsed(self, start) >= _DER_TURN_BUDGET_S:
             self._der_stop_requested = True
             raise RuntimeError(
                 f"[DER] turn budget ({_DER_TURN_BUDGET_S:.0f}s) exhausted - "
@@ -442,6 +454,7 @@ class DerRunMixin:
         # ended. _der_last_client_check throttles the WS lookup in
         # _turn_choke_check â€” the stream chunk loops call it per SSE line.
         self._der_start_time = _der_start_time
+        self._der_media_credit_s = 0.0          # long_running tool time this turn (budget credit)
         self._der_session = _session
         self._der_turn_id = _turn_id
         self._der_turn_active = True
@@ -880,7 +893,7 @@ class DerRunMixin:
             # far beyond any healthy websearch turn, so this only fires on
             # genuine pathology. When it trips, the loop exits to synthesis
             # over completed steps â€” partial results reach the user.
-            and (time.perf_counter() - _der_start_time) < _DER_TURN_BUDGET_S
+            and der_turn_elapsed(self, _der_start_time) < _DER_TURN_BUDGET_S
             # REQ-15 AC3: an explicit stop aborts at the next step boundary.
             and not self._der_stop_requested
         ):
@@ -951,7 +964,8 @@ class DerRunMixin:
             _der_topology_halt(self, _session)
             _steer = self._der_check_steering(
                 _session, plan, queue,
-                budget_deadline=_der_start_time + _DER_TURN_BUDGET_S,
+                budget_deadline=_der_start_time + _DER_TURN_BUDGET_S
+                + min(float(getattr(self, "_der_media_credit_s", 0.0) or 0.0), _DER_MEDIA_CREDIT_MAX_S),
             )
             if _steer:
                 if _steer.get("stop"):
@@ -1447,7 +1461,7 @@ class DerRunMixin:
 
         # Taxonomy CONTROL: a budget (tokens, turn time, steps) cut the loop short.
         _budget_kind = _der_budget_exit(
-            _tokens_used, _token_budget, time.perf_counter() - _der_start_time,
+            _tokens_used, _token_budget, der_turn_elapsed(self, _der_start_time),
             _DER_TURN_BUDGET_S, queue,
         )
         if _budget_kind:

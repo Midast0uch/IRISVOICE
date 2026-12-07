@@ -38,7 +38,7 @@ SHOT_MAX_S = 60.0
 LOAD_TIMEOUT_S = 150.0      # a cold Next dev server compiles the stage page first
 STAGE_ACTIONS = frozenset({"fit", "region", "frame", "zoom", "inside", "fill", "out", "select",
                            "thread", "xur", "narrate", "clear", "keel", "reveal", "pace", "pointer",
-                           "click", "hidePointer"})
+                           "click", "hidePointer", "pan"})
 _lock = threading.Lock()
 
 

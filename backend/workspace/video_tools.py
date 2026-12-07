@@ -67,23 +67,51 @@ def _tmp(prefix: str, ext: str) -> Path:
 
 
 def _store(ctx: bt.BoardToolContext, path: Path, mime: str) -> Dict[str, Any]:
-    """Keep a made file in the board's blob store; return its media name."""
-    blob = get_board_service().put_blob(ctx.project_id, path.read_bytes(), mime)
+    """Keep a made file in the board's blob store; return its media name, and - in a
+    project with a folder - a copy at <project>/iris-media/<name> ("file").
+
+    Measured 2026-12-07 (promo gate A3, IRIS's own spoken brief): "nothing ever got
+    saved into the assets folder, so there was no footage" - the agent works in files
+    and its checks look for files; a media: name alone was invisible to them."""
+    data = path.read_bytes()
+    blob = get_board_service().put_blob(ctx.project_id, data, mime)
+    out: Dict[str, Any] = {"media": f"media:{blob['sha256']}", "bytes": blob["bytes"]}
+    if ctx.project_root and Path(ctx.project_root).is_dir():
+        try:
+            d = Path(ctx.project_root) / "iris-media"
+            d.mkdir(exist_ok=True)
+            dest = d / path.name
+            dest.write_bytes(data)
+            out["file"] = str(dest)
+        except OSError as exc:
+            logger.warning("[video] project copy failed project=%s: %s", ctx.project_id, exc)
     try:
         path.unlink()
     except OSError:
         pass
-    return {"media": f"media:{blob['sha256']}", "bytes": blob["bytes"]}
+    return out
 
 
 def _media_path(ctx: bt.BoardToolContext, ref: str) -> Path:
+    """A media: name, or a file path (absolute, or in the project folder) - a path is
+    stored in the board's media on first use. Run A5 (2026-12-07): the agent passed
+    'assets/music.mp3' to video_beats and was refused."""
     ref = str(ref or "").strip()
     if ref.startswith("media:"):
         p = get_board_service().blob_path(ctx.project_id, ref[6:])
         if not p.exists():
             raise BoardError(f"no media {ref} on this board")
         return p
-    raise BoardError(f"{ref!r} is not a media: name (video_import brings a file in)")
+    p = Path(ref)
+    if not p.is_absolute() and ctx.project_root:
+        p = Path(ctx.project_root) / p
+    if ref and p.is_file():
+        if p.stat().st_size > 2 * 1024 ** 3:
+            raise BoardError("files over 2 GB are not used")
+        blob = get_board_service().put_blob(ctx.project_id, p.read_bytes(),
+                                            mimetypes.guess_type(str(p))[0] or "application/octet-stream")
+        return get_board_service().blob_path(ctx.project_id, blob["sha256"])
+    raise BoardError(f"{ref!r} is not a media: name or a file that exists")
 
 
 def _stage_arg(arg: Any, ctx: bt.BoardToolContext) -> Any:
@@ -100,6 +128,18 @@ def _stage_arg(arg: Any, ctx: bt.BoardToolContext) -> Any:
 
 
 _DO_KEYS = ("do", "move", "action", "type", "name", "op", "verb")
+# the words a model reaches for -> the stage's own moves (run A5, 2026-12-07: reset,
+# focus, open, hover were refused one by one while the agent guessed)
+_MOVE_ALIASES = {
+    "reset": "fit", "overview": "fit", "home": "fit", "all": "fit", "zoom_to_fit": "fit", "fit_all": "fit",
+    "focus": "reveal", "goto": "reveal", "go_to": "reveal", "show": "reveal", "center": "reveal", "fly": "reveal",
+    "flyto": "reveal", "fly_to": "reveal", "zoom_to": "reveal",
+    "open": "inside", "enter": "inside", "step_in": "inside", "expand": "fill", "fullscreen": "fill",
+    "maximize": "fill", "exit": "out", "close": "out", "back": "out", "step_out": "out", "leave": "out",
+    "hover": "pointer", "cursor": "pointer", "move_pointer": "pointer", "point": "pointer", "tap": "click",
+    "press": "click", "sleep": "wait", "pause": "wait", "hold": "wait", "say": "narrate", "caption": "narrate",
+    "speed": "pace", "highlight": "select", "comment": "thread", "deselect": "clear", "zoomto": "zoom",
+}
 _ARG_KEYS = ("arg", "args", "target", "value", "to", "id", "object_id", "object", "region", "plate",
              "ids", "text", "scale", "zoom", "k", "speed", "on")
 
@@ -142,7 +182,15 @@ def _norm_moves(raw: Any, spacing: float = 2.0) -> List[Dict[str, Any]]:
             elif a.lower() in ("true", "false"):
                 arg = a.lower() == "true"
         at = float(at) if at is not None else (t + spacing if out else 0.0)
-        out.append({"at": at, "do": str(do or "").strip(), "arg": arg})
+        name = str(do or "").strip()
+        key = name.lower().replace("-", "_").replace(" ", "_")
+        if key in ("zoom_in", "zoomin"):
+            name, arg = "zoom", arg if isinstance(arg, (int, float)) else 1.15
+        elif key in ("zoom_out", "zoomout"):
+            name, arg = "zoom", arg if isinstance(arg, (int, float)) else 0.45
+        else:
+            name = _MOVE_ALIASES.get(key, name)
+        out.append({"at": at, "do": name, "arg": arg})
         t = at
     return out
 
@@ -158,6 +206,9 @@ def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     from backend.workspace.media import capture
 
     moves = _norm_moves(params.get("moves"))
+    bad = [m["do"] for m in moves if m["do"] not in capture.STAGE_ACTIONS | {"wait"}]
+    if bad:
+        return _err(f"unknown stage moves {bad}; one of {sorted(capture.STAGE_ACTIONS | {'wait'})}")
     out = _tmp("view", ".png")
 
     async def shoot(stage):

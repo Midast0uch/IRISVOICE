@@ -648,20 +648,22 @@ def _board_tool_specs() -> List[ToolSpec]:
             required=["object_id", "text"], **ro),
         ToolSpec(name="board_snapshot", description=(
             "Save a named snapshot of the board, restore one, or undo/redo the last board change."),
-            parameters={"action": {"type": "string", "enum": ["save", "restore", "undo", "redo"], "description": "What to do"},
+            parameters={"action": {"type": "string", "enum": ["save", "restore", "undo", "redo", "list"], "description": "What to do"},
                         "name": {"type": "string", "description": "save: a name", **o},
                         "snapshot_id": {"type": "string", "description": "restore: the snapshot id", **o}},
             required=["action"], **ro),
         # ── media on the board (video_tools.py): small steps the agent combines ──
         ToolSpec(name="board_view", description=(
             "Take a PNG picture of the real board as the user sees it, after optional stage moves "
-            "(listed by board_read elements=true). Returns image_path to look at and a media: name."),
+            "[{do, arg}]: fit, region (build/make/media/run), frame ([obj:..]), reveal (obj:..), zoom "
+            "(0.22-1.6), pan ([dx, dy] screen fractions), inside, fill, out, select, thread, keel. Returns "
+            "image_path to look at and a media: name."),
             parameters={"moves": {"type": "array", "items": {"type": "object"}, "description": "[{do, arg}] stage moves before the picture", **o}},
             long_running=True, **ro),
         ToolSpec(name="board_film", description=(
             "Film the REAL board of this project as a clip (the product itself, live). Each move runs at "
             "its time: [{at, do, arg}]. Moves: fit, region (build/make/media/run), frame ([obj:..]), reveal "
-            "(obj:..), zoom (0.22 far .. 1.6 near), inside (obj:..), fill (obj:..), out, select ([obj:..]), "
+            "(obj:..), zoom (0.22 far .. 1.6 near), pan ([dx, dy] screen fractions), inside (obj:..), fill (obj:..), out, select ([obj:..]), "
             "thread (thread:..), xur (obj:..), narrate (text), keel (true/false), pace (camera speed: 0.03 "
             "slow cinematic .. 0.16 normal .. 0.4 snappy), pointer (obj:.. or [x,y] 0..1: a demo cursor "
             "glides there), click, hidePointer, clear, wait. start = the first framing (a move or "

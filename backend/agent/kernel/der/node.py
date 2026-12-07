@@ -1220,6 +1220,24 @@ _NODE_CORE_TOOLS = frozenset({
     "list_directory", "glob_files", "grep_files",
 })
 
+_CREDIT_LOCK = threading.Lock()
+
+
+def _der_credit_media_time(kernel, tool: str, seconds: float) -> None:
+    """A long_running tool's wall time is budget credit for the turn (der/run.py,
+    der_turn_elapsed). Parallel nodes add under one lock."""
+    try:
+        from backend.agent.tool_registry import resolve_tool
+
+        spec = resolve_tool(tool)
+        if spec is None or not getattr(spec, "long_running", False) or seconds <= 0:
+            return
+        with _CREDIT_LOCK:
+            kernel._der_media_credit_s = float(getattr(kernel, "_der_media_credit_s", 0.0) or 0.0) + seconds
+    except Exception as exc:  # noqa: BLE001 - a credit never breaks a step
+        logger.debug("[DER] media credit skipped tool=%s: %r", tool, exc)
+
+
 def _narrow_node_tools(tools, goal, engine=None, k=None):
     """Advisory narrowing: keep the CORE coding tools + the Oracle's top picks.
 
@@ -2314,6 +2332,7 @@ class DerNodeMixin:
                     return {"success": False, "error": _ended, "error_type": "aborted"}
                 _held.append(_claim)
             self._der_before_call(name, _session)
+            _t_call = time.perf_counter()
             dr = box.dispatch(
                 Decision(kind=DecisionKind.TOOL, tool=name, params=params, source="run_node"),
                 session_id=_session, conversation_id=self.conversation_id,
@@ -2322,6 +2341,7 @@ class DerNodeMixin:
             # A node stores only web search/crawl results (sources for the
             # reply): every page list from a click became a 34k-char document
             # + ~39 memory chunks (live 2026-10-03), DB writers for nothing.
+            _der_credit_media_time(self, name, time.perf_counter() - _t_call)
             self._der_after_call(item, name, params, dr, _session, _turn_id,
                                  capture=name in self._WEB_CONTENT_TOOLS)
             raw = getattr(dr, "result", None)

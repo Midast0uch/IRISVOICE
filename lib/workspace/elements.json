@@ -19,7 +19,8 @@
   "pace": "camera speed for the next moves: 0.02 slow and cinematic .. 0.16 normal .. 0.4 snappy",
   "pointer": "move a demo cursor to a plate (obj:..) or a screen point [x, y] in 0..1",
   "click": "show a click ripple at the cursor",
-  "hidePointer": "hide the demo cursor"
+  "hidePointer": "hide the demo cursor",
+  "pan": "slide the camera by [dx, dy] screen fractions (0.3 = a third of the screen)"
  },
  "elements": [
   {

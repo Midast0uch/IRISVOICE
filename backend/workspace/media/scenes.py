@@ -16,6 +16,7 @@ import asyncio
 import html
 import logging
 import subprocess
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 from backend.workspace.media import chromium
@@ -117,7 +118,7 @@ async def _render_card(page, html_text: str, seconds: float, out_mp4: str, fps: 
     try:
         for i in range(n):
             await page.evaluate("(t) => window.render(t)", i / fps)
-            proc.stdin.write(await page.screenshot(type="jpeg", quality=93))
+            proc.stdin.write(await _shot(page, type="jpeg", quality=93))
         proc.stdin.close()
         err = await asyncio.to_thread(proc.stderr.read)
         rc = await asyncio.to_thread(proc.wait, 300)
@@ -173,6 +174,17 @@ _STEP_JS = """(t) => {
 }"""
 
 
+async def _shot(page, **kw) -> bytes:
+    """One screenshot; one retry. Run A5 (2026-12-07): the headless shell answered
+    'Unable to capture screenshot' once mid-render and the whole clip was lost."""
+    try:
+        return await page.screenshot(**kw)
+    except Exception as exc:  # noqa: BLE001 - one retry, then the error stands
+        logger.warning("[media] screenshot retry: %s", str(exc)[:160])
+        await asyncio.sleep(0.3)
+        return await page.screenshot(**kw)
+
+
 async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: int, size, transparent: bool) -> None:
     await page.set_content(html_text, wait_until="load")
     try:
@@ -193,17 +205,17 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
         for i in range(n):
             await page.evaluate(_STEP_JS, i / fps)
             if transparent:
-                proc.stdin.write(await page.screenshot(type="png", omit_background=True))
+                proc.stdin.write(await _shot(page, type="png", omit_background=True))
             else:
-                proc.stdin.write(await page.screenshot(type="jpeg", quality=93))
+                proc.stdin.write(await _shot(page, type="jpeg", quality=93))
         proc.stdin.close()
         err = await asyncio.to_thread(proc.stderr.read)
         rc = await asyncio.to_thread(proc.wait, 600)
     except BaseException:
         proc.kill()
         raise
-    if rc != 0:
-        raise ff.MediaError(f"graphic encode failed: {err.decode('utf-8', 'replace')[-400:]}")
+    if rc != 0 or not Path(out).is_file() or Path(out).stat().st_size == 0:
+        raise ff.MediaError(f"graphic encode failed (rc={rc}, {n} frames): {err.decode('utf-8', 'replace')[-400:]}")
 
 
 async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1080), fps: int = 30,
