@@ -530,7 +530,7 @@ def to_function_schema(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
-def get_registry_tools() -> List[Dict[str, Any]]:
+def get_registry_tools(also_allow=frozenset()) -> List[Dict[str, Any]]:
     """LLM-facing tool descriptors for function calling.
 
     Drop-in replacement for ``AgentToolBridge.get_available_tools``:
@@ -548,7 +548,9 @@ def get_registry_tools() -> List[Dict[str, Any]]:
         # [13.3] Runtime capability gate — developer-only tools blocked in personal mode
         try:
             from backend.capabilities import CapabilitySet
-            if not CapabilitySet.is_tool_allowed(spec.name):
+            # also_allow: a Personal-mode turn in a connected user project gets
+            # its project tools (workspace hub REQ-14; runtime gate re-checks).
+            if not CapabilitySet.is_tool_allowed(spec.name) and spec.name not in also_allow:
                 continue
         except Exception:
             pass  # if CapabilitySet is unavailable, expose the tool

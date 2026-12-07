@@ -37,6 +37,24 @@ _DECISION_META: contextvars.ContextVar = contextvars.ContextVar(
     "iris_decision_meta", default=None
 )
 
+# Workspace hub REQ-14 (2026-12-07): the session of the turn running on THIS
+# thread, so get_available_tools() - called with no arguments by the kernel and
+# by many test stand-ins - can offer a Personal-mode turn its project tools.
+# Set by the gateway inside the turn's executor function; unset = the old menu.
+_TURN_SESSION: contextvars.ContextVar = contextvars.ContextVar("iris_turn_session", default=None)
+
+
+def bind_turn_session(session_id):
+    """Mark the current thread's turn; returns a token for reset_turn_session."""
+    return _TURN_SESSION.set(session_id)
+
+
+def reset_turn_session(token) -> None:
+    try:
+        _TURN_SESSION.reset(token)
+    except Exception:  # noqa: BLE001 - a token from another context: clear instead
+        _TURN_SESSION.set(None)
+
 # The keys the ledger keeps from a decision meta. Extracted from the payload
 # builder so the CONTRACT is checkable in a test (a field silently dropped by
 # filtering is a calibration row that reads as complete and is not).
@@ -1932,7 +1950,8 @@ class AgentToolBridge:
             except Exception as exc:  # the chat still works without search
                 logger.warning("[ToolBridge] search tools not added to chat list: %s", exc)
 
-        blocked = CapabilitySet.blocked_tools()
+        _project_root = self._turn_user_project()
+        blocked = CapabilitySet.blocked_tools(_project_root)
         if blocked:
             tools = [t for t in tools if t.get("name") not in blocked]
 
@@ -2004,7 +2023,8 @@ class AgentToolBridge:
 
             _have = {t.get("name") for t in tools}
             _developer = CapabilitySet.is_developer()
-            for _reg_tool in get_registry_tools():
+            _scoped = CapabilitySet.PROJECT_SCOPED_TOOLS if _project_root else set()
+            for _reg_tool in get_registry_tools(also_allow=_scoped):
                 if _reg_tool.get("name") in _have:
                     continue
                 # One documented difference between the two paths: ripgrep
@@ -2012,7 +2032,8 @@ class AgentToolBridge:
                 # by tests/unit/test_chat_tools_include_ripgrep.py). The DER
                 # registry keeps it, so the gate lives on the spec, not here.
                 _spec = resolve_tool(_reg_tool.get("name", ""))
-                if _spec is not None and _spec.developer_only and not _developer:
+                if (_spec is not None and _spec.developer_only and not _developer
+                        and _spec.name not in _scoped):
                     continue
                 tools.append(_reg_tool)
         except Exception as exc:  # the chat still works with the hand list
@@ -2945,7 +2966,29 @@ class AgentToolBridge:
         # a personal-mode delete_file asked twice and the second prompt, which
         # nobody expected, timed out and failed the approved call).
         _capability_approved = False
-        if not CapabilitySet.is_tool_allowed(tool_name):
+        # Workspace hub REQ-14 AC3/AC6: inside a connected USER project a
+        # Personal-mode turn may use the project tools - resolved target under
+        # the project root, no cd/.. out of it. Outside it: refused with the
+        # reason (never escalated - the project boundary is not a prompt).
+        _project_scoped = False
+        if (not CapabilitySet.is_developer()
+                and tool_name in CapabilitySet.PROJECT_SCOPED_TOOLS):
+            self.__init_bridge_state__()
+            _proot = CapabilitySet.user_project_root(self._session_projects.get(session_id))
+            if _proot:
+                _target = self._resolve_scope(
+                    (params or {}).get("path") or (params or {}).get("repo_path")
+                    or (params or {}).get("cwd") or self._session_workdirs.get(session_id)
+                    or _proot, session_id)
+                _ok, _why = CapabilitySet.project_scope_ok(
+                    tool_name, _target, _proot, (params or {}).get("command"))
+                if not _ok:
+                    logger.warning("[scope] refused tool=%s session=%s: %s", tool_name, session_id, _why)
+                    from backend.agent.tool_errors import tool_error
+
+                    return tool_error("scope_denied", f"Refused in Personal mode: {_why}.", raw=_why)
+                _project_scoped = True
+        if not _project_scoped and not CapabilitySet.is_tool_allowed(tool_name):
             logger.warning(
                 "[13.3] Tool '%s' blocked in '%s' mode — escalating to permission request",
                 tool_name, CapabilitySet.get_mode(),
@@ -4024,10 +4067,44 @@ class AgentToolBridge:
         if not hasattr(self, "_session_projects"):
             self._session_projects: Dict[str, str] = {}
 
+    def _turn_user_project(self) -> Optional[str]:
+        """The connected USER project root of the turn on this thread, or None."""
+        sid = _TURN_SESSION.get()
+        if not sid:
+            return None
+        self.__init_bridge_state__()
+        from backend.capabilities import CapabilitySet
+
+        return CapabilitySet.user_project_root(self._session_projects.get(sid))
+
     def set_session_project(self, session_id: str, root: Optional[str]) -> None:
         """Bind the turn's active project root (workspace hub, REQ-6 AC2)."""
         self.__init_bridge_state__()
         self._session_projects[session_id] = os.path.normpath(root) if root else ""
+
+    def bind_project_workdir(self, session_id: str, root: Optional[str]) -> None:
+        """Make the turn's project folder its working root (REQ-6 AC2).
+
+        Only a workdir this method set is replaced or cleared: a folder bound
+        by /run or the composer's open tab (set_session_workdir) is left alone.
+        """
+        self.__init_bridge_state__()
+        if not hasattr(self, "_project_workdirs"):
+            self._project_workdirs: Dict[str, str] = {}
+        current = self._session_workdirs.get(session_id)
+        mine = self._project_workdirs.get(session_id)
+        if current and current != mine:
+            return  # bound by the user/tab/run: theirs wins
+        # Never the IRIS repo: a repo-root workdir switches on the self-edit
+        # sandbox routing (_route_self_edit), which only the user starts.
+        if root and self._path_under(os.path.normpath(root), os.path.normpath(self._DEFAULT_REPO)):
+            root = None
+        if root and os.path.isdir(root):
+            self._session_workdirs[session_id] = root
+            self._project_workdirs[session_id] = root
+        elif mine:
+            self._session_workdirs.pop(session_id, None)
+            self._project_workdirs.pop(session_id, None)
 
     def set_session_workdir(self, session_id: str, workdir: str) -> None:
         """Bind the resolved session workdir for this turn's tool executions."""

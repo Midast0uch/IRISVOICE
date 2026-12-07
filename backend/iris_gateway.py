@@ -6337,6 +6337,11 @@ class IRISGateway:
                     # (+ the IRIS repo rules), not every registered project.
                     agent_kernel._tool_bridge.set_session_project(
                         session_id, _turn_project.get("path"))
+                    # REQ-6 AC2: the project's folder is the turn's working root
+                    # unless the composer sent its own workdir (an open tab).
+                    if not payload.get("workdir"):
+                        agent_kernel._tool_bridge.bind_project_workdir(
+                            session_id, _turn_project.get("path"))
 
                 _t_bridge = _time.perf_counter()
                 self._logger.debug(
@@ -6356,6 +6361,17 @@ class IRISGateway:
                 _t_exec_start = _time.perf_counter()
 
                 def _execute_agent():
+                    # Workspace hub REQ-14: get_available_tools() on this thread
+                    # sees this turn's session (its project tools in Personal mode).
+                    from backend.agent.tool_bridge import bind_turn_session, reset_turn_session
+
+                    _turn_session_token = bind_turn_session(session_id)
+                    try:
+                        return _execute_agent_inner()
+                    finally:
+                        reset_turn_session(_turn_session_token)
+
+                def _execute_agent_inner():
                     _chunk_buf: list = []
                     _chunk_json = [None]  # None = undecided, one-element box
 

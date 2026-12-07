@@ -73,7 +73,15 @@ The old hub is replaced, not fixed. Its former tasks move:
   request, draw them as board connectors; project-preview route for connected ports and project HTML
   files into the in-app browser (sandboxed, no credentials); CT-7. Do NOT relax egress_guard.py. —
   RIPPLE: browser_surface.py, useActiveFrameSrc.ts, Browser surface.
-- [ ] T2.4c (REQ-14): scope gate in backend/capabilities.py (`allows(tool, path, mode)`), path resolution
+- [x] T2.4c DONE 2026-12-07 (CT-10): CapabilitySet.PROJECT_SCOPED_TOOLS / user_project_root /
+  project_scope_ok (realpath, cd/pushd/Set-Location and `..` out refused; IRIS repo, data folder and
+  runtime are never a user project); the menu offers them to a Personal turn in a user project (turn
+  session on a ContextVar - get_available_tools() keeps its no-argument shape for its stand-ins); the
+  runtime gate refuses outside the project with `scope_denied` (never escalated); the project folder
+  is the turn's working root unless a tab/run bound one (never the IRIS repo). git_push, github_* and
+  system tools keep the Personal block. REST: the hub's own project routes (/api/board/<p>/ports,
+  run, preview, file) need no `_require_dev`; the git REST routes move to the scope check with the
+  diff module (T4.2) - the only hub caller. (REQ-14): scope gate in backend/capabilities.py (`allows(tool, path, mode)`), path resolution
   before the gate, project-scoped REST routes, `project_create` with templates + git init; CT-10; fix the
   "developer mode" empty-state text. — RIPPLE: tool_registry.py:808/:824, main.py `_require_dev` routes,
   tool_bridge.py:2644-2660 (folder prompt stays for paths outside projects). Run in BOTH modes at the gate.
