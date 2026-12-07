@@ -50,22 +50,25 @@ The old hub is replaced, not fixed. Its former tasks move:
   the commit message (CLAUDE.md 2026-10-25).
 
 ## Wave 2 — Backend board + projects (REQ-6, REQ-10, part of REQ-3/4)
-- [ ] T2.1 (REQ-10): `backend/workspace/board_service.py` — BoardObject/BoardVersion/CommentThread
+- [x] T2.1 DONE 2026-12-07 (7bf86c8e). (REQ-10): `backend/workspace/board_service.py` — BoardObject/BoardVersion/CommentThread
   records, operations (upsert, version, move, link, comment, snapshot), one durability lane per board,
   storage under the resolved data dir, blobs by sha256 with a per-board budget. — RIPPLE: data-dir
   resolver (scripts/start-backend.py), durability_queue.
-- [ ] T2.2 (REQ-10 AC5): one-time migration of data/workspaces/<conversation>.json into project boards
+- [x] T2.2 DONE 2026-12-07 (backend/workspace/migrate.py, `python -m backend.workspace.migrate [--apply]`;
+  measured: 1 old file, 0 objects - the old hub never sent a conversation id). (REQ-10 AC5): one-time migration of data/workspaces/<conversation>.json into project boards
   (dry-run flag; keep old files). — RIPPLE: main.py:2210-2254 old routes answer from migrated data for
   one release.
-- [ ] T2.3 (REQ-6 AC1, AC2, AC4, AC5): `backend/workspace/projects.py` — connect by folder or git URL,
+- [x] T2.3 DONE 2026-12-07 (8d803143; CT-5). (REQ-6 AC1, AC2, AC4, AC5): `backend/workspace/projects.py` — connect by folder or git URL,
   offline check, active project per strand; fill `active_project_id` (kernel/surface.py:2025) from the
   strand; context block (kernel/context.py:713-727); allowlist = active root (tool_bridge.py:4171-4190).
   — RIPPLE: run `python scripts/kernel_split_check.py globals --check`; manifest --write if a body
   changed on purpose; CT-5.
-- [ ] T2.4 (REQ-6 AC3): ports panel data — listeners per project (psutil net_connections filtered to
+- [x] T2.4 DONE 2026-12-07 (backend/workspace/ports.py: listeners, run commands from the project only,
+  IRIS-started jobs with bounded logs, stop only what IRIS started, "in use by"). (REQ-6 AC3): ports panel data — listeners per project (psutil net_connections filtered to
   the project's processes) + run commands start/stop/logs; never kill a process IRIS did not start. —
   RIPPLE: Tauri preview/open; .mcm/GOALS.md:75.
-- [ ] T2.4b (REQ-6 AC3-AC3c, D7): port map — read each project's config/env (.env, package.json
+- [x] T2.4b DONE 2026-12-07 (port map from .env / package.json / compose + live probe; preview check +
+  direct frame, see design C9; CT-7 with real processes). (REQ-6 AC3-AC3c, D7): port map — read each project's config/env (.env, package.json
   scripts, vite/next config, docker-compose) for frontend -> backend -> db links, confirm by a live
   request, draw them as board connectors; project-preview route for connected ports and project HTML
   files into the in-app browser (sandboxed, no credentials); CT-7. Do NOT relax egress_guard.py. —
@@ -74,7 +77,7 @@ The old hub is replaced, not fixed. Its former tasks move:
   before the gate, project-scoped REST routes, `project_create` with templates + git init; CT-10; fix the
   "developer mode" empty-state text. — RIPPLE: tool_registry.py:808/:824, main.py `_require_dev` routes,
   tool_bridge.py:2644-2660 (folder prompt stays for paths outside projects). Run in BOTH modes at the gate.
-- [ ] T2.5: REST `/api/board/<project>/*` + WS `board:*` events; CT-1. — RIPPLE: useIRISWebSocket.ts.
+- [x] T2.5 DONE 2026-12-07 (8d803143; CT-1 both sides). REST `/api/board/<project>/*` + WS `board:*` events; CT-1. — RIPPLE: useIRISWebSocket.ts.
 - [ ] T2.6 gate: unit + CT-1, CT-5 + behavioral B-5; live: connect a second folder project, switch,
   ask the agent to list files (root changes), switch back.
 

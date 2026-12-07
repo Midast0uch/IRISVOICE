@@ -257,6 +257,125 @@ async def get_blob(project_id: str, sha256: str):
     return FileResponse(str(path))
 
 
+# ── ports, run commands, port map, previews (REQ-6 AC3-AC3c, T2.4/T2.4b) ───
+def _project_root(project_id: str) -> str:
+    project = get_project_service().get(project_id)
+    if not project.get("online") or not project.get("path"):
+        raise ProjectError(f"project {project_id} has no reachable folder")
+    return str(project["path"])
+
+
+@router.get("/{project_id}/ports")
+async def ports(project_id: str):
+    from backend.workspace.ports import get_port_service
+
+    def _do() -> Dict[str, Any]:
+        root = _project_root(project_id)
+        svc = get_port_service()
+        configured = get_project_service().get(project_id).get("run_commands")
+        listeners = svc.listeners(root)
+        pmap = svc.port_map(root)
+        live = {l["port"] for l in listeners}
+        for entry in pmap["ports"]:
+            entry["listening"] = entry["port"] in live
+            entry["answering"] = svc.probe(entry["port"])["answering"] if entry["listening"] else False
+            if not entry["listening"]:
+                entry["held_by"] = svc.holder_of(entry["port"])   # "in use by <process>"
+        return {"listeners": listeners, "run_commands": svc.run_commands(root, configured),
+                "map": pmap, "jobs": svc.jobs(project_id)}
+
+    return await _call(_do)
+
+
+@router.post("/{project_id}/run")
+async def run_command(project_id: str, request: Request):
+    from backend.workspace.ports import get_port_service
+
+    b = await _json(request)
+
+    def _do() -> Dict[str, Any]:
+        root = _project_root(project_id)
+        configured = get_project_service().get(project_id).get("run_commands")
+        try:
+            return get_port_service().start(project_id, root, str(b.get("name") or ""), configured)
+        except ValueError as exc:
+            raise BoardError(str(exc)) from exc
+
+    return await _call(_do)
+
+
+@router.post("/{project_id}/jobs/{job_id}/stop")
+async def stop_job(project_id: str, job_id: str):
+    from backend.workspace.ports import get_port_service
+
+    def _do() -> Dict[str, Any]:
+        try:
+            return get_port_service().stop(job_id)
+        except ValueError as exc:
+            raise BoardError(str(exc)) from exc
+
+    return await _call(_do)
+
+
+@router.get("/{project_id}/jobs/{job_id}/logs")
+async def job_logs(project_id: str, job_id: str, tail: int = 200):
+    from backend.workspace.ports import get_port_service
+
+    def _do() -> Dict[str, Any]:
+        try:
+            return {"lines": get_port_service().logs(job_id, tail)}
+        except ValueError as exc:
+            raise BoardError(str(exc)) from exc
+
+    return await _call(_do)
+
+
+@router.get("/{project_id}/preview/{port}")
+async def preview(project_id: str, port: int):
+    """C9: a loopback URL ONLY for a port of this connected project.
+
+    The hub frames the URL directly (its own origin - no app cookie or key goes
+    with it). The general proxy (/api/browser/proxy) keeps refusing loopback.
+    """
+    from backend.workspace.ports import get_port_service
+
+    def _do() -> Any:
+        root = _project_root(project_id)
+        if not get_port_service().preview_allowed(project_id, root, port):
+            logger.warning("[board] preview refused project=%s port=%s (not a project port)",
+                           project_id, port)
+            return JSONResponse({"error": f"port {port} is not a port of project {project_id}"},
+                                status_code=403)
+        return {"url": f"http://127.0.0.1:{int(port)}/", "port": int(port)}
+
+    return await _call(_do)
+
+
+@router.get("/{project_id}/file")
+async def project_file(project_id: str, path: str):
+    """A project HTML (or other) file for a page plate; never outside the project.
+
+    Served with ``Content-Security-Policy: sandbox allow-scripts`` so the page runs
+    in an opaque origin: no app cookies, storage or same-origin API access.
+    """
+    import os
+
+    def _do() -> Any:
+        root = os.path.normpath(_project_root(project_id))
+        target = os.path.realpath(os.path.join(root, path))
+        real_root = os.path.realpath(root)
+        if not (target == real_root or target.startswith(real_root.rstrip(os.sep) + os.sep)):
+            return JSONResponse({"error": "path is outside the project"}, status_code=403)
+        if not os.path.isfile(target):
+            return JSONResponse({"error": "file not found"}, status_code=404)
+        return FileResponse(target, headers={
+            "Content-Security-Policy": "sandbox allow-scripts; default-src 'self' 'unsafe-inline' data: blob:",
+            "X-Content-Type-Options": "nosniff",
+        })
+
+    return await _call(_do)
+
+
 # ── WebSocket events (CT-1) ─────────────────────────────────────────────────
 def install_board_events(loop: asyncio.AbstractEventLoop) -> None:
     """Send every board event to every connected client as {type, payload}.
