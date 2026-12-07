@@ -42,6 +42,14 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
 - **D13 Its own style; UX first (owner, 2026-12-06).** The whiteboard must not look like Figma or any
   design tool. It uses the IRIS theme (ink, hairlines, the Xur, the spine, the edge light) and its UX is
   a first-class requirement with its own design gate (REQ-16).
+- **D14 Professional tools, not bare bones (owner, 2026-12-06).** Between CAD and video editing, every
+  professional tool listed in REQ-8 AC5 and REQ-9 AC11 is available to the user AND to the agent as tool
+  operations. For CAD this moves an exact-geometry (B-rep) kernel, fillets on any edge and STEP into
+  scope (REQ-9), and replaces the earlier "mesh only in v1" limit.
+- **D15 Plates you and IRIS both hold (owner, 2026-12-06, concept v2).** Every plate can be folded,
+  dragged, resized and opened in its own window by the user and by the agent, and a plate keeps its full
+  state through all of these (REQ-17). Concept: docs/Design/workspace-hub-2026-12-06/
+  iris-workspace-field-v2.html with BRAINSTORM-v2.md.
 
 ## Introduction
 
@@ -269,6 +277,32 @@ do it, so that video work happens where the project lives.
   edit saved as a new version with an edit list (non-destructive; the source file is never changed).
 - AC3: THE SYSTEM SHALL give the agent the same operations as tools taking the same edit list.
 - AC4: THE SYSTEM SHALL run the media work in a separate process (FFmpeg) with progress and cancel.
+- AC5 (D14): THE SYSTEM SHALL offer these professional tools, each as a user control AND as an agent
+  tool operation on the same edit program (IRIS Reel, design.md):
+  - timeline: multi-track video, audio and title tracks; track lock, mute, solo; markers; snapping;
+  - edits: blade (split), ripple delete, ripple / roll / slip / slide trims, insert and overwrite,
+    lift and extract, gaps;
+  - transitions: video cross-fades and wipes (FFmpeg `xfade` family), audio cross-fade (`acrossfade`);
+  - keyframes: on position, scale, rotation, opacity, crop and every numeric effect value, with linear
+    and eased curves;
+  - color: exposure, contrast, saturation, white balance, lift/gamma/gain wheels, curves, 3D LUT import
+    (.cube, `lut3d`);
+  - speed: constant speed, reverse, freeze frame, speed ramps; audio keeps its pitch (`atempo`);
+  - compositing: picture-in-picture, blend modes, masks (rectangle, ellipse, polygon), chroma key
+    (`chromakey`/`colorkey`);
+  - repair: stabilization (`deshake`), video denoise (`nlmeans`), audio denoise (`afftdn`);
+  - text: titles and lower thirds (rendered by the animation runner, REQ-13, so fonts and motion match
+    the board), captions from IRIS speech-to-text with an editor, export as SRT/VTT or burned in;
+  - sound: loudness normalisation to a target (`loudnorm`, EBU R128), ducking under speech
+    (`sidechaincompress`), gain and fades per clip, per-track meters;
+  - scopes: waveform, vectorscope, histogram (FFmpeg `waveform`/`vectorscope`/`histogram` on the proxy);
+  - media: proxy files for smooth playback, relink missing media, export presets (web 1080p, vertical
+    9:16, square, ProRes-like intermediate where the LGPL build allows, audio only, GIF).
+- AC6: THE SYSTEM SHALL use only FFmpeg filters present in the shipped LGPL build; IF a filter needs a
+  GPL build (for example `vidstab`, `hqdn3d`) THEN THE SYSTEM SHALL use the LGPL alternative named in
+  AC5 and SHALL NOT ship the GPL one (guard CT-13).
+- AC7: THE SYSTEM SHALL render the edit program to a preview at proxy size for scrubbing and to full size
+  only on export, both as background jobs with progress and cancel.
 
 **Edge Cases:** a codec the viewer cannot play (transcode a preview proxy); a long export (progress
 on the object, cancel removes the partial file); FFmpeg not found (module disabled, reason shown).
@@ -311,8 +345,36 @@ every operation with rollback; semantic face names (top, bottom, side, hole). Sh
 - AC9: THE SYSTEM SHALL cache evaluated sub-trees by content hash (bounded by size) so an edit
   re-evaluates only the changed branch.
 - AC10: THE SYSTEM SHALL NOT include any forma source, binary or WASM.
+- AC11 (D14): THE SYSTEM SHALL offer these professional tools, each as a user control AND as an agent
+  tool operation on the same Forge program:
+  - parametric feature tree with a rollback bar, suppress, reorder, and variables/equations (`$width`);
+  - 2D sketches on any plane or face: line, arc, circle, spline, slot, polygon, offset, trim, extend,
+    fillet/chamfer in sketch; constraints (coincident, horizontal, vertical, parallel, perpendicular,
+    tangent, equal, symmetric, midpoint, fix) and dimensions (distance, angle, radius); the solver
+    shows degrees of freedom left (fully defined / under / over);
+  - solid features: extrude (blind, through all, up to face, symmetric, with draft), cut, revolve,
+    sweep along a path, loft between profiles, fillet and chamfer on any edge, shell, draft, rib, hole
+    wizard (simple, counterbore, countersink, tapped with thread data), linear / polar / curve patterns,
+    mirror, split, combine, thicken;
+  - reference geometry: planes, axes, points;
+  - assemblies: parts placed with mates (fixed, coincident, concentric, distance, angle, slider,
+    revolute), degrees of freedom shown, interference check, exploded view;
+  - inspection: measure (distance, angle, radius, area), mass properties (volume, mass from material,
+    centre of mass), section view, draft analysis, wall thickness, print checks (overhang, min wall,
+    watertight);
+  - drawings: 2D views (front, top, side, iso, section, detail) with dimensions and a title block, export
+    SVG, DXF and PDF;
+  - exchange: import STEP, IGES, STL, 3MF, OBJ; export STEP, IGES, STL, 3MF, OBJ, GLB, DXF.
+- AC12: THE SYSTEM SHALL evaluate the feature tree on an exact-geometry kernel (B-rep) so that fillets,
+  chamfers, shells, drafts and STEP export are exact, and SHALL keep the mesh kernel (Manifold) for mesh
+  objects: imported STL/3MF/OBJ, mesh repair, and print checks.
+- AC13: THE SYSTEM SHALL solve sketch constraints in the backend engine (one solver for user and agent);
+  the editor MAY solve locally while the user drags a point, but the saved result SHALL be the backend's.
 
-**Edge Cases:** a program too large (operation cap 2,000, evaluation time cap 10 s, then stop with the
+**Edge Cases:** a fillet radius too large for the edge (that feature fails with its tree path, the
+previous version stays current); an over-constrained sketch (the conflicting constraints are named);
+a STEP file with many bodies (each becomes a part in an assembly); a program too large (operation cap
+2,000, evaluation time cap 10 s, then stop with the
 reason); an imported mesh that is not solid (kept as a mesh object with the check report, usable only
 after a repair op or as a reference); a boolean that produces nothing (empty result is a failed check);
 very small features below the tolerance (warning, not an error).
@@ -536,15 +598,58 @@ the orb as an organism ("inside, not around").
 rules still hold); 500 objects (dust and trails reduce first, content never); a low-power machine
 (trails off automatically when frame time is over budget, C5).
 
+### REQ-17: Plates you and IRIS both hold (fold, drag, resize, own window)
+**User Story:** As a user I want to fold, move, resize and pop out any plate — and let IRIS do the same —
+without losing what the plate shows, so that I arrange the board my way and keep a video or a preview on
+another screen while I work.
+
+**Verified:** NEW. Concept v2 (D15) shows each behaviour; Tauri 2 WebviewWindow is the window API
+(src-tauri already creates windows; verify the capability file allows a second webview label).
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL give every plate a header with a grip, fold, own-window and `◉` control,
+  shown on hover or keyboard focus, and SHALL support the keys F (fold), W (own window), G (grab, then
+  arrows move, Enter drops, Esc cancels), Enter (step in) and Space (`◉` menu).
+- AC2: WHEN the user drags a plate by its header THEN THE SYSTEM SHALL move it with alignment guides,
+  snap to neighbour edges within 8 screen px, light the region under the pointer, keep its links live,
+  and save the position on drop.
+- AC3: WHEN a plate is folded THEN THE SYSTEM SHALL show it as a capsule (glyph, title, status light,
+  count) at the same place with its links kept; unfold restores its size.
+- AC4: WHEN a plate is opened in its own window THEN THE SYSTEM SHALL open a Tauri WebviewWindow that
+  renders the same board object, leave a tether ghost ("in its own window · bring back") at its place,
+  and dock it back on close or "bring back".
+- AC5: THE SYSTEM SHALL keep a plate's state through fold, move, resize, own window and dock: the object
+  data lives in the board service, and the module's view state (for example the video playhead, the
+  CAD selection and camera, the scroll position, the open sketch) is saved to the object's
+  `view_state` (debounced) and read by the view that opens next, so the change is a re-render, not a
+  reset (CT-12).
+- AC6: THE SYSTEM SHALL give the agent the same actions through `board_layout` (move, fold, unfold,
+  resize, own window, dock) on the same object state, and SHALL show each agent action on the board
+  (the Xur goes to the plate, the plate's edge light turns to the brand colour, a one-line narration,
+  and an undo toast).
+- AC7: IF the user holds or drags a plate THEN THE SYSTEM SHALL NOT let the agent move it; IF the user
+  has not asked and has set no rule THEN THE SYSTEM SHALL NOT let the agent open a plate in its own
+  window.
+- AC8: THE SYSTEM SHALL remember own-window placement (position, size, monitor) per board and restore
+  it on the next start; IF that monitor is gone THEN THE SYSTEM SHALL place the window on the primary
+  monitor.
+- AC9: WHILE a plate is in its own window THE SYSTEM SHALL let the agent edit it as before (tools address
+  the object, never the window) and SHALL show the agent's presence in that window's title bar.
+
+**Edge Cases:** the main window closes while plates are in their own windows (they close and dock; the
+state is already saved); two views edit the same object at once (the board service orders the writes,
+the last write wins per field, both views re-render); the agent and the user act on one plate in the
+same second (the user wins, the agent's action is dropped with a narration line); reduced motion (no
+glide; plates jump and the Xur jumps).
+
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).
 - A module store / downloading third-party modules from the internet (manifests are local for now).
-- A B-rep CAD kernel and STEP export in v1; Forge is a mesh engine. STEP (exact curved surfaces) is a
-  later phase on an OpenCascade-based kernel (for example replicad, MIT, on opencascade.js, LGPL —
-  verify both licenses then).
-- Fillet and chamfer on arbitrary edges in v1 (Manifold has no fillet; v1 offers rounded primitives and
-  hull-based rounding only).
-- Non-linear video compositing, effects or color grading beyond REQ-8 AC2.
+- (Removed by D14: B-rep, STEP, fillets and professional video tools are now in scope — REQ-8 AC5,
+  REQ-9 AC11-AC13.)
+- CAM toolpaths, FEA simulation, sheet-metal unfolding and surface modelling (class-A surfaces); they
+  may follow on the same B-rep kernel later.
+- Node-based compositing (a Nuke-style graph), 3D motion tracking and multicam sync in video.
 - Signing the installer with a paid code-signing certificate (testers may see SmartScreen).
 
 ## Open Questions

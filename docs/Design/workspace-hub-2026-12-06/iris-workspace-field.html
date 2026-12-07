@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRIS Workspace — the field (concept, design gate T3.0)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#04050c;--ink-2:#080a16;--ink-3:#0e1122;--hair:rgba(160,190,255,.09);--hair-2:rgba(160,190,255,.16);
+  --fg:#e6e9f2;--muted:#8a92a8;--faint:rgba(230,233,242,.38);--run:#f2c14e;--ok:#5fcf98;--bad:#ff7a6e;--peer:#c69bff;
+  --b1:hsl(190 100% 64%);--b2:hsl(215 92% 68%);--b3:hsl(150 85% 60%);
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;--sans:"IBM Plex Sans",system-ui,sans-serif;--voice:"Newsreader",Georgia,serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ink);color:var(--fg);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:1px solid var(--b1);outline-offset:2px}
+
+/* concept strip */
+.intro{max-width:1180px;margin:0 auto;padding:34px 28px 18px;display:grid;grid-template-columns:1fr 300px;gap:28px;align-items:end}
+.intro h1{font:400 34px/1.15 var(--voice);margin:0 0 10px;letter-spacing:-.01em}
+.intro h1 i{color:var(--b1);font-style:italic}
+.intro p{margin:0;color:var(--muted);max-width:720px}
+.tag{font:600 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-bottom:12px}
+.tour{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.tour button{font:500 11px/1 var(--mono);color:var(--muted);border:1px solid var(--hair-2);border-radius:999px;padding:8px 12px;transition:.2s}
+.tour button:hover{color:var(--fg);border-color:var(--b1)}
+.themes{display:flex;gap:8px;align-items:center;justify-content:flex-end;font:11px var(--mono);color:var(--faint)}
+.sw{width:22px;height:22px;border-radius:50%;border:1px solid var(--hair-2)}
+.sw[aria-pressed=true]{outline:1px solid var(--fg);outline-offset:2px}
+
+/* app frame */
+.app{position:relative;margin:0 auto 40px;max-width:1500px;height:min(86vh,900px);min-height:640px;border-radius:14px;overflow:hidden;background:var(--ink);border:1px solid var(--hair)}
+.head{position:absolute;inset:0 0 auto 0;height:46px;display:flex;align-items:center;gap:10px;padding:0 12px;z-index:30;background:linear-gradient(var(--ink) 60%,transparent)}
+.head canvas.edge{position:absolute;left:0;right:0;bottom:0;width:100%;height:12px;pointer-events:none}
+.xbtn{width:30px;height:30px;border-radius:50%}
+.xbtn canvas{width:30px;height:30px}
+.proj b{font-weight:500}
+.proj small{display:block;font:10px var(--mono);color:var(--faint);letter-spacing:.04em}
+.portchip{display:flex;align-items:center;gap:6px;font:11px var(--mono);color:var(--muted);padding:5px 9px;border:1px solid var(--hair);border-radius:999px}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in oklab,var(--ok) 18%,transparent)}
+.dot.off{background:var(--bad);box-shadow:none}
+.sp{flex:1}
+.hicon{font:12px var(--mono);color:var(--muted);padding:6px 8px;border-radius:8px}
+.hicon:hover{color:var(--fg);background:var(--ink-3)}
+
+/* the field */
+.field{position:absolute;inset:0;cursor:grab;touch-action:none}
+.field.panning{cursor:grabbing}
+canvas.layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+
+/* plates */
+.plate{position:absolute;background:color-mix(in oklab,var(--ink-2) 92%,transparent);border:1px solid var(--hair);border-radius:12px;transition:opacity .35s,filter .35s,border-color .25s;cursor:default}
+.plate.agent{border-color:color-mix(in oklab,var(--b1) 22%,var(--hair))}
+.plate:hover{border-color:var(--hair-2)}
+.plate.focus{border-color:color-mix(in oklab,var(--b1) 55%,transparent)}
+.plate.lit::before{content:"";position:absolute;left:14px;right:14px;top:-1px;height:1px;background:linear-gradient(90deg,transparent,var(--b1),transparent)}
+.field.spot .plate:not(.focus){opacity:.3;filter:saturate(.6) blur(2px);pointer-events:none}
+.ph{display:flex;align-items:center;gap:8px;padding:9px 12px 8px;font:600 10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.ph .k{color:var(--b1)}
+.ph .by{margin-left:auto;letter-spacing:.04em;text-transform:none;font-weight:400;color:var(--faint)}
+.amb{width:6px;height:6px;border-radius:50%;background:var(--run)}
+.pb{padding:0 12px 12px;font-size:12.5px;color:var(--fg)}
+.far-only{display:none}
+.z-far .plate .ph,.z-far .plate .pb,.z-far .near-only,.z-far .mid-only{display:none}
+.z-far .far-only{display:flex}
+.z-mid .near-only{display:none}
+.z-near .mid-only{display:none}
+.farlab{position:absolute;inset:0;align-items:center;justify-content:center;flex-direction:column;gap:10px;font:600 22px/1.1 var(--mono);letter-spacing:.04em;color:var(--fg);text-align:center}
+.farlab small{font:400 15px var(--mono);color:var(--muted)}
+.farlab .lights{display:flex;gap:8px}
+.farlab .lights i{width:14px;height:14px;border-radius:50%;background:var(--ok)}
+.farlab .lights i.r{background:var(--run)}
+.code{font:11.5px/1.65 var(--mono);color:#b9c1d6;white-space:pre;overflow:hidden}
+.code .a{color:var(--ok)} .code .d{color:var(--bad)} .code .c{color:var(--faint)} .code .s{color:var(--b2)}
+.ln{display:inline-block;width:22px;color:var(--faint);opacity:.6}
+.ap{position:absolute;width:16px;height:16px;border-radius:50%;cursor:pointer;display:grid;place-items:center}
+.ap::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--fg);box-shadow:0 0 10px 3px color-mix(in oklab,var(--b1) 70%,transparent)}
+.ap::after{content:"";position:absolute;inset:0;border-radius:50%;border:1px solid color-mix(in oklab,var(--b1) 60%,transparent);animation:ring 2.8s ease-out infinite}
+@keyframes ring{from{transform:scale(.6);opacity:1}to{transform:scale(2.2);opacity:0}}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font:10.5px/1 var(--mono);color:var(--muted);padding:6px 8px;border:1px solid var(--hair);border-radius:7px;white-space:nowrap}
+.chip:hover{color:var(--fg);border-color:var(--hair-2)}
+.chip.on{color:var(--ink);background:var(--b1);border-color:var(--b1)}
+.chip.agent{border-color:color-mix(in oklab,var(--b1) 35%,var(--hair))}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font:11px var(--mono);color:var(--muted)}
+.kv b{font-weight:400;color:var(--fg)}
+.ok{color:var(--ok)}
+
+/* CAD */
+.cad{display:grid;grid-template-columns:150px 1fr 150px;gap:10px}
+.tree{font:11px/1.9 var(--mono);color:var(--muted)}
+.tree div{display:flex;gap:6px;align-items:center;padding:0 6px;border-radius:6px}
+.tree div.sel{background:var(--ink-3);color:var(--fg)}
+.tree i{font-style:normal;color:var(--faint);width:12px}
+.vp{position:relative;border:1px solid var(--hair);border-radius:10px;background:radial-gradient(circle at 50% 60%,var(--ink-3),var(--ink) 75%);min-height:210px}
+.vp canvas{position:absolute;inset:0;width:100%;height:100%}
+.vp .vl{position:absolute;left:8px;top:6px;font:10px var(--mono);color:var(--faint)}
+.tools-row{margin-top:8px}
+
+/* video */
+.vid{display:grid;grid-template-columns:1fr 210px;gap:10px}
+.mon{position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--hair);aspect-ratio:16/9;background:#000}
+.mon canvas{width:100%;height:100%;display:block}
+.tc{position:absolute;right:8px;bottom:6px;font:11px var(--mono);color:var(--fg);background:rgba(0,0,0,.5);padding:2px 6px;border-radius:5px}
+.insp{font:11px var(--mono);color:var(--muted)}
+.insp h5{margin:0 0 6px;font:600 10px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+.bar{height:4px;border-radius:2px;background:var(--ink-3);margin:3px 0 8px;position:relative}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--b2)}
+.tl{margin-top:10px;position:relative;font:10px var(--mono);color:var(--faint)}
+.trk{display:grid;grid-template-columns:28px 1fr;align-items:center;gap:6px;height:24px;margin-bottom:4px}
+.lane{position:relative;height:100%;background:var(--ink);border:1px solid var(--hair);border-radius:6px;overflow:hidden}
+.clip{position:absolute;top:2px;bottom:2px;border-radius:4px;background:color-mix(in oklab,var(--b2) 35%,var(--ink-3));border:1px solid color-mix(in oklab,var(--b2) 55%,transparent);font:9.5px/18px var(--mono);color:var(--fg);padding:0 5px;overflow:hidden;white-space:nowrap}
+.clip.t{background:color-mix(in oklab,var(--peer) 30%,var(--ink-3));border-color:color-mix(in oklab,var(--peer) 55%,transparent)}
+.clip.au{background:color-mix(in oklab,var(--ok) 22%,var(--ink-3));border-color:color-mix(in oklab,var(--ok) 45%,transparent)}
+.xf{position:absolute;top:2px;bottom:2px;width:14px;background:repeating-linear-gradient(135deg,transparent 0 3px,rgba(255,255,255,.18) 3px 5px);border-radius:3px}
+.wave{position:absolute;inset:3px 4px;opacity:.55}
+.ph-head{position:absolute;top:-4px;bottom:0;width:1px;background:var(--run);left:34px;pointer-events:none}
+.ph-head::before{content:"";position:absolute;top:0;left:-4px;border:4px solid transparent;border-top-color:var(--run)}
+
+/* spine */
+.spine-lab{position:absolute;font:11.5px var(--sans);color:var(--muted);white-space:nowrap;transform:translateY(-50%)}
+.spine-lab b{font-weight:500;color:var(--fg)}
+.spine-lab small{display:block;font:10px var(--mono);color:var(--faint)}
+
+/* ports + preview */
+.port{position:absolute;display:flex;flex-direction:column;align-items:center;gap:6px;font:11px var(--mono);color:var(--fg);transform:translate(-50%,-50%);cursor:pointer}
+.port .star{width:44px;height:44px;border-radius:50%;border:1px solid color-mix(in oklab,var(--b1) 50%,transparent);display:grid;place-items:center;background:radial-gradient(circle,color-mix(in oklab,var(--b1) 26%,transparent),transparent 70%)}
+.port .star.off{border-color:color-mix(in oklab,var(--bad) 50%,transparent);background:none}
+.port small{color:var(--faint)}
+.pv-url{display:flex;align-items:center;gap:8px;font:11px var(--mono);color:var(--muted);padding:0 0 8px}
+.page{border-radius:8px;background:#f4efe6;color:#2b2620;padding:12px;font:12px var(--sans);height:180px;overflow:hidden}
+.page h6{margin:0 0 8px;font:600 15px var(--voice);color:#2b2620}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.cards div{height:62px;border-radius:6px;background:linear-gradient(135deg,#e6c9a8,#d9a77b)}
+.cards div:nth-child(2){background:linear-gradient(135deg,#bcd7b0,#8fb98a)}
+.cards div:nth-child(3){background:linear-gradient(135deg,#f0d08a,#e2a95b)}
+.cartbar{margin-top:9px;height:20px;border-radius:5px;background:#2b2620}
+
+/* lens */
+.lens{position:absolute;top:46px;right:0;bottom:0;width:340px;background:var(--ink-2);border-left:1px solid var(--hair);transform:translateX(102%);transition:transform .35s cubic-bezier(.2,.8,.2,1);z-index:25;display:flex;flex-direction:column}
+.lens.open{transform:none}
+.lens header{padding:14px 16px 10px;border-bottom:1px solid var(--hair)}
+.lens header .tag{margin:0 0 6px}
+.lens header b{font:500 15px var(--sans)}
+.lens .thread{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.msg{font-size:13px}
+.msg .who{font:10px var(--mono);color:var(--faint);margin-bottom:3px;display:flex;gap:6px;align-items:center}
+.msg.iris .body{font-family:var(--voice);font-size:15px;line-height:1.5}
+.msg.iris .who{color:var(--b1)}
+.quote{font:11px var(--mono);color:var(--muted);border-left:1px solid var(--b1);padding:4px 0 4px 10px;white-space:pre}
+.lens footer{padding:12px 16px;border-top:1px solid var(--hair)}
+.inp{display:flex;align-items:center;gap:8px;background:var(--ink);border:1px solid var(--hair-2);border-radius:10px;padding:9px 11px;font-size:13px;color:var(--faint)}
+
+/* command line + zoom */
+.cmd{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:26;width:min(620px,70%);display:flex;align-items:center;gap:10px;background:color-mix(in oklab,var(--ink-2) 94%,transparent);border:1px solid var(--hair-2);border-radius:14px;padding:10px 14px}
+.cmd input{flex:1;background:none;border:0;outline:0;color:var(--fg);font:13px var(--sans)}
+.cmd input::placeholder{color:var(--faint)}
+.cmd kbd,.mic{font:11px var(--mono);color:var(--faint);border:1px solid var(--hair);border-radius:6px;padding:2px 6px}
+.zoom{position:absolute;left:14px;bottom:16px;z-index:26;display:flex;align-items:center;gap:8px;font:10px var(--mono);color:var(--faint);letter-spacing:.1em;text-transform:uppercase}
+.zoom span{padding:5px 8px;border-radius:7px;border:1px solid transparent}
+.zoom span.on{color:var(--fg);border-color:var(--hair-2)}
+.toast{position:absolute;left:50%;top:60px;transform:translate(-50%,-8px);opacity:0;transition:.3s;z-index:40;font:12px var(--mono);color:var(--fg);background:var(--ink-2);border:1px solid var(--hair-2);border-radius:999px;padding:8px 14px;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* radial menu */
+.radial{position:absolute;z-index:45;width:0;height:0;pointer-events:none}
+.radial .hub{position:absolute;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--ink-2);border:1px solid var(--b1);font:14px var(--mono);color:var(--b1);transform:scale(.4);opacity:0;transition:.25s}
+.radial button{position:absolute;left:0;top:0;transform:translate(-50%,-50%) scale(.3);opacity:0;transition:.3s cubic-bezier(.2,.9,.3,1.3);font:11px var(--mono);color:var(--fg);background:var(--ink-2);border:1px solid var(--hair-2);border-radius:999px;padding:7px 11px;white-space:nowrap;pointer-events:auto}
+.radial button:hover{border-color:var(--b1);color:var(--b1)}
+.radial.open .hub{transform:none;opacity:1}
+.radial.open button{opacity:1}
+.notes{max-width:1180px;margin:0 auto 60px;padding:0 28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}
+.notes div{border-top:1px solid var(--hair-2);padding-top:12px;color:var(--muted);font-size:13px}
+.notes b{display:block;color:var(--fg);font-weight:500;margin-bottom:4px}
+@media (prefers-reduced-motion:reduce){.ap::after{animation:none}.plate,.lens,.radial button{transition:none}}
+</style>
+</head>
+<body>
+
+<section class="intro" aria-labelledby="t">
+  <div>
+    <div class="tag">IRIS · workspace hub · concept for the design gate (T3.0)</div>
+    <h1 id="t">The field — your project, <i>seen from a little further away</i></h1>
+    <p>This is not a design tool. It is the same living system as the orb and the chat spine. The ink is the field. Work sits on plates. The Xur is IRIS at work, and you can see where it is. Links are trails of light. Zoom changes what you see, not only its size. Click a plate to step in, and its editor opens where it sits.</p>
+    <div class="tour" role="group" aria-label="Guided views">
+      <button data-go="cad">Step into the CAD part</button>
+      <button data-go="video">Step into the video edit</button>
+      <button data-go="ports">See the project ports</button>
+      <button data-go="comment">Open a comment</button>
+      <button data-go="far">Zoom out to the whole project</button>
+      <button data-go="home">Back to the middle view</button>
+    </div>
+  </div>
+  <div>
+    <div class="themes" id="themes" aria-label="Brand palette">palette</div>
+  </div>
+</section>
+
+<div class="app" id="app">
+  <header class="head">
+    <button class="xbtn" aria-label="Threads"><canvas id="hx" width="60" height="60"></canvas></button>
+    <div class="proj"><b>recipes</b> <span style="color:var(--faint)">▾</span><small>Personal mode · your project</small></div>
+    <span class="portchip"><i class="dot"></i>web :5173</span>
+    <span class="portchip"><i class="dot"></i>api :8000</span>
+    <span class="portchip"><i class="dot off"></i>db :5432</span>
+    <span class="sp"></span>
+    <button class="hicon" title="Snapshots">◷ snapshot</button>
+    <button class="hicon" title="Versions">⟲ history</button>
+    <button class="hicon" title="Menu" aria-label="Menu">◉</button>
+    <canvas class="edge" id="edge"></canvas>
+  </header>
+
+  <div class="field z-mid" id="field" tabindex="0" aria-label="Project board. Arrow keys pan, plus and minus zoom, Tab moves between plates.">
+    <canvas class="layer" id="dust"></canvas>
+    <canvas class="layer" id="trails"></canvas>
+    <div class="world" id="world">
+
+      <!-- the work spine is drawn on the trail canvas; labels here -->
+      <div id="spineLabs"></div>
+
+      <!-- code -->
+      <article class="plate agent lit" id="p-code" data-x="360" data-y="120" data-w="330" data-h="220" tabindex="0" aria-label="Code: CartPage.tsx">
+        <div class="farlab far-only">CartPage.tsx<div class="lights"><i></i></div></div>
+        <div class="ph"><span class="k">‹/›</span> code · CartPage.tsx <span class="amb" title="Changed since you looked"></span><span class="by">IRIS · v3</span></div>
+        <div class="pb"><div class="code"><span class="ln">16</span><span class="c">// total for the cart</span>
+<span class="ln">17</span>const total = items.reduce(
+<span class="ln">18</span>  (s, i) =&gt; s + i.price * i.qty, 0)
+<span class="ln">19</span><span class="a">+ return round2(total)</span>
+<span class="ln">20</span><span class="d">- return total</span>
+<span class="ln">21</span>export function round2(n) {
+<span class="ln">22</span>  return <span class="s">Math.round</span>(n * 100) / 100 }</div></div>
+        <span class="ap" id="ap1" style="left:240px;top:76px" role="button" tabindex="0" aria-label="Comment thread on line 18, answered"></span>
+      </article>
+
+      <!-- diff -->
+      <article class="plate" id="p-diff" data-x="360" data-y="380" data-w="330" data-h="150" tabindex="0" aria-label="Diff: cart total">
+        <div class="farlab far-only">diff<small>+2 −1</small></div>
+        <div class="ph"><span class="k">±</span> diff · cart total <span class="by">waiting for you</span></div>
+        <div class="pb"><div class="code"><span class="a">+ return round2(total)</span>
+<span class="d">- return total</span>
+<span class="a">+ test("0.1 + 0.2", …)</span></div>
+          <div class="chips" style="margin-top:10px"><span class="chip">keep</span><span class="chip">undo</span><span class="chip">ask why</span></div></div>
+      </article>
+
+      <!-- note -->
+      <article class="plate" id="p-note" data-x="360" data-y="570" data-w="330" data-h="96" tabindex="0" aria-label="Note">
+        <div class="farlab far-only">note</div>
+        <div class="ph"><span class="k" style="color:var(--run)">✎</span> note <span class="by">you</span></div>
+        <div class="pb" style="font-family:var(--voice);font-size:16px;line-height:1.35">Launch the recipe box before Friday. The bracket goes on the kitchen shelf.</div>
+      </article>
+
+      <!-- CAD -->
+      <article class="plate agent" id="p-cad" data-x="760" data-y="100" data-w="600" data-h="380" tabindex="0" aria-label="CAD part: shelf bracket">
+        <div class="farlab far-only">shelf bracket<small>solid · 18.4 cm³</small><div class="lights"><i></i></div></div>
+        <div class="ph"><span class="k">◇</span> CAD · shelf bracket <span class="by">IRIS Forge · v5 · mm</span></div>
+        <div class="pb">
+          <div class="mid-only" style="display:grid;grid-template-columns:200px 1fr;gap:12px;align-items:center">
+            <div class="vp" style="min-height:150px"><canvas class="cadcv"></canvas></div>
+            <div class="kv"><span>checks</span><b class="ok">solid · watertight</b><span>volume</span><b>18.4 cm³</b><span>mass</span><b>24.8 g PETG</b><span>features</span><b>9</b><span>open</span><b>step in to edit</b></div>
+          </div>
+          <div class="near-only cad">
+            <div class="tree" aria-label="Feature tree">
+              <div><i>▤</i>Sketch 1 · base</div>
+              <div><i>⇡</i>Extrude 6 mm</div>
+              <div><i>▤</i>Sketch 2 · upright</div>
+              <div><i>⇡</i>Extrude 40 mm</div>
+              <div class="sel"><i>◠</i>Fillet R4 · 2 edges</div>
+              <div><i>○</i>Hole ⌀5 c'bore ×2</div>
+              <div><i>◫</i>Shell 2 mm</div>
+              <div><i>⋮</i>Rib · pattern ×3</div>
+              <div><i>⟂</i>Chamfer 0.5</div>
+              <div style="color:var(--faint)"><i>+</i>add feature…</div>
+            </div>
+            <div class="vp"><canvas class="cadcv"></canvas><span class="vl">iso · section off · drag to orbit</span>
+              <span class="ap" style="left:62%;top:30%" role="button" tabindex="0" aria-label="Comment on the upright face"></span></div>
+            <div>
+              <div class="kv"><span>checks</span><b class="ok">solid</b><span>min wall</span><b>2.0 mm</b><span>overhang</span><b>38° ok</b><span>volume</span><b>18.4 cm³</b><span>mass</span><b>24.8 g</b><span>bbox</span><b>60×40×46</b></div>
+              <div class="chips" style="margin-top:10px"><span class="chip">STEP</span><span class="chip">STL</span><span class="chip">3MF</span><span class="chip">drawing</span></div>
+            </div>
+          </div>
+          <div class="near-only chips tools-row" aria-label="CAD tools">
+            <span class="chip">sketch + constraints</span><span class="chip">extrude</span><span class="chip">revolve</span><span class="chip">sweep</span><span class="chip">loft</span><span class="chip on">fillet</span><span class="chip">chamfer</span><span class="chip">shell</span><span class="chip">draft</span><span class="chip">hole</span><span class="chip">pattern</span><span class="chip">mirror</span><span class="chip">assembly mates</span><span class="chip">measure</span><span class="chip">section</span><span class="chip">print check</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- video -->
+      <article class="plate" id="p-video" data-x="760" data-y="520" data-w="680" data-h="350" tabindex="0" aria-label="Video edit: recipe promo">
+        <div class="farlab far-only">recipe promo<small>0:42 · 4 tracks</small><div class="lights"><i class="r"></i></div></div>
+        <div class="ph"><span class="k">▶</span> video · recipe promo <span class="by">you + IRIS · edit v7</span></div>
+        <div class="pb">
+          <div class="mid-only" style="display:grid;grid-template-columns:220px 1fr;gap:12px;align-items:center">
+            <div class="mon"><canvas class="moncv"></canvas><span class="tc">00:14:09</span></div>
+            <div class="kv"><span>timeline</span><b>0:42 · 4 tracks</b><span>clips</span><b>6 · 2 transitions</b><span>captions</span><b>EN, made from speech</b><span>loudness</span><b>−14 LUFS</b><span>open</span><b>step in to edit</b></div>
+          </div>
+          <div class="near-only vid">
+            <div class="mon"><canvas class="moncv"></canvas><span class="tc" id="tc">00:14:09</span></div>
+            <div class="insp">
+              <h5>clip · kitchen_wide</h5>
+              <div>exposure</div><div class="bar"><i style="width:58%"></i></div>
+              <div>contrast</div><div class="bar"><i style="width:46%"></i></div>
+              <div>saturation</div><div class="bar"><i style="width:64%"></i></div>
+              <div>LUT · warm film</div><div class="bar"><i style="width:80%;background:var(--run)"></i></div>
+              <div>speed · 0.5× ramp</div><div class="bar"><i style="width:30%;background:var(--peer)"></i></div>
+            </div>
+          </div>
+          <div class="near-only tl" id="tl">
+            <div class="trk"><span>T1</span><div class="lane"><div class="clip t" style="left:18%;width:22%">lower third · “Recipes”</div><div class="clip t" style="left:70%;width:20%">captions EN</div></div></div>
+            <div class="trk"><span>V1</span><div class="lane"><div class="clip" style="left:0;width:30%">kitchen_wide</div><div class="xf" style="left:29%"></div><div class="clip" style="left:31%;width:26%">chop_close</div><div class="xf" style="left:56%"></div><div class="clip" style="left:58%;width:42%">plate_reveal</div></div></div>
+            <div class="trk"><span>A1</span><div class="lane"><div class="clip au" style="left:0;width:100%"><canvas class="wave"></canvas></div></div></div>
+            <div class="trk"><span>A2</span><div class="lane"><div class="clip au" style="left:12%;width:60%">voiceover · ducked</div></div></div>
+            <div class="ph-head" id="phd"></div>
+          </div>
+          <div class="near-only chips tools-row" aria-label="Video tools" style="margin-top:4px">
+            <span class="chip on">blade</span><span class="chip">ripple trim</span><span class="chip">slip</span><span class="chip">transitions</span><span class="chip">keyframes</span><span class="chip">color + LUT</span><span class="chip">speed ramp</span><span class="chip">titles</span><span class="chip">captions from speech</span><span class="chip">chroma key</span><span class="chip">stabilize</span><span class="chip">loudness</span><span class="chip">ducking</span><span class="chip">denoise</span><span class="chip">export presets</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- animation -->
+      <article class="plate agent" id="p-anim" data-x="1420" data-y="100" data-w="300" data-h="230" tabindex="0" aria-label="Animation: logo bounce">
+        <div class="farlab far-only">logo bounce<small>4 s · SVG</small></div>
+        <div class="ph"><span class="k">∿</span> animation · logo bounce <span class="by">IRIS · render(t)</span></div>
+        <div class="pb">
+          <svg id="anim" viewBox="0 0 280 120" width="100%" height="120" aria-label="Animation preview">
+            <line x1="20" y1="104" x2="260" y2="104" stroke="rgba(160,190,255,.25)"/>
+            <ellipse id="ash" cx="140" cy="106" rx="18" ry="3" fill="rgba(0,0,0,.6)"/>
+            <g id="aball"><circle r="14" fill="none" stroke="var(--b1)" stroke-width="2"/><circle r="5" fill="var(--b1)"/></g>
+          </svg>
+          <div class="chips"><span class="chip">▶ play</span><span class="chip">t = <span id="at">0.00</span> s</span><span class="chip">export MP4</span><span class="chip">→ video</span></div>
+        </div>
+      </article>
+
+      <!-- ports -->
+      <div class="port" id="pt-web" data-x="1470" data-y="440" tabindex="0" aria-label="Port 5173, web, answering"><div class="star">◎</div>web :5173<small>vite</small></div>
+      <div class="port" id="pt-api" data-x="1690" data-y="440" tabindex="0" aria-label="Port 8000, api, answering"><div class="star">◎</div>api :8000<small>fastapi</small></div>
+      <div class="port" id="pt-db" data-x="1690" data-y="610" tabindex="0" aria-label="Port 5432, database, not running"><div class="star off">◎</div>db :5432<small>stopped · start</small></div>
+
+      <!-- preview -->
+      <article class="plate" id="p-prev" data-x="1470" data-y="680" data-w="330" data-h="270" tabindex="0" aria-label="Live preview of localhost 5173">
+        <div class="farlab far-only">preview<small>:5173 live</small></div>
+        <div class="ph"><span class="k">◱</span> preview · in the app's browser <span class="by">live</span></div>
+        <div class="pb">
+          <div class="pv-url"><i class="dot"></i>localhost:5173/cart<span class="sp"></span>↻</div>
+          <div class="page"><h6>Recipe box</h6><div class="cards"><div></div><div></div><div></div></div><div class="cartbar"></div></div>
+        </div>
+      </article>
+    </div>
+    <canvas class="layer" id="xur"></canvas>
+  </div>
+
+  <div class="radial" id="radial" aria-hidden="true">
+    <div class="hub">◉</div>
+  </div>
+
+  <aside class="lens" id="lens" aria-label="Comment thread">
+    <header><div class="tag">thread · CartPage.tsx · line 18</div><b>Round the total</b></header>
+    <div class="thread">
+      <div class="quote">17  const total = items.reduce(
+18    (s, i) =&gt; s + i.price * i.qty, 0)</div>
+      <div class="msg"><div class="who">you · 14:02</div><div class="body">Round the total to 2 decimals. 0.1 + 0.2 showed 0.30000000000000004 in the cart.</div></div>
+      <div class="msg iris"><div class="who">IRIS · 14:03 · v3</div><div class="body">Done. I added round2() and a test for 0.1 + 0.2. The preview on :5173 now shows 0.30. The diff waits for you beside this plate.</div></div>
+      <div class="msg"><div class="who">you · 14:05</div><div class="body">Good. Also show the tax line.</div></div>
+      <div class="msg iris"><div class="who">IRIS · working</div><div class="body" style="color:var(--muted)">On it — the Xur is at the code plate.</div></div>
+    </div>
+    <footer><div class="inp">Reply, or ask IRIS…<span class="sp" style="flex:1"></span><span class="mic">mic</span></div></footer>
+  </aside>
+
+  <div class="zoom" aria-label="Zoom level"><span data-z="far">far</span><span data-z="mid" class="on">mid</span><span data-z="near">near</span></div>
+  <label class="cmd"><span style="color:var(--b1);font:14px var(--mono)">/</span><input id="cmdin" placeholder="Type or say what to do — “group the cart work and link it to its tests”" aria-label="Command"><span class="mic">mic</span><kbd>/</kbd></label>
+  <div class="toast" id="toast"></div>
+</div>
+
+<section class="notes" aria-label="Design notes">
+  <div><b>No design-tool chrome</b>No shape toolbar, no layers panel, no white page. Right-click or press Space for the ◉ menu at the pointer. Type or speak with “/”.</div>
+  <div><b>IRIS is visible, not noisy</b>The Xur travels to the plate it works on, and new work is drawn out of its trail. Changes you have not seen carry the amber dot.</div>
+  <div><b>Work is a spine</b>The plan is a spine of beads. Dim = backlog, lit with the Xur = running, amber = review, crystal = learned. There are no kanban columns.</div>
+  <div><b>Semantic zoom</b>From far away you see the plates as names with status lights. In the middle you see summaries. Near, the real editors open in place: CAD with its feature tree, video with its tracks.</div>
+  <div><b>Comments are light</b>A comment is a small aperture of light on its anchor: a line, a face, a timecode. It opens its thread in the Lens, the same as in the chat.</div>
+  <div><b>Ports are a constellation</b>Each connected project's services are stars. A trail pulses when a port answers. The preview opens the real page in the app's own browser.</div>
+</section>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const DPR = Math.min(2, window.devicePixelRatio || 1);
+  const THEMES = [["Aether",190,25,-40],["Ember",25,-35,-55],["Aurum",45,15,-25],["Verdant",145,45,-55]];
+  const B = { h:190, d2:25, d3:-40 };
+  const hsl = (h,s,l,a=1) => "hsla(" + (((h%360)+360)%360) + "," + s + "%," + l + "%," + a + ")";
+  function setBrand(t){ B.h=t[1];B.d2=t[2];B.d3=t[3]; const r=document.documentElement.style;
+    r.setProperty("--b1",hsl(t[1],100,64)); r.setProperty("--b2",hsl(t[1]+t[2],92,68)); r.setProperty("--b3",hsl(t[1]+t[3],85,60)); }
+  $("themes").insertAdjacentHTML("beforeend", THEMES.map((t,i)=>'<button class="sw" data-t="'+i+'" aria-pressed="'+(i===0)+'" title="'+t[0]+'" aria-label="'+t[0]+'" style="background:conic-gradient('+hsl(t[1],100,62)+','+hsl(t[1]+t[2],90,64)+','+hsl(t[1]+t[3],85,58)+','+hsl(t[1],100,62)+')"></button>').join(""));
+  $("themes").addEventListener("click",(e)=>{const b=e.target.closest(".sw"); if(!b) return; document.querySelectorAll(".sw").forEach(x=>x.setAttribute("aria-pressed",String(x===b))); setBrand(THEMES[+b.dataset.t]);});
+  const trailColor=(f,a)=>{const h=f>.5?B.h+(1-f)*2*B.d2:B.h+B.d2+(.5-f)*2*(B.d3-B.d2); return hsl(h,95,56+f*16,a);};
+  const xurPoint=(a,s)=>[7*Math.cos(a)-3*s*Math.cos(9*a),7*Math.sin(a)-3*s*Math.sin(9*a)];
+  function drawXur(c,cx,cy,R,now,o={}){ const sc=R/10,n=o.n||56,rot=RM?.6:now/30000*Math.PI*12*(o.speed||1);
+    for(let i=0;i<n;i++){const a=rot-(i/n)*Math.PI*2,[x,y]=xurPoint(a,o.s??.55),f=1-i/n; c.fillStyle=trailColor(f,(o.alpha||1)*(.15+f*.75)); c.beginPath(); c.arc(cx+x*sc,cy+y*sc,Math.max(.5,(.35+f*1.4)*(o.dot||R/12)),0,6.283); c.fill();}}
+  function fit(cv){const r=cv.getBoundingClientRect(),w=Math.max(1,Math.round(r.width*DPR)),h=Math.max(1,Math.round(r.height*DPR)); if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;} const c=cv.getContext("2d"); c.setTransform(DPR,0,0,DPR,0,0); return [c,r.width,r.height];}
+  const rnd=(i)=>{const x=Math.sin(i*127.1)*43758.5453; return x-Math.floor(x);};
+
+  // ── camera ──
+  const field=$("field"), world=$("world");
+  const cam={x:0,y:0,s:.62}, goal={x:0,y:0,s:.62};
+  const plates=[...world.querySelectorAll(".plate,.port")];
+  plates.forEach(p=>{p.style.left=p.dataset.x+"px"; p.style.top=p.dataset.y+"px"; if(p.dataset.w){p.style.width=p.dataset.w+"px"; p.style.minHeight=p.dataset.h+"px";}});
+  const rectOf=(id)=>{const p=$(id); return {x:+p.dataset.x,y:+p.dataset.y,w:+(p.dataset.w||60),h:+(p.dataset.h||60)};};
+  function frameRect(r,pad=60){const fr=field.getBoundingClientRect(); const s=Math.min((fr.width-pad*2)/r.w,(fr.height-pad*2-60)/r.h,1.4); goal.s=s; goal.x=fr.width/2-(r.x+r.w/2)*s; goal.y=(fr.height+20)/2-(r.y+r.h/2)*s;}
+  const ALL={x:40,y:60,w:1800,h:900};
+  function home(){frameRect(ALL,30); goal.s=Math.max(goal.s,.5); unfocus();}
+  let zl="mid";
+  function setZ(){const z=cam.s<.42?"far":cam.s>.95?"near":"mid"; if(z!==zl){zl=z; field.classList.remove("z-far","z-mid","z-near"); field.classList.add("z-"+z); document.querySelectorAll(".zoom span").forEach(s=>s.classList.toggle("on",s.dataset.z===z));}}
+  function applyCam(){world.style.transform="translate("+cam.x+"px,"+cam.y+"px) scale("+cam.s+")"; setZ();}
+
+  // pan / zoom
+  let drag=null;
+  field.addEventListener("pointerdown",(e)=>{ if(e.button!==0||e.target.closest(".plate,.port,.ap,.lens")) return; closeRadial(); drag={x:e.clientX,y:e.clientY,cx:goal.x,cy:goal.y}; field.classList.add("panning"); field.setPointerCapture(e.pointerId);});
+  field.addEventListener("pointermove",(e)=>{ if(!drag) return; goal.x=drag.cx+(e.clientX-drag.x); goal.y=drag.cy+(e.clientY-drag.y); cam.x=goal.x; cam.y=goal.y; });
+  field.addEventListener("pointerup",()=>{drag=null; field.classList.remove("panning");});
+  field.addEventListener("wheel",(e)=>{e.preventDefault(); const fr=field.getBoundingClientRect(),mx=e.clientX-fr.left,my=e.clientY-fr.top; const k=Math.exp(-e.deltaY*.0015), ns=Math.min(1.6,Math.max(.25,goal.s*k)); goal.x=mx-(mx-goal.x)*(ns/goal.s); goal.y=my-(my-goal.y)*(ns/goal.s); goal.s=ns;},{passive:false});
+  document.querySelectorAll(".zoom span").forEach(s=>s.addEventListener("click",()=>{const fr=field.getBoundingClientRect(); const t={far:.33,mid:.62,near:1.05}[s.dataset.z]; const cx=fr.width/2,cy=fr.height/2; goal.x=cx-(cx-goal.x)*(t/goal.s); goal.y=cy-(cy-goal.y)*(t/goal.s); goal.s=t;}));
+  field.addEventListener("keydown",(e)=>{ if(e.target!==field) return; const st=60; if(e.key==="ArrowLeft")goal.x+=st; else if(e.key==="ArrowRight")goal.x-=st; else if(e.key==="ArrowUp")goal.y+=st; else if(e.key==="ArrowDown")goal.y-=st; else if(e.key==="+"||e.key==="=")goal.s=Math.min(1.6,goal.s*1.15); else if(e.key==="-")goal.s=Math.max(.25,goal.s/1.15); else return; e.preventDefault();});
+
+  // focus / spotlight
+  let focused=null;
+  function focusPlate(id){ unfocus(true); focused=$(id); focused.classList.add("focus"); field.classList.add("spot"); frameRect(rectOf(id),50); }
+  function unfocus(keep){ if(focused) focused.classList.remove("focus"); focused=null; field.classList.remove("spot"); if(!keep) closeLens(); }
+  world.querySelectorAll(".plate").forEach(p=>{ p.addEventListener("click",(e)=>{ if(e.target.closest(".ap")) return; if(focused===p){home();return;} focusPlate(p.id);}); p.addEventListener("keydown",(e)=>{if(e.key==="Enter"&&e.target===p){focused===p?home():focusPlate(p.id);}});});
+  document.addEventListener("keydown",(e)=>{ if(e.key==="Escape"){ closeRadial(); if($("lens").classList.contains("open")) closeLens(); else home(); } if(e.key==="/"&&document.activeElement!==$("cmdin")){e.preventDefault(); $("cmdin").focus();} });
+
+  // lens
+  function openLens(){ $("lens").classList.add("open"); }
+  function closeLens(){ $("lens").classList.remove("open"); }
+  document.querySelectorAll(".ap").forEach(a=>{a.addEventListener("click",(e)=>{e.stopPropagation(); openLens();}); a.addEventListener("keydown",(e)=>{if(e.key==="Enter"){e.stopPropagation(); openLens();}});});
+
+  // radial ◉ menu
+  const RAD=["note","frame","link","comment","ask IRIS","module ▸","snapshot"];
+  const radial=$("radial");
+  RAD.forEach(t=>{const b=document.createElement("button"); b.textContent=t; b.addEventListener("click",()=>{closeRadial(); toast(t==="ask IRIS"?"Ask IRIS about this spot…":t+" — placed where you pointed");}); radial.appendChild(b);});
+  function openRadial(x,y){ const ar=$("app").getBoundingClientRect(); radial.style.left=(x-ar.left)+"px"; radial.style.top=(y-ar.top)+"px"; radial.classList.add("open"); radial.setAttribute("aria-hidden","false");
+    [...radial.querySelectorAll("button")].forEach((b,i)=>{const a=-Math.PI/2+i*(Math.PI*2/RAD.length), r=86; b.style.transform="translate(calc(-50% + "+(Math.cos(a)*r)+"px), calc(-50% + "+(Math.sin(a)*r)+"px)) scale(1)"; b.style.transitionDelay=(i*25)+"ms";}); radial.querySelector("button").focus();}
+  function closeRadial(){ radial.classList.remove("open"); radial.setAttribute("aria-hidden","true"); [...radial.querySelectorAll("button")].forEach(b=>{b.style.transform="translate(-50%,-50%) scale(.3)"; b.style.transitionDelay="0ms";}); }
+  field.addEventListener("contextmenu",(e)=>{e.preventDefault(); openRadial(e.clientX,e.clientY);});
+  let lastPt={x:0,y:0}; field.addEventListener("pointermove",(e)=>{lastPt={x:e.clientX,y:e.clientY};});
+  field.addEventListener("keydown",(e)=>{ if(e.key===" "&&e.target===field){e.preventDefault(); const r=field.getBoundingClientRect(); openRadial(lastPt.x||r.left+r.width/2,lastPt.y||r.top+r.height/2);} });
+
+  const toastEl=$("toast"); let tt=0;
+  function toast(m){toastEl.textContent=m; toastEl.classList.add("show"); clearTimeout(tt); tt=setTimeout(()=>toastEl.classList.remove("show"),2200);}
+  $("cmdin").addEventListener("keydown",(e)=>{ if(e.key==="Enter"&&e.target.value.trim()){ toast("IRIS: “"+e.target.value.trim()+"” — on it"); e.target.value=""; xur.next=0; }});
+
+  // tour
+  document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>{
+    const g=b.dataset.go; $("app").scrollIntoView({behavior:RM?"auto":"smooth",block:"center"});
+    if(g==="cad") focusPlate("p-cad"); else if(g==="video") focusPlate("p-video"); else if(g==="far"){unfocus(); goal.s=.3; const fr=field.getBoundingClientRect(); goal.x=fr.width/2-(ALL.x+ALL.w/2)*.3; goal.y=fr.height/2-(ALL.y+ALL.h/2)*.3;}
+    else if(g==="ports"){unfocus(); frameRect({x:1400,y:380,w:440,h:590},40);} else if(g==="comment"){focusPlate("p-code"); setTimeout(openLens,450);} else home(); }));
+
+  // ── spine (world coords) ──
+  const SPINE=[{y:120,t:"Plan the recipe box",s:"learned"},{y:220,t:"Cart total",s:"learned"},{y:320,t:"Tax line",s:"run",to:"p-code"},{y:420,t:"Shelf bracket",s:"review",to:"p-cad"},{y:520,t:"Promo video",s:"run",to:"p-video"},{y:620,t:"Database",s:"backlog"},{y:720,t:"Launch",s:"backlog"}];
+  const SX=150;
+  $("spineLabs").innerHTML=SPINE.map(b=>'<div class="spine-lab" style="left:'+(SX+18)+'px;top:'+b.y+'px"><b>'+b.t+'</b><small>'+({learned:"learned",run:"running",review:"review · amber",backlog:"backlog"}[b.s])+'</small></div>').join("");
+
+  // ── links (world) ──
+  const anchor=(id,side)=>{const r=rectOf(id); if($(id).classList.contains("port")) return [r.x,r.y]; return side==="l"?[r.x,r.y+Math.min(40,r.h/2)]:side==="r"?[r.x+r.w,r.y+40]:side==="b"?[r.x+r.w/2,r.y+r.h]:[r.x+r.w/2,r.y];};
+  const LINKS=[
+    {a:[SX,320],b:()=>anchor("p-code","l"),k:"spine"},{a:[SX,420],b:()=>anchor("p-cad","l"),k:"spine"},{a:[SX,520],b:()=>anchor("p-video","l"),k:"spine"},
+    {a:()=>anchor("p-code","b"),b:()=>anchor("p-diff","t"),k:"dep"},
+    {a:()=>anchor("p-anim","b"),b:()=>anchor("p-video","r"),k:"dep"},
+    {a:()=>anchor("pt-web"),b:()=>anchor("pt-api"),k:"port"},{a:()=>anchor("pt-api"),b:()=>anchor("pt-db"),k:"portoff"},
+    {a:()=>anchor("pt-web"),b:()=>anchor("p-prev","t"),k:"dep"},{a:()=>anchor("p-code","r"),b:()=>anchor("pt-web"),k:"faint"}
+  ];
+  const val=(v)=>typeof v==="function"?v():v;
+  const W2S=(p)=>[p[0]*cam.s+cam.x,p[1]*cam.s+cam.y];
+  function bez(a,b,t){const dx=(b[0]-a[0])*.5; const p1=[a[0]+dx,a[1]],p2=[b[0]-dx,b[1]]; const u=1-t; return [u*u*u*a[0]+3*u*u*t*p1[0]+3*u*t*t*p2[0]+t*t*t*b[0],u*u*u*a[1]+3*u*u*t*p1[1]+3*u*t*t*p2[1]+t*t*t*b[1]];}
+
+  // ── Xur agent on the field ──
+  const STOPS=["p-code","p-cad","p-video","p-anim","p-prev"];
+  const xur={p:[SX,320],from:[SX,320],to:[SX,320],t0:0,dur:1,i:0,next:0,trail:[]};
+  function xurTarget(id){const r=rectOf(id); return [r.x+r.w-26,r.y-6];}
+
+  // ── CAD wireframe ──
+  const E=[]; (function(){const box=(x0,y0,z0,x1,y1,z1)=>{const v=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]]; [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]].forEach(([i,j])=>E.push([v[i],v[j]]));};
+    box(-30,0,-20,30,6,20); box(-30,6,14,30,46,20); for(const cx of [-15,15]){const n=20,r=3.2; for(let i=0;i<n;i++){const a0=i/n*6.283,a1=(i+1)/n*6.283; E.push([[cx+r*Math.cos(a0),6.01,-4+r*Math.sin(a0)],[cx+r*Math.cos(a1),6.01,-4+r*Math.sin(a1)]]);}}
+    for(const rx of [-20,0,20]){E.push([[rx,6,14],[rx,30,14]],[[rx,6,14],[rx,6,-6]],[[rx,30,14],[rx,6,-6]]);} })();
+  function drawCad(cv,now){const [c,w,h]=fit(cv); c.clearRect(0,0,w,h); const a=RM?.7:now/4000, cs=Math.cos(a), sn=Math.sin(a), tilt=.55, sc=Math.min(w,h)/95;
+    const pr=([x,y,z])=>{const X=x*cs-z*sn, Z=x*sn+z*cs, Y=y*Math.cos(tilt)-Z*Math.sin(tilt), D=y*Math.sin(tilt)+Z*Math.cos(tilt); return [w/2+X*sc,h*.62-Y*sc,D];};
+    c.lineWidth=1; for(const [p,q] of E){const A=pr(p),Bq=pr(q),d=(A[2]+Bq[2])/2; c.strokeStyle=trailColor(.5+Math.max(-.4,Math.min(.4,d/80)),.35+Math.max(0,(d+40)/120)); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(Bq[0],Bq[1]); c.stroke();}
+    const g=pr([0,46,17]); c.fillStyle=hsl(B.h,100,70,.9); c.beginPath(); c.arc(g[0],g[1],2.4,0,6.283); c.fill();}
+
+  // ── video monitor + wave ──
+  function drawMon(cv,now){const [c,w,h]=fit(cv); const t=(now/1000)%42; const g=c.createLinearGradient(0,0,w,h); g.addColorStop(0,"#2c1d12"); g.addColorStop(1,"#6b4426"); c.fillStyle=g; c.fillRect(0,0,w,h);
+    c.fillStyle="rgba(255,214,160,.18)"; for(let i=0;i<5;i++){c.beginPath(); c.arc(w*(.2+i*.15)+Math.sin(t+i)*6,h*.42,h*.16,0,6.283); c.fill();}
+    c.fillStyle="#e9d8c4"; c.fillRect(w*.08,h*.72,w*.42,h*.13); c.fillStyle=hsl(B.h,100,64,1); c.fillRect(w*.08,h*.72,3,h*.13); c.fillStyle="#1d140c"; c.font="600 "+Math.max(8,h*.08)+"px IBM Plex Sans"; c.fillText("Recipes",w*.1+4,h*.81);}
+  function drawWave(cv){const [c,w,h]=fit(cv); c.clearRect(0,0,w,h); c.fillStyle="rgba(95,207,152,.8)"; for(let x=0;x<w;x+=2){const a=(Math.abs(Math.sin(x*.07))*.6+rnd(x)*.4)*h*.45; c.fillRect(x,h/2-a,1.2,a*2);}}
+
+  // ── dust ──
+  const DUST=[...Array(260)].map((_,i)=>({x:rnd(i)*2400-200,y:rnd(i+99)*1400-200,z:.35+rnd(i+7)*.9,r:.4+rnd(i+3)*1.1}));
+
+  let last=0;
+  function frame(now){
+    if(document.hidden){requestAnimationFrame(frame);return;}
+    const k=drag?1:.14; cam.x+=(goal.x-cam.x)*k; cam.y+=(goal.y-cam.y)*k; cam.s+=(goal.s-cam.s)*k; applyCam();
+    // dust
+    { const [c,w,h]=fit($("dust")); c.clearRect(0,0,w,h);
+      for(const d of DUST){ const sx=((d.x*cam.s*d.z+cam.x*d.z)%(w+200)+w+200)%(w+200)-100, sy=((d.y*cam.s*d.z+cam.y*d.z)%(h+200)+h+200)%(h+200)-100; c.fillStyle="rgba(170,195,255,"+(.08+.18*d.z)+")"; c.beginPath(); c.arc(sx,sy,d.r*(.6+cam.s*.5),0,6.283); c.fill(); } }
+    // trails + spine
+    { const [c,w,h]=fit($("trails")); c.clearRect(0,0,w,h);
+      const top=W2S([SX,80]), bot=W2S([SX,760]); const g=c.createLinearGradient(0,top[1],0,bot[1]); g.addColorStop(0,trailColor(.9,.35)); g.addColorStop(1,trailColor(.1,.1)); c.strokeStyle=g; c.lineWidth=1.2; c.beginPath(); c.moveTo(top[0],top[1]); c.lineTo(bot[0],bot[1]); c.stroke();
+      // flowing particles on the spine
+      for(let i=0;i<26;i++){const f=((now/9000)+i/26)%1, p=W2S([SX+Math.sin(f*40+i)*2,80+f*680]); c.fillStyle=trailColor(1-f,.5); c.beginPath(); c.arc(p[0],p[1],1.2,0,6.283); c.fill();}
+      for(const b of SPINE){const p=W2S([SX,b.y]), r=Math.max(3,7*cam.s+2);
+        if(b.s==="learned"){c.save(); c.translate(p[0],p[1]); c.rotate(Math.PI/4); c.fillStyle="rgba(230,240,255,.85)"; c.fillRect(-r*.7,-r*.7,r*1.4,r*1.4); c.restore();}
+        else{c.beginPath(); c.arc(p[0],p[1],r,0,6.283); c.fillStyle=b.s==="run"?trailColor(.8,.95):b.s==="review"?"#f2c14e":"rgba(138,146,168,.35)"; c.fill(); if(b.s==="run"&&!RM){c.strokeStyle=trailColor(.8,.5*(1-(now%1600)/1600)); c.lineWidth=1; c.beginPath(); c.arc(p[0],p[1],r+(now%1600)/1600*12,0,6.283); c.stroke();}}}
+      // links
+      for(const L of LINKS){ const a=W2S(val(L.a)), b=W2S(val(L.b));
+        const col=L.k==="portoff"?"rgba(255,122,110,.25)":L.k==="faint"?trailColor(.5,.08):trailColor(.6,L.k==="spine"?.18:.22);
+        c.strokeStyle=col; c.lineWidth=1; c.setLineDash(L.k==="portoff"||L.k==="faint"?[3,5]:[]); c.beginPath(); c.moveTo(a[0],a[1]); const dx=(b[0]-a[0])*.5; c.bezierCurveTo(a[0]+dx,a[1],b[0]-dx,b[1],b[0],b[1]); c.stroke(); c.setLineDash([]);
+        if(L.k!=="portoff"&&L.k!=="faint"&&!RM){ const n=L.k==="port"?6:4, sp=L.k==="port"?1400:3200; for(let i=0;i<n;i++){const t=((now/sp)+i/n)%1, p=bez(a,b,t); c.fillStyle=trailColor(1-t,L.k==="port"?.9:.6); c.beginPath(); c.arc(p[0],p[1],L.k==="port"?1.8:1.3,0,6.283); c.fill();}}
+        if(L.k==="port"&&!RM){const ph=(now%2400)/2400; if(ph<.25){const p=b; c.strokeStyle=trailColor(.7,.6*(1-ph*4)); c.beginPath(); c.arc(p[0],p[1],22*cam.s+ph*40*cam.s,0,6.283); c.stroke();}}
+      } }
+    // Xur
+    { const [c,w,h]=fit($("xur")); c.clearRect(0,0,w,h);
+      if(now>xur.next){ xur.i=(xur.i+1)%STOPS.length; xur.from=xur.p.slice(); xur.to=xurTarget(STOPS[xur.i]); xur.t0=now; xur.dur=RM?1:2200; xur.next=now+6500; }
+      const t=Math.min(1,(now-xur.t0)/xur.dur), e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2, mid=[(xur.from[0]+xur.to[0])/2,Math.min(xur.from[1],xur.to[1])-120];
+      const u=1-e; xur.p=[u*u*xur.from[0]+2*u*e*mid[0]+e*e*xur.to[0],u*u*xur.from[1]+2*u*e*mid[1]+e*e*xur.to[1]];
+      const sp=W2S(xur.p); xur.trail.push(sp); if(xur.trail.length>38) xur.trail.shift();
+      xur.trail.forEach((q,i)=>{const f=i/xur.trail.length; c.fillStyle=trailColor(f,f*.55); c.beginPath(); c.arc(q[0],q[1],.6+f*2.2,0,6.283); c.fill();});
+      drawXur(c,sp[0],sp[1],Math.max(9,16*cam.s+4),now,{s:.55,speed:t<1?2.2:1});
+      document.querySelectorAll(".plate.lit").forEach(p=>p.classList.remove("lit")); if(t>=1) $(STOPS[xur.i]).classList.add("lit"); }
+    // header Xur + edge light
+    { const [c,w,h]=fit($("hx")); c.clearRect(0,0,w,h); drawXur(c,w/2,h/2,11,now,{s:.55,n:44,dot:1.4});
+      const [e,ew,eh]=fit($("edge")); e.clearRect(0,0,ew,eh); const cx=ew/2,y=eh/2; const ln=(x0,x1)=>{const g=e.createLinearGradient(x0,0,x1,0); const near=x0<cx; g.addColorStop(0,trailColor(.6,near?.04:.25)); g.addColorStop(1,trailColor(.6,near?.25:.04)); e.strokeStyle=g; e.beginPath(); e.moveTo(x0,y+.5); e.lineTo(x1,y+.5); e.stroke();}; ln(14,cx-11); ln(cx+11,ew-14);
+      if(!RM){const d=11+((now%7000)/7000)*(ew/2); for(const s of [-1,1]){const x=cx+s*d,g=e.createLinearGradient(x-26,0,x+26,0); g.addColorStop(0,"transparent"); g.addColorStop(.5,trailColor(.8,.5)); g.addColorStop(1,"transparent"); e.strokeStyle=g; e.beginPath(); e.moveTo(x-26,y+.5); e.lineTo(x+26,y+.5); e.stroke();}} }
+    // module bodies (only visible ones)
+    if(now-last>33){ last=now;
+      document.querySelectorAll(".cadcv").forEach(cv=>{ if(cv.offsetParent) drawCad(cv,now); });
+      document.querySelectorAll(".moncv").forEach(cv=>{ if(cv.offsetParent) drawMon(cv,now); });
+      const tt=(now/1000)%42; $("tc").textContent="00:"+String(Math.floor(tt)).padStart(2,"0")+":"+String(Math.floor((tt%1)*24)).padStart(2,"0");
+      const lane=document.querySelector("#tl .lane"); if(lane&&lane.offsetParent){ $("phd").style.left=(34+lane.clientWidth*(tt/42))+"px"; }
+      const at=RM?1.2:(now/1000)%4; $("at").textContent=at.toFixed(2); const bounce=Math.abs(Math.sin(at/4*3*Math.PI)); const bx=40+at/4*200, by=90-bounce*70; $("aball").setAttribute("transform","translate("+bx+","+by+")"); $("ash").setAttribute("cx",bx); $("ash").setAttribute("rx",8+(1-bounce)*12);
+    }
+    requestAnimationFrame(frame);
+  }
+  document.querySelectorAll(".wave").forEach(drawWave);
+  requestAnimationFrame(()=>{ home(); cam.x=goal.x; cam.y=goal.y; cam.s=goal.s; requestAnimationFrame(frame); });
+  addEventListener("resize",()=>{ if(!focused) home(); document.querySelectorAll(".wave").forEach(drawWave); });
+})();
+</script>
+</body>
+</html>

@@ -192,8 +192,8 @@ capability beside the answer path, never inside it.
 | C4 | A flag is not done (live gates) | Modules ship half-working behind switches | Each wave is ON by default once its gate passes; the gates are machine-checkable eval tasks added to `evals/`: "make a 40 mm cube with a 10 mm through-hole and export STL" (assert volume 60,858 mm³ ± 0.5 % (64,000 - pi x 5² x 40; the faceted hole keeps it inside the tolerance), watertight), "trim the clip to 0:05-0:12" (assert duration 7.0 s ± 1 frame), "animate a ball bouncing 3 times, 4 s, export MP4" (assert 4.0 s, 3 contact frames), "comment on line 18 and fix it" (assert reply on the thread + new version). | The evals themselves; a gate is a pass on the real app, recorded as a landmark |
 | C5 | 500 objects at 60 fps | Heavy bodies (3D, video, iframes) freeze the canvas | Canvas renders only visible nodes; every heavy object shows a cached THUMBNAIL (PNG by content hash) until opened. ONE shared WebGL renderer for all 3D views (browsers cap live WebGL contexts at about 16), ONE live animation iframe at a time (others show their poster frame), video uses a poster frame + native player on open. Thumbnails are made once per version on the lane. | A perf test that loads 500 mixed objects and asserts frame time and context count (≤ 1 WebGL context, ≤ 1 live anim frame) |
 | C6 | Sandbox for agent HTML/JS | Agent code reaches the app, keys or network | Iframe `sandbox="allow-scripts"` (never allow-same-origin), content from `srcdoc`, CSP `default-src 'none'; script-src 'unsafe-inline'; img-src data: blob:; style-src 'unsafe-inline'` (no connect-src, so no network); talk only by `postMessage` with a fixed message set. Same frame type for HTML pages and animations. | CT-8: a script in the frame that tries fetch, parent access, cookies or storage fails; the messages outside the set are dropped |
-| C7 | npm/pip installs need the owner's OK | Dependency creep mid-implementation | ONE approval list in Wave 0, nothing added later without a new approval: `@xyflow/react` (MIT, canvas), `manifold3d` (pip, Apache-2.0, Forge kernel), FFmpeg Windows binary (LGPL build). Everything else is already installed (three, zustand, zundo, framer-motion) or written by us (GLB/3MF/STL writers, the animation runner). Forge removes the Rust/WASM toolchain a forma sidecar needed. | `package.json`/requirements diff reviewed against the list in each wave's commit |
-| C8 | Licenses | A GPL piece forces IRIS to GPL | No forma code (D5). Manifold Apache-2.0 (notice shipped). FFmpeg as a SEPARATE program from an LGPL build (no `--enable-gpl`, so no libx264): H.264 via the Windows Media Foundation encoder (`h264_mf`) or the GPU encoder when present, WebM via libvpx (BSD), audio AAC/Opus built in. Notices + source link in the installer. | REQ-12 AC3 release scan: fails if a bundled binary lacks a notice or if `ffmpeg -version` shows `--enable-gpl` |
+| C7 | npm/pip installs need the owner's OK | Dependency creep mid-implementation | ONE approval list in Wave 0, nothing added later without a new approval: `@xyflow/react` (MIT, canvas), `manifold3d` (pip, Apache-2.0, mesh kernel), `cadquery-ocp` (pip, the OCP binding of OpenCascade: binding Apache-2.0, OCCT LGPL-2.1 with exception — verify both; B-rep kernel, D14), FFmpeg Windows binary (LGPL build). Everything else is already installed (three, zustand, zundo, framer-motion) or written by us (GLB/3MF/STL writers, the animation runner). Forge removes the Rust/WASM toolchain a forma sidecar needed. | `package.json`/requirements diff reviewed against the list in each wave's commit |
+| C8 | Licenses | A GPL piece forces IRIS to GPL | No forma code (D5). Manifold Apache-2.0 (notice shipped). OpenCascade LGPL-2.1 as shared libraries loaded by the Python package (replaceable; notice + source link). No GPL filters in FFmpeg (REQ-8 AC6, CT-13). Sketch solver is our own (no SolveSpace, GPL). FFmpeg as a SEPARATE program from an LGPL build (no `--enable-gpl`, so no libx264): H.264 via the Windows Media Foundation encoder (`h264_mf`) or the GPU encoder when present, WebM via libvpx (BSD), audio AAC/Opus built in. Notices + source link in the installer. | REQ-12 AC3 release scan: fails if a bundled binary lacks a notice or if `ffmpeg -version` shows `--enable-gpl` |
 | C9 | Egress guard | A project preview opens the door to localhost for any page | Separate project-preview path, loopback only for ports of connected projects, the general proxy guard unchanged (D7, CT-7). Animations and pages have no network at all (C6). | CT-7 |
 
 How Forge helps these constraints (versus a forma sidecar):
@@ -245,6 +245,94 @@ Location: `backend/workspace/forge/` (`schema.py` = the JSON schema used by the 
 `evaluate.py`, `faces.py`, `export.py`), lazy-imported (`manifold3d` loads on the first CAD call, never
 at backend start), evaluation in a worker thread with the 10 s cap.
 
+## Professional CAD: two kernels behind one program (D14, REQ-9 AC11-AC13)
+
+Plain picture: a carpenter has a precise drawing (exact lines and arcs) and a block of clay for quick
+shapes. B-rep is the drawing: it knows a hole is a true circle, so a fillet or a STEP file is exact.
+A mesh is the clay: triangles, fast and robust for imported scans and print checks.
+
+- **B-rep kernel: OpenCascade through `cadquery-ocp`** (lazy import, worker thread). It evaluates the
+  feature tree: sketch -> profile -> extrude / revolve / sweep / loft, fillet, chamfer, shell, draft,
+  holes, patterns, booleans. It writes STEP, IGES and DXF, and tessellates to GLB for the viewer.
+- **Mesh kernel: Manifold** keeps its job for mesh objects (STL/3MF/OBJ import, repair, mesh booleans)
+  and for print checks on the tessellated solid (watertight, min wall, overhang).
+- **One program, one evaluator entry.** The Forge program gains `sketch` and feature ops; each node says
+  its kernel by its op, the evaluator dispatches, and the checks, the JSON-path errors, the face names
+  and the sub-tree cache stay as designed. A user and the agent still call the same `evaluate()`.
+- **Sketch solver: ours.** A small Newton / least-squares solver over the sketch's points and
+  parameters (numpy, already installed): each constraint is a residual function; the solver reports the
+  rank deficit as degrees of freedom left and names the constraints in conflict. The editor may run the
+  same solver in TypeScript while dragging; the backend result is the saved one (REQ-9 AC13).
+- **Face names through features.** OpenCascade's history (`BRepAlgoAPI` generated / modified shapes)
+  maps each result face to the feature and profile edge that made it, so "fillet the top edges of
+  Extrude 2" and a comment on "the upright face" both resolve.
+- **Assemblies** are a Forge `assembly` node: part references plus mates; a small mate solver places the
+  parts; interference = pairwise B-rep common volume > 0.
+- **Drawings** come from OpenCascade hidden-line removal (`HLRBRep`) on each view, written as SVG / DXF;
+  PDF from the SVG.
+- Size budget: the OCP wheel is large (about 100 MB+ installed — measure it in T0.3); it is in the
+  installer once and loads only on the first CAD call.
+
+Agent tools for CAD (each takes or returns program JSON): `cad_generate`, `cad_edit` (JSON patch),
+`cad_sketch` (add entities, constraints, dimensions; returns DOF), `cad_feature` (add or edit one
+feature by type), `cad_assembly` (place, mate, interference), `cad_inspect` (measure, mass, checks,
+section), `cad_drawing`, `cad_import`, `cad_export`.
+
+## Professional video: IRIS Reel, an edit program (D14, REQ-8 AC5-AC7)
+
+Same idea as Forge: the edit is a JSON program, the source of truth; FFmpeg renders it.
+
+```text
+{ "reel": 1, "fps": 30, "size": [1920,1080],
+  "tracks": [ {"kind":"video"|"audio"|"title", "lock"?:bool, "mute"?:bool,
+               "items":[ {"clip":"<media sha>", "in": s, "out": s, "at": s,
+                          "speed"?: n | {"ramp": [[t,n],...]},
+                          "fx"?: [ {"type":"color"|"lut"|"key"|"crop"|"blend"|"mask"|"stabilize"|"denoise", ...} ],
+                          "keys"?: { "<param>": [[t, v, "ease"], ...] } },
+                        {"transition":"xfade"|"acrossfade", "kind":"fade"|"wipeleft"|..., "dur": s} ] } ],
+  "captions"?: {"src":"stt"|"file", "cues":[[t0,t1,text],...], "burn": bool},
+  "mix"?: {"loudness": -14, "duck": {"under":"A2","by":-9}} }
+```
+
+- Every pro edit is a pure function on this program (blade, ripple, roll, slip, slide, insert,
+  overwrite, lift, extract), shared by the editor and the `video_edit` tool — the same "one evaluator"
+  rule as Forge.
+- The renderer compiles the program to one FFmpeg `filter_complex` graph (trim/setpts per item, xfade,
+  eq/curves/colorbalance/lut3d, chromakey, overlay, deshake, nlmeans, afftdn, atempo, sidechaincompress,
+  loudnorm) and runs it on the job runner: proxy size for preview, full size on export.
+- Titles and lower thirds are animation objects (REQ-13) rendered to frames and overlaid, so text looks
+  like the board and needs no `drawtext` fonts setup.
+- Captions come from IRIS's own speech-to-text on the audio track, then the user edits the cues.
+- Scopes run FFmpeg's `waveform`, `vectorscope` and `histogram` on the proxy frame at the playhead.
+- OpenTimelineIO export/import (Apache-2.0) is a later option for other editors; not a dependency now.
+
+Agent tools for video: `video_edit` (any edit op on the program), `video_fx` (effects and keyframes),
+`video_color`, `video_audio` (loudness, ducking, denoise, fades), `video_captions`, `video_inspect`
+(scopes, loudness, duration), `video_export` (preset).
+
+## Plates: fold, drag, resize, own window (D15, REQ-17)
+
+Plain picture: a plate is a window onto an object, like a TV showing a channel. Moving the TV to
+another room does not change the channel or rewind the show. The show lives in the board service; the
+plate only shows it.
+
+- **State split.** `BoardObject` holds the data (versions, comments). A new `layout` field holds
+  `{x, y, w, h, folded, window: null | {label, x, y, w, h, monitor}}`. A new `view_state` field holds
+  module view state (`{playhead, selection, camera, scroll, open_sketch}`), saved debounced (250 ms) on
+  the `board:<project>` lane. Both are part of the object, so every view reads the same values.
+- **Own window.** "Own window" calls a Tauri command that opens a WebviewWindow at
+  `/workspace/plate?project=<p>&object=<id>`; that page mounts the same module component for that object,
+  reads `view_state`, and subscribes to the same `board:*` events. The main field draws the tether ghost
+  and a tether trail toward the window. Close or "bring back" sets `layout.window = null`.
+- **Agent parity.** `board_layout(object, action, args)` writes `layout` through the board service and
+  emits `board:layout` with `by: "agent"`; the field animates the change (the Xur, glide, narration,
+  undo toast). A plate held by the user (pointer down or keyboard grab) carries a short-lived `held_by`
+  mark; the agent's action on a held plate is refused with a reason.
+- **Guides and snapping** are computed in the frontend from the visible plates only (C5).
+- Concept v2 (docs/Design/workspace-hub-2026-12-06/iris-workspace-field-v2.html) shows each piece; its
+  detach moves the plate body into a floating panel to show that state is kept — the product uses a
+  real WebviewWindow and `view_state`.
+
 ## Animation pipeline (REQ-13)
 
 Approaches considered:
@@ -274,7 +362,7 @@ has an eval task in `evals/` (C4) and is part of CT-11.
 | See the board | `board_read` (text map: frames, objects, status, links, open comments), `board_view` (PNG of the board or a frame, for the vision role) | - | - | "What is blocked on the board?" names the REVIEW tasks |
 | Find | `board_find(query, kind?, status?)` | - | - | "Open the bracket CAD part" finds it among 200 objects |
 | Add / update | `board_add`, `board_update` (new version) | tool model; reasoning role if AC4 bar fails | object saved, version returned | "Put a summary of today's work on the board" |
-| Arrange | `board_layout` (move, resize, group into frame, connect, auto-layout a frame) | - | layout has no overlaps (geometry check) | "Group the API work in one frame and link it to its tests" |
+| Arrange | `board_layout` (move, resize, fold, unfold, own window, dock, group into frame, connect, auto-layout a frame; refused on a held plate, REQ-17) | - | layout has no overlaps (geometry check) | "Group the API work in one frame and link it to its tests" |
 | Track work | plan -> BACKLOG (automatic), `board_task(add/move/close)` | - | status only from the ledger | "Add a task to review the cart page" then it runs |
 | Comment | `board_comments(open_only)`, `board_reply`, `board_resolve` | - | reply attached to the thread | B-2: line-18 comment fixed and answered |
 | Snapshot | `board_snapshot(save/restore)` (taken automatically before a bulk change of > 10 objects) | - | restore returns the same object set | "Undo everything you changed on the board today" |
@@ -283,9 +371,9 @@ has an eval task in `evals/` (C4) and is part of CT-11.
 | Preview and check | `preview_open(port|html_path)`, `preview_screenshot` (through the project-preview path, C9) | - | screenshot shows the page, no error overlay | "Check the cart page renders" |
 | Code / diff | existing file and git tools, scoped by REQ-14 | tool model | diff applies, tests the project defines pass | eval c-series tasks on a user project |
 | Page / data / diagram / image | `board_add(kind=...)` | tool model / reasoning per AC4 | renders in the sandbox without a throw | "Make a chart of these numbers on the board" |
-| Video | `video_edit(object, edit_list)`, `video_export` | tool model (edit list is small) | duration/stream checks from FFmpeg probe | trim 0:05-0:12 = 7.0 s ± 1 frame |
+| Video | `video_edit`, `video_fx`, `video_color`, `video_audio`, `video_captions`, `video_inspect`, `video_export` (IRIS Reel program, D14) | tool model (edit list is small) | duration/stream checks from FFmpeg probe | trim 0:05-0:12 = 7.0 s ± 1 frame |
 | Animation | `anim_create`, `anim_edit`, `anim_export` | reasoning role likely (script) — measured | t = 0 / mid / end frames render, not blank | 4 s bouncing ball exported to MP4 |
-| CAD | `cad_generate`, `cad_edit`, `cad_inspect`, `cad_export` | reasoning role likely (program) — measured | Forge checks pass | 40 mm cube with 10 mm hole = 60,858 mm³ |
+| CAD | `cad_generate`, `cad_edit`, `cad_sketch`, `cad_feature`, `cad_assembly`, `cad_inspect`, `cad_drawing`, `cad_import`, `cad_export` (D14) | reasoning role likely (program) — measured | Forge checks pass | 40 mm cube with 10 mm hole = 60,858 mm³ |
 
 Discoverability (REQ-15 AC2-AC3): the board summary enters context only when relevant (the same
 relevance rule as comments, capped, references only); tool descriptions say when to use each tool; the
@@ -418,6 +506,11 @@ Contract tests (CT):
 - **CT-10 scope gate**: in Personal mode run_command/git/grep/delete pass inside a connected user
   project and are refused for the IRIS repo, the install and data folders, a `..`/symlink escape and a
   `cd` out of the project; Developer mode behavior is unchanged (a regression guard on today's rules).
+- **CT-12 plate state survives**: set a video object's `view_state.playhead` = 14.3 s and a CAD
+  object's camera; open each in its own window view, then dock it; both read the same values. A
+  `board_layout` by the agent on a plate with `held_by` set is refused.
+- **CT-13 LGPL filters only**: every FFmpeg filter the Reel renderer can emit appears in
+  `ffmpeg -filters` of the shipped build, and `ffmpeg -version` shows no `--enable-gpl`.
 - **CT-11 facet coverage**: every facet row in "Agent facet matrix" has a registered tool and an eval
   task id; a facet with no tool or no eval fails the test.
 - **CT-6 comment context**: only open/new comments of the active project enter context, capped, as

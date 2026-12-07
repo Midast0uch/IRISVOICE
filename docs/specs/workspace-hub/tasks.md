@@ -11,8 +11,10 @@
 - [ ] T0.1 (OQ-2, OQ-4): put the two open questions to the owner; write each answer into
   requirements.md "Decisions Locked".
 - [ ] T0.3 (C7): get the owner's ONE approval for the dependency list: `@xyflow/react` (npm, MIT),
-  `manifold3d` (pip into .venv, Apache-2.0 — re-verify the license file), an LGPL FFmpeg Windows build
-  (no --enable-gpl). Nothing else may be added later without a new approval.
+  `manifold3d` (pip into .venv, Apache-2.0 — re-verify the license file), `cadquery-ocp` (pip into
+  .venv, OpenCascade B-rep kernel, D14 — verify the binding and OCCT licenses and measure the installed
+  size), an LGPL FFmpeg Windows build (no --enable-gpl; list its filters against REQ-8 AC5). Nothing
+  else may be added later without a new approval.
 - [ ] T0.2 (all): baseline — run the three hub jest files (tests/frontend/workspace/viewsLane.test.tsx,
   tests/frontend/turnui/workspaceDrop.test.tsx, tests/frontend/stores/workspaceStore.focus.test.ts) and
   record pass state; run one developer-mode eval task that makes an artifact; note reply_s. — RIPPLE:
@@ -81,6 +83,12 @@
   (update, state it).
 - [ ] T3.5 (REQ-2 AC4): selection actions (open, comment, edit, versions, remove) + project switcher in
   the hub header. — RIPPLE: composer ProjectBar.tsx:36.
+- [ ] T3.7 (REQ-17): plates — header controls + keys (F, W, G, Enter, Space); drag with guides and
+  snapping; resize; fold to a capsule; `layout` and `view_state` on BoardObject (debounced on the board
+  lane); own window = Tauri WebviewWindow on `/workspace/plate`, tether ghost, restore per board;
+  `board_layout` tool with `held_by` refusal; agent actions animated (Xur, narration, undo); CT-12. —
+  RIPPLE: src-tauri capabilities (second webview label); Next route for the plate page; BoardObject
+  schema (CT-1).
 - [ ] T3.6 gate: B-1 behavioral; live Mode B: a developer-mode task fills the board with no drag; reload
   keeps it; eval reply_s within baseline tolerance.
 
@@ -123,9 +131,21 @@
   the sandbox frame (C6, CT-8), player with scrubber and timecode comments, export: frame(t) -> PNG ->
   `jobs/encode` -> FFmpeg image2pipe -> new video object; tools anim_create / anim_edit / anim_export
   with the t = 0 / mid / end check. — RIPPLE: shares the FFmpeg job runner with T5.1 (do T5.1 first).
+- [ ] T5.6 (REQ-8 AC5-AC7, D14): IRIS Reel — the edit program + pure edit ops (blade, ripple, roll,
+  slip, slide, insert, overwrite, lift, extract), the filter_complex compiler, proxy render, scopes,
+  captions from STT, loudness/ducking/denoise, export presets; agent tools video_edit / video_fx /
+  video_color / video_audio / video_captions / video_inspect / video_export; CT-13. — RIPPLE: T5.1
+  (the player and job runner); REQ-13 runner for titles; STT pipeline (read only).
+- [ ] T5.7 (REQ-9 AC11-AC13, D14): B-rep in Forge — OCP evaluator for sketch and feature ops, our own
+  sketch solver (DOF, conflicts), fillet/chamfer/shell/draft/holes/patterns/sweep/loft, assemblies with
+  mates and interference, measure and mass, drawings (HLR -> SVG/DXF/PDF), STEP/IGES import/export;
+  Manifold kept for mesh objects and print checks; agent tools cad_sketch / cad_feature / cad_assembly /
+  cad_drawing / cad_import. — RIPPLE: T5.2 (program schema, cache, face names); installer size (T7).
 - [ ] T5.4 gate: B-3, B-4 behavioral + the C4 eval tasks (CAD cube 60,858 mm³ ± 0.5 % watertight, STL
   opens; trim 0:05-0:12 = 7.0 s ± 1 frame; ball animation 4.0 s exported to MP4); by hand and by the
-  agent.
+  agent. Add D14 gates: "fillet one top edge of a 40 mm cube R3 and export STEP" (STEP re-imports,
+  volume = 64,000 - (9 - 9pi/4) x 40 = 63,922.7 mm³ ± 0.5 %); "fully constrain this sketch" (DOF 0);
+  "cut 0:05-0:12, add a cross-fade, captions, -14 LUFS" (duration, loudness ± 1 LU, cue count).
 
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
