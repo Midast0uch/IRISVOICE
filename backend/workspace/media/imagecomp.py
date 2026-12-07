@@ -115,6 +115,8 @@ def validate(program: Dict[str, Any]) -> List[str]:
             errs.append(f"{p}.type: one of {list(lay.LAYER_TYPES)}")
         if ly.get("blend") and ly["blend"] not in BLENDS_CSS:
             errs.append(f"{p}.blend: one of {list(BLENDS_CSS)}")
+        if ly.get("type") == "shape" and ly.get("shape") and ly["shape"] not in lay.SHAPES:
+            errs.append(f"{p}.shape: one of {list(lay.SHAPES)}")
         m = (ly.get("mask") or {}).get("shape")
         if m and m not in MASKS:
             errs.append(f"{p}.mask.shape: one of {list(MASKS)}")
