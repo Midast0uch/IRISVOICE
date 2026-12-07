@@ -314,6 +314,8 @@ ORACLE_HINTS: Dict[str, str] = {
     "video_import": "Bring the user's own image, video or audio file into a video",
     "image_edit": "Create or edit a layered design on the board: posters, banners, thumbnails, graphics",
     "image_export": "Render a design plate to a PNG, JPG or WebP picture and check it",
+    "page_edit": "Change a web page plate by CSS selector: text, styles, attributes, insert or remove parts",
+    "page_check": "See a web page plate at phone, tablet and desktop sizes; find errors and accessibility issues",
     "video_beats": "Find a music track's tempo, beats, bars and drops to cut a video on the music",
     "video_voice": "Make a voice-over line in IRIS's voice for a video",
     "video_music": "Make a music bed for a video: ambient, pulse, cinematic or bright",
@@ -917,6 +919,25 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "scale": {"type": "number", "description": "Pixel scale (default 1)", **o},
                         "name": {"type": "string", "description": "File name", **o},
                         "save_as": {"type": "string", "description": "Also save at this project path", **o}},
+            required=["object_id"], long_running=True, **ro),
+        ToolSpec(name="page_edit", description=(
+            "Edit a web page plate (kind page; make one with board_add kind=page) by its DOM, never by string "
+            "search: edits=[{op, selector, index?, ...}] - set_text {text}, set_html {html}, set_attr {attrs}, "
+            "remove_attr {names}, set_style {style: {prop: value}}, add_class / remove_class {class}, insert "
+            "{html, position: append | prepend | before | after}, replace {html}, remove, add_css {css} (a style "
+            "rule block, no selector), set_title {text}. index picks one of several matches. All edits apply, "
+            "then ONE version is saved; the first failing edit saves nothing."),
+            parameters={"object_id": {"type": "string", "description": "The page plate"},
+                        "edits": {"type": "array", "items": {"type": "object"}, "description": "[{op, selector, ...}]"},
+                        "base_version": {"type": "integer", "description": "The version you read", **o}},
+            required=["object_id", "edits"], **ro),
+        ToolSpec(name="page_check", description=(
+            "Open a web page plate at phone, tablet and desktop sizes in a sandbox: a screenshot of each "
+            "(image_path), script errors, horizontal overflow, and accessibility issues (images without alt, "
+            "empty links/buttons, heading jumps, no lang/title). Look at the pictures before you call it done."),
+            parameters={"object_id": {"type": "string", "description": "The page plate"},
+                        "sizes": {"type": "array", "items": {"type": "string"}, "description": "phone, tablet, desktop", **o},
+                        "full_page": {"type": "boolean", "description": "Whole page (default true) or the first screen", **o}},
             required=["object_id"], long_running=True, **ro),
         ToolSpec(name="video_inspect", description=(
             "Check a clip or an exported video: duration, streams, loudness, black spans and frame pictures."),

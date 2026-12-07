@@ -107,7 +107,7 @@ NODE_BOARD_TOOLS = (
     "board_view", "board_film", "board_record",
     "video_graphic", "video_text", "video_card", "video_voice", "video_music", "video_sound",
     "video_import", "video_beats", "video_edit", "video_export", "video_inspect",
-    "image_edit", "image_export",
+    "image_edit", "image_export", "page_edit", "page_check",
 )
 # What counts as a step making progress (the sub-loop continuation, der/physics.py
 # _split_step): calls that leave something behind - files, board changes, media. Not
@@ -117,13 +117,13 @@ NODE_PRODUCING_TOOLS = frozenset({
     "board_add", "board_update", "board_layout", "board_task", "board_reply", "board_comment",
     "board_film", "board_record", "board_view", "video_graphic", "video_text", "video_card", "video_voice",
     "video_music", "video_sound", "video_import", "video_edit", "video_export",
-    "image_edit", "image_export",
+    "image_edit", "image_export", "page_edit",
 })
 _BOARD_PREFIXES = (
     "board", "whiteboard", "plate", "video", "promo", "film", "footage", "clip", "storyboard",
     "music", "soundtrack", "audio", "voiceover", "voice-over", "narrat", "trailer", "montage",
     "animat", "scene", "keyframe", "subtitle", "caption", "b-roll", "reel", "teaser", "motion",
-    "poster", "banner", "thumbnail", "flyer", "mockup",
+    "poster", "banner", "thumbnail", "flyer", "mockup", "landing",
 )
 
 
@@ -156,6 +156,7 @@ _BOARD_NEED = (
     (("board", "whiteboard", "plate", "feature", "capabilit", "offer", "inventory"), ("board_read",)),
     (("poster", "banner", "thumbnail", "flyer", "cover", "design", "layout", "mockup", "social", "ad"),
      ("image_edit", "image_export")),
+    (("page", "landing", "website", "site", "html", "responsive", "web"), ("page_edit", "page_check")),
 )
 
 

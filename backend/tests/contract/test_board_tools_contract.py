@@ -29,9 +29,10 @@ def _ctx(project="shop", turn="t1"):
 
 def test_ct3_board_schemas_are_provider_agnostic_and_registered():
     specs = {s.name: s for s in get_all_specs() if s.category == "board"}
-    from backend.workspace import image_tools, video_tools
+    from backend.workspace import image_tools, page_tools, video_tools
 
-    assert set(specs) == set(bt.HANDLERS) | set(video_tools.HANDLERS) | set(image_tools.HANDLERS), \
+    assert set(specs) == (set(bt.HANDLERS) | set(video_tools.HANDLERS) | set(image_tools.HANDLERS)
+                          | set(page_tools.HANDLERS)), \
         "a board tool without a handler, or a handler without a spec"
     for spec in specs.values():
         entry = to_function_schema([{"name": spec.name, "description": spec.description,
@@ -151,8 +152,9 @@ def test_every_family_tool_is_registered_and_the_node_menu_uses_the_family():
 
     names = {s.name for s in get_all_specs()}
     assert set(NODE_BOARD_TOOLS) <= names, set(NODE_BOARD_TOOLS) - names
-    from backend.workspace import image_tools, video_tools
-    assert set(NODE_BOARD_TOOLS) == set(bt.HANDLERS) | set(video_tools.HANDLERS) | set(image_tools.HANDLERS)
+    from backend.workspace import image_tools, page_tools, video_tools
+    assert set(NODE_BOARD_TOOLS) == (set(bt.HANDLERS) | set(video_tools.HANDLERS) | set(image_tools.HANDLERS)
+                                     | set(page_tools.HANDLERS))
     src = kernel_function_source("_der_run_node")
     assert "NODE_BOARD_TOOLS" in src and "board_relevant(task)" in src
 
@@ -330,3 +332,28 @@ def test_a_design_plate_exports_its_layers_at_size(svc, tmp_path, monkeypatch):
     assert bt.run("image_edit", {"object_id": plate, "op": "layer_add", "type": "shape", "shape": "star"}, ctx)["ok"] is False
     ex = bt.run("image_export", {"object_id": plate}, ctx)
     assert ex["ok"] and Image.open(ex["path"]).size == (640, 400)
+
+
+def test_a_page_plate_is_edited_by_its_dom_and_checked_at_three_sizes(svc):
+    """T8.3 (REQ-25 AC2): edits by selector touch exactly the elements named; a bad selector
+    saves nothing; page_check opens the page at three sizes and finds overflow and a11y issues."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    page = bt.run("board_add", {"kind": "page", "title": "Landing", "body":
+                                "<!doctype html><html><head></head><body><h1>Old</h1><button>A</button><button>B</button>"
+                                "<img src='data:image/gif;base64,R0lGODlhAQABAAAAACw='><div style='width:1400px'>wide</div></body></html>"}, ctx)["address"]
+    r = bt.run("page_edit", {"object_id": page, "edits": [
+        {"op": "set_text", "selector": "h1", "text": "IRIS Workspace"},
+        {"op": "set_text", "selector": "button", "index": 1, "text": "Start free"},
+        {"op": "set_style", "selector": "h1", "style": {"color": "#123456"}},
+        {"op": "insert", "selector": "body", "position": "append", "html": "<p class='note'>hi</p>"},
+        {"op": "set_title", "text": "IRIS"}]}, ctx)
+    assert r["ok"] and r["version"] == 2 and r["touched"] == [1, 1, 1, 1, 1]
+    body = svc.read("shop")["heads"][bt._oid(page, ctx)]["body"]
+    assert "IRIS Workspace" in body and ">A</button><button>Start free<" in body and "color: #123456" in body
+    bad = bt.run("page_edit", {"object_id": page, "edits": [{"op": "set_text", "selector": "h1", "text": "x"},
+                                                            {"op": "remove", "selector": ".nope"}]}, ctx)
+    assert bad["ok"] is False and "edits[1]" in bad["error"]
+    chk = bt.run("page_check", {"object_id": page, "sizes": ["phone", "desktop"]}, ctx)
+    assert chk["ok"] and [v["size"] for v in chk["views"]] == ["phone", "desktop"]
+    assert any("wider than the screen" in p for p in chk["problems"])
+    assert any("image without alt" in i for i in chk["accessibility"])
