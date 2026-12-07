@@ -8,7 +8,7 @@
  */
 import { useEffect } from 'react'
 import { useBoardStore, type BoardEvent } from '@/stores/boardStore'
-import { boardApi } from '@/lib/workspace/boardApi'
+import { boardApi, flushBoardQueue, queuedCount } from '@/lib/workspace/boardApi'
 
 const META_DEBOUNCE_MS = 300
 
@@ -44,8 +44,15 @@ export function BoardSync(): null {
       }
     }
     window.addEventListener('iris:board_event', onEvent as EventListener)
+    // REQ-21 AC1: send changes that waited while IRIS was not reachable
+    const flush = () => { if (queuedCount()) void flushBoardQueue() }
+    const tick = setInterval(flush, 5000)
+    window.addEventListener('online', flush)
+    flush()
     return () => {
       window.removeEventListener('iris:board_event', onEvent as EventListener)
+      window.removeEventListener('online', flush)
+      clearInterval(tick)
       timers.forEach((t) => clearTimeout(t))
     }
   }, [])

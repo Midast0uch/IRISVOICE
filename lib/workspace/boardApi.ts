@@ -111,12 +111,69 @@ export class BoardApiError extends Error {
   }
 }
 
+// ── Offline queue (REQ-21 AC1) ──────────────────────────────────────────────
+// A board change that cannot reach the backend waits here, in order, in
+// localStorage (it survives a reload), and is sent when the backend answers.
+// Short-lived calls (hold, view_report) are never queued: they only matter now.
+const QUEUE_KEY = 'iris.board.queue'
+const QUEUE_MAX = 200
+const NOT_QUEUED = /\/(hold|view_report)$/
+interface Queued { method: string; url: string; body?: unknown; at: number }
+
+function readQueue(): Queued[] {
+  try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]') as Queued[] } catch { return [] }
+}
+function writeQueue(q: Queued[]): void {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q.slice(-QUEUE_MAX))) } catch { /* quota: the oldest are lost, logged below */ }
+  if (q.length > QUEUE_MAX) console.warn('[board] offline queue full: dropped %d oldest change(s)', q.length - QUEUE_MAX)
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('iris:board_queue', { detail: { count: Math.min(q.length, QUEUE_MAX) } }))
+}
+export const queuedCount = (): number => (typeof window === 'undefined' ? 0 : readQueue().length)
+
+let flushing = false
+/** Send the waiting changes in order. Stops at the first network failure; a refused change (4xx) is dropped and logged. */
+export async function flushBoardQueue(): Promise<number> {
+  if (flushing || typeof window === 'undefined') return 0
+  flushing = true
+  let sent = 0
+  try {
+    let q = readQueue()
+    while (q.length) {
+      const item = q[0]
+      let res: Response
+      try {
+        res = await fetch(item.url, { method: item.method, headers: item.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+          body: item.body === undefined ? undefined : JSON.stringify(item.body) })
+      } catch {
+        break                                                                    // still offline
+      }
+      if (res.status >= 500) break                                               // the backend is ill: try later
+      if (!res.ok) console.warn('[board] a waiting change was refused (%d): %s %s', res.status, item.method, item.url)
+      q = q.slice(1)
+      writeQueue(q)
+      sent++
+    }
+  } finally {
+    flushing = false
+  }
+  return sent
+}
+
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch (err) {
+    if (method !== 'GET' && !NOT_QUEUED.test(url) && typeof window !== 'undefined') {
+      writeQueue([...readQueue(), { method, url, body, at: Date.now() }])
+      throw new BoardApiError(0, 'offline - the change waits and is sent when IRIS answers')
+    }
+    throw err
+  }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new BoardApiError(res.status, (data as { error?: string }).error || `HTTP ${res.status}`)
   return data as T

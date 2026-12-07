@@ -7,7 +7,7 @@
  * sends operations and shows state - it never decides what is true.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { boardApi, type BoardObject } from '@/lib/workspace/boardApi'
+import { boardApi, queuedCount, type BoardObject } from '@/lib/workspace/boardApi'
 import { useBoardStore } from '@/stores/boardStore'
 import { useBrandColor } from '@/contexts/BrandColorContext'
 import { Field, type FieldFilter, type FieldHandle } from './field/Field'
@@ -32,6 +32,13 @@ export function WorkspaceHub() {
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<FieldFilter>({ kinds: new Set(), by: 'all', status: 'all' })
   const [strip, setStrip] = useState(false)
+  const [waiting, setWaiting] = useState(0)
+  useEffect(() => {
+    setWaiting(queuedCount())
+    const h = (e: Event) => setWaiting((e as CustomEvent<{ count: number }>).detail.count)
+    window.addEventListener('iris:board_queue', h)
+    return () => window.removeEventListener('iris:board_queue', h)
+  }, [])
   const field = useRef<FieldHandle | null>(null)
   const errT = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const windows = useRef<Record<string, { close: () => void; focus: () => void }>>({})
@@ -160,7 +167,8 @@ export function WorkspaceHub() {
   const redo = useCallback(() => { boardApi.redo(projectId).catch((e: Error) => showError(e.message)) }, [projectId, showError])
 
   const save = board?.saveState
-  const saveLabel = loadError ? 'offline' : !save ? '…' : save.state === 'saved' ? 'saved' : save.state === 'saving' ? 'saving' : 'not saved'
+  const saveLabel = waiting ? `offline — ${waiting} change${waiting > 1 ? 's' : ''} wait` : loadError ? 'offline'
+    : !save ? '…' : save.state === 'saved' ? 'saved' : save.state === 'saving' ? 'saving' : 'not saved'
   return (
     <div className="iris-field-root" onKeyDown={(e) => {
       // REQ-19 AC11: Ctrl+Z / Ctrl+Shift+Z undo the board from the Keel and the header too
@@ -172,7 +180,7 @@ export function WorkspaceHub() {
     }}>
       <style>{FIELD_CSS}</style>
       <header className="ifr-head">
-        <span className="ifr-save" data-s={loadError ? 'offline' : save?.state ?? 'saving'} title={save?.error || loadError || ''}>
+        <span className="ifr-save" data-s={waiting || loadError ? 'offline' : save?.state ?? 'saving'} title={save?.error || loadError || ''}>
           <i aria-hidden />{saveLabel}
         </span>
         <span className="ifr-now" aria-live="polite">

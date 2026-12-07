@@ -129,9 +129,11 @@ The old hub is replaced, not fixed. Its former tasks move:
 - [x] T3.4 2026-12-07 (addLensItem -> board object art:<id>; workspaceDrop + projectBarLens tests rewritten, viewsLane test removed with the Views lane - D23). (REQ-3 AC4): drag and "To dashboard" (LensHost.tsx:70, :103; ArtifactChip.tsx; DiffMark.tsx;
   addLensItem.ts) produce the same BoardObject. — RIPPLE: tests/frontend/turnui/workspaceDrop.test.tsx
   (update, state it).
-- [ ] T3.5 (REQ-2 AC4): selection actions (open, comment, edit, versions, remove) + project switcher in
+- [x] T3.5 2026-12-07 (◉ menu: note, comment, versions, park, fill, remove; project switcher at the Keel top). (REQ-2 AC4): selection actions (open, comment, edit, versions, remove) + project switcher in
   the hub header. — RIPPLE: composer ProjectBar.tsx:36.
-- [ ] T3.7 (REQ-17): plates — header controls + keys (F, W, G, Enter, Space); drag with guides and
+- [x] T3.7 2026-12-07 (header controls + keys F/M/P/W/G/Enter/Space, drag with guides + snap + region light,
+  resize, fold capsule, park to the Dock by drop or P, fill, own window = Tauri WebviewWindow on /workspace/plate
+  (closing docks it back), held_by refusal, version history). Not yet live-tested in the Tauri shell. (REQ-17): plates — header controls + keys (F, W, G, Enter, Space); drag with guides and
   snapping; resize; fold to a capsule; `layout` and `view_state` on BoardObject (debounced on the board
   lane); own window = Tauri WebviewWindow on `/workspace/plate`, tether ghost, restore per board;
   `board_layout` tool with `held_by` refusal; agent actions animated (Xur, narration, undo); CT-12.
@@ -140,12 +142,16 @@ The old hub is replaced, not fixed. Its former tasks move:
   CT-15. —
   RIPPLE: src-tauri capabilities (second webview label); Next route for the plate page; BoardObject
   schema (CT-1).
-- [ ] T3.10 (REQ-21, D22): board states — save state and offline queue in the Keel header (persisted,
+- [x] T3.10 2026-12-07 (save state in the header; offline queue in localStorage, ordered, sent on return - CT-19
+  client half; progress + errors on the plate; first-run guide; one history in board_service; one narration + one
+  undo per IRIS turn; tips only at first). (REQ-21, D22): board states — save state and offline queue in the Keel header (persisted,
   ordered, re-applied), progress and errors on the plate, first-run guide, one operation history in
   board_service with inverse ops (store undo calls it; zundo kept only for view state or removed), agent
   turn grouping (one narration, one undo); CT-19, CT-20. — RIPPLE: T1.1 interim undo, T2.1 operations,
   T3.7 narration.
-- [ ] T3.6 gate: B-1 behavioral; live Mode B: a developer-mode task fills the board with no drag; reload
+- [~] T3.6 gate 2026-12-07: UX pass in the browser pane done (six defects found and fixed, see T3.1); CT-2, CT-4,
+  CT-14, CT-19 pass; B-1 core passes through the real event bus. Live B-1 through real agent turns and the
+  reply_s check are BLOCKED by the provider quota (as T2.6). Original: gate: B-1 behavioral; live Mode B: a developer-mode task fills the board with no drag; reload
   keeps it; eval reply_s within baseline tolerance; REQ-21 AC7 UX pass with screenshots against concept
   v2.
 

@@ -103,6 +103,21 @@ export function Field(props: Props) {
   const [guideSeen, setGuideSeen] = useState(true)
   const [seen, setSeen] = useState<Record<string, number>>({})
   const [glideIds] = useState<Set<string>>(new Set())
+  const [versionsFor, setVersionsFor] = useState<string | null>(null)
+  const [showTips, setShowTips] = useState(false)
+  useEffect(() => {
+    let used = false
+    try { used = localStorage.getItem('iris.board.tipsUsed') === '1' } catch { /* show them */ }
+    if (used) return
+    setShowTips(true)
+    const t = setTimeout(() => setShowTips(false), 15000)
+    return () => clearTimeout(t)
+  }, [])
+  useEffect(() => {
+    if (!dragIds.size) return
+    setShowTips(false)
+    try { localStorage.setItem('iris.board.tipsUsed', '1') } catch { /* fine */ }
+  }, [dragIds])
   const drag = useRef<Drag | null>(null)
   const space = useRef(false)
   const scrollPans = useRef(false)
@@ -657,8 +672,44 @@ export function Field(props: Props) {
   // ── keys: one owner per key (REQ-19 AC9/AC11) ─────────────────────────────
   const order = useMemo(() => [...onField].sort((a, b) =>
     regionOfKind(a.kind).localeCompare(regionOfKind(b.kind)) || a.layout.y - b.layout.y || a.layout.x - b.layout.x), [onField])
+  // REQ-17 AC1: G grabs the selected plates; arrows move (Shift = 40), Enter drops, Esc cancels.
+  const grab = useRef<{ ids: string[]; dx: number; dy: number } | null>(null)
   const onKeyDown = (e: React.KeyboardEvent) => {
     const typing = !!(e.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]')
+    if (grab.current && !typing) {
+      const g = grab.current
+      const step = e.shiftKey ? 40 : 10
+      const k = e.key
+      if (k.startsWith('Arrow')) {
+        e.preventDefault()
+        g.dx += k === 'ArrowLeft' ? -step : k === 'ArrowRight' ? step : 0
+        g.dy += k === 'ArrowUp' ? -step : k === 'ArrowDown' ? step : 0
+        const next: Record<string, { x: number; y: number; w: number; h: number }> = {}
+        for (const id of g.ids) { const o = byId[id]; if (o) next[id] = { x: o.layout.x + g.dx, y: o.layout.y + g.dy, w: o.layout.w, h: o.layout.h } }
+        setPreview(next)
+        return
+      }
+      if (k === 'Enter' || k === 'g' || k === 'G') {
+        e.preventDefault()
+        const changes: Record<string, Partial<BoardObject['layout']>> = {}
+        for (const id of g.ids) { const o = byId[id]; if (o) changes[id] = { x: o.layout.x + g.dx, y: o.layout.y + g.dy } }
+        grab.current = null
+        setDragIds(new Set())
+        for (const id of g.ids) void boardApi.hold(projectId, id, true).catch(() => {})
+        if (g.dx || g.dy) void commitLayout(changes, `moved ${g.ids.length > 1 ? `${g.ids.length} plates` : byId[g.ids[0]]?.title}`)
+        else setPreview({})
+        return
+      }
+      if (k === 'Escape') {
+        e.preventDefault()
+        grab.current = null
+        setDragIds(new Set())
+        setPreview({})
+        for (const id of g.ids) void boardApi.hold(projectId, id, true).catch(() => {})
+        showToast('move cancelled')
+        return
+      }
+    }
     if (e.key === ' ' && !typing) space.current = true
     const sel = [...selected]
     const act = routeKey(inputState, {
@@ -706,7 +757,13 @@ export function Field(props: Props) {
       case 'fill': if (first) fill(first); break
       case 'park': if (sel.length) props.onPark(sel); break
       case 'window': if (first) doAction(first, 'window'); break
-      case 'grab': showToast('grabbed - drag with the pointer, or use the header'); break
+      case 'grab': {
+        grab.current = { ids: sel, dx: 0, dy: 0 }
+        setDragIds(new Set(sel))
+        for (const id of sel) void boardApi.hold(projectId, id).catch(() => {})
+        showToast('grabbed - arrows move, Enter drops, Esc cancels')
+        break
+      }
       case 'menu': {
         const p = lastPt.current
         const [wx, wy] = screenToWorld(cam.current, p.x, p.y)
@@ -820,9 +877,11 @@ export function Field(props: Props) {
   }, [find, objects])
   const [findIdx, setFindIdx] = useState(0)
 
+  // The INSIDE line always shows (it states the input state, REQ-19 AC1); the general tips
+  // show only for a while at first, so they never sit on top of the work.
   const hint = inputState === 'INSIDE' && insideId && byId[insideId]
-    ? <span><b>inside</b> {byId[insideId].title} · <b>Esc</b> to leave</span>
-    : <><span><b>drag</b> a plate by its top</span><span><b>double-click</b> steps inside</span><span><b>wheel</b> zooms</span><span><b>Ctrl+F</b> find</span></>
+    ? <span className="ifr-hint-state"><b>inside</b> {byId[insideId].title} · <b>Esc</b> to leave</span>
+    : showTips ? <><span><b>drag</b> a plate by its top</span><span><b>double-click</b> steps inside</span><span><b>wheel</b> zooms</span><span><b>Ctrl+F</b> find</span></> : null
 
   return (
     <div className="ifr-stage" onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
@@ -893,6 +952,7 @@ export function Field(props: Props) {
               ['note', '✎ note here', () => void addAt('note', 'note', '', { x: menu.wx, y: menu.wy })],
               ...(selected.size ? [
                 ['comment', '◌ comment', () => doAction([...selected][0], 'comment')],
+                ['versions', '⟲ versions', () => setVersionsFor([...selected][0])],
                 ['park', '⇲ park in the Dock', () => props.onPark([...selected])],
                 ['fill', '⤢ fill the hub', () => fill([...selected][0])],
                 ['remove', '✕ remove', () => doAction([...selected][0], 'remove')],
@@ -949,6 +1009,11 @@ export function Field(props: Props) {
         </div>
       )}
 
+      {versionsFor && byId[versionsFor] && (
+        <VersionsPanel projectId={projectId} o={byId[versionsFor]} onClose={() => setVersionsFor(null)}
+          onError={(m) => cb.current.onError(m)} onRestored={(n) => showToast(`restored v${n}`, () => { void boardApi.undo(projectId) })} />
+      )}
+
       {(lensThread || lens?.newFor) && (
         <CommentLens projectId={projectId} thread={lensThread ?? null} objectTitle={byId[lensThread?.object_id ?? lens?.newFor ?? '']?.title ?? ''}
           newFor={lens?.newFor} onClose={() => setLens(null)} onError={props.onError}
@@ -971,6 +1036,43 @@ export function Field(props: Props) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Version history of one object (REQ-2 AC4): every version, who made it, restore any. */
+function VersionsPanel({ projectId, o, onClose, onError, onRestored }: {
+  projectId: string; o: BoardObject; onClose: () => void; onError: (m: string) => void; onRestored: (n: number) => void
+}) {
+  const [versions, setVersions] = useState<Awaited<ReturnType<typeof boardApi.versions>>['versions'] | null>(null)
+  useEffect(() => {
+    let live = true
+    boardApi.versions(projectId, o.id).then((r) => live && setVersions(r.versions)).catch((e: Error) => onError(e.message))
+    return () => { live = false }
+  }, [projectId, o.id, o.head_version, onError])
+  return (
+    <aside className="ifr-lens" aria-label={`Versions of ${o.title}`}>
+      <header>
+        <div style={{ flex: 1 }}>
+          <div style={{ font: '600 10px var(--mono)', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--faint)', marginBottom: 6 }}>versions · {o.title}</div>
+          <b style={{ fontWeight: 500 }}>v{o.head_version} is current</b>
+        </div>
+        <button className="ifr-hicon" aria-label="Close versions" onClick={onClose}>✕</button>
+      </header>
+      <div className="thread">
+        {!versions && <div className="ifr-progress" style={{ position: 'relative' }}><i /></div>}
+        {versions?.slice().reverse().map((v) => (
+          <div key={v.n} className={`ifr-msg${v.by === 'agent' ? ' agent' : ''}`}>
+            <div className="who">v{v.n} · {v.by === 'agent' ? 'IRIS' : 'you'} · {new Date(v.created_at * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}{v.branch_of ? ` · branch of v${v.branch_of}` : ''}</div>
+            <div className="ifr-text" style={{ maxHeight: 90, overflow: 'hidden', opacity: 0.85 }}>{(v.body ?? (v.blob ? `${v.blob.mime} · ${v.blob.bytes} bytes` : '')).slice(0, 400)}</div>
+            {v.n !== o.head_version && (
+              <div className="row" style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
+                <button className="ifr-hicon" onClick={() => boardApi.restoreVersion(projectId, o.id, v.n).then(() => onRestored(v.n)).catch((e: Error) => onError(e.message))}>restore v{v.n}</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </aside>
   )
 }
 

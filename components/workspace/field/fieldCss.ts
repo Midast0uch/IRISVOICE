@@ -123,6 +123,7 @@ export const FIELD_CSS = `
 .ifr-zoom button.on{color:var(--fg);border-color:var(--hair-2)}
 .ifr-hint{position:absolute;left:14px;top:10px;z-index:22;font:10.5px var(--mono);color:var(--faint);display:flex;gap:14px;pointer-events:none}
 .ifr-hint b{font-weight:400;color:var(--muted)}
+.ifr-hint-state{background:color-mix(in oklab,var(--ink-2) 92%,transparent);border:1px solid var(--hair-2);border-radius:999px;padding:4px 10px;color:var(--fg)}
 .ifr-map{position:absolute;right:14px;bottom:14px;z-index:25;width:210px;height:124px;border:1px solid var(--hair-2);border-radius:12px;background:color-mix(in oklab,var(--ink-2) 92%,transparent);overflow:hidden;cursor:pointer}
 .ifr-map canvas{width:100%;height:100%;display:block}
 .ifr-map span{position:absolute;left:8px;top:6px;font:9px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
