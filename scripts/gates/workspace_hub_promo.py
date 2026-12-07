@@ -8,6 +8,10 @@ A/B (owner): run A = the prompt alone; run B = the same prompt plus a short hint
 (--hint). Compare the exports and the traces; each place B beats A is a gap.
 
   python scripts/gates/workspace_hub_promo.py --music "<path>" [--hint "..."] [--project iris-promo]
+      [--thread promo-gate-thread] [--new-thread on the first run]
+
+Owner (2026-12-07): every run starts clean - an empty board, the same prompt - in ONE
+thread, each run its own strand.
 
 Writes a trace (every tool call with its arguments and result head, the reply,
 timings) to $IRIS_GATE_OUT (default D:IRISscratchpromo_runs)/<run>.json and prints a summary. Permission
@@ -45,16 +49,27 @@ def rest(method: str, path: str, body=None):
         return e.code, json.loads(e.read() or b"{}")
 
 
-async def run(text: str, project_id: str, timeout: float) -> dict:
-    conv = f"promo-{uuid.uuid4().hex[:8]}"
-    rec = {"conv": conv, "project": project_id, "prompt": text, "events": {}, "tools": [], "reply": None,
-           "error": None, "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+def clear_board(project_id: str) -> int:
+    """A clean run starts on an empty board (soft remove: the user can restore)."""
+    _, snap = rest("GET", f"/api/board/{project_id}")
+    ids = [o["id"] for o in (snap.get("objects") or [])]
+    if ids:
+        rest("POST", f"/api/board/{project_id}/remove", {"ids": ids, "group": "promo-gate-reset"})
+    return len(ids)
+
+
+async def run(text: str, project_id: str, timeout: float, thread: str, strand: str, new_thread: bool) -> dict:
+    conv = thread
+    rec = {"conv": conv, "strand": strand, "project": project_id, "prompt": text, "events": {}, "tools": [],
+           "reply": None, "error": None, "started": time.strftime("%Y-%m-%d %H:%M:%S")}
     t0 = time.monotonic()
     async with websockets.connect(f"{WS}/promo-{uuid.uuid4().hex[:6]}", max_size=64 << 20,
                                   ping_interval=None, open_timeout=60) as ws:
-        await ws.send(json.dumps({"type": "new_conversation", "payload": {"conversation_id": conv}}))
+        if new_thread:
+            await ws.send(json.dumps({"type": "new_conversation", "payload": {"conversation_id": conv}}))
+        # owner 2026-12-07: ONE thread, a fresh strand per run, the same prompt each time
         await ws.send(json.dumps({"type": "text_message", "payload": {
-            "text": text, "conversation_id": conv, "project_id": project_id}}))
+            "text": text, "conversation_id": conv, "strand_id": strand, "project_id": project_id}}))
         while time.monotonic() - t0 < timeout:
             try:
                 raw = await asyncio.wait_for(ws.recv(), timeout=max(1.0, timeout - (time.monotonic() - t0)))
@@ -105,11 +120,16 @@ def main() -> None:
     ap.add_argument("--project", default="iris-promo")
     ap.add_argument("--timeout", type=float, default=3600)
     ap.add_argument("--name", default="")
+    ap.add_argument("--thread", default="promo-gate-thread", help="the ONE thread every run shares")
+    ap.add_argument("--new-thread", action="store_true", help="open the thread (the first run only)")
+    ap.add_argument("--keep-board", action="store_true", help="do not clear the board first")
     a = ap.parse_args()
     text = PROMPT.format(music=a.music) + (f"\n\n{a.hint}" if a.hint else "")
-    rec = asyncio.run(run(text, a.project, a.timeout))
-    OUT.mkdir(parents=True, exist_ok=True)
     name = a.name or ("B" if a.hint else "A") + time.strftime("-%Y%m%d-%H%M%S")
+    cleared = 0 if a.keep_board else clear_board(a.project)
+    rec = asyncio.run(run(text, a.project, a.timeout, a.thread, f"{a.thread}:{name}", a.new_thread))
+    rec["board_cleared"] = cleared
+    OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{name}.json").write_text(json.dumps(rec, indent=1, default=str), encoding="utf-8")
     calls = [x.get("tool") for x in rec["tools"] if x.get("tool")]
     print(json.dumps({"run": name, "seconds": rec["seconds"], "error": rec["error"], "tool_events": len(calls),
