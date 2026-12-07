@@ -176,6 +176,11 @@ def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
             "keel:snapshots": [f"{s['id']} {s['name']}" for s in data["snapshots"][-10:]],
         },
         "comments": open_threads[:30],
+        # what a picture or film of each region will show (A10, 2026-12-07: a promo filmed
+        # a board holding only its own plan beads - most shots were empty field)
+        "region_plates": {r: len(ps) for r, ps in regions.items()},
+        "empty_regions": [r for r in ("region:build", "region:make", "region:media", "region:run")
+                          if r not in regions],
         "save_state": svc.save_state(ctx.project_id).get("state"),
         "can_undo": data["can_undo"],
         "user_context": svc.view_report(ctx.project_id),

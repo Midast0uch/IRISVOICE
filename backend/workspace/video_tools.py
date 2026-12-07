@@ -836,7 +836,8 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     run = _resolved(ctx, prog, render=True, tmp=tmp, stills=stills)
     if stills:
         _run_async(scenes.render_stills(stills, size=tuple(prog["size"])))
-    name = re.sub(r"[^A-Za-z0-9 _.-]+", "", str(params.get("name") or obj["title"])).strip() or "IRIS video"
+    # "IRIS — Product Promo" lost its dash and became "IRIS  Product Promo" (A10): one space
+    name = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 _.-]+", " ", str(params.get("name") or obj["title"]))).strip() or "IRIS video"
     if preset == "draft":
         name += " (draft)"
     out = _export_dir() / f"{name}.mp4"
