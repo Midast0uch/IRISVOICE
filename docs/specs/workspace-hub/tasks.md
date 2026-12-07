@@ -12,7 +12,15 @@
 - [x] T0.1 (OQ-2, OQ-4) DONE 2026-12-07: D19 xyflow, D20 comments wait + "send now" and the owner's
   one-conversation rule (new REQ-20): put the two open questions to the owner; write each answer into
   requirements.md "Decisions Locked".
-- [ ] T0.3 (C7): APPROVED 2026-12-07 (D21); remaining: verify each license and measure each installed
+- [ ] T0.3 (C7): APPROVED 2026-12-07 (D21). INSTALLED + MEASURED 2026-12-07: `@xyflow/react` 13.0.3 (MIT;
+  2.6 MB; adds @xyflow/system, classcat, react-compiler-runtime - MIT; bumps zustand 5.0.13 -> 5.1.0);
+  `manifold3d` 3.5.5 (Apache-2.0 LICENSE in the wheel; 2.3 MB; cube(40) volume 64000.0); `cadquery-ocp`
+  8.0.1.1.0 (wheel declares Apache-2.0 only and carries NO OCCT LGPL notice - IRIS ships the OCCT
+  LGPL-2.1 notice + source link itself, C8; OCP 105 MB; cold `import OCP` 10.25 s -> lazy import in a
+  worker, never on a turn). OPEN: cadquery-ocp pulled `vtk` 9.6.2 (~315 MB, BSD) and `matplotlib`
+  3.11.2 + 7 deps (permissive) that D21 did not name - owner decision pending (keep, or remove them if
+  OCP imports without them). FFmpeg not downloaded yet (needs the source and file named to the owner).
+  Original task text: verify each license and measure each installed
   size, then install. Get the owner's ONE approval for the dependency list: `@xyflow/react` (npm, MIT),
   `manifold3d` (pip into .venv, Apache-2.0 — re-verify the license file), `cadquery-ocp` (pip into
   .venv, OpenCascade B-rep kernel, D14 — verify the binding and OCCT licenses and measure the installed
