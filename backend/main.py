@@ -531,6 +531,12 @@ async def lifespan(app: FastAPI):
             global _main_event_loop
             _main_event_loop = _main_loop
             audio_engine.set_main_loop(_main_loop)  # needed for device hot-plug broadcasts
+            try:  # workspace hub: board:* events to every client (T2.5, CT-1)
+                from backend.api.board import install_board_events
+
+                install_board_events(_main_loop)
+            except Exception as _board_exc:  # noqa: BLE001 - the hub degrades to REST only
+                logger.error(f"[Boot] board events not installed: {_board_exc}")
             audio_engine.set_wake_word_callback(lambda word: _on_wake_word_sync(word))
             logger.info("    [+] [WAKE WORD] Callback registered")
         except Exception as e:
@@ -1559,6 +1565,8 @@ from backend.api.integrations_auth import router as integrations_auth_router
 from backend.api.channels import router as channels_router
 
 app.include_router(status_snapshot_router)
+from backend.api.board import router as board_router  # workspace hub (T2.5)
+app.include_router(board_router)
 app.include_router(chat_router)
 app.include_router(crawl_stream_router)
 app.include_router(research_router)

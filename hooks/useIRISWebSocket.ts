@@ -1979,6 +1979,31 @@ export function useIRISWebSocket(
         break
       }
 
+      // ── Workspace hub board events (T2.5, CT-1) ────────────────────────────
+      // The board belongs to a project, so these go to every window; BoardSync
+      // (mounted at the app root) applies them to the board mirror.
+      case "board:object_upserted":
+      case "board:object_removed":
+      case "board:layout":
+      case "board:comment_added":
+      case "board:comment_answered":
+      case "board:snapshot_saved":
+      case "board:saved":
+      case "board:project_changed":
+      case "module:job_progress":
+      case "module:job_done":
+      case "module:job_failed": {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('iris:board_event', {
+            detail: {
+              type: (message as Record<string, unknown>).type,
+              ...(payload as Record<string, unknown>),
+            },
+          }))
+        }
+        break
+      }
+
       // ── Context usage events ───────────────────────────────────────────────
       // Forwarded from WSEventBridge to frontend ContextPill.
       case "context:usage": {

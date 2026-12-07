@@ -101,7 +101,7 @@ class _BoardState:
     """One loaded board plus its lock and save bookkeeping (process-local)."""
 
     __slots__ = ("data", "lock", "save_pending", "saved_rev", "save_error", "read_only",
-                 "load_error", "holds", "retry_s")
+                 "load_error", "holds", "retry_s", "view_report")
 
     def __init__(self, data: Dict[str, Any]) -> None:
         self.data = data
@@ -113,6 +113,7 @@ class _BoardState:
         self.load_error: Optional[str] = None
         self.holds: Dict[str, tuple] = {}   # object_id -> (holder, expires_at); never persisted
         self.retry_s = 1.0
+        self.view_report: Optional[Dict[str, Any]] = None
 
 
 class BoardService:
@@ -264,7 +265,9 @@ class BoardService:
                 state = "saved"
             return {"project_id": project_id, "rev": rev, "saved_rev": st.saved_rev,
                     "state": state, "error": st.save_error, "load_error": st.load_error,
-                    "read_only": st.read_only}
+                    "read_only": st.read_only,
+                    "can_undo": bool(st.data["history"]["undo"]),
+                    "can_redo": bool(st.data["history"]["redo"])}
 
     def flush(self, project_id: str, timeout: float = 5.0) -> bool:
         """Wait for this board's lane. TESTS AND SHUTDOWN ONLY."""
@@ -786,6 +789,29 @@ class BoardService:
                 self._emit("board:object_upserted", {"project_id": project_id, "object": obj,
                                                      "version": obj["head_version"], "rev": rev})
         return {"restored": snapshot_id, "objects": len(after), "rev": rev}
+
+    # ── user context (REQ-22 AC3): what the user sees now; memory only ──────
+    _VIEW_REPORT_KEYS = frozenset({"selected", "inside", "fill", "cursor_part", "visible_rect",
+                                   "windows", "keel_open", "camera"})
+
+    def set_view_report(self, project_id: str, report: Dict[str, Any]) -> None:
+        """Store the hub's view report. Never persisted, never in the history."""
+        if not isinstance(report, dict):
+            raise BoardError("view report must be an object")
+        st = self._state(project_id)
+        clean = {k: copy.deepcopy(v) for k, v in report.items() if k in self._VIEW_REPORT_KEYS}
+        clean["at"] = _now()
+        with st.lock:
+            st.view_report = clean
+
+    def view_report(self, project_id: str, max_age_s: float = 120.0) -> Dict[str, Any]:
+        """The last report, or {"hub": "closed"} when none is fresh."""
+        st = self._state(project_id)
+        with st.lock:
+            rep = st.view_report
+        if not rep or _now() - rep.get("at", 0) > max_age_s:
+            return {"hub": "closed"}
+        return dict(copy.deepcopy(rep), hub="open")
 
     # ── named views (REQ-18 AC6) ────────────────────────────────────────────
     def set_views(self, project_id: str, views: List[Dict[str, Any]]) -> int:

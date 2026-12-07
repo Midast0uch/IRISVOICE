@@ -4017,6 +4017,17 @@ class AgentToolBridge:
         # DevOrchestrator before dispatching an agent turn.
         if not hasattr(self, "_session_workdirs"):
             self._session_workdirs: Dict[str, str] = {}
+        # Workspace hub REQ-6 AC2 / CT-5: session_id -> the turn's active project
+        # root ("" = a project with no folder, e.g. the Personal board). A session
+        # with an entry is scoped to that root (+ the IRIS repo rules) instead of
+        # every registered project.
+        if not hasattr(self, "_session_projects"):
+            self._session_projects: Dict[str, str] = {}
+
+    def set_session_project(self, session_id: str, root: Optional[str]) -> None:
+        """Bind the turn's active project root (workspace hub, REQ-6 AC2)."""
+        self.__init_bridge_state__()
+        self._session_projects[session_id] = os.path.normpath(root) if root else ""
 
     def set_session_workdir(self, session_id: str, workdir: str) -> None:
         """Bind the resolved session workdir for this turn's tool executions."""
@@ -4164,6 +4175,42 @@ class AgentToolBridge:
         writes = getattr(self, "_turn_writes", {})
         return sorted(writes.pop(session_id, set()))
 
+    def _allowed_roots(self, session_id: Optional[str] = None) -> list:
+        """The allowlist for one session's tool call (workspace hub CT-5, 2026-12-07).
+
+        When the turn bound an active project (set_session_project), the roots are
+        the IRIS repo, THAT project's root, a workdir the turn bound itself
+        (bind_chat_workdir validated it; the eval harness sends one per turn) and
+        the Workbench scratch base - a path in another connected project is
+        refused. Without a binding (CLI, evals, older callers) the registry rule
+        of _registered_roots stands.
+        """
+        self.__init_bridge_state__()
+        bound = self._session_projects.get(session_id) if session_id else None
+        if bound is None:
+            return self._registered_roots()
+        roots = [os.path.normpath(self._source_root())]
+        if bound:
+            roots.append(bound)
+        workdir = self._session_workdirs.get(session_id)
+        if workdir:
+            roots.append(os.path.normpath(workdir))
+        roots.extend(self._scratch_roots())
+        return roots
+
+    @staticmethod
+    def _scratch_roots() -> list:
+        # Round 6 C8: the app-owned Workbench scratch base (LocalLow\iris-workbench\scratch;
+        # a personal browser code step with no bound folder works there). Without it the
+        # script's run_python was refused as workdir_denied. Only that base - never LocalLow.
+        try:
+            from backend.agent.workbench.client import low_root
+
+            return [os.path.normpath(os.path.join(low_root(), "scratch"))]
+        except Exception as exc:  # noqa: BLE001 - the allowlist never fails a call
+            logger.debug("[ToolBridge] no workbench scratch root: %s", exc)
+            return []
+
     def _registered_roots(self) -> list:
         """Allowlist roots: the IRIS repo itself plus every registered project path.
 
@@ -4185,15 +4232,7 @@ class AgentToolBridge:
             pass  # no config yet — repo root only (matches GET /api/projects default)
         except Exception as exc:
             logger.debug("[ToolBridge] could not read project registry: %s", exc)
-        # Round 6 C8: the app-owned Workbench scratch base (LocalLow\iris-workbench\scratch;
-        # a personal browser code step with no bound folder works there). Without it the
-        # script's run_python was refused as workdir_denied. Only that base - never LocalLow.
-        try:
-            from backend.agent.workbench.client import low_root
-
-            roots.append(os.path.normpath(os.path.join(low_root(), "scratch")))
-        except Exception as exc:  # noqa: BLE001 - the allowlist never fails a call
-            logger.debug("[ToolBridge] no workbench scratch root: %s", exc)
+        roots.extend(self._scratch_roots())
         return roots
 
     def _resolve_scope(self, raw: str, session_id: str) -> str:
@@ -4332,7 +4371,7 @@ class AgentToolBridge:
             or self._source_root(),
             session_id,
         )
-        if not any(self._path_under(scope, root) for root in self._registered_roots()):
+        if not any(self._path_under(scope, root) for root in self._allowed_roots(session_id)):
             from backend.agent.tool_errors import tool_error
 
             rejection = f"Working directory '{scope}' is outside the project root. Aborting."
@@ -4470,7 +4509,7 @@ class AgentToolBridge:
         # Safety: reject paths outside every registered project root.
         # REQ-19 AC1: typed as workdir_denied — retryable:no, blame:query.
         # Message text is the legacy guard's, preserved verbatim (T0b).
-        if not any(self._path_under(cwd, root) for root in self._registered_roots()):
+        if not any(self._path_under(cwd, root) for root in self._allowed_roots(session_id)):
             from backend.agent.tool_errors import tool_error
 
             rejection = f"Working directory '{cwd}' is outside the project root. Aborting."

@@ -800,6 +800,13 @@ class ContextMixin:
 
         base += f"\n\nToday's date: {_dt.date.today().strftime('%A, %d %B %Y')}."
 
+        # Workspace hub REQ-6 AC2: the turn's project (set per turn by the gateway).
+        # One line, no payload; the board itself is read through the board tools.
+        _project_id = getattr(self, "active_project_id", None)
+        if _project_id and _project_id != "personal":
+            base += (f"\n\nActive project: {getattr(self, 'active_project_name', None) or _project_id} "
+                     f"(id {_project_id}). Its whiteboard holds this project's work.")
+
         # [RESPONSE FORMAT] â€” ONE TRIGGER (reply-surface audit, Phase A).
         # A card appears only when the model calls create_artifact. The five
         # earlier rules (a length rule, a `show` storage rule, a markdown

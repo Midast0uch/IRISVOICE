@@ -6175,6 +6175,22 @@ class IRISGateway:
                 )
                 return
 
+            # Workspace hub REQ-6 AC2: the project this turn works in, per turn
+            # (never a global): the hub/composer's project_id, else the
+            # conversation's last one, else the default. An offline project is
+            # refused with its reason before the turn starts (AC4).
+            try:
+                from backend.workspace.projects import ProjectError, get_project_service
+
+                _turn_project = get_project_service().resolve_for_turn(
+                    conversation_id, payload.get("project_id"))
+            except ProjectError as _pexc:
+                await self._send_validation_error(client_id, "project_id", str(_pexc))
+                return
+            except Exception as _pexc:  # noqa: BLE001 - a broken registry never blocks a turn
+                self._logger.warning(f"[Chat] project resolve failed conv={conversation_id}: {_pexc}")
+                _turn_project = None
+
             # Phase 3 (turn protocol): this turn reaches the chat as ONE
             # envelope — turn.start, numbered turn.part events, exactly one
             # turn.end (backend/agent/turn_protocol.py). The legacy chat_chunk /
@@ -6300,6 +6316,11 @@ class IRISGateway:
                 _t_gate = _time.perf_counter()
 
                 agent_kernel = get_agent_kernel(conversation_id, session_id)
+                if _turn_project is not None:
+                    # Read by kernel/surface.py _multiagent_tags (task cards carry the
+                    # project) and kernel/context.py (the project line in the prompt).
+                    agent_kernel.active_project_id = _turn_project["id"]
+                    agent_kernel.active_project_name = _turn_project.get("name")
                 _t_kernel = _time.perf_counter()
                 self._logger.debug(
                     f"[Timing] get_agent_kernel: {(_t_kernel - _t_gate) * 1000:.1f} ms",
@@ -6311,6 +6332,11 @@ class IRISGateway:
 
                 if agent_kernel._tool_bridge is None:
                     agent_kernel._tool_bridge = get_agent_tool_bridge()
+                if _turn_project is not None:
+                    # CT-5: this session's allowlist = the active project's root
+                    # (+ the IRIS repo rules), not every registered project.
+                    agent_kernel._tool_bridge.set_session_project(
+                        session_id, _turn_project.get("path"))
 
                 _t_bridge = _time.perf_counter()
                 self._logger.debug(

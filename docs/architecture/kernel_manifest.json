@@ -133,7 +133,7 @@
   "method:_broadcast_inference_event": "d8e9e452c84cdaee01d081e2e216e636f0020a1240c573acb84d64d52c244cd6",
   "method:_build_crawl_failure_explanation": "10359eddbf1ba4691a5ee72f962d7611d44bb977265e0899d2471a2fdad6cc03",
   "method:_build_planning_prompt": "22afc5505bfb6acf7150475d44a40e685ee98bb6febf35c80aa247a61f210b90",
-  "method:_build_system_prompt": "925c09260ddd82334558498969ba3dafa23ad81f29dc2ead4276fb93828a3d71",
+  "method:_build_system_prompt": "e86627bc5ec2a9cddc646a45552c38e512ec2d7c943f42fad7f7cc28635be08f",
   "method:_caducean_modulate_temperature": "c119b69d406e5a2b2d419681efd9be99a88765bbadb310613a647a35f23f09ff",
   "method:_capture_tool_result": "d5052486c9a584ec9bf3fc81c6b1edb1dabf1c0d4effa9ae6456b6a6d3f031ca",
   "method:_card_envelope": "d0a6afaf8184fb3fabd59487e13defb6a4cf2c0f5438107913672a5bc1a3ee4b",

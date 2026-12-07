@@ -12,6 +12,7 @@ import Script from "next/script"
 // the widget's own index.html. Rendering the component keeps its module body in
 // the client bundle and runs it before any provider fires a request.
 import ApiOriginBridge from "@/components/ApiOriginBridge"
+import BoardSync from "@/components/workspace/BoardSync"
 
 import { NavigationProvider } from "@/contexts/NavigationContext"
 import { BrandColorProvider } from "@/contexts/BrandColorContext"
@@ -86,6 +87,7 @@ export default function RootLayout({
         {/* Pre-compiled Tailwind CSS — see note at top of file */}</head>
       <body className={`font-sans antialiased text-foreground`}>
         <ApiOriginBridge />
+        <BoardSync />
         <CrawlProvider>
           <BrandColorProvider>
             <TransitionProvider>
