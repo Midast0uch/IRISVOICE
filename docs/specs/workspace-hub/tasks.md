@@ -65,13 +65,24 @@
   ask the agent to list files (root changes), switch back.
 
 ## Wave 3 — The canvas and objects (REQ-2, REQ-3, REQ-4)
-- [ ] T3.0 (REQ-16 AC10): design gate — the concept in docs/Design/workspace-hub-<date>/ (IRIS ink theme,
+- [x] T3.0 (REQ-16 AC10): DONE 2026-12-06 — concept v2 approved (D16): docs/Design/workspace-hub-2026-12-06/iris-workspace-field-v2.html.
+  Original text: design gate — the concept in docs/Design/workspace-hub-<date>/ (IRIS ink theme,
   frontend-design skill): the field, plates, the Xur on the board, the work spine, trails, semantic zoom
   at three levels, the `◉` menu, comments as apertures, video/CAD/animation editors in place. The owner
   approves it before T3.1 starts; record the approval in Decisions Locked.
 - [ ] T3.1 (REQ-2 AC1-AC2, AC5; REQ-16 AC1-AC9): canvas host with the OQ-2 library (xyflow recommended): pan, zoom,
   fit, minimap, frames, connectors, notes; offscreen placeholders; measure 500 objects at 60 fps. —
   RIPPLE: npm install needs the owner's check (CLAUDE.md safety rail).
+- [ ] T3.8 (REQ-18, D17): the Keel — fixed column outside the camera; sections Waits for you, Plan,
+  Dock, Live, Views, Filter (fold rows in the settings style); icon strip; K key; drop zone for parking.
+  — RIPPLE: T3.2 (Plan section hosts the spine), REQ-6 ports (Live), job runner (Live), REQ-1 snapshots
+  (Views).
+- [ ] T3.9 (REQ-19, D18): input model — the gesture router (`components/workspace/field/input.ts`),
+  BOARD / INSIDE / FILL states, click/drag split, camera goal with cancel, zoom hysteresis, keyboard
+  parity, agent-action queue during user gestures; CT-14. Do this BEFORE module work (Wave 5): every
+  module mounts inside this router. — RIPPLE: T3.1 canvas library (OQ-2: if xyflow, disable its own
+  wheel/drag handlers where they conflict — `panOnScroll`, `zoomOnDoubleClick` off — and route through
+  input.ts); every module's wheel/drag handlers.
 - [ ] T3.2 (REQ-2 AC3, REQ-4): AgentKanbanBoard becomes the work spine (REQ-16 AC3, same four states); plan steps -> BACKLOG via
   board_service from kernel/planning.py (on a lane); status from the ledger only (no phantom card). —
   RIPPLE: B-1; useAgentTaskEvents deriveStatus (:51-62).
@@ -86,7 +97,10 @@
 - [ ] T3.7 (REQ-17): plates — header controls + keys (F, W, G, Enter, Space); drag with guides and
   snapping; resize; fold to a capsule; `layout` and `view_state` on BoardObject (debounced on the board
   lane); own window = Tauri WebviewWindow on `/workspace/plate`, tether ghost, restore per board;
-  `board_layout` tool with `held_by` refusal; agent actions animated (Xur, narration, undo); CT-12. —
+  `board_layout` tool with `held_by` refusal; agent actions animated (Xur, narration, undo); CT-12.
+  Plus REQ-17 AC10-AC12: park in the Keel Dock (drag a folded plate there, or P), unpark by drag or
+  open; fill the hub (⤢ / M, Esc back); agent park/unpark/fill/unfill;
+  CT-15. —
   RIPPLE: src-tauri capabilities (second webview label); Next route for the plate page; BoardObject
   schema (CT-1).
 - [ ] T3.6 gate: B-1 behavioral; live Mode B: a developer-mode task fills the board with no drag; reload

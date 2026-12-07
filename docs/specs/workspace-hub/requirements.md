@@ -50,6 +50,22 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   dragged, resized and opened in its own window by the user and by the agent, and a plate keeps its full
   state through all of these (REQ-17). Concept: docs/Design/workspace-hub-2026-12-06/
   iris-workspace-field-v2.html with BRAINSTORM-v2.md.
+- **D16 Concept v2 APPROVED (owner, 2026-12-06) — the design gate (REQ-16 AC10, T3.0) is passed.**
+  The reference for the look and the plate behaviour is docs/Design/workspace-hub-2026-12-06/iris-workspace-field-v2.html
+  (with BRAINSTORM-v2.md beside it). Build to it. Where this spec differs from the concept, THE SPEC
+  WINS; the known differences are:
+  - the left rail is the Keel (REQ-18), not the concept's "plan · recipe box" list; "recipe box" is
+    only the demo project's name and is not a product term;
+  - a single click on a plate only selects it; in the concept a click also flew the camera (REQ-19);
+  - the wheel over an entered plate goes to the plate, not the board (REQ-19);
+  - folded plates can park in the Keel's Dock and any plate can fill the hub (REQ-17 AC10-AC11);
+  - the concept's "own window" is a floating panel in the page; the product uses a real Tauri
+    WebviewWindow (REQ-17 AC4).
+- **D17 The rail is the Keel (owner, 2026-12-06).** The left column is not a plan list. It is the
+  Keel: the fixed backbone of the board that holds the plan, a dock for folded plates, saved views,
+  what waits for the user, live ports and jobs, and the filters of the field (REQ-18).
+- **D18 Navigation without conflicts (owner, 2026-12-06).** Zoom, pan and clicks on plates must never
+  fight each other. One gesture has one owner, and a click never moves the camera (REQ-19).
 
 ## Introduction
 
@@ -112,7 +128,8 @@ excalidraw).
 - AC1: THE SYSTEM SHALL show the board as a canvas with pan, zoom, fit-to-content and a minimap.
 - AC2: THE SYSTEM SHALL let the user place, move, resize, group (frames) and connect (arrows) board
   objects, and add a free note anywhere.
-- AC3: THE SYSTEM SHALL show the agent's task tracking on the canvas as the work spine (REQ-16 AC3) with
+- AC3: THE SYSTEM SHALL show the agent's task tracking as the work spine in the Keel's Plan section
+  (REQ-16 AC3, REQ-18 AC2) with
   the four states of AgentKanbanBoard.tsx:28-33 (backlog, in progress, review, learned), backlog fed by
   the plan (REQ-4).
 - AC4: WHILE an object is selected THE SYSTEM SHALL show its actions (open, comment, edit with its
@@ -593,6 +610,7 @@ the orb as an organism ("inside, not around").
 - AC10: THE SYSTEM SHALL pass a design gate before the canvas is built: a concept file in
   docs/Design/workspace-hub-<date>/ in the IRIS ink theme, approved by the owner (the same process as
   the chat view concepts).
+  PASSED 2026-12-06: concept v2 approved (D16), docs/Design/workspace-hub-2026-12-06/iris-workspace-field-v2.html.
 
 **Edge Cases:** a light palette chosen in Customize (the field follows the palette's ink; contrast
 rules still hold); 500 objects (dust and trails reduce first, content never); a low-power machine
@@ -607,9 +625,10 @@ another screen while I work.
 (src-tauri already creates windows; verify the capability file allows a second webview label).
 
 **Acceptance Criteria:**
-- AC1: THE SYSTEM SHALL give every plate a header with a grip, fold, own-window and `◉` control,
-  shown on hover or keyboard focus, and SHALL support the keys F (fold), W (own window), G (grab, then
-  arrows move, Enter drops, Esc cancels), Enter (step in) and Space (`◉` menu).
+- AC1: THE SYSTEM SHALL give every plate a header with a grip, fold, fill (⤢), own-window and `◉`
+  control, shown on hover or keyboard focus, and SHALL support the keys F (fold), M (fill), P (park),
+  W (own window), G (grab, then arrows move, Enter drops, Esc cancels), Enter (step inside, REQ-19) and
+  Space (`◉` menu). A double-click on the header folds; a double-click on the body steps inside.
 - AC2: WHEN the user drags a plate by its header THEN THE SYSTEM SHALL move it with alignment guides,
   snap to neighbour edges within 8 screen px, light the region under the pointer, keep its links live,
   and save the position on drop.
@@ -635,12 +654,124 @@ another screen while I work.
   monitor.
 - AC9: WHILE a plate is in its own window THE SYSTEM SHALL let the agent edit it as before (tools address
   the object, never the window) and SHALL show the agent's presence in that window's title bar.
+- AC10 (park in the Dock): WHEN the user drags a folded plate onto the Keel's Dock section (or presses P
+  on it) THEN THE SYSTEM SHALL park it there: the capsule leaves the field, shows in the Dock with its
+  status light and count, and the field space is free. WHEN a parked capsule is dragged back onto the
+  field (or opened from the Dock) THEN THE SYSTEM SHALL put it where it was dropped, or at its last
+  field place when opened. An unfolded plate dragged onto the Dock SHALL fold first, then park. Parked
+  plates keep their links (drawn to the Dock entry), their state and their IRIS activity (the status
+  light still pulses).
+- AC11 (fill the hub): WHEN the user chooses "fill" on a plate (the ⤢ control or the M key) THEN THE SYSTEM SHALL show that plate over the whole board area of
+  the hub (the Keel narrows to its icon strip, the field is hidden behind it), with the same module
+  and the same state; Esc, M or ⤡ SHALL return it to its place on the field. Fill is inside the hub;
+  the OS full screen of an own-window plate is the window's own control.
+- AC12: THE SYSTEM SHALL give the agent `park`, `unpark`, `fill` and `unfill` in `board_layout`, under
+  the same held_by rule (AC7); the agent SHALL NOT fill a plate while the user is working in another
+  plate unless asked.
 
 **Edge Cases:** the main window closes while plates are in their own windows (they close and dock; the
 state is already saved); two views edit the same object at once (the board service orders the writes,
 the last write wins per field, both views re-render); the agent and the user act on one plate in the
 same second (the user wins, the agent's action is dropped with a narration line); reduced motion (no
-glide; plates jump and the Xur jumps).
+glide; plates jump and the Xur jumps); the Dock holds many capsules (it scrolls, sorted with "needs
+you" first, then working, then the rest; it never pushes the Plan section off the Keel); a plate is in
+fill and IRIS starts work on another plate (a small Xur shows in the Keel strip on that plate's entry,
+no camera move); fill on a plate that is in its own window (the window gets focus instead).
+
+### REQ-18: The Keel — the board's fixed backbone (replaces the "plan list" rail)
+**User Story:** As a user I want one fixed column beside the field that always tells me what the
+project is doing, what waits for me and where my things are, and lets me park and find plates, so that
+the field stays clear for the work itself.
+
+**Verified:** NEW (D17). The concept v2 rail shows only the Plan section.
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL show the Keel on the left of the field, outside the camera (it never zooms or
+  pans), at a readable size, with these sections in this order, each folding like a settings section:
+  Waits for you, Plan, Dock, Live, Views, Filter. The project switcher and its mode sit at its top.
+- AC2 (Plan): THE SYSTEM SHALL show the project's plan as the spine of beads (REQ-16 AC3) with the
+  goal of the plan as its title (the user's words, never "recipe box" or a placeholder), progress
+  ("3 of 7 · 2 running"), and per bead its state and its plate; hovering a bead lights its plate,
+  clicking it brings that plate into view (REQ-19 AC6), and a running or review bead throws a light
+  trail to its plate. Beads can be reordered or added by the user and by IRIS (`board_task`).
+- AC3 (Waits for you): THE SYSTEM SHALL list, newest first, everything that needs the user: diffs to
+  keep or undo, review beads, open comment threads with an IRIS reply, failed checks, CAD sketches
+  that are not fully defined, exports that finished. Each entry opens its plate; the section is
+  hidden when empty.
+- AC4 (Dock): THE SYSTEM SHALL hold parked plates (REQ-17 AC10) and plates in their own window (marked
+  ↗, click focuses the window), so the user can find every plate that is not on the field.
+- AC5 (Live): THE SYSTEM SHALL show the connected project ports with their state (answering, stopped,
+  error) and start/stop for each (REQ-6), and the running jobs (renders, exports, evaluations) with
+  progress and cancel.
+- AC6 (Views): THE SYSTEM SHALL save and restore named views (camera + which plates are folded, parked
+  or filled), offer "whole project" and "where IRIS is", and list board snapshots (REQ-1).
+- AC7 (Filter): THE SYSTEM SHALL filter the field by kind, by region, by "made by IRIS / by me" and by
+  status; filtered-out plates dim (they are not removed), and the filter shows its count.
+- AC8: THE SYSTEM SHALL let the user collapse the Keel to an icon strip (each section an icon with a
+  count and a status light) and SHALL keep the strip when a plate fills the hub (REQ-17 AC11).
+- AC9: THE SYSTEM SHALL make every Keel entry reachable by keyboard (K focuses the Keel; arrows move;
+  Enter opens) and readable by screen readers as a list.
+
+**Edge Cases:** a project with no plan yet (Plan shows "No plan yet — ask IRIS or type /plan"); 40+
+beads (the done beads fold into "12 learned ▸"); a project with no ports (Live hides its port part);
+narrow hub width (the Keel starts as the strip under 900 px of board width).
+
+### REQ-19: Navigation and input without conflicts (zoom, pan, click, drag)
+**User Story:** As a user I want zoom, pan, clicks and drags on the board to always do what I expect —
+never zoom when I meant to scroll a plate, never fly away when I meant to click — so that working
+inside plates and moving around the field never fight each other.
+
+**Verified:** NEW (D18). Concept v2 shows the conflicts this requirement removes: a click on a plate
+body flew the camera, and the wheel over any plate zoomed the board.
+
+**Acceptance Criteria:**
+- AC1 (two states): THE SYSTEM SHALL have exactly two input states: BOARD (the field takes navigation)
+  and INSIDE a plate (that plate's module takes every pointer, wheel and key input in its body). The
+  state SHALL be visible: an entered plate has a lit edge and the hint line says "inside <title> · Esc
+  to leave".
+- AC2 (one owner per gesture): THE SYSTEM SHALL give each pointer gesture one owner, decided at
+  pointer-down by what is under the pointer, and SHALL keep that owner until pointer-up (pointer
+  capture); a gesture that starts on the field never becomes a plate drag, and one that starts in a
+  plate header never pans the field.
+- AC3 (click vs drag): THE SYSTEM SHALL treat a press that moves less than 4 screen px and lasts less
+  than 400 ms as a click, and anything else as a drag; a drag never fires a click on release.
+- AC4 (in BOARD state):
+  - wheel and touchpad pinch zoom the field around the pointer, at any position, including over a plate;
+  - Shift+wheel pans sideways, touchpad two-finger scroll pans;
+  - drag on empty field pans; Space+drag pans from anywhere, even over a plate;
+  - drag on a plate header moves the plate; drag on the resize corner resizes it;
+  - click on a plate selects it (lit edge, actions shown) and NEVER moves the camera;
+  - double-click on a plate body, or Enter on a selected plate, steps INSIDE it (the camera frames it
+    only if less than 60 % of it is in view);
+  - click on empty field clears the selection.
+- AC5 (INSIDE a plate):
+  - wheel, drag and clicks in the body go to the module (scroll code, orbit CAD, scrub and zoom the
+    timeline); the board does not zoom or pan;
+  - Ctrl+wheel goes to the module's own zoom where it has one (timeline, CAD, image), else nothing;
+  - the plate header keeps its controls (fold, fill, own window, ◉);
+  - Esc, a click on empty field, or a double-click outside the plate steps back to BOARD.
+- AC6 (camera moves only on intent): THE SYSTEM SHALL move the camera on its own only for: a bead or
+  Waits-for-you click, a Views entry, a minimap click, "fit", or a step-INSIDE that needs it; never on
+  a single click, never on an agent action unless the user turned on "follow IRIS". Any user input
+  (wheel, drag, key) SHALL stop a running camera move at once.
+- AC7 (zoom levels are stable): THE SYSTEM SHALL change the semantic zoom level with hysteresis (enter
+  near at 1.05, leave at 0.95; enter far at 0.42, leave at 0.48) so a small wheel turn at a boundary
+  does not flicker, and SHALL keep the plate under the pointer under the pointer when the level
+  changes.
+- AC8 (hit targets): THE SYSTEM SHALL keep every control at least 24 screen px at any zoom (controls do
+  not scale below that); at far zoom plate bodies are not interactive (a click selects, a double-click
+  zooms to the plate's region at middle).
+- AC9 (keyboard parity): Tab and the arrows move the selection between plates in reading order by
+  region; Enter steps inside; Esc steps out; + and - zoom; arrows pan in BOARD state when nothing is
+  selected; the keys of REQ-17 AC1 work on the selected plate.
+- AC10 (IRIS never steals input): WHILE the user is in a gesture or INSIDE a plate THE SYSTEM SHALL NOT
+  let an agent action move the camera, the plate under the pointer, or the focus.
+
+**Edge Cases:** a touchpad that sends pinch as Ctrl+wheel (treated as pinch, AC4); a mouse with only a
+wheel (zoom is the default; a setting swaps wheel to pan and Ctrl+wheel to zoom); a plate larger than
+the view when INSIDE (the module scrolls; the board does not); an iframe preview INSIDE (it keeps its
+own scroll; Esc is caught by the board first only when the iframe has no focus — else the header's ✕
+leaves); a pen or touch screen (tap = click, long-press = ◉ menu, two-finger drag = pan, pinch = zoom).
 
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).

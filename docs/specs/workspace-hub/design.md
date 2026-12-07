@@ -310,6 +310,81 @@ Agent tools for video: `video_edit` (any edit op on the program), `video_fx` (ef
 `video_color`, `video_audio` (loudness, ducking, denoise, fades), `video_captions`, `video_inspect`
 (scopes, loudness, duration), `video_export` (preset).
 
+## Approved concept (D16)
+
+The design gate is passed. Reference: docs/Design/workspace-hub-2026-12-06/iris-workspace-field-v2.html and BRAINSTORM-v2.md. Take from it the
+field, regions, plate material (edge light + aperture + status light, glow under working plates), the
+Xur on the field with narration and undo, the minimap, the semantic zoom and the module layouts. Do NOT
+take from it: the plan-list rail (now the Keel), click-to-fly, and wheel-over-plate zoom (REQ-19), and
+the in-page floating "window" (the product uses a WebviewWindow).
+
+## The Keel (D17, REQ-18)
+
+Plain picture: a ship's keel is the one fixed beam everything else hangs from. The field moves and
+zooms; the Keel does not. It answers four questions at any time: what waits for me, what is IRIS
+doing, where are my things, how do I get back to a view.
+
+```text
+┌ Keel ─────────────────┐
+│ ◆ project ▾  Personal │   project switcher + mode
+│ ▸ Waits for you   3   │   diffs, reviews, replies, failed checks, finished exports
+│ ▾ Plan · <goal>       │   spine of beads, progress, trails to plates
+│ ▸ Dock            4   │   parked capsules + plates in own windows (↗)
+│ ▸ Live          2/3   │   ports (start/stop) + jobs (progress, cancel)
+│ ▸ Views               │   named views, whole project, where IRIS is, snapshots
+│ ▸ Filter              │   kind, region, by IRIS / by me, status
+└───────────────────────┘   collapses to an icon strip (counts + status lights)
+```
+
+- The Keel is DOM outside the camera transform (as in the concept), so it is always readable.
+- Each section is a fold row with the settings style (marker, label, count) — the same pattern the
+  settings sections use (components/dark-glass-dashboard.tsx), so the user learns it once.
+- Data: Plan from the plan/ledger (T3.2); Waits for you is a derived view over board objects
+  (`needs_user` true: diff pending, review bead, thread with an unread IRIS reply, failed check, sketch
+  DOF > 0, finished export unseen) — computed in the frontend from the board state, no new store;
+  Dock from `layout.parked` / `layout.window`; Live from REQ-6 ports + the job runner; Views from the
+  board file (`views[]`).
+- Drop target: the Dock section is a drop zone for plate drags (REQ-17 AC10); during a plate drag it
+  lights like a region does.
+
+## Input model (D18, REQ-19)
+
+Plain picture: one steering wheel, one driver. At pointer-down the board decides who drives this
+gesture — the field, a plate header, a resize corner, or the module inside an entered plate — and
+nobody else touches it until pointer-up.
+
+```mermaid
+stateDiagram-v2
+  [*] --> BOARD
+  BOARD --> INSIDE: double-click body / Enter on selected
+  INSIDE --> BOARD: Esc / click empty field / double-click outside
+  BOARD --> BOARD: click plate = select (camera still)
+  INSIDE --> FILL: M / ⤢
+  BOARD --> FILL: M / ⤢ on selected
+  FILL --> INSIDE: Esc / M / ⤡
+```
+
+Gesture router (one module, `components/workspace/field/input.ts`), decided at pointer-down:
+
+| Pointer-down on | State | Owner | Wheel | Drag | Click |
+|---|---|---|---|---|---|
+| empty field | any | field | zoom at pointer | pan | clear selection / step out |
+| plate header | any | plate (move) | zoom field (BOARD) | move with guides | select |
+| resize corner | any | plate (resize) | — | resize | — |
+| plate body, not entered | BOARD | field | zoom field | pan | select (no camera) |
+| plate body, entered | INSIDE | module | module scroll | module | module |
+| anything + Space held | any | field | — | pan | — |
+| Keel | any | Keel | Keel scroll | drag a Dock capsule out | open entry |
+
+- Click/drag split: 4 px and 400 ms (REQ-19 AC3), measured in screen px so zoom does not change it.
+- Camera: one animated "goal" with cancel on any input (the concept's goal/cam pair, plus cancel).
+- Zoom levels with hysteresis (REQ-19 AC7) and pointer-anchored zoom.
+- Touchpad: browsers send pinch as `wheel` with `ctrlKey`; two-finger scroll as plain `wheel` with
+  small deltas — in BOARD state plain wheel zooms by default; the setting "touchpad: scroll pans" swaps
+  it (a mouse wheel cannot be told apart from a touchpad reliably, so it is a setting, not a guess).
+- Agent actions queue while the user holds a gesture or is INSIDE, then run (REQ-19 AC10); a queued
+  camera move is dropped, a layout change is applied without moving the camera.
+
 ## Plates: fold, drag, resize, own window (D15, REQ-17)
 
 Plain picture: a plate is a window onto an object, like a TV showing a channel. Moving the TV to
@@ -329,6 +404,12 @@ plate only shows it.
   undo toast). A plate held by the user (pointer down or keyboard grab) carries a short-lived `held_by`
   mark; the agent's action on a held plate is refused with a reason.
 - **Guides and snapping** are computed in the frontend from the visible plates only (C5).
+- **Park (Dock).** `layout.parked = true` removes the plate from the field render (C5: fewer live
+  plates) and adds it to the Keel's Dock; its links draw to the Dock entry; `layout.x/y` are kept so
+  "open" returns it home. Dragging a capsule from the Dock to the field sets new x/y and parked = false.
+- **Fill.** `layout.fill = true` is view-only and per window (not saved to the board, not seen by the
+  agent as a layout change); the plate's module mounts in a full-area host above the field; the same
+  component instance moves (portal), so state is kept even before `view_state` saves.
 - Concept v2 (docs/Design/workspace-hub-2026-12-06/iris-workspace-field-v2.html) shows each piece; its
   detach moves the plate body into a floating panel to show that state is kept — the product uses a
   real WebviewWindow and `view_state`.
@@ -426,6 +507,7 @@ Design gate (REQ-16 AC10): before T3.1, make the concept in docs/Design/workspac
 self-contained HTML file in the IRIS ink theme (use the frontend-design skill), show it to the owner,
 and record the approval in requirements.md "Decisions Locked". The structural mockup shown in chat on
 2026-12-06 was layout only, in neutral colors; it is NOT the style.
+PASSED 2026-12-06: concept v2 approved (D16) — see "Approved concept" below.
 
 ## Ripple-Effect Map
 
@@ -509,6 +591,14 @@ Contract tests (CT):
 - **CT-12 plate state survives**: set a video object's `view_state.playhead` = 14.3 s and a CAD
   object's camera; open each in its own window view, then dock it; both read the same values. A
   `board_layout` by the agent on a plate with `held_by` set is refused.
+- **CT-14 input ownership** (jest + a DOM driver on the field): a click on a plate body leaves the
+  camera unchanged; a 3 px move counts as a click, a 5 px move as a drag (no click fired); wheel over
+  an entered CAD plate changes the CAD camera and not the board scale; wheel over a non-entered plate
+  zooms the board; Space+drag over a plate pans; a zoom step at 1.0 does not flip the level back and
+  forth (hysteresis); an agent `board_layout` move during a held gesture is queued, not applied.
+- **CT-15 park and fill keep state**: park a video plate with playhead 14.3 s, unpark it -> 14.3 s;
+  fill and unfill a CAD plate -> same camera and selection; a parked plate's links resolve to its Dock
+  entry.
 - **CT-13 LGPL filters only**: every FFmpeg filter the Reel renderer can emit appears in
   `ffmpeg -filters` of the shipped build, and `ffmpeg -version` shows no `--enable-gpl`.
 - **CT-11 facet coverage**: every facet row in "Agent facet matrix" has a registered tool and an eval
