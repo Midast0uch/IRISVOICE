@@ -66,6 +66,18 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   what waits for the user, live ports and jobs, and the filters of the field (REQ-18).
 - **D18 Navigation without conflicts (owner, 2026-12-06).** Zoom, pan and clicks on plates must never
   fight each other. One gesture has one owner, and a click never moves the camera (REQ-19).
+- **D19 Canvas library: xyflow (owner, 2026-12-07; resolves OQ-2).** `@xyflow/react` (MIT) draws the
+  board; a free-draw layer may follow later. It is kept only if the 500-object measure (C5) passes.
+- **D20 Comments wait, with "send now"; one conversation on every surface (owner, 2026-12-07; resolves
+  OQ-4).** A board comment waits for the next turn of its project and shows as pending; "send now"
+  delivers it at once. The owner added: the chat view and every way the agent and the user talk must work
+  with the board without friction. The board is one more surface of the SAME conversation, never a
+  second channel with its own rules (REQ-20).
+- **D21 Dependency list approved (owner, 2026-12-07; C7).** `@xyflow/react`, `manifold3d`,
+  `cadquery-ocp`, an LGPL FFmpeg build. Each is installed only after its license is verified and its
+  installed size measured; an item that fails is removed and reported. Nothing else without a new
+  approval. The owner asked about other operating systems: see design.md C10 (Linux is a carried roadmap
+  domain; Tauri targets msi, deb, appimage).
 
 ## Introduction
 
@@ -81,6 +93,8 @@ artifact, through modules.
   produced on P's board, with no user action; a reload shows the same board.
 - A user comment on a board object appears in the agent's next turn context for that project and the
   agent's reply attaches to the same object (measured: comment -> visible to agent within one turn).
+- One conversation on every surface: a comment turn shows in the project's chat, a question the agent
+  asks can be answered from the chat, the board or by voice, and answering it once clears it everywhere.
 - Switching the active project changes the agent's working root, its file allowlist and the board.
 - A video can be trimmed and a 3D part generated and edited from the board, by the user and by the
   agent, each producing a new versioned board object.
@@ -773,6 +787,53 @@ the view when INSIDE (the module scrolls; the board does not); an iframe preview
 own scroll; Esc is caught by the board first only when the iframe has no focus — else the header's ✕
 leaves); a pen or touch screen (tap = click, long-press = ◉ menu, two-finger drag = pan, pinch = zoom).
 
+### REQ-20: One conversation on every surface (chat, board, voice)
+**User Story:** As a user I want to talk to IRIS from the chat, the board or by voice and see the same
+conversation everywhere, so that I never repeat myself, answer twice, or miss a question because I was
+looking at the other surface.
+
+**Verified (2026-12-07, channel trace):** one WebSocket `/ws/{client_id}` (backend/main.py:4542).
+Chat sends `text_message` (components/chat-view.tsx:2322) and runs a turn under the per-session lock
+(main.py:4709-4736). Typing during a turn sends `steer` (chat-view.tsx:2277-2301), consumed at the next
+DER step (backend/agent/steering.py; kernel/der/recovery.py:387-477). The agent asks through ONE
+first-wins funnel: `question:ask` -> `question_response` -> `AskUserTool.resolve_answer`
+(ask_user_tool.py:403; iris_gateway.py:6853-6869), also reached by voice (`resolve_via_voice`,
+ask_user_tool.py:460). Permissions use `permission:request` -> `notification_response` ->
+`respond_to_permission` (permissions.py:882), and the card shows only in its own conversation
+(permissions.py:850-863). Text input has no `kind` field; it carries `refs` and `referenced_cards`.
+FINDING: `active_project_id` is read (kernel/surface.py:2025) but never set, so no turn knows its
+project today (fixed by T2.3, REQ-6).
+
+**Acceptance Criteria:**
+- AC1 (one thread): THE SYSTEM SHALL run every board turn in the project's conversation, so a comment
+  turn appears in the chat view as a user message with a chip of the object and anchor, and the agent's
+  reply is ONE turn whose text shows both in the chat and on the comment thread (one `turn.end`, never
+  two copies that can differ).
+- AC2 (one inbox): THE SYSTEM SHALL send chat text, voice, a board comment's "send now" and a steer
+  through the existing paths: no turn running -> `text_message` with the board refs; a turn running ->
+  `steer` into that turn. A comment without "send now" waits (D20) and goes with the project's next
+  turn, from any surface, in arrival order.
+- AC3 (one answer): WHEN the agent asks a question or requests a permission THEN THE SYSTEM SHALL show
+  it in the chat, in the Keel "Waits for you" (REQ-18 AC3) and on the object it concerns, and SHALL
+  accept the answer from any of them or by voice through the same funnel; the first answer wins and
+  the other surfaces clear on `question:answered` / `permission:granted|denied`.
+- AC4 (references both ways): THE SYSTEM SHALL let the chat composer reference board objects (`@`/`#`,
+  as `referenced_cards`) with object id and version, and SHALL make every board object the agent names
+  in a chat reply a link that lights and brings its plate into view (REQ-19 AC6).
+- AC5 (voice on the board): WHEN a voice request says "this", "that" or "here" THEN THE SYSTEM SHALL
+  resolve it to the selected or held plate and its anchor and say which one it used; the spoken line
+  stays a subset of what is shown (speak vs display split, kernel/surface.py:305-490).
+- AC6 (state everywhere): THE SYSTEM SHALL show the same turn state on the orb, the chat and the board
+  (thinking, working on plate X, waiting for you), and a stop from any surface stops the turn.
+- AC7 (no lost words): THE SYSTEM SHALL never drop user input: a steer that arrives after its turn ended
+  becomes the next turn input, and a pending comment survives a reload and an app restart.
+
+**Edge Cases:** a comment on project P while the chat shows project Q (it waits on P; the Keel of P and
+the project switcher show the count); the hub closed when the agent asks (chat and orb carry it; the
+board shows it on open); two surfaces answer at once (first wins, the second gets "already answered");
+voice "this" with nothing selected (IRIS asks which plate); a permission for an object on a parked plate
+(the Dock entry carries the mark).
+
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).
 - A module store / downloading third-party modules from the internet (manifests are local for now).
@@ -785,9 +846,9 @@ leaves); a pen or touch screen (tap = click, long-press = ◉ menu, two-finger d
 
 ## Open Questions
 - **OQ-1 Forma license — RESOLVED 2026-12-06, see D5 (our own engine, no forma code).**
-- **OQ-2 Canvas library.** xyflow/React Flow (MIT; node/edge board, good for cards + connectors) vs
+- **OQ-2 Canvas library — RESOLVED 2026-12-07, see D19.** xyflow/React Flow (MIT; node/edge board, good for cards + connectors) vs
   Excalidraw (MIT; hand-drawn whiteboard, free drawing) vs tldraw (production use needs a license key).
   Recommended: xyflow for the board, with a free-draw layer later if needed. Measure 500 objects first.
 - **OQ-3 "Port connection" — RESOLVED 2026-12-06, see D7.**
-- **OQ-4 Comment delivery.** A board comment starts a turn at once (like a chat message) or waits for
+- **OQ-4 Comment delivery — RESOLVED 2026-12-07, see D20 and REQ-20.** A board comment starts a turn at once (like a chat message) or waits for
   the next turn in that project. Recommended: waits, with a "send now" button.

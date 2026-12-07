@@ -64,6 +64,23 @@ Components:
 
 ## Sequence / Data Flow
 
+### One conversation on every surface (REQ-20, D20)
+The board adds no new channel. It is a third client of the paths chat and voice already use:
+
+| User action | Surface | Path (existing) | What the board adds |
+|---|---|---|---|
+| Comment, waits | board | stored pending; joins the project's next `text_message` as `refs` | pending mark on the aperture + Keel count |
+| Comment, "send now" | board | `text_message` (no turn) or `steer` (turn running), the same gate as chat-view.tsx:2277 | refs `{object, version, anchor, comment_id}` |
+| Answer a question | chat, board, voice | `question_response` -> `resolve_answer` (first wins) | the question on its object + Keel entry; clears on `question:answered` |
+| Grant a permission | chat, board | `notification_response` -> `respond_to_permission` | the card shown for the PROJECT, not only its conversation |
+| Stop | orb, chat, board | `stop` | a stop control in the Keel header |
+| Voice "this" | voice | voice turn | selected/held plate + anchor sent as refs |
+
+The comment turn's conversation is the project's conversation (D1: the board belongs to the project;
+the strand carries the project, T2.3). `turn.end` carries one reply; `board_reply` attaches that reply's
+id to the thread instead of a second text. A steer that misses its turn (the turn ended between gate and
+send) is re-sent as `text_message` (REQ-20 AC7) — today that input can be lost.
+
 ### Agent artifact lands on the board (REQ-3)
 ```mermaid
 sequenceDiagram
@@ -194,6 +211,7 @@ capability beside the answer path, never inside it.
 | C6 | Sandbox for agent HTML/JS | Agent code reaches the app, keys or network | Iframe `sandbox="allow-scripts"` (never allow-same-origin), content from `srcdoc`, CSP `default-src 'none'; script-src 'unsafe-inline'; img-src data: blob:; style-src 'unsafe-inline'` (no connect-src, so no network); talk only by `postMessage` with a fixed message set. Same frame type for HTML pages and animations. | CT-8: a script in the frame that tries fetch, parent access, cookies or storage fails; the messages outside the set are dropped |
 | C7 | npm/pip installs need the owner's OK | Dependency creep mid-implementation | ONE approval list in Wave 0, nothing added later without a new approval: `@xyflow/react` (MIT, canvas), `manifold3d` (pip, Apache-2.0, mesh kernel), `cadquery-ocp` (pip, the OCP binding of OpenCascade: binding Apache-2.0, OCCT LGPL-2.1 with exception — verify both; B-rep kernel, D14), FFmpeg Windows binary (LGPL build). Everything else is already installed (three, zustand, zundo, framer-motion) or written by us (GLB/3MF/STL writers, the animation runner). Forge removes the Rust/WASM toolchain a forma sidecar needed. | `package.json`/requirements diff reviewed against the list in each wave's commit |
 | C8 | Licenses | A GPL piece forces IRIS to GPL | No forma code (D5). Manifold Apache-2.0 (notice shipped). OpenCascade LGPL-2.1 as shared libraries loaded by the Python package (replaceable; notice + source link). No GPL filters in FFmpeg (REQ-8 AC6, CT-13). Sketch solver is our own (no SolveSpace, GPL). FFmpeg as a SEPARATE program from an LGPL build (no `--enable-gpl`, so no libx264): H.264 via the Windows Media Foundation encoder (`h264_mf`) or the GPU encoder when present, WebM via libvpx (BSD), audio AAC/Opus built in. Notices + source link in the installer. | REQ-12 AC3 release scan: fails if a bundled binary lacks a notice or if `ffmpeg -version` shows `--enable-gpl` |
+| C10 | Other operating systems (owner question, 2026-12-07) | A Windows-only piece blocks the Linux build (GOALS domain 15; Tauri targets msi, deb, appimage) | `@xyflow/react` is plain JavaScript. `manifold3d` and `cadquery-ocp` ship wheels for Windows, Linux and macOS (verify the Linux wheel when domain 15 starts). FFmpeg: one LGPL build per OS, found through one resolver; the H.264 encoder is chosen by probe: `h264_mf` (Windows), `h264_vaapi`/`h264_nvenc` when present, else `libopenh264` (BSD) or WebM (libvpx). `h264_mf` is never hard-coded. Tauri `WebviewWindow` (own-window plates) works on all three. | CT-13 runs on each built OS; an encoder probe test with `h264_mf` missing picks the next encoder |
 | C9 | Egress guard | A project preview opens the door to localhost for any page | Separate project-preview path, loopback only for ports of connected projects, the general proxy guard unchanged (D7, CT-7). Animations and pages have no network at all (C6). | CT-7 |
 
 How Forge helps these constraints (versus a forma sidecar):
@@ -603,6 +621,13 @@ Contract tests (CT):
   `ffmpeg -filters` of the shipped build, and `ffmpeg -version` shows no `--enable-gpl`.
 - **CT-11 facet coverage**: every facet row in "Agent facet matrix" has a registered tool and an eval
   task id; a facet with no tool or no eval fails the test.
+- **CT-16 one answer funnel**: a `question:ask` answered from the board emits one `question:answered`;
+  the chat card and the Keel entry clear; a second answer gets "already answered"; the same for a
+  permission granted from the board.
+- **CT-17 one reply**: a comment turn yields one `turn.end`; the chat message and the thread show the
+  same reply id and text; the comment appears in the chat as a user message with the object chip.
+- **CT-18 no lost input**: a steer sent after `turn.end` becomes the next turn's input; a pending comment
+  survives a backend restart.
 - **CT-6 comment context**: only open/new comments of the active project enter context, capped, as
   references.
 
@@ -615,6 +640,9 @@ Behavioral tests:
 - **B-3** video: trim + join edit list via tool -> new version, source untouched, cancel removes partial.
 - **B-4** CAD: cad_generate -> watertight part, STL export bytes valid; an edit that breaks the mesh is
   rolled back and reported.
+- **B-6** one conversation: comment "send now" on a code line while a turn runs -> steer consumed at the
+  next step; the agent asks a question -> answered by voice -> the board and chat both clear; the reply
+  shows once in chat and on the thread.
 - **B-5** project switch: allowlist, context block and board change together; offline project refused.
 
 Live gates (each phase): Mode B UI drive in the browser pane (board, comments, modules) and Mode A

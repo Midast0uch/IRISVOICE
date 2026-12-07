@@ -8,16 +8,18 @@
 > Handoff context: MCM pin pin_8acb9b5ff53e "Handoff: Workspace Hub spec" (2026-12-06).
 
 ## Wave 0 — Decisions and baseline
-- [ ] T0.1 (OQ-2, OQ-4): put the two open questions to the owner; write each answer into
+- [x] T0.1 (OQ-2, OQ-4) DONE 2026-12-07: D19 xyflow, D20 comments wait + "send now" and the owner's
+  one-conversation rule (new REQ-20): put the two open questions to the owner; write each answer into
   requirements.md "Decisions Locked".
-- [ ] T0.3 (C7): get the owner's ONE approval for the dependency list: `@xyflow/react` (npm, MIT),
+- [ ] T0.3 (C7): APPROVED 2026-12-07 (D21); remaining: verify each license and measure each installed
+  size, then install. Get the owner's ONE approval for the dependency list: `@xyflow/react` (npm, MIT),
   `manifold3d` (pip into .venv, Apache-2.0 — re-verify the license file), `cadquery-ocp` (pip into
   .venv, OpenCascade B-rep kernel, D14 — verify the binding and OCCT licenses and measure the installed
   size), an LGPL FFmpeg Windows build (no --enable-gpl; list its filters against REQ-8 AC5). Nothing
   else may be added later without a new approval.
 - [ ] T0.2 (all): baseline — run the three hub jest files (tests/frontend/workspace/viewsLane.test.tsx,
   tests/frontend/turnui/workspaceDrop.test.tsx, tests/frontend/stores/workspaceStore.focus.test.ts) and
-  record pass state; run one developer-mode eval task that makes an artifact; note reply_s. — RIPPLE:
+  record pass state (2026-12-07: 3 suites, 22 tests, all pass, 67 s); run one developer-mode eval task that makes an artifact; note reply_s. — RIPPLE:
   none (read only).
 
 ## Wave 1 — Make today's hub honest (REQ-1)
@@ -126,6 +128,12 @@
 - [ ] T4.7 (REQ-15 AC4-AC5): measure the tool model on content-heavy tools (page, anim script, Forge
   program) with the facet evals; route content to the reasoning role only where the bar fails; record the
   result as a standard (pin + PROGRESS row). Self-checks before "done" for every facet.
+- [ ] T4.8 (REQ-20 AC1-AC7): one conversation on every surface — comment turns in the project's
+  conversation with the object chip in chat; "send now" through the chat steer/text gate; questions and
+  permissions on the object + Keel, answered through the existing funnels; `@`/`#` object references in
+  the composer; voice "this" resolution; stop in the Keel; a late steer re-sent as text; pending comments
+  persisted. — RIPPLE: chat-view.tsx (:1821, :1859, :2277-2341), permissions.py:850-863 (project scope),
+  ask_user_tool.py, steering.py; CT-16..CT-18, B-6. Needs T2.3 (`active_project_id` set).
 - [ ] T4.5 gate: B-2 behavioral; live: comment on a code line -> agent answers on the thread and adds a
   version; undo restores.
 
