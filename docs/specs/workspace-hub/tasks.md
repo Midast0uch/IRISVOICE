@@ -23,20 +23,18 @@
   record pass state (2026-12-07: 3 suites, 22 tests, all pass, 67 s); run one developer-mode eval task that makes an artifact; note reply_s. — RIPPLE:
   none (read only).
 
-## Wave 1 — Make today's hub honest (REQ-1)
-- [ ] T1.1 (REQ-1 AC1): undo/redo read `useWorkspaceStore.temporal` (store API), enable state from
-  `temporal.getState().pastStates/futureStates`; fix `useCanUndo/useCanRedo` (stores/workspaceStore.ts:
-  445-463). — RIPPLE: DeveloperWorkspace.tsx:208, :353-354.
-- [ ] T1.2 (REQ-1 AC2, AC4): persist snapshots and views (partialize, stores/workspaceStore.ts:424-441);
-  restore agentTasks in applyState (hooks/useWorkspacePersistence.ts:63-78). — RIPPLE: backend save
-  payload size (main.py:2210).
-- [ ] T1.3 (REQ-1 AC3): move the task-event listener into an always-mounted `boardSync` hook at the app
-  root. — RIPPLE: useAgentTaskEvents.ts:126-140; dark-glass-dashboard.tsx running count (:674-676).
-- [ ] T1.4 (REQ-1 AC5): delete dead code: TerminalSection, useFileWatcher stub, WorkspaceToolbar.tsx,
-  setProcessing/Xur spinner (or wire it to boardSync activity), backend/config/workspace_manager.py. —
-  RIPPLE: grep importers first; state deletions in the commit.
-- [ ] T1.5 gate: jest files from T0.2 + new behavior in the browser pane (undo, snapshot survives reload,
-  task event while the hub is closed shows when opened).
+## Wave 1 — RETIRED by D23 (owner, 2026-12-07): no polish of the old hub
+The old hub is replaced, not fixed. Its former tasks move:
+- T1.1 undo -> T3.10 (one operation history in board_service; zundo removed with the old store).
+- T1.2 persistence -> T2.1 / T2.5 (board_service storage; the old localStorage save is deleted when the
+  store mirrors the backend).
+- T1.3 boardSync -> T2.5 (always-mounted at the app root; listens to task, artifact, diff, `board:*`).
+- T1.4 dead code -> the replacing commit of each part: T3.1 deletes KanbanCanvas/Section/Card,
+  ArchiveDock (hub and chat-view strip), FloatingPanel + useFloatingPanel, WorkspaceToolbar, the
+  TerminalSection and useFileWatcher call, isProcessing; T3.2 replaces AgentKanbanBoard; T3.4 replaces
+  ViewsLane; T3.5 replaces WorkspaceTabBar; T2.1 deletes backend/config/workspace_manager.py. Tests that
+  pin old parts (viewsLane, workspaceDrop, workspaceStore.focus) change in that same commit, stated in
+  the commit message (CLAUDE.md 2026-10-25).
 
 ## Wave 2 — Backend board + projects (REQ-6, REQ-10, part of REQ-3/4)
 - [ ] T2.1 (REQ-10): `backend/workspace/board_service.py` — BoardObject/BoardVersion/CommentThread
@@ -205,7 +203,7 @@
   unless the owner asks.
 
 ## Dependency / parallelization notes
-- Wave 1 is frontend-only and can run while Wave 2 (backend) starts; they meet at T2.5/T3.x.
+- Wave 1 is retired (D23); Wave 2 (backend board) starts first, Wave 3 builds the concept on it.
 - T2.1-T2.2 (board storage) and T2.3-T2.4 (projects) touch different files and may run in parallel.
 - T3.1 and T3.9 go together (one router from the first canvas commit); OQ-2 and the npm OK are done.
 - Wave 4 T4.2 modules are independent of each other and may be split across agents (one module per

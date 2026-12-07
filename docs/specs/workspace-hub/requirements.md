@@ -76,6 +76,11 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
 - **D22 UX is a primary goal, equal to function (owner, 2026-12-07).** "Exceptional UX is a primary
   goal along with the functionality." A wave whose function passes but whose UX checks (REQ-21) fail is
   not done. The readiness review of 2026-12-07 added REQ-21 and the UX criteria marked "(UX review)".
+- **D23 Build to the concept; the old hub gets no polish (owner, 2026-12-07).** "There's a new concept
+  for design for the whiteboard, so a lot of the old code of the workspace doesn't really matter."
+  The board is built from concept v2 (D16). The old hub (kanban sections and cards, archive dock,
+  floating panels, Views lane, tab bar, focus presets, the zundo undo) gets no fixes; each old part is
+  deleted in the commit where its new part replaces it. REQ-1 is met by the NEW board (see REQ-1 note).
 - **D21 Dependency list approved (owner, 2026-12-07; C7).** `@xyflow/react`, `manifold3d`,
   `cadquery-ocp`, an LGPL FFmpeg build. Each is installed only after its license is verified and its
   installed size measured; an item that fails is removed and reported. Nothing else without a new
@@ -118,6 +123,11 @@ only while the hub is mounted (hooks/useAgentTaskEvents.ts:126-140). Views are n
 (stores/workspaceStore.ts:128-129). `useFileWatcher` only logs (DeveloperWorkspace.tsx:241-257).
 Dead: TerminalSection (DeveloperWorkspace.tsx:25-124), WorkspaceToolbar.tsx, backend/config/
 workspace_manager.py.
+
+**D23 note (2026-12-07):** these criteria are now met by the NEW board, not by fixing the old hub:
+AC1 by the board-service operation history (REQ-21 AC6), AC2/AC4 by board_service storage (REQ-10),
+AC3 by the always-mounted boardSync (design "Components"), AC5 by deleting each old part when its new
+part replaces it.
 
 **Acceptance Criteria:**
 - AC1: WHEN the user presses Undo or Redo THEN THE SYSTEM SHALL revert or reapply the last board
