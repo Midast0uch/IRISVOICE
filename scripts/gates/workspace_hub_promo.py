@@ -72,6 +72,12 @@ async def run(text: str, project_id: str, timeout: float) -> dict:
                 rec["tools"].append({"at": at, "permission": p.get("tool") or p.get("title")})
                 await ws.send(json.dumps({"type": "notification_response", "payload": {
                     "notification_id": p.get("notification_id") or p.get("id"), "action": "grant"}}))
+            elif t == "turn.part":
+                # tool steps, plan cards and text arrive as turn parts
+                kind = p.get("kind") or p.get("part") or p.get("type")
+                name = p.get("tool") or p.get("tool_name") or p.get("name") or (p.get("data") or {}).get("tool")
+                rec["tools"].append({"at": at, "type": f"part:{kind}", "tool": name,
+                                     "part": json.dumps(p)[:1200]})
             elif "tool" in t and t not in ("tool:progress",):
                 name = p.get("tool_name") or p.get("tool") or p.get("name")
                 args = p.get("params") or p.get("arguments") or p.get("args")

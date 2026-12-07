@@ -99,6 +99,54 @@ def _stage_arg(arg: Any, ctx: bt.BoardToolContext) -> Any:
     return [one(a) for a in arg] if isinstance(arg, list) else one(arg)
 
 
+_DO_KEYS = ("do", "move", "action", "type", "name", "op", "verb")
+_ARG_KEYS = ("arg", "args", "target", "value", "to", "id", "object_id", "object", "region", "plate",
+             "ids", "text", "scale", "zoom", "k", "speed", "on")
+
+
+def _norm_moves(raw: Any, spacing: float = 2.0) -> List[Dict[str, Any]]:
+    """Stage moves in the shapes a model writes -> [{at, do, arg}].
+
+    Measured 2026-12-07 (promo gate run A3): the model sent moves as strings and as
+    dicts keyed `move`/`action`; three refusals in a row then locked board_film for
+    the whole turn (the tool budget). Accepted now: {"at", "do", "arg"} and its key
+    aliases, "fit", "zoom:0.4", "inside obj:x", [at, do, arg]. A move with no time
+    gets one `spacing` s after the previous."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            raw = [m for m in re.split(r"[;\n]+", raw) if m.strip()]
+    if isinstance(raw, dict):
+        raw = [raw]
+    out: List[Dict[str, Any]] = []
+    t = 0.0
+    for m in raw or []:
+        at, do, arg = None, None, None
+        if isinstance(m, str):
+            parts = re.split(r"[:=\s]+", m.strip(), maxsplit=1)
+            do, arg = parts[0], (parts[1] if len(parts) > 1 else None)
+        elif isinstance(m, (list, tuple)) and m:
+            if isinstance(m[0], (int, float)):
+                at, do, arg = float(m[0]), (m[1] if len(m) > 1 else None), (m[2] if len(m) > 2 else None)
+            else:
+                do, arg = m[0], (m[1] if len(m) > 1 else None)
+        elif isinstance(m, dict):
+            at = m.get("at", m.get("t", m.get("time", m.get("start"))))
+            do = next((m[k] for k in _DO_KEYS if m.get(k)), None)
+            arg = next((m[k] for k in _ARG_KEYS if k in m and m[k] is not None), None)
+        if isinstance(arg, str):
+            a = arg.strip()
+            if re.fullmatch(r"-?\d+(\.\d+)?", a):
+                arg = float(a)
+            elif a.lower() in ("true", "false"):
+                arg = a.lower() == "true"
+        at = float(at) if at is not None else (t + spacing if out else 0.0)
+        out.append({"at": at, "do": str(do or "").strip(), "arg": arg})
+        t = at
+    return out
+
+
 def _run_async(coro) -> Any:
     return asyncio.run(coro)
 
@@ -109,7 +157,7 @@ def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     """A PNG of the real board, after optional stage moves (REQ-22 AC5)."""
     from backend.workspace.media import capture
 
-    moves = params.get("moves") or []
+    moves = _norm_moves(params.get("moves"))
     out = _tmp("view", ".png")
 
     async def shoot(stage):
@@ -133,11 +181,12 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     seconds = float(params.get("seconds") or 0)
     if not 1.0 <= seconds <= FILM_MAX_S:
         return _err(f"seconds must be 1..{FILM_MAX_S:.0f}")
-    moves = params.get("moves") or []
-    bad = [m.get("do") for m in moves if m.get("do") not in capture.STAGE_ACTIONS | {"wait"}]
+    moves = _norm_moves(params.get("moves"))
+    bad = [m["do"] for m in moves if m["do"] not in capture.STAGE_ACTIONS | {"wait"}]
     if bad:
-        return _err(f"unknown stage moves {bad}; one of {sorted(capture.STAGE_ACTIONS | {'wait'})}")
-    steps = [{"at": float(m.get("at", 0)), "do": m["do"], "arg": _stage_arg(m.get("arg"), ctx)} for m in moves]
+        return _err(f"unknown stage moves {bad}; one of {sorted(capture.STAGE_ACTIONS | {'wait'})}. "
+                    'Example: [{"at": 0, "do": "region", "arg": "build"}, {"at": 2, "do": "inside", "arg": "obj:..."}]')
+    steps = [{"at": m["at"], "do": m["do"], "arg": _stage_arg(m["arg"], ctx)} for m in moves]
     late = [s["at"] for s in steps if s["at"] >= seconds]
     if late:
         return _err(f"moves at {late} s start after the clip ends ({seconds} s)")

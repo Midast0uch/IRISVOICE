@@ -667,7 +667,12 @@ def _board_tool_specs() -> List[ToolSpec]:
             "glides there), click, hidePointer, clear, wait. start = the first framing (a move or "
             "{do,arg}), chrome=false hides the header. Give camera moves about 1.5-3 s each."),
             parameters={"seconds": {"type": "number", "description": "Clip length, 1-60"},
-                        "moves": {"type": "array", "items": {"type": "object"}, "description": "[{at, do, arg}]"},
+                        "moves": {"type": "array", "items": {"type": "object", "properties": {
+                                      "at": {"type": "number", "description": "Seconds into the clip"},
+                                      "do": {"type": "string", "description": "The move: fit, region, frame, reveal, zoom, inside, fill, out, select, thread, xur, narrate, keel, pace, pointer, click, hidePointer, clear, wait"},
+                                      "arg": {"description": "Its argument: a plate address, a region, a scale, text, true/false"}},
+                                      "required": ["at", "do"]},
+                                  "description": 'Timed moves, e.g. [{"at":0,"do":"region","arg":"build"},{"at":2,"do":"inside","arg":"obj:..."},{"at":5,"do":"out"}]'},
                         "start": {"type": "string", "description": "First framing: fit (default), none, or a move name", **o},
                         "pace": {"type": "number", "description": "Camera speed for the take (default 0.16)", **o},
                         "chrome": {"type": "boolean", "description": "Show the hub header (default true)", **o},

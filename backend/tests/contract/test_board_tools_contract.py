@@ -155,3 +155,23 @@ def test_every_family_tool_is_registered_and_the_node_menu_uses_the_family():
     assert set(NODE_BOARD_TOOLS) == set(bt.HANDLERS) | set(video_tools.HANDLERS)
     src = kernel_function_source("_der_run_node")
     assert "NODE_BOARD_TOOLS" in src and "board_relevant(task)" in src
+
+
+def test_stage_moves_in_the_shapes_models_write_are_accepted():
+    """Run A3 (2026-12-07): moves came as strings and as dicts keyed `move`; three
+    refusals locked board_film for the turn. Every shape below is one move list."""
+    from backend.workspace.video_tools import _norm_moves
+
+    want = [("fit", None), ("zoom", 0.4)]
+    shapes = [
+        [{"at": 0, "do": "fit"}, {"at": 2, "do": "zoom", "arg": 0.4}],
+        ["fit", "zoom:0.4"],
+        [{"move": "fit"}, {"action": "zoom", "value": "0.4"}],
+        '[{"at": 0, "do": "fit"}, {"at": 2, "do": "zoom", "arg": 0.4}]',
+        "fit; zoom 0.4",
+        [[0, "fit"], [2, "zoom", 0.4]],
+    ]
+    for raw in shapes:
+        got = _norm_moves(raw)
+        assert [(m["do"], m["arg"]) for m in got] == want, (raw, got)
+        assert [m["at"] for m in got] == [0.0, 2.0]

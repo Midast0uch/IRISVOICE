@@ -181,8 +181,15 @@ def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     }
     if len(objs) > MAP_PLATES_MAX:
         out["more"] = f"{len(objs) - MAP_PLATES_MAX} more plates: use board_find to page"
+    # What the board offers, always (D24): one line per element type. Measured run A3
+    # (2026-12-07): asked to promote "everything the whiteboard offers", the agent called
+    # board_find 15 times on an empty board looking for it; elements=true existed unseen.
+    reg = element_registry()
     if params.get("elements"):
-        out["elements"] = element_registry()
+        out["elements"] = reg
+    else:
+        out["offers"] = [f"{e['label']}: {e['does']}" for e in reg["types"] if e.get("does")]
+        out["more"] = (out.get("more", "") + " | " if out.get("more") else "") +             "board_read elements=true: addresses, your actions and the stage moves (board_film) per element"
     return out
 
 
