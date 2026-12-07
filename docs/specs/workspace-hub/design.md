@@ -1,6 +1,6 @@
 # Design: Workspace Hub — the project whiteboard
 
-Requirements: `requirements.md` (REQ-1..REQ-21). Code map traced 2026-12-06; readiness review 2026-12-07.
+Requirements: `requirements.md` (REQ-1..REQ-22). Code map traced 2026-12-06; readiness review 2026-12-07.
 
 ## Context
 
@@ -505,6 +505,36 @@ relevance rule as comments, capped, references only); tool descriptions say when
 planner's step kinds include "board" so a step like "show it on the board" maps to these tools; new
 tools start in the Oracle's shadow and its existing calibration rows are never removed.
 
+## How the agent understands the board (D24, REQ-22)
+
+Plain picture: the agent gets three things a person in the room would have - a floor plan with
+every item labelled (the board map), a photo (the board view), and someone pointing (the user
+context: selection, the plate the user is inside, the cursor). The Oracle is a fast helper that, when
+the agent is unsure WHICH item is meant, looks at the photo and points at one of the labelled items.
+
+- **Element registry** (`lib/workspace/elements.ts`, mirrored as a list the backend `board_read` walks):
+  one entry per element type with `address(…)`, `toMap(…)` and `actions` (or `readOnly: reason`).
+  Adding a component to the hub without a registry entry fails CT-21. The registry is also what the
+  keyboard focus order and the screen-reader list view use (REQ-16 AC8), so a person and the agent
+  read the same structure.
+- **View report** (frontend -> `board:view_report` over the WebSocket -> `board_service.set_view_report`,
+  in memory only): `{selected[], inside, fill, cursor_part, visible_rect, windows[], keel_open[]}`,
+  debounced 500 ms. `board_read` merges it as `user_context`.
+- **Board view**: the hub renders a PNG with an address key per visible plate (the thumbnail renderer);
+  the backend asks for it over the WebSocket with a timeout; no window -> "not available".
+- **Oracle consumers** (`backend/agent/decision_engine.py`, declared like browser_next):
+
+| Consumer | Kind | Job (existing first) | Options | Image | Incumbent | Outside label |
+|---|---|---|---|---|---|---|
+| `board_target` | pick | `route`-style choice with `vision_candidates`, or a new `pick_element` job if no job declares options + image (decided in T4.10, oracle.md 4.2 rules) | visible plates/parts by address + "none" | board view | selection rule, then the tool model | kept = right; undo or re-target within 60 s = wrong |
+| `board_place` | pick | same job as `board_target` | free slots from the layout rule | region view | auto-layout rule | moved > 1 plate-width within 120 s = wrong |
+| board tools | pick (class) | `tool_choice` (existing) | tool classes | - | as today | as today |
+| risky board action | sort | `tool_approval` (existing) | yes / no | - | approval rules | the user's own permission answers |
+
+  Rules kept from oracle.md: one question per run; the answer is in the input; reference fields never
+  in the input; every consumer starts in shadow; rows keep the option list (answer-key replay);
+  events use the closed alphabet (new LABELS only); None = the incumbent decides.
+
 ## Scope gate for both modes (REQ-14)
 
 Today the gate is MODE only: Personal = {TTS, VOICE, CHAT} + file writes (backend/capabilities.py:28-45).
@@ -659,6 +689,12 @@ Contract tests (CT):
   backend returns; a conflict becomes a branch version.
 - **CT-20 quiet agent**: an agent turn with 12 `board_layout` actions yields one narration line and one
   undo entry; one undo restores all 12; a removed plate restores from "Removed" with its versions.
+- **CT-21 element coverage**: every element type the hub renders is in the registry with an address
+  form, a map entry and actions or a read-only reason; a component added without an entry fails; every
+  user control in REQ-17/18/19 maps to an agent action (parity table check).
+- **CT-22 Oracle board consumers stay honest**: `board_target` and `board_place` are declared, start in
+  shadow, write rows with the full option list and no reference field in the input; with the Oracle
+  down the incumbent's answer is used unchanged; neither acts before its bar record exists.
 - **CT-6 comment context**: only open/new comments of the active project enter context, capped, as
   references.
 

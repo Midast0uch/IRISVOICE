@@ -19,7 +19,12 @@
   LGPL-2.1 notice + source link itself, C8; OCP 105 MB; cold `import OCP` 10.25 s -> lazy import in a
   worker, never on a turn). OPEN: cadquery-ocp pulled `vtk` 9.6.2 (~315 MB, BSD) and `matplotlib`
   3.11.2 + 7 deps (permissive) that D21 did not name - owner decision pending (keep, or remove them if
-  OCP imports without them). FFmpeg not downloaded yet (needs the source and file named to the owner).
+  OCP imports without them). RESOLVED 2026-12-07 (owner: remove what is not needed): OCP's native
+  module loads DLLs from `vtk.libs`, so vtk STAYS (installed `--no-deps`); matplotlib + contourpy,
+  cycler, fonttools, kiwisolver, pyparsing, python-dateutil, tzdata REMOVED (vtk's Python layer is never
+  imported; `pip check` notes "vtk requires matplotlib" - expected; the installer build must install
+  `cadquery-ocp` and `vtk` with `--no-deps`). Proof after removal: R3 fillet on one edge of a 40 mm
+  cube = 63,922.7 mm³ (the D14 gate value), import + op 0.76 s warm. FFmpeg not downloaded yet (needs the source and file named to the owner).
   Original task text: verify each license and measure each installed
   size, then install. Get the owner's ONE approval for the dependency list: `@xyflow/react` (npm, MIT),
   `manifold3d` (pip into .venv, Apache-2.0 — re-verify the license file), `cadquery-ocp` (pip into
@@ -150,6 +155,16 @@ The old hub is replaced, not fixed. Its former tasks move:
   the composer; voice "this" resolution; stop in the Keel; a late steer re-sent as text; pending comments
   persisted. — RIPPLE: chat-view.tsx (:1821, :1859, :2277-2341), permissions.py:850-863 (project scope),
   ask_user_tool.py, steering.py; CT-16..CT-18, B-6. Needs T2.3 (`active_project_id` set).
+- [ ] T4.9 (REQ-22 AC1-AC5, D24): element registry (`lib/workspace/elements.ts`) + backend map walk;
+  `board_read` returns the full map with Keel sections and `user_context`; `board:view_report` from the
+  hub (debounced, in memory); `board_view` PNG with the address key; parity of every user control;
+  CT-21. — RIPPLE: T3.1/T3.7/T3.8/T3.9 components each register their elements in the commit that
+  builds them; REQ-16 AC8 list view reads the same registry.
+- [ ] T4.10 (REQ-22 AC6-AC7): Oracle consumers `board_target` and `board_place` in SHADOW (declare,
+  frame, rows with options, outside labels from undo / re-target / move); board tools into
+  `tool_choice` and `tool_approval`; pick the job by oracle.md 4.2 (existing first); CT-22. Read
+  docs/architecture/oracle.md sections 2, 4, 7, 9 first. — RIPPLE: decision_engine.py declarations,
+  calibration rows (never delete), the Oracle tab lists the new consumers.
 - [ ] T4.5 gate: B-2 behavioral; live: comment on a code line -> agent answers on the thread and adds a
   version; undo restores.
 
@@ -190,6 +205,10 @@ The old hub is replaced, not fixed. Its former tasks move:
   module load/fail, sidecar runs, save time/size).
 - [ ] T6.2 (REQ-11 AC3): CT-4 as a standing guard; add a PROGRESS "Standards" row for board save time
   and the answer-path guard; pin before/after numbers (CLAUDE.md measured standards).
+- [ ] T6.5 (REQ-22 AC8): the understanding evals ("what is waiting for me", "move this", "the chart on
+  the left" among 30, "park everything that is done", "what am I looking at") on the real app; then a
+  scoped Oracle report for board_target / board_place (oracle.md section 0 cohort rules) - switch a
+  consumer on only if it earns the bar, else it stays shadow with the numbers written down.
 - [ ] T6.4 (REQ-15 AC1): run every facet eval in BOTH modes on the real app; a facet that fails is not
   done (CLAUDE.md "A FLAG IS NOT DONE").
 - [ ] T6.3: landmark per completed feature only after its live gate passes (record_test with the eval

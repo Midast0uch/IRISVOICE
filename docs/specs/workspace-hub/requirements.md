@@ -81,6 +81,13 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   The board is built from concept v2 (D16). The old hub (kanban sections and cards, archive dock,
   floating panels, Views lane, tab bar, focus presets, the zundo undo) gets no fixes; each old part is
   deleted in the commit where its new part replaces it. REQ-1 is met by the NEW board (see REQ-1 note).
+- **D24 The agent understands and acts on EVERY element of the board; the Oracle helps (owner,
+  2026-12-07).** "The agent should be able to interact and understand all elements and components with
+  the whiteboard." Every element the user can see or use - plates and the parts inside them, regions and
+  frames, links, comment apertures, the Keel and each of its sections, the minimap, the camera, the
+  selection, the input state, own windows, the save state - has a stable address, a place in the
+  agent's board map, and an agent action (or is marked read-only on purpose). The Oracle (d1, which
+  reads screenshots for its own choices) takes the board's PICK jobs where it earns them (REQ-22).
 - **D21 Dependency list approved (owner, 2026-12-07; C7).** `@xyflow/react`, `manifold3d`,
   `cadquery-ocp`, an LGPL FFmpeg build. Each is installed only after its license is verified and its
   installed size measured; an item that fails is removed and reported. Nothing else without a new
@@ -905,6 +912,78 @@ queued operations re-apply on top; a real conflict becomes a branch version, nev
 an undo of an agent change while the agent still works on that plate (the undo wins; the agent's next
 step sees the restored version); a very slow disk (the save state stays "saving" with the time, never a
 false "saved").
+
+### REQ-22: The agent understands every element of the board (D24)
+**User Story:** As the owner I want IRIS to see and understand the whole board the way I see it -
+every plate, every part inside a plate, every Keel entry, what I have selected and where I am looking -
+and to act on any of it, so that "this", "the chart on the left" or "what is waiting for me" always
+mean the same thing to IRIS as to me.
+
+**Verified (2026-12-07):** REQ-15 gives a tool per module facet but no rule that covers the board's own
+components (Keel sections, minimap, camera, selection, input state, own windows, save state), and no
+user context (what the user sees now). The Oracle (docs/architecture/oracle.md) is d1-2B: it answers
+ONE typed question per run over options IN its input and reads a screenshot for its own choice
+(`/v1/systemone` with `images`, about 0.5 s); it never writes text and never answers a free-text
+vision call - free-text looks go to the Brain through the vision ladder (oracle.md section 1). It owns
+sort and pick jobs only, never predictions (oracle.md section 9), and every new consumer starts in
+shadow until the bar (oracle.md section 7).
+
+**Acceptance Criteria:**
+- AC1 (one element registry): THE SYSTEM SHALL keep ONE registry of board element types (plate,
+  part-in-plate anchor, region/frame, link, comment aperture, Keel section and entry, minimap, camera,
+  selection, input state, own window, save state, Removed list, job, port). Each type SHALL declare its
+  stable address form (for example `obj:<id>`, `obj:<id>#line:18`, `keel:waits/<n>`, `link:<a>-><b>`),
+  how it appears in the board map, and its agent actions or "read-only (reason)". CT-21 fails when a
+  type lacks any of these.
+- AC2 (the board map): THE SYSTEM SHALL make `board_read` return, within its cap, a structured map of
+  the board: regions and frames with their plates (title, kind, status, version, made by), links,
+  open comments, every Keel section's content (Waits for you, Plan with bead states, Dock, Live ports
+  and jobs, Views, Filter), the save state, and the USER CONTEXT (selected plates, the plate the user is
+  INSIDE or has filled, the part under the cursor inside it, the camera's visible region, own windows).
+  A large board pages through `board_find`; every entry carries its address.
+- AC3 (user context reaches the backend): THE SYSTEM SHALL send the user context from the hub to the
+  board service as a debounced view report (on change, at most every 500 ms; in memory, never
+  persisted, never in the undo history) so `board_read` and voice "this" (REQ-20 AC5) read what the
+  user sees NOW; with the hub closed the context says "hub closed".
+- AC4 (parity): THE SYSTEM SHALL give the agent an action for every user control on the board (the
+  REQ-17 plate controls, REQ-18 Keel actions, REQ-19 select/find/multi-select, REQ-2 add/link/remove,
+  snapshots, views, filters, comments, module controls) through the board tools; an action the agent
+  must not take alone (remove more than 10 plates, stop a port it did not start) goes through the
+  existing approval rules. Camera moves by the agent stay under REQ-19 AC6 ("follow IRIS").
+- AC5 (seeing): THE SYSTEM SHALL let the agent look at the board as an image: `board_view` returns a
+  PNG of the board, a region or one plate, rendered by the hub (the same renderer as the thumbnails,
+  C5), with each visible plate's address drawn as a small label key so the image and the map line up.
+  Free-text understanding of the image goes to the Brain through the vision ladder; the Oracle never
+  answers free text.
+- AC6 (Oracle pick jobs, shadow first): THE SYSTEM SHALL add these Oracle consumers, each a PICK over
+  options in its input (oracle.md section 9), each starting in shadow beside its incumbent, each
+  recording rows with the full option list so an answer key can replay them:
+  - `board_target`: which element does this request mean? Options = the visible plates and parts
+    (addresses + labels) + "none of these"; image = the board view; incumbent = the selection rule then
+    the tool model. Label (outside evidence): right when the user keeps the result; wrong when the user
+    undoes it or re-targets within 60 s or says "no, the other one".
+  - `board_place`: where does a new agent plate go? Options = the free slots the layout rule offers in
+    the related region/frame; incumbent = the auto-layout rule. Label: wrong when the user moves the plate
+    more than one plate-width within 120 s.
+  - The board tools join the existing `tool_choice` consumer (its class role) and `tool_approval`
+    (safe to run unasked?) - no new job where an existing one fits; their calibration rows stay intact.
+  A consumer acts only after the owner switches it on AND it passes the bar (precision, ECE, rows) on
+  the active engine (CLAUDE.md "THE ORACLE EARNS ITS JOBS"); a failed or missing Oracle answer returns
+  None and the incumbent decides, with no visible difference to the user.
+- AC7 (cost): THE SYSTEM SHALL ask the Oracle only when the incumbent is unsure (more than one
+  candidate after the selection rule, or no selection) or on its sample rate, never on every turn, and
+  never inside the answer path for longer than its measured latency (about 0.5 s with an image).
+- AC8 (proof): THE SYSTEM SHALL prove understanding with evals on the real app (C4): "what is waiting
+  for me?" names every Waits-for-you entry; "move this next to the tests" with a plate selected moves
+  that plate; "open the chart on the left" picks the right plate among 30; "park everything that is
+  done" parks exactly the learned plates; "what am I looking at?" names the INSIDE plate and the part
+  under the cursor.
+
+**Edge Cases:** two plates with the same title (the map and the label key carry addresses; the agent
+asks when the Oracle and the rule disagree and the user gave no selection); the hub closed (the map has
+no user context and no image; the agent says so instead of guessing); a plate in its own window (its
+address stays the same; the map marks the window); a filter that dims plates (dimmed plates stay in the
+map, marked "filtered"); the Oracle server down (None; the incumbent decides).
 
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).
