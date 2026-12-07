@@ -41,7 +41,8 @@ flowchart LR
     KERN -- board tools --> BSVC
     BSVC -- comment turn input --> KERN
     PROJ[project_service] --> KERN
-    SIDE[module sidecars<br/>ffmpeg, forma] <-- jobs --> BSVC
+    SIDE[job runner<br/>FFmpeg process] <-- jobs --> BSVC
+    BSVC --> FORGE[IRIS Forge<br/>Manifold, in-process, lazy]
     BSVC -- refs only --> MEM[(memory.db<br/>memory_events / chain)]
   end
   STORE <-- ws board:* events / REST --> API
@@ -119,7 +120,7 @@ BoardVersion {
   object_id, n: int, parent: int|null, by: "agent"|"user"
   body?: str               # inline when <= 200,000 chars (lib/lens/dragPayload.ts cap)
   blob?: {sha256, bytes, mime, path}  # large/binary, stored by hash
-  meta: {}                 # module data: diff hunks, edit list (video), forma invariants (cad)
+  meta: {}                 # module data: diff hunks, edit list (video), Forge check report (cad), poster frame (anim)
   created_at
 }
 CommentThread {
@@ -146,7 +147,8 @@ WebSocket events (CONTRACT LOCK): `board:object_upserted`, `board:object_removed
 Agent tools (REQ-5 AC4, REQ-8 AC3, REQ-9 AC3): `board_read(project?, query?)`,
 `board_comments(open_only)`, `board_reply(comment_id, text)`, `board_add(kind, title, body|file,
 links?)`, `board_update(object_id, body|edit_list|script)`, `video_edit(object_id, edit_list)`,
-`cad_generate(request, units)`, `cad_edit(object_id, script)`, `cad_export(object_id, format)`.
+`cad_generate(program)`, `cad_edit(object_id, json_patch)`, `cad_inspect(object_id)`,
+`cad_export(object_id, format)`, `anim_create(script)`, `anim_edit(object_id, script)`, `anim_export(object_id, format)`.
 They join the static tool registry (`backend/agent/tool_registry.py:45`); module tools register only
 while their module is enabled (REQ-7 AC3).
 
@@ -162,15 +164,101 @@ while their module is enabled (REQ-7 AC3).
    two windows on two projects stay correct (REQ-6 edge case). Fills the unassigned
    `active_project_id` (kernel/surface.py:2025) from the strand.
 4. **Registry is justified**: 12+ built-in modules from day one (REQ-7 AC2).
-5. **Sidecars, not in-process engines**, for FFmpeg and forma: bounded processes, crash isolation,
-   license separation (OQ-1 option a), and no heavy import in the backend (Quality check: lazy heavy
-   imports).
+5. **FFmpeg as a separate process; Forge in-process.** FFmpeg is a large external program (crash
+   isolation, license separation, progress/cancel through its pipe). Forge is our own small library on
+   `manifold3d`, lazy-imported, evaluated in a worker thread with a time cap — no process spawn per
+   evaluation (see "Constraints and solutions").
 6. **Versions, never overwrites.** Agent and user edits append versions; concurrent edits branch.
    Undo on the board is history over operations; undo of an object edit is "restore version n".
 7. **Comments enter context by relevance** (REQ-5 AC5): open/new threads of the active project only,
    capped, with references — the same rule as the Immortus chain (references, not payloads).
 8. **Canvas: xyflow (OQ-2 recommendation)**, rendered objects as custom nodes; offscreen bodies as
    placeholders (REQ-2 AC5). The 3D viewer reuses `three` (already installed).
+
+## Constraints and solutions (brainstorm 2026-12-06)
+
+Each house rule, the risk it puts on the hub, the chosen solution (with the options rejected), the
+guard that proves no regression, and where Forge (our own engine) helps. Rule of thumb: the hub adds
+capability beside the answer path, never inside it.
+
+| # | Constraint | Risk for the hub | Solution | Guard (fails on the old state) |
+|---|---|---|---|---|
+| C1 | Answer path vs side lanes | Board saves, versions, thumbnails and exports slow every turn | Agent board tools allocate the version number in memory and return at once; the write goes on lane `board:<project>`. Artifact/task/plan objects come from a SUBSCRIBER on the existing event bus (`backend/agent/event_bus.py`), not from new code in the turn. Exports and FFmpeg jobs are background jobs that report by event. Only where the agent DECIDES on a result does it wait (fold-back): `cad_generate` returns the check report because the agent needs it. Rejected: inline writes (slow), fire-and-forget threads (lost writes, unordered). | CT-4 structural + a live eval: reply_s on the baseline eval tasks within tolerance before/after Wave 3 |
+| C2 | One chokepoint per resource | A second board writer or a second path resolver splits truth | `board_service` is the only writer; `resolve_board_store_path()` sits beside `resolve_memory_store_path` in the same resolver family; one job runner owns every external process (FFmpeg). Forge is a library inside board_service's process, not a new store. | CT-1 + a test that no module imports the board file path directly |
+| C3 | Kernel is six parts; facade frozen | Hub features leak into the kernel and break the split | Board feed = event subscriber (zero kernel edits for REQ-3/4). Kernel edits limited to two small seams: `kernel/context.py` (project block + open comments, REQ-5 AC5) and the active project from the strand in `kernel/surface.py:2025`. All hub tools live in `backend/agent/tools/` (board_*, cad_*, video_*, anim_*). | `scripts/kernel_split_check.py globals --check` after each kernel edit; manifest re-recorded on purpose only |
+| C4 | A flag is not done (live gates) | Modules ship half-working behind switches | Each wave is ON by default once its gate passes; the gates are machine-checkable eval tasks added to `evals/`: "make a 40 mm cube with a 10 mm through-hole and export STL" (assert volume 60,858 mm³ ± 0.5 % (64,000 - pi x 5² x 40; the faceted hole keeps it inside the tolerance), watertight), "trim the clip to 0:05-0:12" (assert duration 7.0 s ± 1 frame), "animate a ball bouncing 3 times, 4 s, export MP4" (assert 4.0 s, 3 contact frames), "comment on line 18 and fix it" (assert reply on the thread + new version). | The evals themselves; a gate is a pass on the real app, recorded as a landmark |
+| C5 | 500 objects at 60 fps | Heavy bodies (3D, video, iframes) freeze the canvas | Canvas renders only visible nodes; every heavy object shows a cached THUMBNAIL (PNG by content hash) until opened. ONE shared WebGL renderer for all 3D views (browsers cap live WebGL contexts at about 16), ONE live animation iframe at a time (others show their poster frame), video uses a poster frame + native player on open. Thumbnails are made once per version on the lane. | A perf test that loads 500 mixed objects and asserts frame time and context count (≤ 1 WebGL context, ≤ 1 live anim frame) |
+| C6 | Sandbox for agent HTML/JS | Agent code reaches the app, keys or network | Iframe `sandbox="allow-scripts"` (never allow-same-origin), content from `srcdoc`, CSP `default-src 'none'; script-src 'unsafe-inline'; img-src data: blob:; style-src 'unsafe-inline'` (no connect-src, so no network); talk only by `postMessage` with a fixed message set. Same frame type for HTML pages and animations. | CT-8: a script in the frame that tries fetch, parent access, cookies or storage fails; the messages outside the set are dropped |
+| C7 | npm/pip installs need the owner's OK | Dependency creep mid-implementation | ONE approval list in Wave 0, nothing added later without a new approval: `@xyflow/react` (MIT, canvas), `manifold3d` (pip, Apache-2.0, Forge kernel), FFmpeg Windows binary (LGPL build). Everything else is already installed (three, zustand, zundo, framer-motion) or written by us (GLB/3MF/STL writers, the animation runner). Forge removes the Rust/WASM toolchain a forma sidecar needed. | `package.json`/requirements diff reviewed against the list in each wave's commit |
+| C8 | Licenses | A GPL piece forces IRIS to GPL | No forma code (D5). Manifold Apache-2.0 (notice shipped). FFmpeg as a SEPARATE program from an LGPL build (no `--enable-gpl`, so no libx264): H.264 via the Windows Media Foundation encoder (`h264_mf`) or the GPU encoder when present, WebM via libvpx (BSD), audio AAC/Opus built in. Notices + source link in the installer. | REQ-12 AC3 release scan: fails if a bundled binary lacks a notice or if `ffmpeg -version` shows `--enable-gpl` |
+| C9 | Egress guard | A project preview opens the door to localhost for any page | Separate project-preview path, loopback only for ports of connected projects, the general proxy guard unchanged (D7, CT-7). Animations and pages have no network at all (C6). | CT-7 |
+
+How Forge helps these constraints (versus a forma sidecar):
+- C1: evaluation is in-process and fast (Manifold booleans are milliseconds for typical parts); a
+  sub-tree cache by content hash makes an edit re-evaluate only the changed branch, so the one place the
+  agent must wait (the check report) stays short. No process spawn per evaluation.
+- C2: one evaluator for user and agent (REQ-9 AC2), so there is never a "preview says A, export says B".
+- C4: evaluation is deterministic — the same program gives the same volume — so gates assert numbers,
+  not screenshots.
+- C7/C8: one permissive pip package instead of a GPL Rust build; nothing to compile at install time.
+- The agent writes JSON against the tool's own schema (REQ-9 AC7), so constrained decoding and the
+  existing tool-call path (Oracle tool choice, the tool model) work unchanged — no new grammar to teach.
+
+## IRIS Forge (our own CAD engine)
+
+Approaches considered:
+1. **Manifold kernel in the Python backend, our own op layer — CHOSEN.** One evaluator, permissive
+   license, fast, robust booleans; the backend already owns tools and the board.
+2. Manifold WASM in the frontend. Rejected for v1: the agent's tools would need an open window (lost when
+   the hub is closed) or a second evaluator in the backend (two truths).
+3. OpenCascade (B-rep, exact curves, STEP). Rejected for v1: large (tens of MB of WASM/native), slower,
+   harder for an agent; kept as the later STEP phase (Non-Requirements).
+
+Program (the source of truth, JSON):
+```text
+{ "forge": 1, "units": "mm",
+  "parts": { "<name>": <node> },
+  "vars": { "<name>": number } }                      # parameters the user and agent can change
+<node> := {"op": "box", "size": [x,y,z], "center"?: bool, "name"?: str}
+        | {"op": "cylinder"|"cone"|"sphere"|"extrude"|"revolve"|"text", ...}
+        | {"op": "union"|"difference"|"intersection", "of": [<node>, ...]}
+        | {"op": "translate"|"rotate"|"scale"|"mirror", "by": [...], "of": <node>}
+        | {"op": "pattern_linear"|"pattern_polar", "count": n, "step"|"angle": ..., "of": <node>}
+        | {"op": "hull", "of": [<node>, ...]} | {"op": "split", "plane": [...], "keep": "above"|"below", "of": <node>}
+        | {"op": "ref", "part": "<name>"} | {"op": "import", "blob": "<sha256>"}   # mesh import (repair op later)
+numbers may be "$var" expressions: "$width - 2*$wall"
+```
+
+Evaluation: depth-first; each node -> Manifold object -> check (status OK, solid, volume > 0, component
+count, genus, bbox) -> cache by hash(node, resolved vars). The first failing node stops evaluation; its
+JSON path (for example `parts.base.of[1]`) is the error location. Face names: each primitive tags its
+faces (box: top/bottom/front/back/left/right; cylinder: top/bottom/side); Manifold keeps an original ID
+per triangle run through booleans, so result faces map back to "<part>.<primitive name>.<face>", and faces
+from the subtracted operand of a difference are named "hole" (numbered). Exports: STL, OBJ, GLB, 3MF
+written by Forge (small writers, no new dependency), SVG by slicing/projecting to polygons, PNG by the
+frontend's shared three.js renderer (thumbnail path, C5).
+
+Location: `backend/workspace/forge/` (`schema.py` = the JSON schema used by the tools and the editor,
+`evaluate.py`, `faces.py`, `export.py`), lazy-imported (`manifold3d` loads on the first CAD call, never
+at backend start), evaluation in a worker thread with the 10 s cap.
+
+## Animation pipeline (REQ-13)
+
+Approaches considered:
+1. **Deterministic `render(t)` in the sandbox, frames posted out, FFmpeg encodes — CHOSEN.** One media
+   tool (D9), works with the sandbox (C6), exact frame timing.
+2. Screen-record a playing animation. Rejected: dropped frames, timing drift, needs capture APIs.
+3. A headless browser renderer in the backend. Rejected: a second browser runtime to ship and update.
+4. WebCodecs encoding in the webview. Possible later; rejected now to keep FFmpeg the one encoder.
+
+Flow: the hub creates the frame with the script; play = the hub sends `seek(t)` at the display rate;
+export = for each frame `t = i / fps`: `frame(t)` -> the sandbox calls `render(t, root)`, rasterizes
+(SVG -> XMLSerializer -> Image -> canvas; or the canvas itself) and posts PNG bytes -> the hub streams them
+to `POST /api/board/<project>/jobs/encode` -> the job runner pipes them to FFmpeg (`-f image2pipe`) ->
+a new video object. A per-frame time cap kills a stuck frame. The agent's `anim_create` runs the same
+sandbox headless-in-the-app (an offscreen hub frame) for the t = 0 / mid / end check — so the agent's
+check needs the app window running; with no window the check is reported as "not verified yet" and runs
+when the hub opens.
 
 ## Ripple-Effect Map
 
@@ -197,6 +285,8 @@ while their module is enabled (REQ-7 AC3).
 | backend/agent/tool_registry.py:45 | Yes | CHANGE NEEDED | board_* tools; module tools registered by manifest |
 | backend/api/browser_surface.py, hooks/useActiveFrameSrc.ts | Yes | CHANGE NEEDED | New project-preview path for connected-project ports and project HTML files (REQ-6 AC3b-c); same sandbox (no allow-same-origin) and CSP |
 | backend/proxy/egress_guard.py | No | CONTRACT LOCK | Must keep refusing loopback/private for the general proxy; CT-7 pins it (a preview of an UNconnected port is refused) |
+| backend/workspace/forge/ (new) | Yes | CHANGE NEEDED | Our engine on manifold3d (pip, owner OK in Wave 0); lazy import |
+| evals/ (new tasks) | Yes | CHANGE NEEDED | C4 gate tasks: CAD cube, video trim, animation export, comment fix |
 | backend/dev_worktree.py | No | NO CHANGE (verified) | Stays the iris-main developer-mode path (REQ-6 AC5) |
 | backend/memory (corrections, events) | Yes | CHANGE NEEDED (small) | Reference rows for comment_read / user_edit transitions (REQ-10 AC4) |
 | backend/utils/durability_queue | No | NO CHANGE (verified) | Used as-is: one lane per board |
@@ -214,7 +304,7 @@ while their module is enabled (REQ-7 AC3).
 - IF a module viewer throws THEN an error boundary per object SHALL show the generic card.
 - IF the active project goes offline mid-turn THEN the turn SHALL finish on the root it started with
   and the next turn SHALL refuse with the reason.
-- IF forma rolls back an evaluation THEN the version SHALL not be saved; the invariant report SHALL be
+- IF a Forge check fails THEN the version SHALL not be saved; the check report SHALL be
   attached to the request (user or agent) as the reason.
 
 ## Testing Strategy
@@ -237,6 +327,11 @@ Contract tests (CT):
 - **CT-7 preview scope**: the project-preview path serves loopback ONLY for ports of connected
   projects; an unconnected port, a private LAN address and a redirect to either are refused; the
   general /api/browser/proxy still refuses loopback (the guard is unchanged).
+- **CT-8 sandbox**: in the hub frame a script's fetch, parent/top access, cookies, storage and
+  messages outside the fixed set all fail or are dropped (pages and animations).
+- **CT-9 Forge**: the program schema is the tool schema; the 40 mm cube with a 10 mm hole evaluates to
+  60,858 mm³ ± 0.5 % (64,000 - pi x 5² x 40; the faceted hole keeps it inside the tolerance) and is watertight; a difference that empties the part fails at its JSON path; face
+  names survive a difference ("hole 1"); the same program gives byte-identical STL twice.
 - **CT-6 comment context**: only open/new comments of the active project enter context, capped, as
   references.
 

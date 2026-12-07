@@ -3,12 +3,16 @@
 > Each task links to a requirement. Waves run in order; tasks inside a wave may run in parallel where
 > the notes say so. Each wave ends with its live gate (CLAUDE.md "A FLAG IS NOT DONE").
 > Before starting: read `requirements.md` (Decisions Locked + Open Questions) and `design.md`.
-> Resolve OQ-1 (forma license) before Wave 5 and OQ-2 (canvas library) before Wave 2.
+> OQ-1 and OQ-3 are resolved (D5, D7). Resolve OQ-2 (canvas library) before Wave 3 and OQ-4 before Wave 4.
+> Read design.md "Constraints and solutions" (C1-C9) before any wave: every task keeps its guard.
 > Handoff context: MCM pin pin_8acb9b5ff53e "Handoff: Workspace Hub spec" (2026-12-06).
 
 ## Wave 0 — Decisions and baseline
-- [ ] T0.1 (OQ-1..OQ-4): put the four open questions to the owner; write each answer into
-  requirements.md "Decisions Locked". — RIPPLE: OQ-1 decides REQ-9 packaging and REQ-12 AC4.
+- [ ] T0.1 (OQ-2, OQ-4): put the two open questions to the owner; write each answer into
+  requirements.md "Decisions Locked".
+- [ ] T0.3 (C7): get the owner's ONE approval for the dependency list: `@xyflow/react` (npm, MIT),
+  `manifold3d` (pip into .venv, Apache-2.0 — re-verify the license file), an LGPL FFmpeg Windows build
+  (no --enable-gpl). Nothing else may be added later without a new approval.
 - [ ] T0.2 (all): baseline — run the three hub jest files (tests/frontend/workspace/viewsLane.test.tsx,
   tests/frontend/turnui/workspaceDrop.test.tsx, tests/frontend/stores/workspaceStore.focus.test.ts) and
   record pass state; run one developer-mode eval task that makes an artifact; note reply_s. — RIPPLE:
@@ -92,16 +96,21 @@
 - [ ] T5.1 (REQ-8): video module — player with timeline/timecode comments; edit list (trim, split,
   join, audio mute/replace); FFmpeg sidecar with progress/cancel; preview proxy for odd codecs;
   `video_edit` tool. — RIPPLE: FFmpeg binary + LGPL/GPL build notice in REQ-12.
-- [ ] T5.2 (REQ-9, per OQ-1): forma sidecar — build forma-cli or forma-server from the wrong-nebula/forma
-  source (NOT forma-mcp), pin the commit, ship the binary + license + source link; call over stdin or
-  HTTP (POST /v1/eval {code, unit, format}); statement cap 1,024, timeout. — RIPPLE: Rust toolchain
-  already present for Tauri; share build bundle.
-- [ ] T5.3 (REQ-9 AC1-AC4): CAD module — Forma-Pipe editor with line errors, three.js viewer of the GLB
-  (orbit, section, measure), invariant panel (watertight, volume, bbox), exports STL/3MF/STEP/GLB/SVG/PNG;
-  tools cad_generate/cad_edit/cad_export; rollback on invariant failure. — RIPPLE: three ^0.160.0
-  (lib/memory/scene uses it; do not upgrade blindly).
-- [ ] T5.4 gate: B-3, B-4 behavioral; live: ask the agent for a 40 mm cube with a 10 mm through-hole,
-  export STL, open it; trim a clip by hand and by the agent.
+- [ ] T5.2 (REQ-9 AC1-AC5, AC9-AC10): IRIS Forge engine in `backend/workspace/forge/` — program
+  schema (the tool schema too), evaluator on manifold3d (lazy import, worker thread, 10 s and 2,000-op
+  caps), per-op checks with the failing JSON path, face naming through booleans, sub-tree cache by hash
+  (bounded), STL/OBJ/GLB/3MF/SVG writers; CT-9. No forma code. — RIPPLE: pip install only after T0.3.
+- [ ] T5.3 (REQ-9 AC6-AC8): CAD module — tree + JSON editor with errors at the op, three.js viewer
+  (shared renderer, C5; orbit, section, measure), check panel, exports; tools cad_generate / cad_edit
+  (JSON patch) / cad_inspect / cad_export. — RIPPLE: three ^0.160.0 (lib/memory/scene uses it; do not
+  upgrade blindly); Oracle tool choice sees new tools (keep its calibration rows).
+- [ ] T5.5 (REQ-13): animation module — the contract `{width,height,fps,duration,render(t,root)}`,
+  the sandbox frame (C6, CT-8), player with scrubber and timecode comments, export: frame(t) -> PNG ->
+  `jobs/encode` -> FFmpeg image2pipe -> new video object; tools anim_create / anim_edit / anim_export
+  with the t = 0 / mid / end check. — RIPPLE: shares the FFmpeg job runner with T5.1 (do T5.1 first).
+- [ ] T5.4 gate: B-3, B-4 behavioral + the C4 eval tasks (CAD cube 60,858 mm³ ± 0.5 % watertight, STL
+  opens; trim 0:05-0:12 = 7.0 s ± 1 frame; ball animation 4.0 s exported to MP4); by hand and by the
+  agent.
 
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
@@ -114,7 +123,8 @@
 ## Wave 7 — Beta installer (REQ-12) — LAST
 - [ ] T7.1 (REQ-12 AC3, AC4): extend the release scan in scripts/build/build_backend.py /
   build_share.py to every bundled resource (llama.cpp-upstream junction included: binaries only, no
-  logs, no models), and bundle module sidecars with notices (or disable modules with a reason).
+  logs, no models); bundle the LGPL FFmpeg + its notice and source link, and the Manifold notice; fail
+  the build if `ffmpeg -version` shows --enable-gpl (C8).
 - [ ] T7.2 (REQ-12 AC1): `python scripts/build/build_share.py` -> one NSIS installer; report path, size,
   SHA-256.
 - [ ] T7.3 (REQ-12 AC2): clean-profile test on a new Windows user account (or clean VM): install without
@@ -131,7 +141,8 @@
 - T3.1 waits on OQ-2 and on the owner's OK for the npm install.
 - Wave 4 T4.2 modules are independent of each other and may be split across agents (one module per
   agent; they share only the manifest format from T4.1).
-- T5.1 (video) and T5.2-T5.3 (CAD) are independent; T5.2 waits on OQ-1.
+- T5.1 (video) and T5.2-T5.3 (CAD) are independent; T5.5 (animation) needs T5.1's FFmpeg job runner.
+- T5.2 and T0.3: the pip install of manifold3d waits on the owner's approval.
 - NO-CHANGE-verified areas (chat-view inline artifacts, dev_worktree, durability_queue) only need the
   contract tests listed; do not edit them.
 - Wave 7 runs last, after every gate above has passed on the real app.

@@ -20,8 +20,9 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   something the agent can see and answer, the same way it sees a chat message.
 - **D4 Modular.** Viewers and editors are modules. Video editing and CAD editing/generation are
   modules, not special cases in the hub.
-- **D5 Forma: source, not its MCP server.** The CAD module uses forma's engine (forma-core /
-  forma-lang), never forma-mcp. HOW it is taken in is OQ-1 (license).
+- **D5 Our own CAD engine (owner, 2026-12-06; replaces "use forma's source").** IRIS Forge: our own
+  operation layer on the Manifold kernel, built with forma's IDEAS (script as source of truth, checks
+  after every operation with rollback, semantic face names) and no forma code (forma is GPL-3.0).
 - **D6 The spec ends with a beta build.** The last task produces a fresh Windows installer (Tauri
   NSIS .exe) that someone else can download and install: none of the owner's settings, keys,
   conversations or memory inside; the app is ready for beta testing at that point.
@@ -29,6 +30,10 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   backend, frontend and so on — show on the hub with the connections between them (frontend -> backend
   -> database), and HTML files and those ports open with their real content in the app's own browser
   (the in-app Browser surface), not an outside browser.
+- **D8 Animations (owner, 2026-12-06).** The agent makes SVG + JavaScript animations on the board and
+  they export to video (REQ-13).
+- **D9 FFmpeg is the one media tool (owner, 2026-12-06).** Video editing and animation export use
+  FFmpeg only; playback uses the webview's own video element.
 
 ## Introduction
 
@@ -116,7 +121,7 @@ chat-view listens (components/chat-view.tsx:1535). Kinds: backend/agent/artifact
 - AC1: WHEN the agent produces an artifact or a diff in a task THEN THE SYSTEM SHALL add a board
   object for it on that task's project board, linked to the task and the strand.
 - AC2: THE SYSTEM SHALL support at least these kinds: document, code, data, diagram, page, image,
-  diff, file, video, audio, 3D model (GLB/STL/OBJ/3MF), CAD source (Forma-Pipe), PDF.
+  diff, file, video, audio, animation (SVG/JS), 3D model (GLB/STL/OBJ/3MF), CAD program (Forge), PDF.
 - AC3: WHEN the same artifact is updated THEN THE SYSTEM SHALL add a version to the existing object,
   never a duplicate object.
 - AC4: THE SYSTEM SHALL keep the manual routes (drag, "To dashboard") and they SHALL produce the same
@@ -227,8 +232,8 @@ static ToolSpec class (backend/agent/tool_registry.py:45). The set of modules is
   its viewer, its optional editor, its optional agent tools, its optional backend part (a sidecar
   process with a declared command), and the permissions it needs.
 - AC2: THE SYSTEM SHALL ship built-in modules for: markdown/text, code (with syntax), diff, data
-  table/JSON, diagram, HTML page (sandboxed), image, PDF, audio, video (REQ-8), 3D/CAD (REQ-9), and
-  terminal/dev server (REQ-6 AC3).
+  table/JSON, diagram, HTML page (sandboxed), image, PDF, audio, video (REQ-8), 3D/CAD (REQ-9),
+  animation (REQ-13), and terminal/dev server (REQ-6 AC3).
 - AC3: WHERE a module declares agent tools THE SYSTEM SHALL register them only while the module is
   enabled, and they SHALL pass the same permission and approval rules as built-in tools.
 - AC4: IF a module fails to load or crashes THEN THE SYSTEM SHALL show the object in the generic card
@@ -256,32 +261,49 @@ do it, so that video work happens where the project lives.
 **Edge Cases:** a codec the viewer cannot play (transcode a preview proxy); a long export (progress
 on the object, cancel removes the partial file); FFmpeg not found (module disabled, reason shown).
 
-### REQ-9: CAD and 3D module (forma engine)
+### REQ-9: CAD and 3D module (IRIS Forge, our own engine)
 **User Story:** As a user I want to generate and edit 3D parts on the board — by hand and by asking the
 agent — and export them for printing or CAD, so that design work is part of a project.
 
-**Verified:** NEW. three ^0.160.0 is installed (used by lib/memory/scene). forma (wrong-nebula/forma
-0.4.5, read 2026-12-06): pure-Rust polyhedral modeling engine; source of truth is a Forma-Pipe script;
-mesh invariants checked after each evaluation with rollback; exports GLB, STEP (AP214), 3MF, STL,
-OBJ, SVG, PNG; CLI (`forma eval|inspect|lint|render|draw|spec`), HTTP server (forma-server: POST
-/v1/eval, /v1/process), WASM package (forma-3d, session API eval/inspect/tx/exportBytes). License
-GPL-3.0-or-later. IRIS: src-tauri/Cargo.toml license MIT, package.json license ISC.
+**Verified:** NEW. three ^0.160.0 is installed (used by lib/memory/scene). Owner decision D5
+(2026-12-06): our own engine, no forma code. Design ideas taken from forma (wrong-nebula/forma 0.4.5,
+GPL-3.0-or-later, read 2026-12-06) — ideas only: a script is the source of truth; mesh checks after
+every operation with rollback; semantic face names (top, bottom, side, hole). Shape kernel: Manifold
+(elalish/manifold, Apache-2.0 per its repo — re-verify the license file before Wave 5), Python package
+`manifold3d`. IRIS: src-tauri/Cargo.toml MIT, package.json ISC.
 
 **Acceptance Criteria:**
-- AC1: THE SYSTEM SHALL store a CAD object as its Forma-Pipe script (the editable source) plus its
-  last evaluation (mesh invariants, parts, warnings) and a GLB preview.
-- AC2: THE SYSTEM SHALL show the part in a 3D viewer (orbit, section, measure) and the script in an
-  editor; WHEN the script changes THEN THE SYSTEM SHALL re-evaluate and show the invariants (watertight,
-  volume, bbox) and any error at its line.
-- AC3: THE SYSTEM SHALL give the agent tools to generate a part from a request, edit its script, read
-  its invariants and export it; an evaluation that breaks an invariant SHALL be rolled back and reported,
-  never saved as the current version.
-- AC4: THE SYSTEM SHALL export STL, 3MF, STEP, GLB, SVG drawing and PNG render.
-- AC5: THE SYSTEM SHALL take forma in the way OQ-1 decides, and SHALL NOT include forma-mcp.
+- AC1: THE SYSTEM SHALL store a CAD object as its Forge program — a JSON operation tree (the editable
+  source, schema-checked) — plus its last evaluation (checks, parts, warnings) and a GLB preview.
+- AC2: THE SYSTEM SHALL evaluate a Forge program in ONE place, the backend engine
+  (`backend/workspace/forge/`), for the user and for the agent, so both see identical results.
+- AC3: THE SYSTEM SHALL support in v1: primitives (box, cylinder, cone, sphere, polygon extrude,
+  revolve, text outline extrude), booleans (union, difference, intersection), transforms (translate,
+  rotate, scale, mirror), patterns (linear, polar), hull, split by plane, and named parts; units mm by
+  default.
+- AC4: WHEN a program is evaluated THEN THE SYSTEM SHALL check every operation's result (solid and
+  manifold, volume > 0, components, genus, bounding box) and, IF a check fails, SHALL stop at that
+  operation, keep the previous version current, and report the operation's path in the tree (the
+  "line number" of a JSON program).
+- AC5: THE SYSTEM SHALL keep semantic face names through booleans (faces keep the name of the
+  primitive face they came from; faces from a subtracted body are named "hole"/"cut"), so a user
+  comment or an agent edit can point at "top of base" or "hole 2".
+- AC6: THE SYSTEM SHALL show the part in a 3D viewer (orbit, section plane, measure) with the program in
+  an editor (tree view + JSON), and WHEN the program changes THEN THE SYSTEM SHALL re-evaluate and show
+  the checks and any error at its operation.
+- AC7: THE SYSTEM SHALL give the agent tools `cad_generate` (write a program from a request; the program
+  schema is the tool schema, so the model writes valid JSON), `cad_edit` (a JSON patch on the program),
+  `cad_inspect` (checks, faces, measures) and `cad_export`; a failed check SHALL be reported to the
+  agent, never saved as the current version.
+- AC8: THE SYSTEM SHALL export STL, 3MF, GLB, OBJ, SVG (section or projection drawing) and PNG render.
+- AC9: THE SYSTEM SHALL cache evaluated sub-trees by content hash (bounded by size) so an edit
+  re-evaluates only the changed branch.
+- AC10: THE SYSTEM SHALL NOT include any forma source, binary or WASM.
 
-**Edge Cases:** a script that never ends (evaluation timeout, statement cap as forma-server: 1,024);
-an imported mesh that is not watertight (shown with the invariant report, editable only as a mesh);
-units (mm default for print, shown on the object).
+**Edge Cases:** a program too large (operation cap 2,000, evaluation time cap 10 s, then stop with the
+reason); an imported mesh that is not solid (kept as a mesh object with the check report, usable only
+after a repair op or as a reference); a boolean that produces nothing (empty result is a failed check);
+very small features below the tolerance (warning, not an error).
 
 ### REQ-10: Storage and memory boundary
 **User Story:** As the owner I want boards stored safely, per project, outside the repo, and the agent
@@ -342,29 +364,56 @@ D:\IRIS\engines\llama.cpp-b13034).
 - AC3: THE SYSTEM SHALL fail the build if the release scan finds secrets, databases, owner paths,
   owner benchmark logs or model files that were not meant to ship, inside every bundled resource
   (including the upstream engine folder).
-- AC4: THE SYSTEM SHALL include the modules' sidecar binaries (FFmpeg, forma per OQ-1) with their
-  license notices, or disable those modules with a clear reason when a binary is not shipped.
+- AC4: THE SYSTEM SHALL include FFmpeg (an LGPL build, see design "Constraints") and the Manifold
+  notice (Apache-2.0) with their license notices, or disable those modules with a clear reason when a binary is not shipped.
 - AC5: THE SYSTEM SHALL ship a short tester note (what to try, how to report, where logs are).
 
 **Edge Cases:** the tester has no GPU (local model features fall back to API providers, stated in the
 note); the tester's port 8000/8090 is taken (the backend supervisor reports port_busy); a second
 install over an old beta (data kept, schema migrated).
 
+### REQ-13: Animation module (SVG + JavaScript, export to video)
+**User Story:** As a user I want the agent to make animations from SVG and JavaScript on the board, play
+them, comment on a moment, and export them as video, so that motion work joins the project's video work.
+
+**Verified:** NEW. The HTML page sandbox (REQ-3 AC5) already isolates agent code; the video module
+(REQ-8) already owns FFmpeg; WebView2 (Tauri on Windows) is Chromium.
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL define one animation contract: a module script exporting
+  `{ width, height, fps, duration, render(t, root) }`, where `render` draws the frame for time `t` into
+  an SVG root or a canvas and depends on `t` only (no timers, no random without a seed, no network).
+- AC2: THE SYSTEM SHALL run animations inside a sandboxed frame (scripts allowed, no same-origin, a CSP
+  with no network) and SHALL drive them only through messages (`seek(t)`, `play`, `pause`,
+  `frame(t) -> image`).
+- AC3: THE SYSTEM SHALL play an animation on the board with a scrubber and let the user comment on a
+  timecode (REQ-5 anchors).
+- AC4: WHEN the user or the agent exports THEN THE SYSTEM SHALL step `t` frame by frame, have the sandbox
+  rasterize each frame (SVG serialized to an image and drawn on a canvas, or the canvas itself) and post
+  the bytes out, and SHALL encode them with the FFmpeg of REQ-8 into MP4 or WebM; the result SHALL be a
+  new video object linked to the animation.
+- AC5: THE SYSTEM SHALL give the agent tools `anim_create` / `anim_edit` (write the script against the
+  contract) and `anim_export`, and SHALL check a new script by rendering t = 0, mid and end in the
+  sandbox before saving it (a throw or a blank frame is a failed check reported to the agent).
+- AC6: THE SYSTEM SHALL bound exports (max 4K, max 10 minutes, progress, cancel deletes partial files).
+
+**Edge Cases:** a script that loops forever in `render` (the sandbox frame is killed after a per-frame
+time cap and the export fails with the frame number); external fonts or images (must be embedded as data,
+no network); a frame size not even (padded for the encoder).
+
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).
 - A module store / downloading third-party modules from the internet (manifests are local for now).
-- A NURBS/B-rep CAD kernel; forma is polyhedral (STEP export lifts analytic surfaces only).
+- A B-rep CAD kernel and STEP export in v1; Forge is a mesh engine. STEP (exact curved surfaces) is a
+  later phase on an OpenCascade-based kernel (for example replicad, MIT, on opencascade.js, LGPL —
+  verify both licenses then).
+- Fillet and chamfer on arbitrary edges in v1 (Manifold has no fillet; v1 offers rounded primitives and
+  hull-based rounding only).
 - Non-linear video compositing, effects or color grading beyond REQ-8 AC2.
 - Signing the installer with a paid code-signing certificate (testers may see SmartScreen).
 
 ## Open Questions
-- **OQ-1 Forma license (blocks REQ-9 packaging).** forma is GPL-3.0-or-later; IRIS is MIT/ISC.
-  Copying forma source into IRIS or linking its WASM/crates into the app makes the distributed app a
-  GPL combined work. Options: (a) RECOMMENDED: build forma's CLI/server unmodified from its source as a
-  separate sidecar program, call it over stdin/HTTP, ship its source link and license notice — IRIS
-  stays MIT/ISC, and "we use the source we need" holds because we build only forma-core/lang/cli or
-  forma-server, never forma-mcp; (b) relicense IRIS under GPL-3.0 and embed forma-wasm in the frontend;
-  (c) a clean-room CAD engine. Owner decides; get licensing advice before a public release.
+- **OQ-1 Forma license — RESOLVED 2026-12-06, see D5 (our own engine, no forma code).**
 - **OQ-2 Canvas library.** xyflow/React Flow (MIT; node/edge board, good for cards + connectors) vs
   Excalidraw (MIT; hand-drawn whiteboard, free drawing) vs tldraw (production use needs a license key).
   Recommended: xyflow for the board, with a free-draw layer later if needed. Measure 500 objects first.
