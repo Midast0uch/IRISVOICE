@@ -17,7 +17,8 @@ Constraints that bound the design (CLAUDE.md, CADUCEAN_CONCURRENCY_MODEL):
 - Every model call goes through `InferenceRouter.generate`; every store path through a resolver.
 - New kernel code goes in the kernel part that owns it (`backend/agent/kernel/`), never in the facade;
   run `scripts/kernel_split_check.py globals --check` after a kernel edit.
-- Developer mode = self-modification only; the board, modules and project switching work in both modes.
+- Developer mode = self-modification only; the board, modules, project creation, running projects and
+  project switching work in both modes (D10, REQ-14).
 - A flag is not done: each phase has a live gate on the real app (app-testing skill, Mode A/B).
 
 ## Architecture Overview
@@ -172,8 +173,10 @@ while their module is enabled (REQ-7 AC3).
    Undo on the board is history over operations; undo of an object edit is "restore version n".
 7. **Comments enter context by relevance** (REQ-5 AC5): open/new threads of the active project only,
    capped, with references — the same rule as the Immortus chain (references, not payloads).
-8. **Canvas: xyflow (OQ-2 recommendation)**, rendered objects as custom nodes; offscreen bodies as
-   placeholders (REQ-2 AC5). The 3D viewer reuses `three` (already installed).
+8. **Canvas: xyflow (OQ-2 recommendation) as the ENGINE only** (pan, zoom, hit-testing, edges,
+   visible-only rendering); every pixel on top is ours — custom nodes, custom edges (trails), our own
+   background (the field) and no stock controls, so nothing looks like a stock diagram tool (REQ-16).
+   The 3D viewer reuses `three` (already installed).
 
 ## Constraints and solutions (brainstorm 2026-12-06)
 
@@ -260,6 +263,82 @@ sandbox headless-in-the-app (an offscreen hub frame) for the t = 0 / mid / end c
 check needs the app window running; with no window the check is reported as "not verified yet" and runs
 when the hub opens.
 
+## Agent facet matrix (REQ-15)
+
+Every facet the user has on the board, the agent has too. "Content" says which role writes a large
+argument (REQ-15 AC4: the tool model by default, the reasoning role only if the eval says so). Each row
+has an eval task in `evals/` (C4) and is part of CT-11.
+
+| Facet | Agent tool(s) | Content | Self-check before "done" (REQ-15 AC5) | Eval task (pass = live gate) |
+|---|---|---|---|---|
+| See the board | `board_read` (text map: frames, objects, status, links, open comments), `board_view` (PNG of the board or a frame, for the vision role) | - | - | "What is blocked on the board?" names the REVIEW tasks |
+| Find | `board_find(query, kind?, status?)` | - | - | "Open the bracket CAD part" finds it among 200 objects |
+| Add / update | `board_add`, `board_update` (new version) | tool model; reasoning role if AC4 bar fails | object saved, version returned | "Put a summary of today's work on the board" |
+| Arrange | `board_layout` (move, resize, group into frame, connect, auto-layout a frame) | - | layout has no overlaps (geometry check) | "Group the API work in one frame and link it to its tests" |
+| Track work | plan -> BACKLOG (automatic), `board_task(add/move/close)` | - | status only from the ledger | "Add a task to review the cart page" then it runs |
+| Comment | `board_comments(open_only)`, `board_reply`, `board_resolve` | - | reply attached to the thread | B-2: line-18 comment fixed and answered |
+| Snapshot | `board_snapshot(save/restore)` (taken automatically before a bulk change of > 10 objects) | - | restore returns the same object set | "Undo everything you changed on the board today" |
+| Projects | `project_create(name, template)`, `project_connect(path|git_url)`, `project_switch` | - | folder exists, git init done, board created | "Start a new Vite app called recipes" in Personal mode |
+| Run | `project_run(command_name)`, `project_stop`, `project_ports` | - | the port answers | "Run the recipes app" -> :5173 up and on the port map |
+| Preview and check | `preview_open(port|html_path)`, `preview_screenshot` (through the project-preview path, C9) | - | screenshot shows the page, no error overlay | "Check the cart page renders" |
+| Code / diff | existing file and git tools, scoped by REQ-14 | tool model | diff applies, tests the project defines pass | eval c-series tasks on a user project |
+| Page / data / diagram / image | `board_add(kind=...)` | tool model / reasoning per AC4 | renders in the sandbox without a throw | "Make a chart of these numbers on the board" |
+| Video | `video_edit(object, edit_list)`, `video_export` | tool model (edit list is small) | duration/stream checks from FFmpeg probe | trim 0:05-0:12 = 7.0 s ± 1 frame |
+| Animation | `anim_create`, `anim_edit`, `anim_export` | reasoning role likely (script) — measured | t = 0 / mid / end frames render, not blank | 4 s bouncing ball exported to MP4 |
+| CAD | `cad_generate`, `cad_edit`, `cad_inspect`, `cad_export` | reasoning role likely (program) — measured | Forge checks pass | 40 mm cube with 10 mm hole = 60,858 mm³ |
+
+Discoverability (REQ-15 AC2-AC3): the board summary enters context only when relevant (the same
+relevance rule as comments, capped, references only); tool descriptions say when to use each tool; the
+planner's step kinds include "board" so a step like "show it on the board" maps to these tools; new
+tools start in the Oracle's shadow and its existing calibration rows are never removed.
+
+## Scope gate for both modes (REQ-14)
+
+Today the gate is MODE only: Personal = {TTS, VOICE, CHAT} + file writes (backend/capabilities.py:28-45).
+New rule in the same class, one place: `CapabilitySet.allows(tool, path_or_cwd, mode)`:
+
+| Target scope | Personal mode | Developer mode |
+|---|---|---|
+| Inside a connected USER project | file write/edit, run_command (cwd inside), git_* on its repo, grep/glob, delete (recycle bin, approval), dev servers, previews | same |
+| IRIS source / install / data folder | refused (as today) | allowed (self-modification, worktree) |
+| Anywhere else on disk | refused for run/git/delete; writes ask for a folder (as today, tool_bridge.py:2644-2660) | as today |
+| System tools (lock_screen, shutdown, gui automation) | refused (as today) | as today |
+
+Path resolution happens before the gate (resolve symlinks and `..`; a command's cwd is pinned to the
+project root; commands that `cd` outside are refused in Personal mode). REST routes that a project needs
+(git status/diff/log, ports, previews) take the project id and pass the same check instead of
+`_require_dev` (backend/main.py:1493-1505); routes about IRIS's own source keep `_require_dev`.
+Guard CT-10 (below).
+
+## Visual language — "the field" (REQ-16)
+
+The board is not a design tool. It is the same living system as the orb and the chat spine, seen from
+further away. Rules, each tied to an approved IRIS element:
+
+| Element | IRIS source | On the board |
+|---|---|---|
+| Canvas | ink (`--iris-ink*`) | the field: ink with sparse depth dust (two layers, parallax on zoom); no grid, no white |
+| Objects | settings rows (orb, lit hairline when open) | ink plates, hairline edge, mono label + kind glyph; selected = lit hairline; agent-made plates carry a faint brand-hue edge |
+| Agent presence | the Xur and its trail | the Xur moves to where it works; its trail draws new objects in |
+| Work | the spine with beads | plan = spine; dim / lit-with-Xur / amber / crystal beads; no kanban columns |
+| Links | the trail light | trails with light flowing along the dependency; live port links pulse on a 200 response |
+| Change | the amber dot (`--iris-run`) | the same dot on unseen changes |
+| Comments | the edge-light aperture | a small aperture of light on the anchor; thread opens in the Lens |
+| Focus | the spotlight | focused object full; others opacity 0.3, saturate(0.6), blur(2px) |
+| Commands | the `◉` menu, `/`, `@`, `#`, voice | `◉` at the pointer; type or speak to act; no fixed shape toolbar |
+
+Semantic zoom levels: far (frames + status lights + counts), middle (plates: title, kind, status,
+thumbnail), near (content and its editor in place). The level changes what is drawn, not only its size,
+which is also the main lever of the 500-object budget (C5).
+
+Motion budget: trails and dust run at most one animation loop shared by the whole field; they stop when
+the hub is hidden and under `prefers-reduced-motion`; they reduce first when frame time is over budget.
+
+Design gate (REQ-16 AC10): before T3.1, make the concept in docs/Design/workspace-hub-<date>/ as a
+self-contained HTML file in the IRIS ink theme (use the frontend-design skill), show it to the owner,
+and record the approval in requirements.md "Decisions Locked". The structural mockup shown in chat on
+2026-12-06 was layout only, in neutral colors; it is NOT the style.
+
 ## Ripple-Effect Map
 
 | Area / File | Change? | Classification | Why / Evidence |
@@ -271,7 +350,7 @@ when the hub opens.
 | hooks/useIRISWebSocket.ts | Yes | CHANGE NEEDED | Forward `board:*` and `module:*` events (beside :1961-1997) |
 | components/workspace/ViewsLane.tsx, KanbanCanvas/Section/Card, ArchiveDock, MindMapView, FloatingPanel, CodePreviewPanel, CardContentRenderer | Yes | CHANGE NEEDED | Folded into canvas objects + modules; unreachable parts deleted |
 | components/workspace/WorkspaceToolbar.tsx | Yes | CHANGE NEEDED (delete) | No importer |
-| components/workspace/AgentKanbanBoard.tsx | Yes | CHANGE NEEDED | Becomes a frame object; BACKLOG fed by plan (:18-19) |
+| components/workspace/AgentKanbanBoard.tsx | Yes | CHANGE NEEDED | Replaced by the work spine (REQ-16 AC3), same four states; backlog fed by plan (:18-19) |
 | components/workspace/WorkspaceTabBar.tsx, FilePickerModal.tsx | Yes | CHANGE NEEDED | Tabs become file objects; composer ProjectBar still reads them (components/chat/composer/ProjectBar.tsx:36) |
 | components/chat/lens/LensHost.tsx, ArtifactChip.tsx, DiffMark.tsx, lib/workspace/addLensItem.ts, lib/lens/dragPayload.ts | Yes | CHANGE NEEDED | "To dashboard"/drag produce a BoardObject of the same shape as agent objects (REQ-3 AC4) |
 | components/chat-view.tsx:1535 | No | NO CHANGE (verified) | Keeps rendering artifacts inline; the board subscribes beside it |
@@ -287,6 +366,10 @@ when the hub opens.
 | backend/proxy/egress_guard.py | No | CONTRACT LOCK | Must keep refusing loopback/private for the general proxy; CT-7 pins it (a preview of an UNconnected port is refused) |
 | backend/workspace/forge/ (new) | Yes | CHANGE NEEDED | Our engine on manifold3d (pip, owner OK in Wave 0); lazy import |
 | evals/ (new tasks) | Yes | CHANGE NEEDED | C4 gate tasks: CAD cube, video trim, animation export, comment fix |
+| backend/capabilities.py:28-80 | Yes | CHANGE NEEDED | Scope gate `allows(tool, path, mode)` (REQ-14); Personal mode keeps refusing IRIS's own folders |
+| backend/agent/tool_registry.py:808, :824 | Yes | CHANGE NEEDED | grep_files/glob_files scoped instead of developer_only; new board/project/preview tools |
+| backend/main.py:1493-1505 (29 `_require_dev` routes) | Yes | CHANGE NEEDED | Project routes take a project id and the scope check; IRIS-source routes keep `_require_dev` |
+| components/workspace/AgentKanbanBoard.tsx:121 | Yes | CHANGE NEEDED | Empty-state text no longer says "developer mode" |
 | backend/dev_worktree.py | No | NO CHANGE (verified) | Stays the iris-main developer-mode path (REQ-6 AC5) |
 | backend/memory (corrections, events) | Yes | CHANGE NEEDED (small) | Reference rows for comment_read / user_edit transitions (REQ-10 AC4) |
 | backend/utils/durability_queue | No | NO CHANGE (verified) | Used as-is: one lane per board |
@@ -332,6 +415,11 @@ Contract tests (CT):
 - **CT-9 Forge**: the program schema is the tool schema; the 40 mm cube with a 10 mm hole evaluates to
   60,858 mm³ ± 0.5 % (64,000 - pi x 5² x 40; the faceted hole keeps it inside the tolerance) and is watertight; a difference that empties the part fails at its JSON path; face
   names survive a difference ("hole 1"); the same program gives byte-identical STL twice.
+- **CT-10 scope gate**: in Personal mode run_command/git/grep/delete pass inside a connected user
+  project and are refused for the IRIS repo, the install and data folders, a `..`/symlink escape and a
+  `cd` out of the project; Developer mode behavior is unchanged (a regression guard on today's rules).
+- **CT-11 facet coverage**: every facet row in "Agent facet matrix" has a registered tool and an eval
+  task id; a facet with no tool or no eval fails the test.
 - **CT-6 comment context**: only open/new comments of the active project enter context, capped, as
   references.
 

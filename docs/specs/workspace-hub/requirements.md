@@ -34,6 +34,14 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   they export to video (REQ-13).
 - **D9 FFmpeg is the one media tool (owner, 2026-12-06).** Video editing and animation export use
   FFmpeg only; playback uses the webview's own video element.
+- **D10 Both modes (owner, 2026-12-06).** Personal mode uses the whiteboard too and can create and run
+  new coding projects (REQ-14). Developer mode adds only the right to change IRIS itself.
+- **D11 Video editing is on the whiteboard.** A video object opens its editor on the board itself
+  (REQ-8); trimmed and joined results are new video objects beside the source.
+- **D12 The agent uses every facet of the board** through tools, each proven by an eval (REQ-15).
+- **D13 Its own style; UX first (owner, 2026-12-06).** The whiteboard must not look like Figma or any
+  design tool. It uses the IRIS theme (ink, hairlines, the Xur, the spine, the edge light) and its UX is
+  a first-class requirement with its own design gate (REQ-16).
 
 ## Introduction
 
@@ -45,7 +53,7 @@ where a project's work is tracked, seen, discussed with the agent and edited —
 artifact, through modules.
 
 ### Success criteria
-- A fresh developer-mode task on project P puts its plan, its live status and every artifact it
+- A fresh task on project P, in Personal or Developer mode, puts its plan, its live status and every artifact it
   produced on P's board, with no user action; a reload shows the same board.
 - A user comment on a board object appears in the agent's next turn context for that project and the
   agent's reply attaches to the same object (measured: comment -> visible to agent within one turn).
@@ -96,8 +104,9 @@ excalidraw).
 - AC1: THE SYSTEM SHALL show the board as a canvas with pan, zoom, fit-to-content and a minimap.
 - AC2: THE SYSTEM SHALL let the user place, move, resize, group (frames) and connect (arrows) board
   objects, and add a free note anywhere.
-- AC3: THE SYSTEM SHALL keep the agent task board as a frame on the canvas (the four lanes of
-  AgentKanbanBoard.tsx:28-33), with BACKLOG fed by the plan (REQ-4).
+- AC3: THE SYSTEM SHALL show the agent's task tracking on the canvas as the work spine (REQ-16 AC3) with
+  the four states of AgentKanbanBoard.tsx:28-33 (backlog, in progress, review, learned), backlog fed by
+  the plan (REQ-4).
 - AC4: WHILE an object is selected THE SYSTEM SHALL show its actions (open, comment, edit with its
   module, version history, remove).
 - AC5: THE SYSTEM SHALL stay responsive (60 fps pan) with 500 objects on one board; object bodies
@@ -245,13 +254,16 @@ static ToolSpec class (backend/agent/tool_registry.py:45). The set of modules is
 objects on boards (generic card, data kept); a module's sidecar missing its binary (module disabled
 with the reason).
 
-### REQ-8: Video editing module
+### REQ-8: Video editing on the whiteboard
 **User Story:** As a user I want to view, cut and join video clips on the board, and ask the agent to
 do it, so that video work happens where the project lives.
 
 **Verified:** NEW.
 
 **Acceptance Criteria:**
+- AC0: THE SYSTEM SHALL open the video editor in place on the whiteboard (the object expands into an
+  editor panel on the canvas; no separate app or window), and every edit result SHALL appear as a new
+  video object linked to its source.
 - AC1: THE SYSTEM SHALL play video objects with a timeline, frame step and timecode comments.
 - AC2: THE SYSTEM SHALL support trim, split, join, mute/replace audio, and export (MP4/WebM), each
   edit saved as a new version with an edit list (non-destructive; the source file is never changed).
@@ -400,6 +412,129 @@ them, comment on a moment, and export them as video, so that motion work joins t
 **Edge Cases:** a script that loops forever in `render` (the sandbox frame is killed after a per-frame
 time cap and the export fails with the frame number); external fonts or images (must be embedded as data,
 no network); a frame size not even (padded for the encoder).
+
+### REQ-14: Both modes use the whiteboard and run coding projects
+**User Story:** As a Personal mode user I want the same whiteboard and the power to create and run new
+coding projects, so that Developer mode only adds the right to change IRIS itself.
+
+**Verified:** Owner rule: Developer mode = self-modification only (memory "iris-developer-mode-only-
+self-modification"). Today Personal mode CAN write files (`_FILE_WRITE_TOOLS`, backend/capabilities.py
+:34-45, owner decision 2026-09-24) but CANNOT run commands, use git, search code or delete:
+`_PERSONAL = {TTS, VOICE, CHAT}` (:28), `_REPO_TOOLS` git_*/delete_file (:48-64), `_TERMINAL_TOOLS`
+run_command (:67-80); grep_files/glob_files are `developer_only=True` (backend/agent/tool_registry.py
+:808, :824); 29 REST routes use `_require_dev` (backend/main.py:1493-1505); the board's empty state says
+"run a task in developer mode" (components/workspace/AgentKanbanBoard.tsx:121).
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL offer the whole whiteboard (REQ-1..REQ-13) in Personal and Developer mode alike.
+- AC2: THE SYSTEM SHALL let the user and the agent create a new coding project in either mode: a folder
+  under the user's projects location (never inside the IRIS install or repo), an optional template
+  (empty, web app, Python app, static site), `git init`, and a board for it.
+- AC3: WHILE the target path is inside a connected USER project THE SYSTEM SHALL allow, in Personal mode,
+  the project-scoped tools: run_command (cwd inside the project), git_* on that project's repo,
+  grep_files/glob_files inside it, delete_file inside it (to the recycle bin, with approval), dev-server
+  start/stop and the port map — with the same approval rules as Developer mode.
+- AC4: THE SYSTEM SHALL keep IRIS's own source, install folder, data folder and the user's other folders
+  out of reach in Personal mode exactly as today; Developer mode alone may change IRIS (iris-main).
+- AC5: THE SYSTEM SHALL decide each gate by SCOPE (which project the path belongs to) plus mode, in ONE
+  place (CapabilitySet), and the REST routes a project needs (git status/diff/log for that project, ports,
+  previews) SHALL use the same scope check instead of a blanket developer-only 403.
+- AC6: IF a command or a path resolves outside the active project (symlink, `..`, absolute path,
+  `cd` in a command) THEN THE SYSTEM SHALL refuse it in Personal mode and say why.
+
+**Edge Cases:** a project the user connects that sits inside the IRIS repo (refused in Personal mode);
+a command that starts a long server (it becomes a dev-server object with stop and logs, never a turn
+that waits forever); the user switches mode mid-task (the next tool call uses the new gate).
+
+### REQ-15: The agent uses the board at every facet
+**User Story:** As the owner I want the agent to work on the board as well as I can — read it, add to it,
+arrange it, answer on it, edit with every module, run the project and check its own work there — so
+that the board is the agent's workspace, not only my view of it.
+
+**Verified:** NEW. The agent today reaches the hub only through task events (hooks/useIRISWebSocket.ts
+:1961-1980). Tool calls are made by the loaded tool model; the Brain serves reasoning and vision
+(memory "iris-tool-model-does-tool-calls"); every model call goes through InferenceRouter.generate;
+the Oracle picks tools in shadow until its bar (CLAUDE.md "THE ORACLE EARNS ITS JOBS").
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL give the agent a tool for every facet in this matrix, and each tool SHALL have
+  an eval task that passes on the real app (design.md "Agent facet matrix"):
+  see the board (text map + an image for vision), find objects, add/update objects, arrange (move,
+  group into frames, connect, auto-layout), track work (tasks and status), comment and answer, take and
+  restore snapshots, manage projects (create, connect, switch), run projects (dev servers, ports),
+  preview and check a running app in the in-app browser (screenshot of the preview), and drive every
+  module (code, diff, page, data, diagram, image, video, animation, CAD).
+- AC2: THE SYSTEM SHALL put a short board summary of the turn's project into the turn context only when
+  it is relevant (the request names the board, an object, a comment, or the project's work), capped in
+  size, as references the agent can open with a tool.
+- AC3: THE SYSTEM SHALL describe the board tools so the planner chooses them: each tool's description
+  names when to use it, and the plan step for "show/put/arrange on the board" maps to them (the Oracle
+  keeps shadow rows for the new tools and its calibration rows stay intact).
+- AC4: WHERE a tool's argument is large generated content (a Forge program, an animation script, a page)
+  THE SYSTEM SHALL measure whether the tool model writes it correctly in the evals; IF it fails the bar
+  THEN the content SHALL be written by the reasoning role through InferenceRouter and the tool model makes
+  only the call — decided by measurement, recorded as a standard.
+- AC5: THE SYSTEM SHALL let the agent check its own output on the board before it reports success: a CAD
+  check report, an animation frame check, a preview screenshot of a running page, a diff that applies.
+  IF the check fails THEN the task SHALL go to REVIEW with the reason (no phantom success, CLAUDE.md
+  contract tests).
+- AC6: THE SYSTEM SHALL keep every agent change on the board undoable by the user and visible as "by
+  IRIS" with the turn that made it.
+- AC7: THE SYSTEM SHALL keep the tool schemas small enough for the tool model (one object per call, no
+  nested free-form blobs except the content argument of AC4) and provider-agnostic (CT-3).
+
+**Edge Cases:** the board is huge (the summary lists frames and counts, the agent pages with
+board_find); the hub is closed (the agent still reads and writes through the backend; checks that need a
+render report "not verified yet" and run when the hub opens); two agents in two strands on one board
+(versions branch, never overwrite).
+
+### REQ-16: Its own look and feel — the IRIS field, not a design-tool clone
+**User Story:** As the owner I want the whiteboard to look and feel like IRIS — not like Figma, Miro or
+any design tool — with UX that makes the board effortless, so that it reads as the same living system
+as the orb, the chat spine and the dashboard.
+
+**Verified:** The IRIS design language is set by the owner-approved concepts in
+docs/Design/chatview-2026-10-06/ (README: "Living Spine" rev 3 and the dashboard rev 4): ink
+backgrounds (`--iris-ink` #04050c, `--iris-ink-2`, `--iris-ink-3`, css-src/globals.css:778-783,
+1017-1019), hairlines (`--iris-hair`), mono labels (`--iris-mono`), the Xur and its particle trail
+(three neighbouring brand hues), the edge light with its aperture, the spotlight, rows with a lit
+hairline when open, the amber dot for a change (`--iris-run`), the `◉` menu, the Lens. Memory vision:
+the orb as an organism ("inside, not around").
+
+**Acceptance Criteria:**
+- AC1: THE SYSTEM SHALL draw the board as the IRIS "field": an ink canvas with a sparse depth dust that
+  moves with zoom (no white page, no square grid, no drop shadows), objects as ink plates with
+  hairline edges and mono labels, and the user's brand palette (Customize) as the only accent hues.
+- AC2: THE SYSTEM SHALL make the agent visible as the Xur, not as a named arrow cursor: the Xur travels
+  across the field to the object it works on, new agent objects are drawn out of its trail, and the
+  running task step is the bead the Xur rides (the chat spine's rule).
+- AC3: THE SYSTEM SHALL show work as a spine, not as kanban columns: a project's plan is a spine of
+  beads (dim = backlog, lit with the Xur = running, amber = review, crystal = learned), and links are
+  trails whose light flows in the direction of the dependency; a live port link pulses when it answers.
+- AC4: THE SYSTEM SHALL use semantic zoom: far = frames, status lights and counts; middle = plates with
+  title, kind and status; near = the full content and its editor in place (video, CAD, animation, code).
+- AC5: THE SYSTEM SHALL use the IRIS controls only: the `◉` menu at the pointer (no fixed shape toolbar),
+  `/` and typing to command, `@` and `#` as in the composer, and voice ("IRIS, group these and link them
+  to the tests").
+- AC6: THE SYSTEM SHALL show comments as small light apertures on their anchors (no sticky-note pins)
+  that open their thread in the Lens beside the object; a change the user has not seen carries the amber
+  dot.
+- AC7: THE SYSTEM SHALL use the spotlight for focus: the focused object at full light, the rest dimmed
+  (the approved spotlight values), and SHALL keep motion slow and purposeful, with
+  `prefers-reduced-motion` honoured everywhere (trails and dust become still).
+- AC8: THE SYSTEM SHALL be usable by keyboard alone (move between objects, open, comment, arrange) and
+  SHALL offer a list view of the board for screen readers, with visible focus and readable contrast on
+  ink.
+- AC9: THE SYSTEM SHALL keep the UX rules: things appear on their own (no setup), every action is one
+  gesture or one sentence, nothing is ever lost (versions, undo, snapshots), the agent is visible but
+  quiet (no pop-ups for routine work), and the board opens where the user left it.
+- AC10: THE SYSTEM SHALL pass a design gate before the canvas is built: a concept file in
+  docs/Design/workspace-hub-<date>/ in the IRIS ink theme, approved by the owner (the same process as
+  the chat view concepts).
+
+**Edge Cases:** a light palette chosen in Customize (the field follows the palette's ink; contrast
+rules still hold); 500 objects (dust and trails reduce first, content never); a low-power machine
+(trails off automatically when frame time is over budget, C5).
 
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).

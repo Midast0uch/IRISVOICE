@@ -54,15 +54,23 @@
   request, draw them as board connectors; project-preview route for connected ports and project HTML
   files into the in-app browser (sandboxed, no credentials); CT-7. Do NOT relax egress_guard.py. —
   RIPPLE: browser_surface.py, useActiveFrameSrc.ts, Browser surface.
+- [ ] T2.4c (REQ-14): scope gate in backend/capabilities.py (`allows(tool, path, mode)`), path resolution
+  before the gate, project-scoped REST routes, `project_create` with templates + git init; CT-10; fix the
+  "developer mode" empty-state text. — RIPPLE: tool_registry.py:808/:824, main.py `_require_dev` routes,
+  tool_bridge.py:2644-2660 (folder prompt stays for paths outside projects). Run in BOTH modes at the gate.
 - [ ] T2.5: REST `/api/board/<project>/*` + WS `board:*` events; CT-1. — RIPPLE: useIRISWebSocket.ts.
 - [ ] T2.6 gate: unit + CT-1, CT-5 + behavioral B-5; live: connect a second folder project, switch,
   ask the agent to list files (root changes), switch back.
 
 ## Wave 3 — The canvas and objects (REQ-2, REQ-3, REQ-4)
-- [ ] T3.1 (REQ-2 AC1-AC2, AC5): canvas host with the OQ-2 library (xyflow recommended): pan, zoom,
+- [ ] T3.0 (REQ-16 AC10): design gate — the concept in docs/Design/workspace-hub-<date>/ (IRIS ink theme,
+  frontend-design skill): the field, plates, the Xur on the board, the work spine, trails, semantic zoom
+  at three levels, the `◉` menu, comments as apertures, video/CAD/animation editors in place. The owner
+  approves it before T3.1 starts; record the approval in Decisions Locked.
+- [ ] T3.1 (REQ-2 AC1-AC2, AC5; REQ-16 AC1-AC9): canvas host with the OQ-2 library (xyflow recommended): pan, zoom,
   fit, minimap, frames, connectors, notes; offscreen placeholders; measure 500 objects at 60 fps. —
   RIPPLE: npm install needs the owner's check (CLAUDE.md safety rail).
-- [ ] T3.2 (REQ-2 AC3, REQ-4): AgentKanbanBoard becomes a frame object; plan steps -> BACKLOG via
+- [ ] T3.2 (REQ-2 AC3, REQ-4): AgentKanbanBoard becomes the work spine (REQ-16 AC3, same four states); plan steps -> BACKLOG via
   board_service from kernel/planning.py (on a lane); status from the ledger only (no phantom card). —
   RIPPLE: B-1; useAgentTaskEvents deriveStatus (:51-62).
 - [ ] T3.3 (REQ-3 AC1, AC3): artifact/diff emit sites (event_bus.py:97, turn_protocol.py:510) also call
@@ -89,6 +97,13 @@
   board_update; open comments into context by relevance (kernel/context.py); comment_read and user_edit
   transitions as memory references (REQ-10 AC4). — RIPPLE: CT-3, CT-6; Oracle tool choice sees new
   tools (keep calibration rows, CLAUDE.md "THE ORACLE EARNS ITS JOBS").
+- [ ] T4.6 (REQ-15 AC1-AC3, AC6-AC7): the rest of the facet tools — board_read/board_view/board_find/
+  board_layout/board_task/board_snapshot, project_run/stop/ports, preview_open/preview_screenshot; tool
+  descriptions and the planner's "board" step kind; Oracle shadow rows for new tools; CT-11. — RIPPLE:
+  tool_registry.py, planning (step kinds), Oracle calibration (never delete rows).
+- [ ] T4.7 (REQ-15 AC4-AC5): measure the tool model on content-heavy tools (page, anim script, Forge
+  program) with the facet evals; route content to the reasoning role only where the bar fails; record the
+  result as a standard (pin + PROGRESS row). Self-checks before "done" for every facet.
 - [ ] T4.5 gate: B-2 behavioral; live: comment on a code line -> agent answers on the thread and adds a
   version; undo restores.
 
@@ -117,6 +132,8 @@
   module load/fail, sidecar runs, save time/size).
 - [ ] T6.2 (REQ-11 AC3): CT-4 as a standing guard; add a PROGRESS "Standards" row for board save time
   and the answer-path guard; pin before/after numbers (CLAUDE.md measured standards).
+- [ ] T6.4 (REQ-15 AC1): run every facet eval in BOTH modes on the real app; a facet that fails is not
+  done (CLAUDE.md "A FLAG IS NOT DONE").
 - [ ] T6.3: landmark per completed feature only after its live gate passes (record_test with the eval
   result -> define_feature -> crystallize_landmark).
 
