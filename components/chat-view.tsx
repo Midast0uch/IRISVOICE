@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo, useSyncExtern
 import { useNotifications, addLocal as addLocalNotification, markAllRead as markAllNotificationsRead, remove as removeNotification, type AppNotification } from "@/lib/notifications/store"
 import { takeChatTurn } from "@/lib/memory/api"
 import { motion, AnimatePresence } from "framer-motion"
-import { X, Copy, Download, Share, FileText, Mail, Video, Image, File, Archive } from 'lucide-react';
+import { X, Copy, Download, Share, FileText, Mail, Video, Image, File } from 'lucide-react';
 import { Icon } from '@iconify/react';
 import { Xur } from "@/components/Xur";
 import { useNavigation } from "@/contexts/NavigationContext";
@@ -42,7 +42,6 @@ import { Timeline } from "@/components/chat/Timeline";
 import { QuestionCard } from "@/components/chat/QuestionCard";
 // cli-workspace-unification T5/T6 (REQ-4): project folder bar + archive dock
 import type { ComposerRef } from "@/components/chat/composer/refs";
-import { ArchiveDock } from "@/components/workspace/ArchiveDock";
 import { useWorkspaceStore } from "@/stores/workspaceStore";
 import type { TaskCard } from "@/hooks/useTaskProgress";
 import { buildChatTimeline } from "@/lib/chatview-turn-timeline";
@@ -650,7 +649,6 @@ export function ChatWing({
   // question-answer auto-open calls in handleSendMessage stay no-op-safe.
   const terminalOpen = useSyncExternalStore(subscribeTerminal, () => getTerminalSnapshot().isOpen, () => false)
   // T6 (REQ-4): archive item count for the top-bar badge
-  const archivedCount = useWorkspaceStore((s) => s.archived.length)
   const terminalQuestionCount = useSyncExternalStore(
     subscribeTerminal,
     () => getTerminalSnapshot().questions.length,
@@ -3178,24 +3176,6 @@ ${message.text}`;
               onClose={() => setShowNotifications(false)}
             />
 
-            {/* Top strip, dev mode only: the archive count (T6). The T5 project
-                folder bar (folder pill, file tabs, [+]) moved to the composer. */}
-            {isDeveloper && !isRemoteView && (
-              <div className="h-[30px] shrink-0 flex items-center justify-between overflow-hidden relative z-20" style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-                {/* The folder and open files moved to the composer's project bar (both modes). */}
-                <div className="flex items-center h-full min-w-0 flex-1" />
-                {/* T6: archive item count badge in the top bar */}
-                <div
-                  className="flex items-center gap-1 px-2 py-0.5 mr-1 rounded-full flex-shrink-0"
-                  style={{ background: `${glowColor}10`, border: `1px solid ${glowColor}20` }}
-                  title={`${archivedCount} archived item${archivedCount === 1 ? '' : 's'}`}
-                >
-                  <Archive size={10} style={{ color: `${glowColor}90` }} />
-                  <span className="text-[9px] tabular-nums" style={{ color: `${glowColor}90` }}>{archivedCount}</span>
-                </div>
-              </div>
-            )}
-
             {/* Messages Area — THE unified chronological scroll (T1, REQ-1).
                 Developer mode no longer replaces this body with the workspace:
                 chat messages, shell output and Blueprint matrices all interleave
@@ -3441,10 +3421,6 @@ ${message.text}`;
               })()}
             </AnimatePresence>
 
-            {/* T6 (REQ-4 AC3): ArchiveDock directly above the input footer —
-                minimized card pills with 1-click restore; auto-collapses to a
-                2px glow line when empty. Dev mode only. */}
-            {isDeveloper && !isRemoteView && <ArchiveDock />}
 
             <Composer
               isRemoteView={isRemoteView}

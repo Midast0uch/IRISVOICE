@@ -88,6 +88,13 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   selection, the input state, own windows, the save state - has a stable address, a place in the
   agent's board map, and an agent action (or is marked read-only on purpose). The Oracle (d1, which
   reads screenshots for its own choices) takes the board's PICK jobs where it earns them (REQ-22).
+- **D25 (PROPOSED 2026-12-07, owner may veto) The field runs on our own small engine, not xyflow.**
+  REQ-19/D18 give every pointer, wheel and key to ONE router (input.ts). With xyflow, its pan, zoom,
+  node drag, selection and click handling all had to be switched off, leaving only a transform
+  container - which the approved concept already implements in about 20 lines. The field
+  (components/workspace/field/) therefore has its own camera (camera.ts), visible-only rendering
+  (C5) and canvas trails, as in concept v2. `@xyflow/react` stays installed but unused until the
+  owner decides; removing it is one `npm uninstall`.
 - **D21 Dependency list approved (owner, 2026-12-07; C7).** `@xyflow/react`, `manifold3d`,
   `cadquery-ocp`, an LGPL FFmpeg build. Each is installed only after its license is verified and its
   installed size measured; an item that fails is removed and reported. Nothing else without a new

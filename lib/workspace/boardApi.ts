@@ -90,6 +90,21 @@ export interface BoardProject {
   virtual?: boolean
 }
 
+export interface JobInfo {
+  id: string; project_id: string; name: string; cmd: string; pid: number
+  started_at: number; running: boolean; exit_code: number | null
+}
+
+export interface PortsReport {
+  listeners: { port: number; pid: number; process: string; started_by_iris: boolean }[]
+  run_commands: { name: string; cmd: string; port?: number | null; source?: string }[]
+  map: {
+    ports: { port: number; role: string; source: string; listening: boolean; answering: boolean; held_by?: string | null }[]
+    links: { from_port: number; to_port: number; source: string }[]
+  }
+  jobs: JobInfo[]
+}
+
 export class BoardApiError extends Error {
   constructor(public status: number, message: string) {
     super(message)
@@ -152,4 +167,10 @@ export const boardApi = {
   setViews: (p: string, views: unknown[]) => call('PUT', `${base(p)}/views`, { views }),
   viewReport: (p: string, report: Record<string, unknown>) => call('POST', `${base(p)}/view_report`, report),
   blobUrl: (p: string, sha256: string) => `${base(p)}/blobs/${sha256}`,
+
+  ports: (p: string) => call<PortsReport>('GET', `${base(p)}/ports`),
+  run: (p: string, name: string) => call<JobInfo>('POST', `${base(p)}/run`, { name }),
+  stopJob: (p: string, jobId: string) => call<JobInfo>('POST', `${base(p)}/jobs/${encodeURIComponent(jobId)}/stop`),
+  jobLogs: (p: string, jobId: string) => call<{ lines: string[] }>('GET', `${base(p)}/jobs/${encodeURIComponent(jobId)}/logs`),
+  preview: (p: string, port: number) => call<{ url: string; port: number }>('GET', `${base(p)}/preview/${port}`),
 }

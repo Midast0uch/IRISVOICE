@@ -1,7 +1,8 @@
 /**
  * Owner fix 4 (2026-10-06): the composer's project bar lists only real project folders and files.
- * (Owner-approved requirement change, rev 4: a dropped artifact or diff is a VIEW in the Hub's Views
- * lane, never a tab.)
+ * (Owner-approved requirement change, rev 4: a dropped artifact or diff is never a tab. Workspace hub
+ * D23, 2026-12-07: it is a board object on the active project's board, no longer a Views-lane view;
+ * the second case was rewritten in the replacing commit.)
  */
 import React from "react"
 import { render, screen } from "@testing-library/react"
@@ -11,8 +12,15 @@ import { useWorkspaceStore } from "@/stores/workspaceStore"
 import { addLensToWorkspace } from "@/lib/workspace/addLensItem"
 import { oneHunkDiff } from "../turnui/harness"
 
+const upserts: any[] = []
+jest.mock("@/lib/workspace/boardApi", () => ({
+  ...jest.requireActual("@/lib/workspace/boardApi"),
+  boardApi: { upsert: (p: string, o: any) => { upserts.push({ project: p, ...o }); return Promise.resolve({ object: { id: o.object_id }, version: 1 }) } },
+}))
+
 beforeEach(() => {
-  useWorkspaceStore.setState({ tabs: [], sections: [], archived: [], activeTabId: null, showKanban: true, views: [] })
+  upserts.length = 0
+  useWorkspaceStore.setState({ tabs: [], activeTabId: null })
 })
 
 describe("the project bar ignores lens tabs", () => {
@@ -32,14 +40,13 @@ describe("the project bar ignores lens tabs", () => {
     expect(screen.getAllByRole("tab")).toHaveLength(1)
   })
 
-  it("the Hub keeps the dropped artifact as a view, not a tab or a card", () => {
-    addLensToWorkspace({ v: 1, kind: "artifact", id: "doc-1", title: "Plan.md", format: "markdown", content: "hello" })
+  it("the Hub puts the dropped artifact on the board, never as a tab", async () => {
+    await addLensToWorkspace({ v: 1, kind: "artifact", id: "doc-1", title: "Plan.md", format: "markdown", content: "hello" })
     render(<ProjectBar />)
-    const s = useWorkspaceStore.getState()
-    // Owner-approved requirement change (rev 4): a view, no tab and no section card.
-    expect(s.views.some((v) => v.kind === "artifact" && v.title === "Plan.md")).toBe(true)
-    expect(s.tabs).toHaveLength(0)
-    expect(s.sections.flatMap((x) => x.cards)).toHaveLength(0)
+    // Workspace hub D23 / REQ-3 AC4: a board object (art:<id>), no tab.
+    expect(upserts).toHaveLength(1)
+    expect(upserts[0]).toMatchObject({ kind: "document", object_id: "art:doc-1", title: "Plan.md" })
+    expect(useWorkspaceStore.getState().tabs).toHaveLength(0)
     expect(screen.queryAllByRole("tab")).toHaveLength(0)
   })
 })

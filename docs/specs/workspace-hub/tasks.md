@@ -98,16 +98,19 @@ The old hub is replaced, not fixed. Its former tasks move:
   frontend-design skill): the field, plates, the Xur on the board, the work spine, trails, semantic zoom
   at three levels, the `◉` menu, comments as apertures, video/CAD/animation editors in place. The owner
   approves it before T3.1 starts; record the approval in Decisions Locked.
-- [ ] T3.1 (REQ-2 AC1-AC2, AC5; REQ-16 AC1-AC9): canvas host with the OQ-2 library (xyflow recommended): pan, zoom,
+- [x] T3.1 FIRST SLICE 2026-12-07 (own engine, D25; field, regions, plates, trails, Xur, minimap, zoom levels,
+  far labels counter-scaled, fit frames the plates; OS drop + paste; soft remove; UX pass in the browser pane
+  found and fixed: undo only worked with the field focused, fit framed empty regions, zoom buttons lost the
+  work, pointer capture ate double-click, far labels unreadable, a foreign drag crashed the drop). (REQ-2 AC1-AC2, AC5; REQ-16 AC1-AC9): canvas host with the OQ-2 library (xyflow recommended): pan, zoom,
   fit, minimap, frames, connectors, notes; offscreen placeholders; measure 500 objects at 60 fps and the
   REQ-2 AC5 budgets (open ≤ 500 ms, drag same frame); OS drop + paste (REQ-2 AC6); soft remove into
   "Removed" (REQ-2 AC4). Build T3.9 together with this task: the router owns every gesture from the
   first canvas commit. — RIPPLE: npm install approved (D21).
-- [ ] T3.8 (REQ-18, D17): the Keel — fixed column outside the camera; sections Waits for you, Plan,
+- [x] T3.8 2026-12-07 (Keel: all six sections, strip under 900 px, Dock drop target, Live ports + run/stop). (REQ-18, D17): the Keel — fixed column outside the camera; sections Waits for you, Plan,
   Dock, Live, Views, Filter (fold rows in the settings style); icon strip; K key; drop zone for parking.
   — RIPPLE: T3.2 (Plan section hosts the spine), REQ-6 ports (Live), job runner (Live), REQ-1 snapshots
   (Views).
-- [ ] T3.9 (REQ-19, D18): input model — the gesture router (`components/workspace/field/input.ts`),
+- [x] T3.9 2026-12-07 (input.ts + camera.ts, CT-14 10 tests). (REQ-19, D18): input model — the gesture router (`components/workspace/field/input.ts`),
   BOARD / INSIDE / FILL states, click/drag split, camera goal with cancel, zoom hysteresis, keyboard
   parity, agent-action queue during user gestures; shortcut routing, find and multi-select (REQ-19
   AC11-AC13); CT-14. Do this BEFORE module work (Wave 5): every
@@ -120,7 +123,7 @@ The old hub is replaced, not fixed. Its former tasks move:
 - [ ] T3.3 (REQ-3 AC1, AC3): artifact/diff emit sites (event_bus.py:97, turn_protocol.py:510) also call
   board_service off the answer path; dedupe -> versions; CT-2, CT-4 (prove CT-4 fails on an inline
   write). — RIPPLE: kernel_split_check if kernel parts change.
-- [ ] T3.4 (REQ-3 AC4): drag and "To dashboard" (LensHost.tsx:70, :103; ArtifactChip.tsx; DiffMark.tsx;
+- [x] T3.4 2026-12-07 (addLensItem -> board object art:<id>; workspaceDrop + projectBarLens tests rewritten, viewsLane test removed with the Views lane - D23). (REQ-3 AC4): drag and "To dashboard" (LensHost.tsx:70, :103; ArtifactChip.tsx; DiffMark.tsx;
   addLensItem.ts) produce the same BoardObject. — RIPPLE: tests/frontend/turnui/workspaceDrop.test.tsx
   (update, state it).
 - [ ] T3.5 (REQ-2 AC4): selection actions (open, comment, edit, versions, remove) + project switcher in

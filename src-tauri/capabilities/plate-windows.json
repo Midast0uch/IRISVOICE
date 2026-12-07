@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "plate-windows",
+  "description": "Workspace hub: a plate in its own window (REQ-17 AC4). Same object, same board events; no extra rights.",
+  "windows": [
+    "plate-*"
+  ],
+  "permissions": [
+    "core:window:default",
+    "core:event:default",
+    "core:window:allow-close",
+    "core:window:allow-set-focus",
+    "core:window:allow-outer-position",
+    "core:window:allow-outer-size",
+    "core:window:allow-current-monitor"
+  ]
+}

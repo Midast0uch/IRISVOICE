@@ -1,0 +1,211 @@
+'use client'
+
+/**
+ * A plate: one board object on the field (concept v2 "Every plate is a small
+ * wing", REQ-17). The plate only SHOWS the object; its state lives in the board
+ * service (design.md "Plates": a TV showing a channel).
+ *
+ * Every part carries data-hit so the gesture router (input.ts) can decide who
+ * owns a pointer-down: header = move, corner = resize, body = field or module,
+ * controls = the control itself.
+ */
+import React, { memo, useEffect, useState } from 'react'
+import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/boardApi'
+import { boardApi } from '@/lib/workspace/boardApi'
+import { useBoardStore } from '@/stores/boardStore'
+import type { ZoomLevel } from './camera'
+
+export const GLYPH: Record<string, string> = {
+  code: '‹/›', diff: '±', file: '▤', document: '¶', data: '▦', note: '✎', task: '●', pdf: '▣',
+  frame: '▢', cad: '◇', model3d: '◈', animation: '∿', diagram: '⌘', image: '▨', video: '▶',
+  audio: '♪', page: '◱', terminal: '›_',
+}
+
+export type PlateAction = 'fold' | 'fill' | 'window' | 'more' | 'dock' | 'park' | 'retry'
+const DEFAULT_CONTROLS: PlateAction[] = ['fold', 'fill', 'window', 'more']
+
+export function statusOf(o: BoardObject): '' | 'work' | 'review' | 'done' | 'fail' {
+  switch (o.status) {
+    case 'in_progress': return 'work'
+    case 'review': return 'review'
+    case 'learned': return 'done'
+    case 'missing': return 'fail'
+    default: return o.kind === 'diff' ? 'review' : ''
+  }
+}
+
+/** The head version body, read lazily and cached in the mirror (REQ-2 AC5: light at rest). */
+export function useHead(projectId: string, o: BoardObject): { head: BoardVersion | null | undefined; error: string | null; retry: () => void } {
+  const head = useBoardStore((s) => s.boards[projectId]?.heads[o.id])
+  const [error, setError] = useState<string | null>(null)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (head !== undefined || o.head_version < 1) return
+    let live = true
+    boardApi.versions(projectId, o.id)
+      .then(({ versions }) => {
+        if (!live) return
+        const v = versions.find((x) => x.n === o.head_version) ?? versions[versions.length - 1]
+        if (v) useBoardStore.getState().setHead(projectId, v)
+        setError(null)
+      })
+      .catch((e: Error) => live && setError(e.message || 'could not read this object'))
+    return () => { live = false }
+  }, [projectId, o.id, o.head_version, head, tick])
+  return { head, error, retry: () => setTick((t) => t + 1) }
+}
+
+function Lines({ text, numbered, max = 60 }: { text: string; numbered: boolean; max?: number }) {
+  const lines = text.split('\n').slice(0, max)
+  return (
+    <pre className="ifr-code">
+      {lines.map((l, i) => {
+        const cls = l.startsWith('+') ? 'a' : l.startsWith('-') ? 'd' : undefined
+        return <div key={i} className={cls}>{numbered && <span className="ln">{i + 1}</span>}{l || ' '}</div>
+      })}
+    </pre>
+  )
+}
+
+function diffText(head: BoardVersion): string {
+  if (head.body && head.body.trim().startsWith('[')) {
+    try {
+      const edits = JSON.parse(head.body) as { path?: string; old?: string; new?: string; diff?: string }[]
+      return edits.map((e) => e.diff ?? [`# ${e.path ?? ''}`, ...(e.old ?? '').split('\n').map((l) => `- ${l}`),
+        ...(e.new ?? '').split('\n').map((l) => `+ ${l}`)].join('\n')).join('\n')
+    } catch { /* plain text below */ }
+  }
+  return head.body ?? ''
+}
+
+/** A sandboxed page (REQ-3 AC5, C6): no same-origin, no network, scripts only. */
+function PageFrame({ html, live }: { html: string; live: boolean }) {
+  if (!live) return <div className="ifr-text" style={{ opacity: 0.7 }}>Page · step inside to run it</div>
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">`
+  return (
+    <iframe title="page" sandbox="allow-scripts" srcDoc={csp + html}
+      style={{ width: '100%', height: '100%', minHeight: 160, border: 0, borderRadius: 9, background: '#fff' }} />
+  )
+}
+
+function Body({ projectId, o, inside }: { projectId: string; o: BoardObject; inside: boolean }) {
+  const { head, error, retry } = useHead(projectId, o)
+  if (error) {
+    return <div className="ifr-err">Could not read this object: {error}<button data-hit="plate-control" onClick={retry}>Retry</button></div>
+  }
+  if (head === undefined && o.head_version > 0) {
+    return <div className="ifr-progress" aria-label="loading"><i /></div>      // REQ-21 AC3: progress on the plate
+  }
+  const body = head?.body ?? ''
+  switch (o.kind) {
+    case 'code':
+    case 'file':
+    case 'data':
+      return <Lines text={body} numbered={o.kind === 'code'} max={inside ? 2000 : 40} />
+    case 'diff':
+      return head ? <Lines text={diffText(head)} numbered={false} max={inside ? 2000 : 24} /> : null
+    case 'note':
+      return <div className="ifr-voice">{body}</div>
+    case 'document':
+    case 'pdf':
+      return <div className="ifr-text">{inside ? body : body.slice(0, 1200)}</div>
+    case 'image':
+      if (head?.blob) return <img alt={o.title} src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ maxWidth: '100%', borderRadius: 8 }} />
+      return body.startsWith('data:image/') ? <img alt={o.title} src={body} style={{ maxWidth: '100%', borderRadius: 8 }} /> : <div className="ifr-text">{body}</div>
+    case 'page':
+      return <PageFrame html={body} live={inside} />
+    case 'task':
+      return <div className="ifr-text">{body || o.title}</div>
+    default:
+      // REQ-2 edge case: a kind whose module is not installed shows its raw data.
+      return (
+        <div>
+          <div className="ifr-kv"><span>kind</span><b>{o.kind}</b><span>version</span><b>v{o.head_version}</b></div>
+          <div className="ifr-text" style={{ marginTop: 8, opacity: 0.75 }}>The {o.kind} editor is not installed yet; this shows the raw data.</div>
+          {body && <div className="ifr-text" style={{ marginTop: 6 }}>{body.slice(0, 600)}</div>}
+        </div>
+      )
+  }
+}
+
+export interface PlateProps {
+  projectId: string
+  o: BoardObject
+  level: ZoomLevel
+  selected: boolean
+  inside: boolean
+  dragging: boolean
+  held: boolean
+  dim: boolean
+  unseen: boolean
+  working: boolean
+  threads: CommentThread[]
+  glide: boolean
+  onAction: (id: string, a: PlateAction, e: React.MouseEvent) => void
+  onOpenThread: (threadId: string) => void
+  /** Which header controls to show; an own window shows only "bring back". */
+  controls?: PlateAction[]
+}
+
+export const Plate = memo(function Plate(p: PlateProps) {
+  const { o } = p
+  const ctl = p.controls ?? DEFAULT_CONTROLS
+  const st = statusOf(o)
+  const folded = o.layout.folded
+  const ghost = !!o.layout.window
+  const by = o.source?.by === 'agent' ? `IRIS · v${o.head_version}` : o.source?.by === 'drag' ? 'from chat' : 'you'
+  const openThreads = p.threads.filter((t) => t.state !== 'resolved')
+  const count = openThreads.length ? `${openThreads.length} thread${openThreads.length > 1 ? 's' : ''}` : `v${o.head_version}`
+  const cls = ['ifr-plate', p.selected && 'sel', p.inside && 'inside', p.dragging && 'dragging', p.held && 'held',
+    folded && 'folded', ghost && 'ghost', p.dim && 'dim', p.working && 'working', p.glide && 'glide',
+    o.source?.by === 'agent' && 'agent-edge'].filter(Boolean).join(' ')
+  const style: React.CSSProperties = { left: o.layout.x, top: o.layout.y, width: folded ? undefined : o.layout.w,
+    height: folded ? undefined : o.layout.h }
+  const btn = (a: PlateAction, label: string, title: string) => (
+    <button data-hit="plate-control" aria-label={title} title={title}
+      onClick={(e) => { e.stopPropagation(); p.onAction(o.id, a, e) }}>{label}</button>
+  )
+  return (
+    <article className={cls} style={style} data-plate={o.id} data-st={st} tabIndex={0}
+      aria-label={`${o.kind}: ${o.title}${p.unseen ? ', changed since you looked' : ''}`}
+      aria-selected={p.selected}>
+      <div className="ifr-pedge" aria-hidden><i /><b /><i /></div>
+      <div className="ifr-ph" data-hit="plate-header">
+        <span className="g" aria-hidden>{GLYPH[o.kind] ?? '▢'}</span>
+        <span className="kd">{o.kind}</span>
+        <span className="ti">{o.title}</span>
+        {p.unseen && <span className="ifr-amb" title="Changed since you looked" />}
+        {folded && <span className="ifr-cnt">{count}</span>}
+        <span className="by">{by}</span>
+        <span className="ifr-ctl">
+          {ctl.includes('fold') && btn('fold', folded ? '▸' : '▾', folded ? 'Unfold (F)' : 'Fold (F)')}
+          {ctl.includes('fill') && !folded && btn('fill', '⤢', 'Fill the hub (M)')}
+          {ctl.includes('window') && btn('window', '↗', 'Own window (W)')}
+          {ctl.includes('dock') && btn('dock', '⇲', 'Bring back to the board')}
+          {ctl.includes('more') && btn('more', '◉', 'More (Space)')}
+        </span>
+      </div>
+      {!folded && (
+        <div className="ifr-pb" data-hit="plate-body">
+          {p.level !== 'far' && <Body projectId={p.projectId} o={o} inside={p.inside} />}
+          {openThreads.map((t, i) => (
+            <span key={t.id} className="ifr-ap" data-hit="plate-control" data-state={t.state} role="button" tabIndex={0}
+              aria-label={`Comment thread: ${t.messages[0]?.text.slice(0, 40) ?? ''}`}
+              style={t.anchor.type === 'line' && typeof t.anchor.value === 'number'
+                ? { left: 4, top: Math.max(0, (t.anchor.value - 1) * 19.5 - 2) }
+                : { right: 8, top: 4 + i * 20 }}
+              onClick={(e) => { e.stopPropagation(); p.onOpenThread(t.id) }}
+              onKeyDown={(e) => { if (e.key === 'Enter') p.onOpenThread(t.id) }} />
+          ))}
+        </div>
+      )}
+      {!folded && <span className="ifr-rz" data-hit="plate-resize" aria-hidden />}
+      <div className="ifr-farlab" aria-hidden>{o.title}<small>{o.kind} · v{o.head_version}</small></div>
+      {ghost && (
+        <div className="ifr-ghostmsg">in its own window
+          <button data-hit="plate-control" onClick={(e) => { e.stopPropagation(); p.onAction(o.id, 'dock', e) }}>bring back</button>
+        </div>
+      )}
+    </article>
+  )
+})

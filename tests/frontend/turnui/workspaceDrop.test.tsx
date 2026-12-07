@@ -11,19 +11,32 @@ import "@testing-library/jest-dom"
 import { LENS_MIME, MAX_DRAG_BODY, setLensDrag, readLensDrop } from "@/lib/lens/dragPayload"
 import { useWorkspaceStore } from "@/stores/workspaceStore"
 import { addLensToWorkspace } from "@/lib/workspace/addLensItem"
+import { useBoardStore } from "@/stores/boardStore"
 import { oneHunkDiff } from "./harness"
 
 jest.mock("@/contexts/BrandColorContext", () => ({
   useBrandColor: () => ({ getThemeConfig: () => ({ glow: { color: "#22d3ee" }, shimmer: { primary: "#22d3ee" } }) }),
 }))
-jest.mock("@/components/Xur", () => ({ Xur: () => <div /> }))
-jest.mock("@/components/terminal/TerminalWidget", () => ({ __esModule: true, default: () => <div /> }))
-jest.mock("@/components/terminal/HelpPanel", () => ({ HelpPanel: () => <div /> }))
+const upserts: any[] = []
+jest.mock("@/lib/workspace/boardApi", () => {
+  const actual = jest.requireActual("@/lib/workspace/boardApi")
+  const ok = (x: unknown = {}) => Promise.resolve(x)
+  return {
+    ...actual,
+    boardApi: new Proxy({}, {
+      get: (_t, name: string) => {
+        if (name === "upsert") return (p: string, o: any) => { upserts.push({ project: p, ...o }); return ok({ object: { id: o.object_id ?? "obj:1" }, version: 1 }) }
+        if (name === "projects") return () => ok({ projects: [{ id: "personal", name: "Personal", path: null, online: true, offline_reason: null }], default: "personal" })
+        if (name === "read") return (p: string) => ok({ project_id: p, rev: 1, objects: [], heads: {}, comments: [], snapshots: [], views: [], can_undo: false, can_redo: false, blob_bytes: 0,
+          save_state: { project_id: p, rev: 1, saved_rev: 1, state: "saved", error: null, load_error: null, read_only: false } })
+        if (name === "blobUrl") return () => ""
+        return () => ok({})
+      },
+    }),
+  }
+})
 jest.mock("@/components/workspace/AgentCommandsPanel", () => ({ AgentCommandsPanel: () => null }))
-jest.mock("@/hooks/useWorkspacePersistence", () => ({ useWorkspacePersistence: () => ({ isOnline: true, isRestoring: false }) }))
-jest.mock("@/hooks/useFileWatcher", () => ({ useFileWatcher: () => undefined }))
-jest.mock("@/hooks/useAgentTaskEvents", () => ({ useAgentTaskEvents: () => undefined }))
-jest.mock("@/components/workspace/AgentKanbanBoard", () => ({ AgentKanbanBoard: () => null }))
+jest.mock("@/components/terminal/HelpPanel", () => ({ HelpPanel: () => <div /> }))
 
 const dnd = () => {
   const store: Record<string, string> = {}
@@ -37,7 +50,9 @@ const dnd = () => {
 }
 
 beforeEach(() => {
-  useWorkspaceStore.setState({ tabs: [], sections: [], archived: [], activeTabId: null, showKanban: true, views: [] })
+  upserts.length = 0
+  useWorkspaceStore.setState({ tabs: [], activeTabId: null })
+  useBoardStore.setState({ activeProjectId: "personal", projects: [], boards: {} })
 })
 
 describe("the drag payload", () => {
@@ -60,65 +75,55 @@ describe("the drag payload", () => {
   })
 })
 
-describe("the Workspace Hub takes a drop", () => {
-  const mountHub = () => {
-    const { DeveloperWorkspace } = require("@/components/workspace/DeveloperWorkspace")
-    return render(<DeveloperWorkspace />)
+describe("the Workspace Hub takes a drop (a board object, REQ-3 AC4)", () => {
+  const mountHub = async () => {
+    const { WorkspaceHub } = require("@/components/workspace/WorkspaceHub")
+    const r = render(<WorkspaceHub />)
+    await act(async () => { await Promise.resolve() })
+    return r
   }
+  const fieldOf = (c: HTMLElement) => c.querySelector(".ifr-field") as HTMLElement
 
-  it("an artifact dropped on the hub becomes a view card that shows its content", () => {
-    const { container } = mountHub()
+  it("an artifact dropped on the hub becomes an art:<id> document on the active board, not a tab", async () => {
+    const { container } = await mountHub()
     const dt = dnd()
     setLensDrag(dt, { v: 1, kind: "artifact", id: "doc-1", title: "Router budget plan", format: "markdown", content: "# Plan\n\nreserve stays at 256" })
-    const zone = container.querySelector("[data-workspace-drop]") as HTMLElement
-    fireEvent.dragOver(zone, { dataTransfer: { ...dt, types: [LENS_MIME] } })
-    expect(zone).toHaveAttribute("data-drop-over", "true")
-    fireEvent.drop(zone, { dataTransfer: dt })
-    expect(zone).toHaveAttribute("data-drop-over", "false")
-    // Owner-approved requirement change (rev 4): the drop adds a VIEW, not a tab and not a section card.
-    const st = useWorkspaceStore.getState()
-    expect(st.views).toHaveLength(1)
-    expect(st.views[0]).toMatchObject({ kind: "artifact", title: "Router budget plan", content: "# Plan\n\nreserve stays at 256" })
-    expect(st.tabs).toHaveLength(0)
-    expect(st.sections).toHaveLength(0)
-    expect(screen.getAllByText("Router budget plan").length).toBeGreaterThan(0)
-    expect(container).toHaveTextContent("reserve stays at 256")
+    fireEvent.dragOver(fieldOf(container), { dataTransfer: { ...dt, types: [LENS_MIME] } })
+    await act(async () => { fireEvent.drop(fieldOf(container), { dataTransfer: dt, clientX: 300, clientY: 200 }) })
+    expect(upserts).toHaveLength(1)
+    expect(upserts[0]).toMatchObject({ project: "personal", kind: "document", object_id: "art:doc-1", by: "drag",
+      title: "Router budget plan", body: "# Plan\n\nreserve stays at 256" })
+    expect(useWorkspaceStore.getState().tabs).toHaveLength(0)
   })
 
-  it("a ± diff dropped on the hub becomes a view card with the changed lines", () => {
-    const { container } = mountHub()
+  it("a ± diff dropped on the hub becomes a diff object carrying the edits", async () => {
+    const { container } = await mountHub()
     const dt = dnd()
     setLensDrag(dt, { v: 1, kind: "diff", title: "± router.py", diffs: [oneHunkDiff()] })
-    const zone = container.querySelector("[data-workspace-drop]") as HTMLElement
-    fireEvent.drop(zone, { dataTransfer: dt })
-    expect(container.querySelector("[data-workspace-diff]")).toHaveTextContent("+THREE")
-    expect(container.querySelector("[data-workspace-diff]")).toHaveTextContent("-three")
+    await act(async () => { fireEvent.drop(fieldOf(container), { dataTransfer: dt }) })
+    expect(upserts.map((u) => u.kind + ":" + u.title)).toEqual(["diff:± router.py"])
+    expect(upserts[0]).toMatchObject({ kind: "diff", by: "drag" })
+    expect(JSON.parse(upserts[0].body)).toHaveLength(1)
   })
 
-  it("a second drop adds a second view; a drag that is not ours is ignored", () => {
-    const { container } = mountHub()
-    const zone = container.querySelector("[data-workspace-drop]") as HTMLElement
+  it("a second drop adds a second object; a drag that is not ours is ignored", async () => {
+    const { container } = await mountHub()
     for (const id of ["a", "b"]) {
       const dt = dnd()
       setLensDrag(dt, { v: 1, kind: "artifact", id, title: id, format: "text", content: id })
-      fireEvent.drop(zone, { dataTransfer: dt })
+      await act(async () => { fireEvent.drop(fieldOf(container), { dataTransfer: dt }) })
     }
-    // Owner-approved requirement change (rev 4): two drops = two views; tabs and sections stay as they were.
-    const st = useWorkspaceStore.getState()
-    expect(st.views).toHaveLength(2)
-    expect(st.tabs).toHaveLength(0)
-    expect(st.sections).toHaveLength(0)
-    fireEvent.drop(zone, { dataTransfer: dnd() })
-    expect(useWorkspaceStore.getState().views).toHaveLength(2)
+    expect(upserts.map((u) => u.object_id)).toEqual(["art:a", "art:b"])
+    await act(async () => { fireEvent.drop(fieldOf(container), { dataTransfer: dnd() }) })
+    expect(upserts).toHaveLength(2)
   })
 
-  it("'To dashboard' from the lens uses the same path (a view appears without a drag)", () => {
-    act(() => {
-      addLensToWorkspace({ v: 1, kind: "artifact", id: "doc-2", title: "Notes", format: "markdown", content: "n" })
+  it("'To dashboard' from the lens uses the same shape (no drag needed)", async () => {
+    await act(async () => {
+      await addLensToWorkspace({ v: 1, kind: "artifact", id: "doc-2", title: "Notes", format: "html", content: "<b>n</b>" })
     })
-    // Owner-approved requirement change (rev 4): a view labelled Notes; showKanban is not toggled.
-    expect(useWorkspaceStore.getState().views[0].title).toBe("Notes")
+    expect(upserts[0]).toMatchObject({ kind: "page", object_id: "art:doc-2", by: "drag", title: "Notes" })
+    expect(upserts[0].layout).toMatchObject({ w: expect.any(Number), h: expect.any(Number) })
     expect(useWorkspaceStore.getState().tabs).toHaveLength(0)
-    expect(useWorkspaceStore.getState().showKanban).toBe(true) // unchanged from the beforeEach value
   })
 })

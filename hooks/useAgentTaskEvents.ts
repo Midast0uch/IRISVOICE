@@ -15,7 +15,7 @@
  * cards fall back to conversationId-only keying and we log ONCE per session
  * (design.md Error Handling: never drop the Kanban card).
  *
- * Mount once per dashboard surface (DeveloperWorkspace). Listener is
+ * Mount once per dashboard surface (the workspace hub). Listener is
  * window-scoped and cleaned up on unmount; no polling, no extra WS channel.
  */
 
