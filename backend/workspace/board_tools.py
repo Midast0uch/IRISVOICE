@@ -1,0 +1,532 @@
+"""The agent's board tools (workspace hub T4.4 / T4.6 / T4.9, REQ-5, REQ-15, REQ-22).
+
+Every facet the user has on the board, the agent has too (design.md "Agent facet
+matrix"). Each handler is a plain function over the BoardService:
+
+    handler(params: dict, ctx: BoardToolContext) -> dict
+
+`ctx` carries the turn's project id and turn id. Every write is `by="agent"` and
+`group=<turn id>`, so one user undo removes a whole turn's board work (REQ-15
+AC6, CT-20). The handlers never raise to the caller: a refused or bad call
+returns {"ok": False, "error": ...} that the model can read and correct.
+
+The board map (`board_read`) is the agent's floor plan (D24): every entry carries
+a stable address (`obj:<id>`, `thread:<id>`, `region:<name>`, `keel:<section>`),
+so a later call can name exactly what it means.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Optional
+
+from backend.workspace import placement
+from backend.workspace.board_service import (
+    KINDS,
+    TASK_STATUSES,
+    BoardError,
+    get_board_service,
+)
+
+logger = logging.getLogger(__name__)
+
+MAP_PLATES_MAX = 60          # board_read cap; larger boards page through board_find
+FIND_MAX = 40
+EXCERPT_CHARS = 280
+FILE_BODY_MAX = 200_000      # a text file read into a plate (bigger files go in as a reference)
+LAYOUT_ACTIONS = ("move", "resize", "fold", "unfold", "park", "unpark", "window", "dock",
+                  "frame", "unframe", "link", "unlink", "arrange")
+BULK_SNAPSHOT_OVER = 10      # design.md: snapshot automatically before a bulk change of > 10 objects
+
+
+@dataclass
+class BoardToolContext:
+    project_id: str
+    turn_id: Optional[str] = None
+    session_id: Optional[str] = None
+    project_root: Optional[str] = None
+
+
+# ── helpers ────────────────────────────────────────────────────────────────
+
+def _addr(oid: str) -> str:
+    """A plate's address. Native ids already read `obj:<hex>`; feed ids (task:..,
+    art:.., diff:..) and fixed ids get the `obj:` prefix once."""
+    return oid if oid.startswith("obj:") else f"obj:{oid}"
+
+
+def _oid(value: Any, ctx: "Optional[BoardToolContext]" = None) -> str:
+    """An address or a bare id -> the id on the board. `obj:abc` may be the id itself
+    (native ids) or the address of `abc`; with a ctx the board decides."""
+    s = str(value or "").strip()
+    if not s.startswith("obj:"):
+        return s
+    if ctx is not None:
+        try:
+            ids = {o["id"] for o in get_board_service().read(ctx.project_id, include_removed=True)["objects"]}
+            if s in ids:
+                return s
+        except Exception:  # noqa: BLE001 - fall back to the plain rule
+            pass
+    rest = s[4:]
+    return rest if (":" in rest or ctx is not None) else s
+
+
+def _err(msg: str, **extra: Any) -> Dict[str, Any]:
+    return {"ok": False, "error": msg, **extra}
+
+
+def _excerpt(head: Optional[Dict[str, Any]]) -> str:
+    if not head:
+        return ""
+    body = head.get("body")
+    if isinstance(body, str):
+        one = " ".join(body.split())
+        return one[:EXCERPT_CHARS] + ("…" if len(one) > EXCERPT_CHARS else "")
+    blob = head.get("blob") or {}
+    if blob:
+        return f"[file {blob.get('mime', '?')} {blob.get('size', '?')} bytes]"
+    return ""
+
+
+def _plate(o: Dict[str, Any], head: Optional[Dict[str, Any]], *, excerpt: bool = True) -> Dict[str, Any]:
+    lay = o.get("layout") or {}
+    entry: Dict[str, Any] = {
+        "address": _addr(o["id"]),
+        "title": o.get("title"),
+        "kind": o.get("kind"),
+        "version": o.get("head_version"),
+        "by": (o.get("source") or {}).get("by"),
+        "region": lay.get("parent_frame") or placement.region_of(o.get("kind", "")),
+    }
+    if o.get("status"):
+        entry["status"] = o["status"]
+    state = [k for k in ("folded", "parked") if lay.get(k)]
+    if lay.get("window"):
+        state.append("own window")
+    if state:
+        entry["state"] = state
+    if o.get("links"):
+        entry["links"] = [f"{l['kind']}->{_addr(l['to'])}" for l in o["links"]]
+    if excerpt:
+        ex = _excerpt(head)
+        if ex:
+            entry["excerpt"] = ex
+    return entry
+
+
+def _thread(t: Dict[str, Any]) -> Dict[str, Any]:
+    msgs = t.get("messages") or []
+    return {
+        "address": f"thread:{t['id']}",
+        "on": _addr(t["object_id"]),
+        "anchor": t.get("anchor"),
+        "state": t.get("state"),
+        "last": (msgs[-1]["by"] + ": " + msgs[-1]["text"][:200]) if msgs else "",
+        "messages": len(msgs),
+    }
+
+
+def _matches(o: Dict[str, Any], head: Optional[Dict[str, Any]], q: str) -> bool:
+    if not q:
+        return True
+    hay = " ".join([o.get("id", ""), o.get("title") or "", o.get("kind") or "",
+                    o.get("status") or "", _excerpt(head)]).lower()
+    return all(w in hay for w in q.lower().split())
+
+
+# ── see the board ──────────────────────────────────────────────────────────
+
+def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """The board map (REQ-22 AC2): regions -> plates, links, open comments, the
+    Keel sections, the save state and what the user sees now."""
+    svc = get_board_service()
+    data = svc.read(ctx.project_id)
+    query = str(params.get("query") or "").strip()
+    objs = [o for o in data["objects"] if _matches(o, data["heads"].get(o["id"]), query)]
+    regions: Dict[str, List[Dict[str, Any]]] = {}
+    for o in objs[:MAP_PLATES_MAX]:
+        p = _plate(o, data["heads"].get(o["id"]))
+        regions.setdefault(f"region:{p['region']}", []).append(p)
+    tasks = [o for o in data["objects"] if o.get("kind") == "task"]
+    waits = [_addr(o["id"]) + f" ({o.get('title')}: {o.get('status')})"
+             for o in data["objects"]
+             if o.get("status") == "review" or (o.get("kind") == "diff" and o.get("status") != "learned")]
+    open_threads = [_thread(t) for t in data["comments"] if t.get("state") == "open"]
+    waits += [f"{t['address']} (comment on {t['on']})" for t in open_threads]
+    plan: Dict[str, List[str]] = {}
+    for t in tasks:
+        card = ((t.get("source") or {}).get("plan_title") or "plan")
+        plan.setdefault(card, []).append(f"{_addr(t['id'])} {t.get('status')}: {t.get('title')}")
+    dock = [_addr(o["id"]) for o in data["objects"]
+            if (o.get("layout") or {}).get("parked") or (o.get("layout") or {}).get("window")]
+    out: Dict[str, Any] = {
+        "ok": True,
+        "project": ctx.project_id,
+        "plates": len(data["objects"]),
+        "shown": min(len(objs), MAP_PLATES_MAX),
+        "regions": regions,
+        "keel": {
+            "keel:waits": waits,
+            "keel:plan": plan,
+            "keel:dock": dock,
+            "keel:views": [v.get("name") for v in data.get("views") or [] if isinstance(v, dict)],
+            "keel:snapshots": [f"{s['id']} {s['name']}" for s in data["snapshots"][-10:]],
+        },
+        "comments": open_threads[:30],
+        "save_state": svc.save_state(ctx.project_id).get("state"),
+        "can_undo": data["can_undo"],
+        "user_context": svc.view_report(ctx.project_id),
+    }
+    if len(objs) > MAP_PLATES_MAX:
+        out["more"] = f"{len(objs) - MAP_PLATES_MAX} more plates: use board_find to page"
+    if params.get("elements"):
+        out["elements"] = element_registry()
+    return out
+
+
+_ELEMENTS: Optional[Dict[str, Any]] = None
+
+
+def element_registry() -> Dict[str, Any]:
+    """The board's element types (lib/workspace/elements.json, REQ-22 AC1): what each
+    one is, its address, the agent's actions on it, what it does for the user, and the
+    stage moves that show it on film."""
+    global _ELEMENTS
+    if _ELEMENTS is None:
+        import json
+        from pathlib import Path
+
+        p = Path(__file__).resolve().parents[2] / "lib" / "workspace" / "elements.json"
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        _ELEMENTS = {"stage_moves": raw["stage_moves"],
+                     "types": [{k: e[k] for k in ("type", "label", "address", "actions", "does", "show", "readOnly")
+                                if k in e} for e in raw["elements"]]}
+    return _ELEMENTS
+
+
+def board_find(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    svc = get_board_service()
+    data = svc.read(ctx.project_id)
+    q = str(params.get("query") or "").strip()
+    kind = params.get("kind")
+    status = params.get("status")
+    offset = max(0, int(params.get("offset") or 0))
+    hits = [o for o in data["objects"]
+            if (not kind or o.get("kind") == kind) and (not status or o.get("status") == status)
+            and _matches(o, data["heads"].get(o["id"]), q)]
+    page = hits[offset:offset + FIND_MAX]
+    return {"ok": True, "total": len(hits), "offset": offset,
+            "results": [_plate(o, data["heads"].get(o["id"])) for o in page]}
+
+
+def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """The full head body of one plate (board_read only gives an excerpt)."""
+    svc = get_board_service()
+    oid = _oid(params.get("object_id"), ctx)
+    data = svc.read(ctx.project_id)
+    obj = next((o for o in data["objects"] if o["id"] == oid), None)
+    if obj is None:
+        return _err(f"no plate {_addr(oid)} on this board")
+    head = data["heads"].get(oid) or {}
+    out = {"ok": True, **_plate(obj, head, excerpt=False), "meta": head.get("meta") or {}}
+    if isinstance(head.get("body"), str):
+        out["body"] = head["body"]
+    elif head.get("blob"):
+        out["file"] = head["blob"]
+    out["threads"] = [_thread(t) for t in data["comments"] if t["object_id"] == oid]
+    return out
+
+
+# ── add / update ───────────────────────────────────────────────────────────
+
+def _read_file_body(path: str, root: Optional[str]) -> Dict[str, Any]:
+    """A text file becomes the plate body; anything else goes in as a blob."""
+    p = os.path.normpath(path)
+    if root and not os.path.isabs(p):
+        p = os.path.normpath(os.path.join(root, p))
+    if not os.path.isfile(p):
+        raise BoardError(f"no such file: {path}")
+    size = os.path.getsize(p)
+    import mimetypes
+
+    mime = mimetypes.guess_type(p)[0] or "application/octet-stream"
+    texty = mime.startswith("text/") or mime in ("application/json", "image/svg+xml",
+                                                 "application/javascript")
+    if texty and size <= FILE_BODY_MAX:
+        with open(p, "r", encoding="utf-8", errors="replace") as fh:
+            return {"body": fh.read(), "meta": {"path": p}}
+    with open(p, "rb") as fh:
+        data = fh.read()
+    return {"blob_bytes": data, "mime": mime, "meta": {"path": p, "name": os.path.basename(p)}}
+
+
+def board_add(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    svc = get_board_service()
+    kind = str(params.get("kind") or "document")
+    title = str(params.get("title") or "").strip()
+    if kind not in KINDS:
+        return _err(f"unknown kind {kind!r}; one of {sorted(KINDS)}")
+    if not title:
+        return _err("title is required")
+    body = params.get("body")
+    meta: Dict[str, Any] = {}
+    blob = None
+    if params.get("file_path"):
+        try:
+            got = _read_file_body(str(params["file_path"]), ctx.project_root)
+        except BoardError as exc:
+            return _err(str(exc))
+        meta.update(got["meta"])
+        if "body" in got:
+            body = got["body"]
+        else:
+            blob = svc.put_blob(ctx.project_id, got["blob_bytes"], got["mime"])
+            blob = dict(blob, name=got["meta"]["name"])
+    if body is None and blob is None and kind not in ("frame", "task", "note"):
+        return _err("give body or file_path")
+    status = params.get("status")
+    if kind == "task":
+        status = status or "backlog"
+    if status is not None and status not in TASK_STATUSES:
+        return _err(f"unknown status {status!r}")
+    layout = placement.place_new(svc.read(ctx.project_id)["objects"], kind)
+    try:
+        res = svc.upsert(ctx.project_id, kind=kind, title=title,
+                         body=str(body) if body is not None else None, blob=blob, meta=meta or None,
+                         by="agent", source={"turn_id": ctx.turn_id}, layout=layout,
+                         status=status, group=ctx.turn_id)
+        oid = res["object"]["id"]
+        for target in params.get("links") or []:
+            svc.link(ctx.project_id, oid, _oid(target, ctx), "produced", by="agent", group=ctx.turn_id)
+    except BoardError as exc:
+        return _err(str(exc))
+    return {"ok": True, "address": _addr(oid), "version": res["version"], "region": placement.region_of(kind)}
+
+
+def board_update(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """A new version of a plate (never an overwrite; a stale base becomes a branch)."""
+    svc = get_board_service()
+    oid = _oid(params.get("object_id"), ctx)
+    data = svc.read(ctx.project_id)
+    obj = next((o for o in data["objects"] if o["id"] == oid), None)
+    if obj is None:
+        return _err(f"no plate {_addr(oid)} on this board")
+    body = params.get("body")
+    edits = params.get("edits")
+    if body is None and edits:
+        head = (data["heads"].get(oid) or {}).get("body")
+        if not isinstance(head, str):
+            return _err("edits need a text plate; give body instead")
+        for i, e in enumerate(edits):
+            old, new = str(e.get("old", "")), str(e.get("new", ""))
+            if not old or head.count(old) != 1:
+                return _err(f"edit {i}: 'old' must occur exactly once (found {head.count(old) if old else 0})")
+            head = head.replace(old, new)
+        body = head
+    if body is None and params.get("title") is None and params.get("status") is None:
+        return _err("give body, edits, title or status")
+    status = params.get("status")
+    if status is not None and status not in TASK_STATUSES:
+        return _err(f"unknown status {status!r}")
+    try:
+        res = svc.upsert(ctx.project_id, object_id=oid, kind=obj["kind"],
+                         title=str(params.get("title") or obj["title"]),
+                         body=str(body) if body is not None else None,
+                         base_version=params.get("base_version"), status=status,
+                         by="agent", group=ctx.turn_id)
+    except BoardError as exc:
+        return _err(str(exc))
+    return {"ok": True, "address": _addr(oid), "version": res["version"], "branched": res["branched"]}
+
+
+def board_remove(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    svc = get_board_service()
+    ids = [_oid(x, ctx) for x in (params.get("object_ids") or [])]
+    if not ids:
+        return _err("object_ids is required")
+    try:
+        if len(ids) > BULK_SNAPSHOT_OVER:
+            svc.snapshot_save(ctx.project_id, f"before IRIS removed {len(ids)}", by="agent")
+        svc.remove(ctx.project_id, ids, by="agent", group=ctx.turn_id)
+    except BoardError as exc:
+        return _err(str(exc))
+    return {"ok": True, "removed": [_addr(i) for i in ids], "restore": "the user can restore from Removed or undo"}
+
+
+# ── arrange ────────────────────────────────────────────────────────────────
+
+def board_layout(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """Move, resize, fold, park, own window, frame, link, arrange (REQ-17 AC6, AC12).
+    Refused on a plate the user holds (REQ-17, CT-12)."""
+    svc = get_board_service()
+    action = str(params.get("action") or "")
+    ids = [_oid(x, ctx) for x in (params.get("object_ids") or ([params["object_id"]] if params.get("object_id") else []))]
+    if action not in LAYOUT_ACTIONS:
+        return _err(f"unknown action {action!r}; one of {list(LAYOUT_ACTIONS)}")
+    if not ids:
+        return _err("object_ids is required")
+    try:
+        if action in ("link", "unlink"):
+            to = _oid(params.get("to"), ctx)
+            if not to:
+                return _err("link needs 'to'")
+            for oid in ids:
+                svc.link(ctx.project_id, oid, to, str(params.get("kind") or "user"), by="agent",
+                         group=ctx.turn_id, remove=(action == "unlink"))
+            return {"ok": True, "action": action, "objects": [_addr(i) for i in ids]}
+        objs = {o["id"]: o for o in svc.read(ctx.project_id)["objects"]}
+        missing = [i for i in ids if i not in objs]
+        if missing:
+            return _err(f"no plate(s) {[_addr(i) for i in missing]}")
+        changes: Dict[str, Dict[str, Any]] = {}
+        if action == "move":
+            dx, dy = params.get("dx"), params.get("dy")
+            for oid in ids:
+                lay = objs[oid]["layout"]
+                if params.get("x") is not None or params.get("y") is not None:
+                    changes[oid] = {"x": float(params.get("x", lay["x"])), "y": float(params.get("y", lay["y"]))}
+                else:
+                    changes[oid] = {"x": lay["x"] + float(dx or 0), "y": lay["y"] + float(dy or 0)}
+        elif action == "resize":
+            for oid in ids:
+                lay = objs[oid]["layout"]
+                changes[oid] = {"w": max(160.0, float(params.get("w", lay["w"]))),
+                                "h": max(90.0, float(params.get("h", lay["h"])))}
+        elif action in ("fold", "unfold"):
+            changes = {oid: {"folded": action == "fold"} for oid in ids}
+        elif action in ("park", "unpark"):
+            changes = {oid: {"parked": action == "park"} for oid in ids}
+        elif action in ("window", "dock"):
+            changes = {oid: {"window": ({"open": True} if action == "window" else None)} for oid in ids}
+        elif action in ("frame", "unframe"):
+            frame = _oid(params.get("frame"), ctx) if action == "frame" else None
+            if action == "frame" and frame not in objs:
+                return _err("frame needs an existing frame plate in 'frame'")
+            changes = {oid: {"parent_frame": frame} for oid in ids}
+        elif action == "arrange":   # a tidy grid in reading order (auto-layout of a set)
+            x0 = min(objs[i]["layout"]["x"] for i in ids)
+            y0 = min(objs[i]["layout"]["y"] for i in ids)
+            cols = max(1, int(params.get("columns") or 3))
+            colw = max(objs[i]["layout"]["w"] for i in ids) + 40
+            rowh = max(objs[i]["layout"]["h"] for i in ids) + 40
+            for n, oid in enumerate(ids):
+                changes[oid] = {"x": x0 + (n % cols) * colw, "y": y0 + (n // cols) * rowh}
+        if len(changes) > BULK_SNAPSHOT_OVER:
+            svc.snapshot_save(ctx.project_id, f"before IRIS {action} {len(changes)}", by="agent")
+        svc.set_layout(ctx.project_id, changes, by="agent", group=ctx.turn_id)
+    except BoardError as exc:
+        return _err(str(exc))
+    except (TypeError, ValueError) as exc:
+        return _err(f"bad number: {exc}")
+    return {"ok": True, "action": action, "objects": [_addr(i) for i in ids]}
+
+
+# ── track work ─────────────────────────────────────────────────────────────
+
+def board_task(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """add / move / close a task bead (the plan feed adds plan steps by itself)."""
+    action = str(params.get("action") or "add")
+    if action == "add":
+        return board_add({"kind": "task", "title": params.get("title"), "body": params.get("body") or "",
+                          "status": params.get("status") or "backlog", "links": params.get("links")}, ctx)
+    if action in ("move", "close"):
+        status = "learned" if action == "close" else params.get("status")
+        if status not in TASK_STATUSES:
+            return _err(f"move needs status, one of {sorted(TASK_STATUSES)}")
+        return board_update({"object_id": params.get("object_id"), "status": status}, ctx)
+    return _err("action is add, move or close")
+
+
+# ── comments ───────────────────────────────────────────────────────────────
+
+def board_comments(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    data = get_board_service().read(ctx.project_id)
+    open_only = params.get("open_only", True)
+    threads = [t for t in data["comments"] if not open_only or t.get("state") == "open"]
+    return {"ok": True, "threads": [dict(_thread(t), messages_full=[
+        {"by": m["by"], "text": m["text"]} for m in t.get("messages", [])[-6:]]) for t in threads[:40]]}
+
+
+def board_reply(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    svc = get_board_service()
+    tid = str(params.get("thread_id") or "").removeprefix("thread:")
+    text = str(params.get("text") or "").strip()
+    if not tid or not text:
+        return _err("thread_id and text are required")
+    try:
+        t = svc.reply(ctx.project_id, tid, text, by="agent", turn_id=ctx.turn_id)
+        if params.get("resolve"):
+            t = svc.resolve(ctx.project_id, tid)
+    except BoardError as exc:
+        return _err(str(exc))
+    return {"ok": True, "address": f"thread:{tid}", "state": t["state"]}
+
+
+def board_comment(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """The agent opens a thread on a plate (a question or a note for the user)."""
+    svc = get_board_service()
+    try:
+        t = svc.add_comment(ctx.project_id, _oid(params.get("object_id"), ctx), str(params.get("text") or ""),
+                            anchor=params.get("anchor"), by="agent")
+    except BoardError as exc:
+        return _err(str(exc))
+    return {"ok": True, "address": f"thread:{t['id']}"}
+
+
+# ── snapshots and history ──────────────────────────────────────────────────
+
+def board_snapshot(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    svc = get_board_service()
+    action = str(params.get("action") or "save")
+    try:
+        if action == "save":
+            s = svc.snapshot_save(ctx.project_id, str(params.get("name") or ""), by="agent")
+            return {"ok": True, "snapshot": s["id"], "name": s["name"]}
+        if action == "restore":
+            r = svc.snapshot_restore(ctx.project_id, str(params.get("snapshot_id") or ""),
+                                     by="agent", group=ctx.turn_id)
+            return {"ok": True, **r}
+        if action == "undo":
+            return {"ok": True, **svc.undo(ctx.project_id)}
+        if action == "redo":
+            return {"ok": True, **svc.redo(ctx.project_id)}
+    except BoardError as exc:
+        return _err(str(exc))
+    return _err("action is save, restore, undo or redo")
+
+
+HANDLERS: Dict[str, Callable[[Dict[str, Any], BoardToolContext], Dict[str, Any]]] = {
+    "board_read": board_read,
+    "board_find": board_find,
+    "board_open": board_open,
+    "board_add": board_add,
+    "board_update": board_update,
+    "board_remove": board_remove,
+    "board_layout": board_layout,
+    "board_task": board_task,
+    "board_comments": board_comments,
+    "board_reply": board_reply,
+    "board_comment": board_comment,
+    "board_snapshot": board_snapshot,
+}
+
+
+def run(name: str, params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """Dispatch one board tool. Never raises: an error is a result the model reads."""
+    fn = HANDLERS.get(name)
+    if fn is None:
+        from backend.workspace import video_tools
+        fn = video_tools.HANDLERS.get(name)
+    if fn is None:
+        return _err(f"unknown board tool {name}")
+    try:
+        out = fn(params or {}, ctx)
+    except BoardError as exc:
+        out = _err(str(exc))
+    except Exception as exc:  # noqa: BLE001 - a tool error must reach the model, not crash the turn
+        logger.exception("[board_tools] %s failed project=%s turn=%s", name, ctx.project_id, ctx.turn_id)
+        out = _err(f"{type(exc).__name__}: {exc}")
+    logger.info("[board_tools] %s project=%s turn=%s ok=%s", name, ctx.project_id, ctx.turn_id, out.get("ok"))
+    return out

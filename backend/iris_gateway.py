@@ -6336,7 +6336,7 @@ class IRISGateway:
                     # CT-5: this session's allowlist = the active project's root
                     # (+ the IRIS repo rules), not every registered project.
                     agent_kernel._tool_bridge.set_session_project(
-                        session_id, _turn_project.get("path"))
+                        session_id, _turn_project.get("path"), _turn_project.get("id"))
                     # REQ-6 AC2: the project's folder is the turn's working root
                     # unless the composer sent its own workdir (an open tab).
                     if not payload.get("workdir"):

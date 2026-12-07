@@ -245,6 +245,40 @@ def _server_n_ctx(base_url: str) -> int:
     return n
 
 
+OPEN_COMMENTS_MAX = 5      # CT-6: capped, newest first, references only
+OPEN_COMMENT_CHARS = 200
+
+
+def _open_comment_refs(project_id: str) -> str:
+    """Workspace hub CT-6 / REQ-5 AC5: the active project's open comment threads
+    as short references (address + plate + first words). Only this project's
+    board; nothing when there are none. The agent reads the plate with
+    board_open and answers with board_reply."""
+    try:
+        from backend.workspace.board_service import get_board_service
+
+        threads = get_board_service().pending_comments(project_id)
+    except Exception as exc:  # noqa: BLE001 - the prompt must build without the board
+        logger.warning("[context] open comments unavailable project=%s: %s", project_id, exc)
+        return ""
+    if not threads:
+        return ""
+    threads.sort(key=lambda t: (t.get("messages") or [{}])[-1].get("at", 0), reverse=True)
+    lines = []
+    for t in threads[:OPEN_COMMENTS_MAX]:
+        last = (t.get("messages") or [{}])[-1]
+        text = " ".join(str(last.get("text", "")).split())[:OPEN_COMMENT_CHARS]
+        anchor = t.get("anchor") or {}
+        where = f" at {anchor.get('type')} {anchor.get('value')}" if anchor.get("value") is not None else ""
+        oid = t["object_id"]
+        addr = oid if oid.startswith("obj:") else f"obj:{oid}"      # the board_tools address form
+        lines.append(f"- thread:{t['id']} on {addr}{where}: \"{text}\"")
+    more = len(threads) - OPEN_COMMENTS_MAX
+    tail = f"\n- ({more} more: board_comments)" if more > 0 else ""
+    return ("\n\nOpen comments from the user on the board (answer each with board_reply; "
+            "read the plate with board_open first):\n" + "\n".join(lines) + tail)
+
+
 def _fact_line(text: str) -> str:
     """The USER half of a stored turn pair, for fact-identity comparison."""
     t = str(text or "").replace("\r", "")
@@ -806,6 +840,8 @@ class ContextMixin:
         if _project_id and _project_id != "personal":
             base += (f"\n\nActive project: {getattr(self, 'active_project_name', None) or _project_id} "
                      f"(id {_project_id}). Its whiteboard holds this project's work.")
+        if _project_id:
+            base += _open_comment_refs(_project_id)
 
         # [RESPONSE FORMAT] â€” ONE TRIGGER (reply-surface audit, Phase A).
         # A card appears only when the model calls create_artifact. The five

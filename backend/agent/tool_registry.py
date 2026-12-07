@@ -291,6 +291,32 @@ ORACLE_HINTS: Dict[str, str] = {
     "get_system_info": "Report facts about this computer (system, CPU, memory, disks)",
     "recall_memory": "Look up what was said or learned in earlier conversations",
     "create_artifact": "Hand the user a finished report, file or page with a title",
+    # workspace hub board tools (T4.4/T4.6, REQ-15): the project whiteboard
+    "board_read": "See the project board: its plates, tasks, open comments and what the user is looking at",
+    "board_find": "Find plates on the board by words, kind or status - for a big board or a named plate",
+    "board_open": "Read the full content of one board plate - after board_read or board_find named it",
+    "board_add": "Put a new plate (note, document, code, page, image, video, task, frame) on the board",
+    "board_update": "Write a new version of a board plate the user or IRIS made - after board_open",
+    "board_remove": "Take plates off the board (the user can restore them)",
+    "board_layout": "Move, resize, fold, park, frame, link or arrange plates on the board",
+    "board_task": "Add a task to the board or move or close a task bead",
+    "board_comments": "Read the user's comment threads on the board",
+    "board_reply": "Answer a user's comment thread on the board",
+    "board_comment": "Leave a note or question for the user on a board plate",
+    "board_snapshot": "Save or restore a board snapshot, or undo the last board change",
+    "board_view": "Take a picture of the board as the user sees it, to look at it",
+    "board_film": "Film the real board as a video clip while it flies, zooms and steps into plates",
+    "video_card": "Make a title, feature or end card clip in the IRIS look",
+    "video_graphic": "Film an HTML/CSS animation you write: motion graphics, logos, charts, kinetic type",
+    "video_text": "Make animated text to overlay: headline, kinetic, typewriter, counter, lower third",
+    "video_sound": "Make a sound effect for a video: whoosh, riser, impact, tick, chime, swipe",
+    "video_import": "Bring the user's own image, video or audio file into a video",
+    "video_beats": "Find a music track's tempo, beats, bars and drops to cut a video on the music",
+    "video_voice": "Make a voice-over line in IRIS's voice for a video",
+    "video_music": "Make a music bed for a video: ambient, pulse, cinematic or bright",
+    "video_edit": "Create a video plate or edit it: shots, camera moves, color, transitions, overlays, sound",
+    "video_export": "Render a video plate to an MP4 file for the user and check it",
+    "video_inspect": "Check a clip or an export: length, sound, loudness, black picture, frames",
     # custom MCP servers (backend/mcp/custom_servers, 2026-12-01)
     "mcp_list_servers": "List the connected services (Gmail, Discord, custom MCP servers) and the tools each offers",
     "mcp_call": "Use a tool of a connected service (Gmail, Discord, a custom MCP server) - after mcp_list_servers",
@@ -528,6 +554,264 @@ def to_function_schema(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             }
         )
     return out
+
+
+def _board_tool_specs() -> List[ToolSpec]:
+    """The workspace hub board tools (backend/workspace/board_tools.py, REQ-15).
+
+    Every write is by IRIS, grouped by turn, and undoable by the user; a plate's
+    address is `obj:<id>` (board_read returns it). Small schemas: one object per
+    call, the content argument is the only large field (REQ-15 AC7)."""
+    o = {"optional": True}
+    addr = {"type": "string", "description": "A plate address from board_read/board_find, e.g. obj:abc123"}
+    kinds = ["note", "document", "code", "data", "diagram", "page", "image", "video", "audio",
+             "animation", "model3d", "cad", "pdf", "file", "task", "frame", "terminal"]
+    ro = dict(category="board", executor="internal", requires_internet=False, permission_tier="read_only")
+    return [
+        ToolSpec(name="board_read", description=(
+            "Read the project's whiteboard as a map: regions with their plates (address, title, kind, "
+            "status, version, made by), links, open comments, the Keel (what waits for the user, the "
+            "plan, the dock, views, snapshots), the save state and user_context (what the user selected, "
+            "is inside, or sees now). Use it first whenever the request is about the board."),
+            parameters={"query": {"type": "string", "description": "Optional words to narrow the map", **o},
+                        "elements": {"type": "boolean", "description": "Also list every element type of the board: what it does for the user, its address, your actions on it, and the stage moves that show it on film", **o}},
+            parallel_safe=True, **ro),
+        ToolSpec(name="board_find", description=(
+            "Find plates on the board by words, kind or status. Pages through a big board (offset)."),
+            parameters={"query": {"type": "string", "description": "Words in the title or content", **o},
+                        "kind": {"type": "string", "enum": kinds, "description": "Only this kind", **o},
+                        "status": {"type": "string", "description": "Task status: backlog, in_progress, review, learned", **o},
+                        "offset": {"type": "integer", "description": "Skip this many results", **o}},
+            parallel_safe=True, **ro),
+        ToolSpec(name="board_open", description=(
+            "Read the full content (head version) of one plate, with its comment threads."),
+            parameters={"object_id": addr}, required=["object_id"], parallel_safe=True, **ro),
+        ToolSpec(name="board_add", description=(
+            "Put a new plate on the project board. It lands in its kind's region (build, make, media, run) "
+            "and the user sees it at once. Give body (text, markdown, code, HTML, SVG) or file_path (a file "
+            "you made, e.g. an exported video or image). Returns the plate address and version."),
+            parameters={"kind": {"type": "string", "enum": kinds, "description": "What the plate shows"},
+                        "title": {"type": "string", "description": "Plate title, at most 60 characters"},
+                        "body": {"type": "string", "description": "The content", **o},
+                        "file_path": {"type": "string", "description": "A file to put on the board instead of body", **o},
+                        "links": {"type": "array", "items": {"type": "string"}, "description": "Plate addresses this one came from", **o},
+                        "status": {"type": "string", "description": "kind=task only: backlog, in_progress, review, learned", **o}},
+            required=["kind", "title"], **ro),
+        ToolSpec(name="board_update", description=(
+            "Write a new version of a plate (the old version stays in its history). Give body (the whole "
+            "new content) or edits (exact old -> new replacements), or a new title or status."),
+            parameters={"object_id": addr,
+                        "body": {"type": "string", "description": "The whole new content", **o},
+                        "edits": {"type": "array", "items": {"type": "object"}, "description": "[{old, new}] exact replacements", **o},
+                        "title": {"type": "string", "description": "A new title", **o},
+                        "status": {"type": "string", "description": "Task status", **o},
+                        "base_version": {"type": "integer", "description": "The version you read (a stale one becomes a branch)", **o}},
+            required=["object_id"], **ro),
+        ToolSpec(name="board_remove", description=(
+            "Take plates off the board. They go to the Removed list; the user can restore them."),
+            parameters={"object_ids": {"type": "array", "items": {"type": "string"}, "description": "Plate addresses"}},
+            required=["object_ids"], category="board", executor="internal", requires_internet=False,
+            permission_tier="side_effect"),
+        ToolSpec(name="board_layout", description=(
+            "Arrange plates: move (x,y or dx,dy), resize (w,h), fold, unfold, park, unpark, window (own "
+            "window), dock, frame (into a frame plate), unframe, link/unlink (to), arrange (a tidy grid). "
+            "Refused on a plate the user is dragging."),
+            parameters={"action": {"type": "string", "enum": ["move", "resize", "fold", "unfold", "park", "unpark", "window", "dock", "frame", "unframe", "link", "unlink", "arrange"], "description": "What to do"},
+                        "object_ids": {"type": "array", "items": {"type": "string"}, "description": "Plate addresses"},
+                        "x": {"type": "number", "description": "move: new x", **o}, "y": {"type": "number", "description": "move: new y", **o},
+                        "dx": {"type": "number", "description": "move: by dx", **o}, "dy": {"type": "number", "description": "move: by dy", **o},
+                        "w": {"type": "number", "description": "resize: width", **o}, "h": {"type": "number", "description": "resize: height", **o},
+                        "to": {"type": "string", "description": "link: the target plate", **o},
+                        "frame": {"type": "string", "description": "frame: the frame plate", **o},
+                        "columns": {"type": "integer", "description": "arrange: columns", **o}},
+            required=["action", "object_ids"], **ro),
+        ToolSpec(name="board_task", description=(
+            "Track work on the board: add a task bead, move one to a status, or close it (learned)."),
+            parameters={"action": {"type": "string", "enum": ["add", "move", "close"], "description": "What to do"},
+                        "title": {"type": "string", "description": "add: the task", **o},
+                        "object_id": {"type": "string", "description": "move/close: the task address", **o},
+                        "status": {"type": "string", "description": "move: backlog, in_progress, review, learned", **o}},
+            required=["action"], **ro),
+        ToolSpec(name="board_comments", description=(
+            "Read the comment threads on the board (open ones by default)."),
+            parameters={"open_only": {"type": "boolean", "description": "Only open threads (default true)", **o}},
+            parallel_safe=True, **ro),
+        ToolSpec(name="board_reply", description=(
+            "Answer a comment thread on the board. The user sees the answer on the plate and in chat."),
+            parameters={"thread_id": {"type": "string", "description": "thread:<id> from board_read or board_comments"},
+                        "text": {"type": "string", "description": "Your answer"},
+                        "resolve": {"type": "boolean", "description": "Close the thread too", **o}},
+            required=["thread_id", "text"], **ro),
+        ToolSpec(name="board_comment", description=(
+            "Leave a note or a question for the user on a plate."),
+            parameters={"object_id": addr, "text": {"type": "string", "description": "The note"}},
+            required=["object_id", "text"], **ro),
+        ToolSpec(name="board_snapshot", description=(
+            "Save a named snapshot of the board, restore one, or undo/redo the last board change."),
+            parameters={"action": {"type": "string", "enum": ["save", "restore", "undo", "redo"], "description": "What to do"},
+                        "name": {"type": "string", "description": "save: a name", **o},
+                        "snapshot_id": {"type": "string", "description": "restore: the snapshot id", **o}},
+            required=["action"], **ro),
+        # ── media on the board (video_tools.py): small steps the agent combines ──
+        ToolSpec(name="board_view", description=(
+            "Take a PNG picture of the real board as the user sees it, after optional stage moves "
+            "(listed by board_read elements=true). Returns image_path to look at and a media: name."),
+            parameters={"moves": {"type": "array", "items": {"type": "object"}, "description": "[{do, arg}] stage moves before the picture", **o}},
+            long_running=True, **ro),
+        ToolSpec(name="board_film", description=(
+            "Film the REAL board of this project as a clip (the product itself, live). Each move runs at "
+            "its time: [{at, do, arg}]. Moves: fit, region (build/make/media/run), frame ([obj:..]), reveal "
+            "(obj:..), zoom (0.22 far .. 1.6 near), inside (obj:..), fill (obj:..), out, select ([obj:..]), "
+            "thread (thread:..), xur (obj:..), narrate (text), keel (true/false), pace (camera speed: 0.03 "
+            "slow cinematic .. 0.16 normal .. 0.4 snappy), pointer (obj:.. or [x,y] 0..1: a demo cursor "
+            "glides there), click, hidePointer, clear, wait. start = the first framing (a move or "
+            "{do,arg}), chrome=false hides the header. Give camera moves about 1.5-3 s each."),
+            parameters={"seconds": {"type": "number", "description": "Clip length, 1-60"},
+                        "moves": {"type": "array", "items": {"type": "object"}, "description": "[{at, do, arg}]"},
+                        "start": {"type": "string", "description": "First framing: fit (default), none, or a move name", **o},
+                        "pace": {"type": "number", "description": "Camera speed for the take (default 0.16)", **o},
+                        "chrome": {"type": "boolean", "description": "Show the hub header (default true)", **o},
+                        "size": {"type": "string", "enum": ["landscape", "vertical", "square"], "description": "Frame shape", **o}},
+            required=["seconds", "moves"], long_running=True, **ro),
+        ToolSpec(name="video_graphic", description=(
+            "Film ANY animation you write as a self-contained HTML page: CSS @keyframes/transitions (stepped "
+            "exactly frame by frame) or window.render(t) drawing on a canvas/SVG. transparent=true (default) "
+            "keeps the page background see-through for overlays (logos, callouts, charts, kinetic type, "
+            "shapes, particles). No network: use inline SVG and data: URLs. Returns a media: clip."),
+            parameters={"html": {"type": "string", "description": "The full HTML page"},
+                        "seconds": {"type": "number", "description": "Length, up to 30"},
+                        "transparent": {"type": "boolean", "description": "See-through background (default true)", **o},
+                        "size": {"type": "string", "enum": ["landscape", "vertical", "square"], "description": "Frame shape", **o}},
+            required=["html", "seconds"], long_running=True, **ro),
+        ToolSpec(name="video_text", description=(
+            "Animated text with a see-through background, ready to overlay. style: headline, kinetic (word "
+            "by word), typewriter, counter (counts up to the number in text), lower (lower third), callout, "
+            "label, subtitle. animation: rise, fade, scale, slide, blur, none. position: center, left, "
+            "bottom, bottom-left, top, top-left."),
+            parameters={"text": {"type": "string", "description": "The words (or the number for counter)"},
+                        "style": {"type": "string", "enum": ["headline", "lower", "kinetic", "typewriter", "label", "counter", "callout", "subtitle"], "description": "Style"},
+                        "sub": {"type": "string", "description": "A smaller second line", **o},
+                        "kicker": {"type": "string", "description": "A small label above", **o},
+                        "animation": {"type": "string", "description": "How it enters", **o},
+                        "position": {"type": "string", "description": "Where on the frame", **o},
+                        "seconds": {"type": "number", "description": "Length (default 4)", **o},
+                        "accent": {"type": "string", "description": "Accent color #rrggbb", **o},
+                        "color": {"type": "string", "description": "Text color #rrggbb", **o},
+                        "size_px": {"type": "integer", "description": "Font size", **o}},
+            required=["text", "style"], long_running=True, **ro),
+        ToolSpec(name="video_card", description=(
+            "A full-frame card clip in the IRIS look (ink field, glow, dust): style title, feature or end."),
+            parameters={"style": {"type": "string", "enum": ["title", "feature", "end"], "description": "Which card"},
+                        "headline": {"type": "string", "description": "The big line"},
+                        "sub": {"type": "string", "description": "One supporting sentence", **o},
+                        "kicker": {"type": "string", "description": "A small label above the headline", **o},
+                        "seconds": {"type": "number", "description": "Length, 1.5-12 (default 4)", **o},
+                        "accent": {"type": "string", "description": "Accent color #rrggbb", **o}},
+            required=["style", "headline"], long_running=True, **ro),
+        ToolSpec(name="video_voice", description=(
+            "Speak one voice-over line in IRIS's voice. Returns a media: audio name and its seconds - the "
+            "shot it goes on must be at least that long."),
+            parameters={"text": {"type": "string", "description": "The words (one or two sentences)"}},
+            required=["text"], long_running=True, **ro),
+        ToolSpec(name="video_music", description=(
+            "Make a music bed of the given length (no license needed): ambient (soft pad), pulse (pad + soft "
+            "beat, tech product), cinematic (low swell), bright (major, light beat). Ducked under the voice."),
+            parameters={"seconds": {"type": "number", "description": "Length: the video's total_seconds"},
+                        "mood": {"type": "string", "enum": ["ambient", "pulse", "cinematic", "bright"], "description": "Mood", **o},
+                        "bpm": {"type": "integer", "description": "Beat for pulse/bright (60-160)", **o}},
+            required=["seconds"], long_running=True, **ro),
+        ToolSpec(name="video_sound", description=(
+            "A sound effect: whoosh (camera move / transition), swipe, riser (build-up), impact (reveal), "
+            "tick, chime. Place it with video_edit op=audio_add at the moment."),
+            parameters={"kind": {"type": "string", "enum": ["whoosh", "riser", "impact", "tick", "chime", "swipe"], "description": "Which sound"},
+                        "seconds": {"type": "number", "description": "Length (a default fits each)", **o}},
+            required=["kind"], **ro),
+        ToolSpec(name="video_import", description=(
+            "Bring the user's own image, video or audio file (a path in the project or one the user gave) "
+            "into the board's media, to use in a video. It also gets its own plate on the board."),
+            parameters={"path": {"type": "string", "description": "The file"},
+                        "title": {"type": "string", "description": "Its plate title", **o},
+                        "plate": {"type": "boolean", "description": "Also show it as a plate on the board (default true)", **o}},
+            required=["path"], **ro),
+        ToolSpec(name="video_beats", description=(
+            "Listen to a music track: tempo (bpm), beat and bar times, sections (quiet / build / full) and "
+            "drops, so cuts land on the music and the big moment lands on a drop."),
+            parameters={"media": {"type": "string", "description": "A media: track", **o},
+                        "object_id": {"type": "string", "description": "An audio plate", **o},
+                        "from": {"type": "number", "description": "Only beats after this second", **o},
+                        "to": {"type": "number", "description": "Only beats before this second", **o}},
+            parallel_safe=True, **ro),
+        ToolSpec(name="video_edit", description=(
+            "The video plate and its edit program; one edit per call, each a new version the user can undo. "
+            "op=create (title, size landscape/vertical/square/4k, fps). Main track: add (clip; in/out or "
+            "seconds for a still; index), update (index + fields), remove, move (index, to). Item fields: "
+            "speed (0.1-8), reverse, motion {from:{zoom,x,y}, to:{zoom,x,y}, ease: linear/in/out/inout} "
+            "(a camera push/pan inside the shot; zoom 1-4, x/y the center 0..1), color {brightness, contrast, "
+            "saturation, gamma, temperature, grade: teal_orange/warm/cool/mono/vintage/punch/film/neon/soft, "
+            "vignette 0-1, grain, blur, sharpen}, transition {kind, dur} INTO the item (cut, fade, fadeblack, "
+            "fadewhite, dissolve, smoothleft/right/up/down, slideleft.., wipeleft.., circleopen, circleclose, "
+            "zoomin, hblur, pixelize, radial, squeezeh, coverleft, revealleft ...), caption {headline, sub, "
+            "kicker, style, position} (a text layer for the shot), voice (media: line), voice_at. Overlay "
+            "track: overlay_add (clip, at, in/out or seconds, x, y, w, h as 0..1 of the frame, opacity, "
+            "fade_in, fade_out, keys {x|y: [[t, v], ...]} to move it), overlay_update, overlay_remove. "
+            "Sound: audio_add (src, at, in, out, gain_db, fade_in, fade_out), audio_update, audio_remove; "
+            "music (music, gain_db, duck). Words: subtitle_add (text, t0, t1), subtitle_remove. "
+            "transition (the default for all cuts), settings (size, fps, lufs, fade {in,out}, background). Returns the "
+            "program with total_seconds, warnings and problems to fix."),
+            parameters={"op": {"type": "string", "description": "The edit (see the description)"},
+                        "object_id": {"type": "string", "description": "The video plate (not for create)", **o},
+                        "title": {"type": "string", "description": "create: plate title", **o},
+                        "size": {"type": "string", "description": "create/settings: landscape, vertical, square, 4k", **o},
+                        "fps": {"type": "integer", "description": "create/settings: frames per second", **o},
+                        "clip": {"type": "string", "description": "A media: clip, image or graphic", **o},
+                        "src": {"type": "string", "description": "audio_add: a media: sound", **o},
+                        "index": {"type": "integer", "description": "Item / overlay / audio / subtitle position", **o},
+                        "to": {"type": "integer", "description": "move: new position", **o},
+                        "in": {"type": "number", "description": "Start inside the media, seconds", **o},
+                        "out": {"type": "number", "description": "End inside the media, seconds", **o},
+                        "seconds": {"type": "number", "description": "A still's length", **o},
+                        "at": {"type": "number", "description": "Overlay/audio start on the video timeline", **o},
+                        "speed": {"type": "number", "description": "Playback speed", **o},
+                        "reverse": {"type": "boolean", "description": "Play backwards", **o},
+                        "motion": {"type": "object", "description": "{from:{zoom,x,y}, to:{zoom,x,y}, ease}", **o},
+                        "color": {"type": "object", "description": "Color and effects", **o},
+                        "transition": {"type": "object", "description": "{kind, dur} into this item", **o},
+                        "caption": {"type": "object", "description": "{headline, sub, kicker, style, position}", **o},
+                        "voice": {"type": "string", "description": "A media: line from video_voice", **o},
+                        "voice_at": {"type": "number", "description": "Seconds into the shot the voice starts", **o},
+                        "x": {"type": "number", "description": "Overlay left, 0..1", **o}, "y": {"type": "number", "description": "Overlay top, 0..1", **o},
+                        "w": {"type": "number", "description": "Overlay width, 0..1", **o}, "h": {"type": "number", "description": "Overlay height, 0..1", **o},
+                        "keys": {"type": "object", "description": "Overlay keyframes {x|y: [[t, v]]}", **o},
+                        "opacity": {"type": "number", "description": "Overlay opacity 0..1", **o},
+                        "fade_in": {"type": "number", "description": "Fade in seconds", **o},
+                        "fade_out": {"type": "number", "description": "Fade out seconds", **o},
+                        "gain_db": {"type": "number", "description": "Level in dB", **o},
+                        "text": {"type": "string", "description": "subtitle_add: the words", **o},
+                        "t0": {"type": "number", "description": "subtitle start", **o}, "t1": {"type": "number", "description": "subtitle end", **o},
+                        "kind": {"type": "string", "description": "transition: the default kind", **o},
+                        "dur": {"type": "number", "description": "transition seconds", **o},
+                        "music": {"type": "string", "description": "music: a media: bed (empty removes it)", **o},
+                        "duck": {"type": "boolean", "description": "music: lower it under the voice (default true)", **o},
+                        "lufs": {"type": "number", "description": "settings: loudness target (default -14)", **o},
+                        "background": {"type": "string", "description": "settings: color behind see-through shots #rrggbb", **o},
+                        "fade": {"type": "object", "description": "settings: {in, out} seconds of picture fade", **o}},
+            required=["op"], **ro),
+        ToolSpec(name="video_export", description=(
+            "Render a video plate's program to an MP4 (H.264 + AAC) in the user's Videos/IRIS folder and put it "
+            "on the board as a playable plate. draft=true is fast and small for a check. Verifies length, "
+            "audio, loudness and black picture; returns the path, problems, and frame pictures (image_path) "
+            "to look at before you tell the user it is done."),
+            parameters={"object_id": {"type": "string", "description": "The video plate"},
+                        "name": {"type": "string", "description": "File name (default: the plate title)", **o},
+                        "draft": {"type": "boolean", "description": "A quick low-resolution check render", **o}},
+            required=["object_id"], long_running=True, **ro),
+        ToolSpec(name="video_inspect", description=(
+            "Check a clip or an exported video: duration, streams, loudness, black spans and frame pictures."),
+            parameters={"media": {"type": "string", "description": "A media: name", **o},
+                        "object_id": {"type": "string", "description": "An exported video plate", **o},
+                        "frames": {"type": "array", "items": {"type": "number"}, "description": "Times for frame pictures", **o}},
+            parallel_safe=True, **ro),
+    ]
 
 
 def get_registry_tools(also_allow=frozenset()) -> List[Dict[str, Any]]:
@@ -1565,6 +1849,7 @@ def register_builtin_tools() -> None:
         ),
     ]
 
+    specs.extend(_board_tool_specs())
     for spec in specs:
         register_tool(spec)
     # REQ-6 AC4 / T14: vision.* MCP tools + media/STT + web tools become

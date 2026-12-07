@@ -254,7 +254,40 @@ async def get_blob(project_id: str, sha256: str):
         return _err(exc)
     if not path.exists():
         return JSONResponse({"error": "blob not found"}, status_code=404)
-    return FileResponse(str(path))
+    # Blobs are stored by hash (no extension): name the type from the first bytes so
+    # a <video>/<audio>/<img> plays it (FileResponse answers Range requests: seek works).
+    head = await asyncio.to_thread(_read_head, path)
+    return FileResponse(str(path), media_type=_sniff_mime(head),
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable"})
+
+
+def _read_head(path) -> bytes:
+    with open(path, "rb") as fh:
+        return fh.read(64)
+
+
+def _sniff_mime(b: bytes) -> str:
+    if b[4:8] == b"ftyp":
+        return "video/mp4"
+    if b.startswith(b"\x1aE\xdf\xa3"):
+        return "video/webm"
+    if b.startswith(b"\x89PNG"):
+        return "image/png"
+    if b.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if b.startswith(b"GIF8"):
+        return "image/gif"
+    if b.startswith(b"RIFF") and b[8:12] == b"WAVE":
+        return "audio/wav"
+    if b.startswith(b"RIFF") and b[8:12] == b"WEBP":
+        return "image/webp"
+    if b.startswith(b"ID3") or b[:2] == b"\xff\xfb":
+        return "audio/mpeg"
+    if b.startswith(b"%PDF"):
+        return "application/pdf"
+    if b.lstrip().startswith(b"<svg") or b.lstrip().startswith(b"<?xml"):
+        return "image/svg+xml"
+    return "application/octet-stream"
 
 
 # ── ports, run commands, port map, previews (REQ-6 AC3-AC3c, T2.4/T2.4b) ───

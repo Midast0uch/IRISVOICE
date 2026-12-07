@@ -88,6 +88,34 @@ function PageFrame({ html, live }: { html: string; live: boolean }) {
   )
 }
 
+type ReelItem = { clip: string; in?: number; out: number; caption?: { headline?: string }; voice?: string }
+
+/** A video plate's edit program (IRIS Reel, D14) as a timeline: one bar per item. */
+function ReelProgram({ body }: { body: string }) {
+  let prog: { reel?: number; items?: ReelItem[]; transition?: { kind?: string }; music?: { src?: string } | null } | null = null
+  try { prog = JSON.parse(body) } catch { prog = null }
+  if (!prog || prog.reel !== 1) return <div className="ifr-text">{body || 'No video file yet.'}</div>
+  const items = prog.items ?? []
+  const lens = items.map((it) => Math.max(0.1, it.out - (it.in ?? 0)))
+  const total = lens.reduce((a, b) => a + b, 0)
+  if (!items.length) return <div className="ifr-text" style={{ opacity: 0.7 }}>An empty edit program. IRIS adds clips to it.</div>
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="ifr-kv"><span>items</span><b>{items.length}</b><span>length</span><b>{total.toFixed(1)} s</b>
+        <span>cut</span><b>{prog.transition?.kind || 'cuts'}</b><span>music</span><b>{prog.music?.src ? 'yes' : 'no'}</b></div>
+      <div style={{ display: 'flex', gap: 2, height: 30 }}>
+        {items.map((it, i) => (
+          <div key={i} title={it.caption?.headline || it.clip} style={{ flex: lens[i], minWidth: 4, borderRadius: 4,
+            background: it.voice ? 'color-mix(in oklab, var(--b1) 55%, var(--ink-3))' : 'var(--ink-4)', border: '1px solid var(--hair-2)' }} />
+        ))}
+      </div>
+      <div className="ifr-text" style={{ fontSize: 11.5, opacity: 0.8 }}>
+        {items.slice(0, 12).map((it, i) => <div key={i}>{i + 1}. {it.caption?.headline || it.clip.slice(0, 18)} · {lens[i].toFixed(1)} s{it.voice ? ' · voice' : ''}</div>)}
+      </div>
+    </div>
+  )
+}
+
 function Body({ projectId, o, inside }: { projectId: string; o: BoardObject; inside: boolean }) {
   const { head, error, retry } = useHead(projectId, o)
   if (error) {
@@ -101,6 +129,7 @@ function Body({ projectId, o, inside }: { projectId: string; o: BoardObject; ins
     case 'code':
     case 'file':
     case 'data':
+    case 'terminal':
       return <Lines text={body} numbered={o.kind === 'code'} max={inside ? 2000 : 40} />
     case 'diff':
       return head ? <Lines text={diffText(head)} numbered={false} max={inside ? 2000 : 24} /> : null
@@ -110,8 +139,22 @@ function Body({ projectId, o, inside }: { projectId: string; o: BoardObject; ins
     case 'pdf':
       return <div className="ifr-text">{inside ? body : body.slice(0, 1200)}</div>
     case 'image':
+    case 'diagram':
       if (head?.blob) return <img alt={o.title} src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ maxWidth: '100%', borderRadius: 8 }} />
-      return body.startsWith('data:image/') ? <img alt={o.title} src={body} style={{ maxWidth: '100%', borderRadius: 8 }} /> : <div className="ifr-text">{body}</div>
+      if (body.startsWith('data:image/')) return <img alt={o.title} src={body} style={{ maxWidth: '100%', borderRadius: 8 }} />
+      // an SVG body draws as a picture (an <img> runs no script: safe without the sandbox frame)
+      if (body.trimStart().startsWith('<svg')) return <img alt={o.title} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(body)}`} style={{ maxWidth: '100%', borderRadius: 8 }} />
+      return <Lines text={body} numbered={false} max={inside ? 2000 : 40} />
+    case 'video':
+      // T5.1 first slice: the player (seek works: the blob route answers Range requests)
+      if (head?.blob) return (
+        <video data-hit="plate-control" controls preload="metadata" playsInline src={boardApi.blobUrl(projectId, head.blob.sha256)}
+          style={{ width: '100%', maxHeight: '100%', borderRadius: 8, background: '#000' }} />
+      )
+      return <ReelProgram body={body} />
+    case 'audio':
+      if (head?.blob) return <audio data-hit="plate-control" controls preload="metadata" src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ width: '100%' }} />
+      return <div className="ifr-text">{body || 'No audio file yet.'}</div>
     case 'page':
       return <PageFrame html={body} live={inside} />
     case 'task':

@@ -2341,6 +2341,12 @@ class DerNodeMixin:
         if item.mode == _xr_mode.DIRECT:
             return self._der_run_direct_node(item, goal, task)
         _menu = set(NODE_TOOLS) | (set(NODE_SCREEN_TOOLS) if _vision_relevant(goal) else set())
+        from backend.agent.node_executor import NODE_BOARD_TOOLS, board_relevant
+
+        # the whiteboard / video family (workspace hub REQ-23): the step OR its turn is about
+        # the board or a video (a promo turn's "load the background track" step needs it too)
+        if board_relevant(goal) or board_relevant(task):
+            _menu |= set(NODE_BOARD_TOOLS)
         tools = [t for t in self._get_openai_tools() if t.get("function", {}).get("name") in _menu]
         # Advisory narrowing (2026-11-06): core coding tools + the Oracle's top
         # picks, so a call does not carry the whole 17-tool menu. Full menu on

@@ -1,0 +1,114 @@
+"""Workspace hub completion gate (owner, 2026-12-07; D26): IRIS makes a product promo
+video of the whiteboard from ONE short prompt, with its board and media tools.
+
+The video is the measure: whatever stops the agent from planning, designing,
+building and exporting it - or makes it weak - is a gap in the tools.
+
+A/B (owner): run A = the prompt alone; run B = the same prompt plus a short hint
+(--hint). Compare the exports and the traces; each place B beats A is a gap.
+
+  python scripts/gates/workspace_hub_promo.py --music "<path>" [--hint "..."] [--project iris-promo]
+
+Writes a trace (every tool call with its arguments and result head, the reply,
+timings) to $IRIS_GATE_OUT (default D:IRISscratchpromo_runs)/<run>.json and prints a summary. Permission
+requests are granted (a test project); the run uses a NEW conversation.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+
+import websockets
+
+WS = "ws://127.0.0.1:8090/ws"
+API = "http://127.0.0.1:8090"
+OUT = Path(os.environ.get("IRIS_GATE_OUT", r"D:\IRIS\scratch\promo_runs"))
+
+PROMPT = ("Make a professional product promo video of the IRIS whiteboard workspace - everything it "
+          "offers - for people who have never seen it. Use this as the background music: {music}. "
+          "It is NCS music, so credit it in the video. Export it and give it to me.")
+
+
+def rest(method: str, path: str, body=None):
+    req = urllib.request.Request(API + path, method=method, data=json.dumps(body).encode() if body else None,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+async def run(text: str, project_id: str, timeout: float) -> dict:
+    conv = f"promo-{uuid.uuid4().hex[:8]}"
+    rec = {"conv": conv, "project": project_id, "prompt": text, "events": {}, "tools": [], "reply": None,
+           "error": None, "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+    t0 = time.monotonic()
+    async with websockets.connect(f"{WS}/promo-{uuid.uuid4().hex[:6]}", max_size=64 << 20,
+                                  ping_interval=None, open_timeout=60) as ws:
+        await ws.send(json.dumps({"type": "new_conversation", "payload": {"conversation_id": conv}}))
+        await ws.send(json.dumps({"type": "text_message", "payload": {
+            "text": text, "conversation_id": conv, "project_id": project_id}}))
+        while time.monotonic() - t0 < timeout:
+            try:
+                raw = await asyncio.wait_for(ws.recv(), timeout=max(1.0, timeout - (time.monotonic() - t0)))
+            except asyncio.TimeoutError:
+                rec["error"] = "timeout"
+                break
+            msg = json.loads(raw)
+            t = msg.get("type", "")
+            p = msg.get("payload") if isinstance(msg.get("payload"), dict) else {}
+            rec["events"][t] = rec["events"].get(t, 0) + 1
+            at = round(time.monotonic() - t0, 1)
+            if t == "ping":
+                await ws.send(json.dumps({"type": "pong", "payload": {}}))
+            elif t == "permission:request":
+                rec["tools"].append({"at": at, "permission": p.get("tool") or p.get("title")})
+                await ws.send(json.dumps({"type": "notification_response", "payload": {
+                    "notification_id": p.get("notification_id") or p.get("id"), "action": "grant"}}))
+            elif "tool" in t and t not in ("tool:progress",):
+                name = p.get("tool_name") or p.get("tool") or p.get("name")
+                args = p.get("params") or p.get("arguments") or p.get("args")
+                res = p.get("result") if "result" in p else p.get("output")
+                rec["tools"].append({"at": at, "type": t, "tool": name,
+                                     "args": json.dumps(args)[:1500] if args is not None else None,
+                                     "result": json.dumps(res)[:900] if res is not None else None,
+                                     "error": p.get("error")})
+            elif t == "question:ask" or t.startswith("question"):
+                rec["tools"].append({"at": at, "question": p})
+            elif t in ("validation_error", "error"):
+                rec["error"] = p
+                break
+            elif t == "turn.end":
+                rec["reply"] = p.get("text") or p.get("final_text") or json.dumps(p)[:2000]
+                break
+    rec["seconds"] = round(time.monotonic() - t0, 1)
+    return rec
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--music", required=True)
+    ap.add_argument("--hint", default="")
+    ap.add_argument("--project", default="iris-promo")
+    ap.add_argument("--timeout", type=float, default=3600)
+    ap.add_argument("--name", default="")
+    a = ap.parse_args()
+    text = PROMPT.format(music=a.music) + (f"\n\n{a.hint}" if a.hint else "")
+    rec = asyncio.run(run(text, a.project, a.timeout))
+    OUT.mkdir(parents=True, exist_ok=True)
+    name = a.name or ("B" if a.hint else "A") + time.strftime("-%Y%m%d-%H%M%S")
+    (OUT / f"{name}.json").write_text(json.dumps(rec, indent=1, default=str), encoding="utf-8")
+    calls = [x.get("tool") for x in rec["tools"] if x.get("tool")]
+    print(json.dumps({"run": name, "seconds": rec["seconds"], "error": rec["error"], "tool_events": len(calls),
+                      "tools": calls[:200], "reply": (rec["reply"] or "")[:1500]}, indent=1))
+
+
+if __name__ == "__main__":
+    main()

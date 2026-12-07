@@ -1,0 +1,104 @@
+"""CT-13 and the Reel program contract (workspace hub D14, REQ-23).
+
+  CT-13: every FFmpeg filter the Reel compiler can emit - with every feature on -
+         is in the LGPL list (no GPL-only filter), and the local FFmpeg has it.
+  Timeline: the output length is the sum of the shots minus the transition
+         overlaps (a cut overlaps nothing), so the export check can compare.
+  Validation: a bad program is refused at its JSON path, before FFmpeg runs.
+Pure: compile_program does no I/O; only the last test asks ffmpeg -filters.
+"""
+import re
+import shutil
+import subprocess
+
+import pytest
+
+from backend.workspace.media import reel
+
+LGPL_FILTERS = {
+    "trim", "setpts", "reverse", "fps", "scale", "crop", "zoompan", "pad", "format", "eq",
+    "colortemperature", "colorbalance", "curves", "vignette", "noise", "gblur", "unsharp", "overlay",
+    "fade", "xfade", "concat", "colorchannelmixer", "setsar", "settb", "color", "adelay", "atrim",
+    "asetpts", "volume", "amix", "apad", "sidechaincompress", "afade", "loudnorm", "aresample",
+    "aformat", "asplit", "anull",
+}
+
+
+def _full_program():
+    return {"reel": 1, "fps": 30, "size": [1920, 1080], "background": "#04050c",
+            "items": [
+                {"clip": "a.mp4", "in": 0, "out": 5, "motion": {"from": {"zoom": 1}, "to": {"zoom": 1.3, "x": .6}},
+                 "color": {"brightness": .02, "contrast": 1.1, "saturation": 1.1, "gamma": 1, "temperature": 6000,
+                           "grade": g, "vignette": .4, "grain": 6, "blur": .5, "sharpen": .6},
+                 "caption": "cap.png", "vo": "vo.wav"}
+                for g in reel.GRADES if g != "none"] + [
+                {"clip": "b.mov", "in": 0, "out": 3, "alpha": True, "speed": 1.5, "reverse": True,
+                 "transition": {"kind": "smoothleft", "dur": .5}},
+                {"clip": "c.png", "in": 0, "out": 3, "still": True, "transition": {"kind": "cut"}}],
+            "overlays": [{"clip": "g.mov", "at": 1, "in": 0, "out": 3, "x": .1, "y": .1, "w": .3, "h": .3,
+                          "opacity": .8, "fade_in": .3, "fade_out": .3, "keys": {"x": [[0, .1], [2, .6]]}},
+                         {"clip": "logo.png", "still": True, "at": 2, "in": 0, "out": 2}],
+            "audio": [{"src": "s.wav", "at": 2, "in": 0, "out": 1, "gain_db": -3, "fade_in": .1, "fade_out": .2}],
+            "subtitles": [{"png": "sub.png", "t0": 1, "t1": 3}],
+            "music": {"src": "m.wav", "gain_db": -18, "duck": True}, "mix": {"loudness": -14}}
+
+
+def _filters_used(args):
+    graph = args[args.index("-filter_complex") + 1]
+    # split on , and ; outside single quotes (expressions like 'if(lt(t,1),0,1)' hold commas)
+    parts, cur, quoted = [], "", False
+    for ch in graph:
+        if ch == "'":
+            quoted = not quoted
+        if ch in ",;" and not quoted:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    parts.append(cur)
+    names = set()
+    for chain in (parts,):
+        for part in chain:
+            part = re.sub(r"^(\[[^\]]+\])+", "", part.strip())
+            m = re.match(r"([a-z0-9_]+)", part)
+            if m:
+                names.add(m.group(1))
+    return names
+
+
+def test_ct13_every_filter_is_lgpl():
+    used = _filters_used(reel.compile_program(_full_program(), "out.mp4"))
+    assert used - LGPL_FILTERS == set(), f"filters outside the LGPL list: {used - LGPL_FILTERS}"
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="no ffmpeg on this machine")
+def test_ct13_the_local_ffmpeg_has_every_filter():
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True, timeout=30).stdout
+    have = {ln.split()[1] for ln in out.splitlines() if len(ln.split()) > 2 and not ln.startswith(" =")}
+    used = _filters_used(reel.compile_program(_full_program(), "out.mp4"))
+    assert used - have == set(), f"filters this FFmpeg lacks: {used - have}"
+
+
+def test_timeline_length_is_shots_minus_overlaps():
+    p = {"reel": 1, "items": [{"clip": "a", "in": 0, "out": 4},
+                              {"clip": "b", "in": 1, "out": 5, "transition": {"kind": "fade", "dur": .5}},
+                              {"clip": "c", "in": 0, "out": 2, "speed": 2, "transition": {"kind": "cut"}}]}
+    assert reel.timeline(p) == [0.0, 3.5, 7.5]
+    assert reel.total_length(p) == pytest.approx(8.5)          # 4 + 4 - .5 + 2/2
+
+
+@pytest.mark.parametrize("bad,path", [
+    ({"items": []}, "items"),
+    ({"items": [{"clip": "a", "in": 3, "out": 2}]}, "items[0]"),
+    ({"items": [{"clip": "a", "in": 0, "out": 2, "speed": 20}]}, "items[0].speed"),
+    ({"items": [{"clip": "a", "in": 0, "out": 2, "motion": {"to": {"zoom": 9}}}]}, "items[0].motion.to.zoom"),
+    ({"items": [{"clip": "a", "in": 0, "out": 2, "color": {"grade": "sepia-ish"}}]}, "items[0].color.grade"),
+    ({"items": [{"clip": "a", "in": 0, "out": 2}, {"clip": "b", "in": 0, "out": 2,
+                                                   "transition": {"kind": "spin3d", "dur": .5}}]}, "items[1].transition.kind"),
+    ({"items": [{"clip": "a", "in": 0, "out": 1}, {"clip": "b", "in": 0, "out": 1,
+                                                   "transition": {"kind": "fade", "dur": .8}}]}, "items[1].transition.dur"),
+    ({"size": [1921, 1080], "items": [{"clip": "a", "in": 0, "out": 2}]}, "size"),
+])
+def test_a_bad_program_is_refused_at_its_path(bad, path):
+    errs = reel.validate(dict({"reel": 1}, **bad), check_files=False)
+    assert any(e.startswith(path) for e in errs), errs

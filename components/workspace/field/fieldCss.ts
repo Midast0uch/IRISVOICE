@@ -143,6 +143,10 @@ export const FIELD_CSS = `
 .ifr-find button{display:flex;gap:10px;width:100%;padding:8px 14px;text-align:left;font-size:13px}
 .ifr-find button[aria-selected=true],.ifr-find button:hover{background:var(--ink-3)}
 .ifr-find small{font:10px var(--mono);color:var(--faint)}
+.ifr-pointer{position:absolute;z-index:60;pointer-events:none;transform:scale(var(--inv,1));transform-origin:0 0;transition:left .85s cubic-bezier(.45,.05,.2,1),top .85s cubic-bezier(.45,.05,.2,1);filter:drop-shadow(0 4px 10px rgba(0,0,0,.55))}
+.ifr-pointer i{position:absolute;left:-14px;top:-14px;width:30px;height:30px;border-radius:50%;border:2px solid var(--b1);animation:ifr-click .55s ease-out forwards}
+@keyframes ifr-click{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}
+.stage-clean .ifr-head,.stage-clean .ifr-hint,.stage-clean .ifr-toast{display:none!important}
 .ifr-marquee{position:absolute;border:1px solid color-mix(in oklab,var(--b1) 60%,transparent);background:color-mix(in oklab,var(--b1) 8%,transparent);pointer-events:none;z-index:6}
 .ifr-lens{position:absolute;top:0;right:0;bottom:0;width:340px;background:var(--ink-2);border-left:1px solid var(--hair);z-index:32;display:flex;flex-direction:column}
 .ifr-lens header{padding:14px 16px 10px;border-bottom:1px solid var(--hair);display:flex;gap:10px;align-items:flex-start}

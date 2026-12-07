@@ -1,0 +1,157 @@
+"""CT-3, CT-6 and the B-2 core for the workspace-hub agent board tools (T4.4/T4.6).
+
+Real BoardService on a temp folder (the module singleton is pointed at it).
+  CT-3: every board_* schema converts to a valid provider-agnostic function
+        schema; every agent write returns the new version (or address) and is
+        by IRIS, grouped by the turn (one undo removes a turn's board work).
+  CT-6: only open comments of the ACTIVE project enter the prompt, capped,
+        as references (thread + plate address), never the other project's.
+  B-2 core: a user comment -> the agent reads it, writes a new version and
+        replies on the thread; undo restores the previous version.
+"""
+import pytest
+
+from backend.agent.tool_registry import get_all_specs, to_function_schema
+from backend.workspace import board_service as bs
+from backend.workspace import board_tools as bt
+
+
+@pytest.fixture
+def svc(tmp_path, monkeypatch):
+    s = bs.BoardService(base_dir=tmp_path)
+    monkeypatch.setattr(bs, "_service", s)
+    return s
+
+
+def _ctx(project="shop", turn="t1"):
+    return bt.BoardToolContext(project_id=project, turn_id=turn)
+
+
+def test_ct3_board_schemas_are_provider_agnostic_and_registered():
+    specs = {s.name: s for s in get_all_specs() if s.category == "board"}
+    from backend.workspace import video_tools
+
+    assert set(specs) == set(bt.HANDLERS) | set(video_tools.HANDLERS), \
+        "a board tool without a handler, or a handler without a spec"
+    for spec in specs.values():
+        entry = to_function_schema([{"name": spec.name, "description": spec.description,
+                                     "parameters": spec.parameters}])[0]
+        fn = entry["function"]
+        assert fn["parameters"]["type"] == "object"
+        for prop in fn["parameters"]["properties"].values():
+            assert isinstance(prop.get("description", ""), str)
+            assert "optional" not in prop, f"{spec.name}: a non-schema key reached the provider"
+
+
+def test_ct3_every_agent_write_returns_its_version_and_is_one_undo(svc):
+    add = bt.run("board_add", {"kind": "note", "title": "Plan", "body": "v1"}, _ctx())
+    assert add["ok"] and add["version"] == 1 and add["address"].startswith("obj:")
+    upd = bt.run("board_update", {"object_id": add["address"], "edits": [{"old": "v1", "new": "v2"}]}, _ctx())
+    assert upd["ok"] and upd["version"] == 2
+    lay = bt.run("board_layout", {"action": "fold", "object_ids": [add["address"]]}, _ctx())
+    assert lay["ok"]
+    obj = svc.read("shop")["objects"][0]
+    assert obj["source"]["by"] == "agent" and obj["layout"]["folded"] is True
+    undone = svc.undo("shop")                 # the whole turn t1 at once
+    assert undone["entries"] == 3
+    assert svc.read("shop")["objects"] == []
+
+
+def test_ct3_bad_calls_come_back_as_readable_errors_not_raises(svc):
+    assert bt.run("board_add", {"kind": "spaceship", "title": "x", "body": "b"}, _ctx())["ok"] is False
+    assert bt.run("board_update", {"object_id": "obj:nope", "body": "b"}, _ctx())["ok"] is False
+    add = bt.run("board_add", {"kind": "note", "title": "n", "body": "aa aa"}, _ctx())
+    bad = bt.run("board_update", {"object_id": add["address"], "edits": [{"old": "aa", "new": "b"}]}, _ctx())
+    assert bad["ok"] is False and "exactly once" in bad["error"]
+
+
+def test_board_read_is_a_map_with_addresses_keel_and_user_context(svc):
+    a = bt.run("board_add", {"kind": "code", "title": "cart.ts", "body": "export const t = 1"}, _ctx())
+    bt.run("board_task", {"action": "add", "title": "review the cart"}, _ctx())
+    svc.add_comment("shop", a["address"], "why 1?", by="user")
+    svc.set_view_report("shop", {"selected": [a["address"]]})
+    m = bt.run("board_read", {}, _ctx())
+    assert m["ok"] and m["plates"] == 2
+    plates = [p for ps in m["regions"].values() for p in ps]
+    assert all(p["address"].startswith("obj:") for p in plates)
+    assert any("comment on" in w for w in m["keel"]["keel:waits"])
+    assert m["keel"]["keel:plan"]
+    assert m["user_context"]["hub"] == "open" and m["user_context"]["selected"] == [a["address"]]
+    assert bt.run("board_find", {"query": "cart"}, _ctx())["total"] == 2
+
+
+def test_ct3_layout_is_refused_on_a_plate_the_user_holds(svc):
+    a = bt.run("board_add", {"kind": "note", "title": "n", "body": "b"}, _ctx())
+    svc.hold("shop", a["address"], "user")
+    r = bt.run("board_layout", {"action": "move", "object_ids": [a["address"]], "dx": 50}, _ctx())
+    assert r["ok"] is False and "held" in r["error"]
+
+
+def test_ct6_only_open_comments_of_the_active_project_enter_context_capped(svc):
+    from backend.agent.kernel.context import OPEN_COMMENTS_MAX, _open_comment_refs
+
+    a = bt.run("board_add", {"kind": "note", "title": "n", "body": "b"}, _ctx("shop"))
+    b = bt.run("board_add", {"kind": "note", "title": "n", "body": "b"}, _ctx("other"))
+    for i in range(OPEN_COMMENTS_MAX + 3):
+        svc.add_comment("shop", a["address"], f"shop comment {i}", by="user")
+    svc.add_comment("other", b["address"], "SECRET other project", by="user")
+    done = svc.add_comment("shop", a["address"], "already answered", by="user")
+    svc.reply("shop", done["id"], "ok", by="agent")
+
+    block = _open_comment_refs("shop")
+    assert block.count("- thread:") == OPEN_COMMENTS_MAX
+    assert "more: board_comments" in block
+    assert "SECRET" not in block and "already answered" not in block
+    assert f"on {a['address']}" in block
+    assert _open_comment_refs("empty-project") == ""
+
+
+def test_b2_core_comment_read_new_version_reply_and_undo_restores(svc):
+    a = bt.run("board_add", {"kind": "code", "title": "cart.ts", "body": "return total"}, _ctx(turn="t1"))
+    oid = a["address"]
+    t = svc.add_comment("shop", oid, "add the tax", anchor={"type": "line", "value": 1}, by="user")
+
+    seen = bt.run("board_comments", {}, _ctx(turn="t2"))
+    assert seen["threads"][0]["address"] == f"thread:{t['id']}"
+    opened = bt.run("board_open", {"object_id": a["address"]}, _ctx(turn="t2"))
+    assert opened["body"] == "return total"
+    upd = bt.run("board_update", {"object_id": a["address"], "body": "return total + tax",
+                                  "base_version": opened["version"]}, _ctx(turn="t2"))
+    rep = bt.run("board_reply", {"thread_id": f"thread:{t['id']}", "text": "added the tax"}, _ctx(turn="t2"))
+    assert upd["version"] == 2 and rep["state"] == "answered"
+
+    svc.undo("shop")                                         # undo turn t2's board write
+    assert svc.read("shop")["heads"][oid]["body"] == "return total"
+    assert [v["body"] for v in svc.versions("shop", oid)] == ["return total", "return total + tax"]
+
+
+# ── the step menu (measured gap, promo gate run A 2026-12-07) ──────────────
+# Run A's real plan steps: with file tools only, the agent searched the disk with
+# run_python for "whiteboard data" nine times. These texts must open the family.
+RUN_A_STEPS = [
+    "Inventory the whiteboard workspace - list the boards that exist and the capabilities visible in them",
+    "Capture visual footage of the whiteboard workspace in action",
+    "Assemble the promo edit",
+]
+
+
+def test_board_family_joins_steps_about_the_board_or_a_video():
+    from backend.agent.node_executor import board_relevant
+
+    assert all(board_relevant(s) for s in RUN_A_STEPS)
+    # the turn decides too: a music step of a promo turn
+    assert board_relevant("Make a professional product promo video of the IRIS whiteboard")
+    assert not any(board_relevant(s) for s in ("fix the keyboard handler", "copy it to the clipboard",
+                                                 "write tests for cart.ts", "run the build"))
+
+
+def test_every_family_tool_is_registered_and_the_node_menu_uses_the_family():
+    from backend.agent.node_executor import NODE_BOARD_TOOLS
+    from backend.tests._kernel_source import kernel_function_source
+
+    names = {s.name for s in get_all_specs()}
+    assert set(NODE_BOARD_TOOLS) <= names, set(NODE_BOARD_TOOLS) - names
+    from backend.workspace import video_tools
+    assert set(NODE_BOARD_TOOLS) == set(bt.HANDLERS) | set(video_tools.HANDLERS)
+    src = kernel_function_source("_der_run_node")
+    assert "NODE_BOARD_TOOLS" in src and "board_relevant(task)" in src

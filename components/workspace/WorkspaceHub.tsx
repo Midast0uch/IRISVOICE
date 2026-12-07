@@ -22,7 +22,12 @@ const EMPTY: BoardObject[] = []
 const isTauri = () => typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)
 const plateLabel = (id: string) => `plate-${id.replace(/[^A-Za-z0-9_-]/g, '_')}`.slice(0, 60)
 
-export function WorkspaceHub() {
+/**
+ * `stageProject` (D27): the hub as a stage for the video recorder and the board
+ * view (app/workspace/stage). It shows that project's board and puts the field's
+ * stage handle on `window.__irisStage`. Nothing else changes: it is the real hub.
+ */
+export function WorkspaceHub({ stageProject }: { stageProject?: string } = {}) {
   const { getThemeConfig } = useBrandColor()
   const glow = getThemeConfig().glow?.color
   const projects = useBoardStore((s) => s.projects)
@@ -85,6 +90,7 @@ export function WorkspaceHub() {
     }
   }, [])
 
+  useEffect(() => { if (stageProject) useBoardStore.getState().setActiveProject(stageProject) }, [stageProject])
   useEffect(() => { void loadProjects() }, [loadProjects])
   useEffect(() => { void loadBoard(projectId) }, [projectId, loadBoard])
   // narrow hub: the Keel starts as its strip under 900 px (REQ-18 edge case)
@@ -216,7 +222,19 @@ export function WorkspaceHub() {
           onFocusWindow={(o) => (windows.current[o.id] ? windows.current[o.id].focus() : void onOwnWindow(o))}
           onFit={() => field.current?.fit()} onError={showError} strip={strip} onStrip={setStrip} />
         <Field projectId={projectId} objects={objects} comments={comments} filter={filter} brandColor={glow}
-          onReady={(h) => { field.current = h }} onUndo={undo} onRedo={redo} onError={showError}
+          onReady={(h) => {
+            field.current = h
+            if (stageProject) {
+              ;(window as unknown as { __irisStage?: unknown }).__irisStage = {
+                ...h.stage, fit: h.fit,
+                loaded: () => !!useBoardStore.getState().boards[stageProject],
+                objects: () => Object.values(useBoardStore.getState().boards[stageProject]?.objects ?? {})
+                  .map((o) => ({ id: o.id, kind: o.kind, title: o.title, status: o.status, parked: !!o.layout.parked })),
+                threads: () => Object.values(useBoardStore.getState().boards[stageProject]?.comments ?? {}).map((t) => t.id),
+                keel: (on: boolean) => setStrip(!on),
+              }
+            }
+          }} onUndo={undo} onRedo={redo} onError={showError}
           onPark={onPark} onOwnWindow={(o) => void onOwnWindow(o)} onDock={onDock} />
       </div>
     </div>

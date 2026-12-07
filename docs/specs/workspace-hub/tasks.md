@@ -226,6 +226,18 @@ The old hub is replaced, not fixed. Its former tasks move:
   volume = 64,000 - (9 - 9pi/4) x 40 = 63,922.7 mm³ ± 0.5 %); "fully constrain this sketch" (DOF 0);
   "cut 0:05-0:12, add a cross-fade, captions, -14 LUFS" (duration, loudness ± 1 LU, cue count).
 
+- [ ] T5.8 (REQ-23, D26, D27): the promo gate. Built 2026-12-07: board tools (T4.4/T4.6 core:
+  board_read with the element registry, find, open, add, update, remove, layout, task, comments,
+  reply, comment, snapshot), the stage (app/workspace/stage + Field stage handle: reveal, region,
+  frame, zoom, inside, fill, out, select, thread, xur, narrate, keel, pace, pointer, click), the
+  recorder (backend/workspace/media/capture.py), Reel v2 (media/reel.py: motion, speed, reverse,
+  stills, color, per-cut xfade, overlay track with keyframes, subtitles, captions, voice, audio
+  clips, ducked music, measured loudness correction), cards/text/graphics (media/scenes.py), beats
+  (media/beats.py), the video tools (backend/workspace/video_tools.py) and the video/audio/SVG plate
+  bodies. Gate: run A (prompt alone) and run B (prompt + hint) with
+  scripts/gates/workspace_hub_promo.py; write the gaps; close them; repeat until A passes REQ-23 AC6.
+  Follow-up (owner): the agent finds/extracts/makes audio with the browser and Phonon on its own plate.
+
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
   module load/fail, sidecar runs, save time/size).

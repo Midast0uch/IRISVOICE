@@ -1750,7 +1750,7 @@ class AgentToolBridge:
             {"name": "stop_command", "description": "Stop a run_command that is still running (by its handle) and return its last output.", "parameters": {"handle": {
                 "type": "string", "description": "The handle run_command returned"}}, "category": "shell"},
             {"name": "run_command", "description": _run_command_description(), "parameters": {"command": {
-                "type": "string", "description": "Command to run"}, "cwd": {"type": "string", "description": "Leave it out: the command runs in the project folder. Only for a subfolder of the project, as a relative path"}}, "category": "shell"},
+                "type": "string", "description": "Command to run"}, "cwd": {"type": "string", "description": "Leave it out: the command runs in the project folder. Only for a subfolder of the project, as a relative path"}, "timeout": {"type": "integer", "description": "Seconds to allow, default 300, max 600. Raise it for long test suites or builds.", "optional": True}}, "category": "shell"},
             {"name": "run_python", "description": (
                 "Run Python in this conversation's persistent namespace: variables stay between calls. "
                 "Values you name by wb: reference can be read again later. "
@@ -3290,6 +3290,10 @@ class AgentToolBridge:
             if tool_name == "create_artifact":
                 return await self._execute_create_artifact(params, session_id)
 
+            # Workspace hub board tools (T4.4/T4.6): the turn's project board.
+            if tool_name.startswith(("board_", "video_")):
+                return await self._execute_board_tool(tool_name, params, session_id)
+
             if tool_name in vision_tools:
                     result = await self.execute_vision_tool(tool_name, params, session_id)
                     screenshot_blob = self._capture_screenshot_blob()
@@ -4066,6 +4070,8 @@ class AgentToolBridge:
         # every registered project.
         if not hasattr(self, "_session_projects"):
             self._session_projects: Dict[str, str] = {}
+        if not hasattr(self, "_session_project_ids"):
+            self._session_project_ids: Dict[str, str] = {}
 
     def _turn_user_project(self) -> Optional[str]:
         """The connected USER project root of the turn on this thread, or None."""
@@ -4077,10 +4083,30 @@ class AgentToolBridge:
 
         return CapabilitySet.user_project_root(self._session_projects.get(sid))
 
-    def set_session_project(self, session_id: str, root: Optional[str]) -> None:
-        """Bind the turn's active project root (workspace hub, REQ-6 AC2)."""
+    def set_session_project(self, session_id: str, root: Optional[str],
+                            project_id: Optional[str] = None) -> None:
+        """Bind the turn's active project root (workspace hub, REQ-6 AC2) and,
+        for the board tools, its project id (whose board they read and write)."""
         self.__init_bridge_state__()
         self._session_projects[session_id] = os.path.normpath(root) if root else ""
+        if project_id:
+            self._session_project_ids[session_id] = project_id
+
+    async def _execute_board_tool(self, tool_name: str, params: Dict, session_id: str) -> Dict:
+        """Run one board tool on the turn's project board, off the event loop
+        (board writes touch the disk). Writes are by IRIS, grouped by turn."""
+        from backend.workspace import board_tools
+
+        self.__init_bridge_state__()
+        ctx = board_tools.BoardToolContext(
+            project_id=self._session_project_ids.get(session_id) or "personal",
+            turn_id=self._live_turn_id(session_id),
+            session_id=session_id,
+            project_root=self._session_projects.get(session_id) or None,
+        )
+        out = await asyncio.to_thread(board_tools.run, tool_name, params or {}, ctx)
+        return {"success": bool(out.get("ok")), "result": out,
+                **({"error": out["error"]} if not out.get("ok") else {})}
 
     def bind_project_workdir(self, session_id: str, root: Optional[str]) -> None:
         """Make the turn's project folder its working root (REQ-6 AC2).

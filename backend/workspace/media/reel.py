@@ -1,0 +1,508 @@
+"""IRIS Reel - the edit program and its FFmpeg compiler (D14, REQ-8 AC5-AC7, D26).
+
+Plain picture: an edit decision list on paper, and a projectionist who follows it
+exactly. The program is plain JSON on the video plate (each edit a version); this
+module turns it into ONE FFmpeg filter graph; FFmpeg does every pixel in native code.
+
+The program is a general editor, not a template - the agent chooses the style:
+
+  {"reel": 1, "fps": 30, "size": [1920, 1080],
+   "items": [ {                                         # the main track, in order
+      "clip": "<file>", "in": 0, "out": 6, "still": false,   # still = an image held for out-in s
+      "speed": 1.0, "reverse": false,
+      "motion": {"from": {"zoom": 1, "x": .5, "y": .5}, "to": {"zoom": 1.2, "x": .6, "y": .45},
+                 "ease": "inout"},                       # a camera move inside the shot
+      "color": {"brightness": 0, "contrast": 1, "saturation": 1, "gamma": 1,
+                "temperature": 6500, "grade": "teal_orange", "vignette": .3,
+                "grain": 6, "blur": 0, "sharpen": .6},
+      "transition": {"kind": "smoothleft", "dur": .5},   # INTO this item ("cut" = none)
+      "caption": "<png>", "caption_in": .5, "caption_out": 5,
+      "vo": "<wav>", "vo_at": .35 } ],
+   "overlays": [ {"clip": "<file>", "at": 3, "in": 0, "out": 4, "still": false,
+                  "x": .05, "y": .05, "w": .3, "h": .3,  # fractions of the frame
+                  "keys": {"x": [[0, .05], [2, .6]], "y": [...], "opacity": [...]},
+                  "opacity": 1, "fade_in": .3, "fade_out": .3} ],
+   "audio": [ {"src": "<file>", "at": 2, "in": 0, "out": 1.2, "gain_db": -6,
+               "fade_in": 0, "fade_out": .2} ],
+   "subtitles": [ {"png": "<png>", "t0": 1, "t1": 3.5} ],
+   "music": {"src": "<file>", "gain_db": -20, "duck": true},
+   "mix": {"loudness": -14}, "fade": {"in": .5, "out": .7}}
+
+Only LGPL filters are used (CT-13): trim, setpts, reverse, fps, scale, crop, zoompan,
+pad, format, eq, colortemperature, colorbalance, curves, vignette, noise, gblur,
+unsharp, overlay, fade, xfade, concat, colorchannelmixer, adelay, atrim, asetpts,
+volume, amix, apad, sidechaincompress, afade, loudnorm, aevalsrc, anoisesrc, lowpass,
+highpass, bandpass, aecho, atempo, areverse.
+"""
+from __future__ import annotations
+
+import logging
+import math
+import wave
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from backend.workspace.media import ffmpeg as ff
+
+logger = logging.getLogger(__name__)
+
+VO_RATE = 48000
+TRANSITIONS = (
+    "cut", "fade", "fadeblack", "fadewhite", "dissolve", "distance", "pixelize", "radial",
+    "wipeleft", "wiperight", "wipeup", "wipedown", "slideleft", "slideright", "slideup", "slidedown",
+    "smoothleft", "smoothright", "smoothup", "smoothdown", "circleopen", "circleclose", "circlecrop",
+    "rectcrop", "vertopen", "vertclose", "horzopen", "horzclose", "diagtl", "diagtr", "diagbl", "diagbr",
+    "hlslice", "hrslice", "vuslice", "vdslice", "hblur", "zoomin", "squeezeh", "squeezev",
+    "coverleft", "coverright", "revealleft", "revealright",
+)
+GRADES = {
+    "none": "",
+    "teal_orange": "colorbalance=rs=-.08:gs=-.02:bs=.12:rh=.12:gh=.02:bh=-.10,eq=saturation=1.12:contrast=1.06",
+    "warm": "colortemperature=temperature=5200,eq=saturation=1.08",
+    "cool": "colortemperature=temperature=8200,eq=saturation=1.02",
+    "mono": "eq=saturation=0:contrast=1.12",
+    "vintage": "curves=preset=vintage,eq=saturation=.85",
+    "punch": "eq=contrast=1.14:saturation=1.22,unsharp=5:5:.5",
+    "film": "curves=preset=medium_contrast,eq=saturation=.92,noise=alls=5:allf=t",
+    "neon": "eq=contrast=1.18:saturation=1.45:gamma=.95,colorbalance=bs=.15:rh=.08",
+    "soft": "eq=contrast=.92:brightness=.03:saturation=.9,gblur=sigma=.6",
+}
+EASES = ("linear", "in", "out", "inout")
+ITEM_MAX_S = 600.0
+
+
+class ProgramError(ValueError):
+    pass
+
+
+# ── voice, music, sound (made here: no licensed assets needed) ─────────────
+
+def synth_voice(text: str, out_wav: str) -> Optional[float]:
+    """Speak `text` with IRIS's TTS into a WAV. Returns seconds, or None when TTS is off."""
+    import numpy as np
+
+    from backend.agent import tts as _tts
+
+    audio = _tts.get_tts_manager().synthesize(text)
+    if audio is None or not len(audio):
+        logger.warning("[reel] tts returned no audio chars=%d", len(text or ""))
+        return None
+    pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2").tobytes()
+    with wave.open(out_wav, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(int(_tts.OUTPUT_SAMPLE_RATE))
+        w.writeframes(pcm)
+    return len(audio) / float(_tts.OUTPUT_SAMPLE_RATE)
+
+
+MUSIC_MOODS = ("ambient", "pulse", "cinematic", "bright")
+
+
+def music_bed(seconds: float, out_wav: str, mood: str = "ambient", bpm: int = 100) -> str:
+    """A procedural music bed. ambient = soft pad; pulse = pad + soft kick and hats
+    (a tech-product beat); cinematic = low drones and a slow swell; bright = major pad, light pulse."""
+    dur = max(2.0, seconds + 1.0)
+    beat = 60.0 / max(60, min(160, int(bpm)))
+    if mood in ("ambient", "pulse"):
+        notes = [(110.0, 0.0), (164.81, 1.3), (220.0, 2.1), (261.63, 0.7), (329.63, 2.9), (493.88, 4.2)]
+    elif mood == "bright":
+        notes = [(130.81, 0.0), (196.0, 1.1), (261.63, 2.0), (329.63, 0.6), (392.0, 2.7), (587.33, 3.9)]
+    elif mood == "cinematic":
+        notes = [(55.0, 0.0), (82.41, 1.7), (110.0, 0.9), (164.81, 2.4), (207.65, 3.3)]
+    else:
+        raise ProgramError(f"mood is one of {list(MUSIC_MOODS)}")
+    swell = "0.06" if mood != "cinematic" else "0.025"
+    pad = "+".join(f"0.10*sin(2*PI*{f}*t)*(0.55+0.45*sin(2*PI*{swell}*t+{ph}))" for f, ph in notes)
+    if mood == "cinematic":
+        pad = f"({pad})*min(1,t/6)"
+    parts = [pad]
+    if mood in ("pulse", "bright"):
+        # kick: a 55->45 Hz thump each beat; hats: filtered-noise ticks on the off-beats
+        kick = f"0.55*sin(2*PI*(45+40*exp(-mod(t,{beat})*30))*mod(t,{beat}))*exp(-mod(t,{beat})*9)"
+        parts.append(kick if mood == "pulse" else f"0.5*{kick}")
+    expr = "+".join(parts)
+    args = ["-f", "lavfi", "-i", f"aevalsrc='{expr}|{expr}':s={VO_RATE}:d={dur:.2f}"]
+    filt = "[0:a]lowpass=f=1800,aecho=0.8:0.7:90|160:0.22|0.16[p]"
+    if mood in ("pulse", "bright"):
+        args += ["-f", "lavfi", "-i", f"anoisesrc=d={dur:.2f}:c=white:r={VO_RATE}:a=0.5"]
+        hat = (f"[1:a]highpass=f=7000,volume='0.18*exp(-mod(t+{beat / 2},{beat})*60)':eval=frame,"
+               f"aformat=channel_layouts=stereo[h];[p][h]amix=inputs=2:normalize=0[p2]")
+        filt += ";" + hat
+        last = "p2"
+    else:
+        last = "p"
+    filt += f";[{last}]afade=t=in:d=2,afade=t=out:st={max(0.0, dur - 3):.2f}:d=3[out]"
+    ff.run([*args, "-filter_complex", filt, "-map", "[out]", "-c:a", "pcm_s16le", out_wav], timeout=180, label="music")
+    return out_wav
+
+
+SOUNDS = ("whoosh", "riser", "impact", "tick", "chime", "swipe")
+
+
+def sound_effect(kind: str, out_wav: str, seconds: Optional[float] = None) -> str:
+    """Short sound effects for cuts and reveals, made from noise and tones."""
+    if kind not in SOUNDS:
+        raise ProgramError(f"sound is one of {list(SOUNDS)}")
+    d = float(seconds or {"whoosh": .9, "riser": 2.5, "impact": 1.4, "tick": .12, "chime": 1.6, "swipe": .45}[kind])
+    r = VO_RATE
+    if kind in ("whoosh", "swipe", "riser"):
+        env = {"whoosh": f"sin(PI*t/{d})", "swipe": f"sin(PI*t/{d})", "riser": f"pow(t/{d},1.6)"}[kind]
+        args = ["-f", "lavfi", "-i", f"anoisesrc=d={d}:c=pink:r={r}:a=0.8",
+                "-af", f"bandpass=f=1200:width_type=o:w=2.4,volume='{env}':eval=frame,"
+                       f"lowpass=f=6000,aecho=0.6:0.5:40:0.2"]
+    elif kind == "impact":
+        args = ["-f", "lavfi", "-i", f"aevalsrc='0.9*sin(2*PI*(40+70*exp(-t*12))*t)*exp(-t*3.2)':s={r}:d={d}",
+                "-af", "lowpass=f=900,aecho=0.8:0.6:60|120:0.3|0.2"]
+    elif kind == "tick":
+        args = ["-f", "lavfi", "-i", f"aevalsrc='0.6*sin(2*PI*2400*t)*exp(-t*90)':s={r}:d={d}"]
+    else:  # chime
+        args = ["-f", "lavfi", "-i", f"aevalsrc='0.25*(sin(2*PI*1046.5*t)+0.6*sin(2*PI*1568*t)+0.4*sin(2*PI*2093*t))*exp(-t*2.4)':s={r}:d={d}",
+                "-af", "aecho=0.7:0.6:120:0.25"]
+    ff.run([*args, "-ac", "2", "-c:a", "pcm_s16le", out_wav], timeout=60, label="sound")
+    return out_wav
+
+
+# ── program checks ─────────────────────────────────────────────────────────
+
+def _len(it: Dict[str, Any]) -> float:
+    return max(0.1, (float(it["out"]) - float(it.get("in", 0.0))) / max(0.05, float(it.get("speed", 1.0) or 1.0)))
+
+
+def _tr(program: Dict[str, Any], i: int) -> Tuple[str, float]:
+    """The transition INTO item i (i >= 1)."""
+    it = program["items"][i]
+    t = it.get("transition") or program.get("transition") or {}
+    kind = t.get("kind") or "cut"
+    return (kind, 0.0) if kind == "cut" else (kind, float(t.get("dur", 0.5)))
+
+
+def timeline(program: Dict[str, Any]) -> List[float]:
+    starts, t = [], 0.0
+    for i, it in enumerate(program["items"]):
+        if i:
+            t -= _tr(program, i)[1]
+        starts.append(t)
+        t += _len(it)
+    return starts
+
+
+def total_length(program: Dict[str, Any]) -> float:
+    if not program.get("items"):
+        return 0.0
+    return timeline(program)[-1] + _len(program["items"][-1])
+
+
+def validate(program: Dict[str, Any], check_files: bool = True) -> List[str]:
+    """Problems with a program, by JSON path (empty = renderable)."""
+    errs: List[str] = []
+    W, H = program.get("size") or [1920, 1080]
+    if not (16 <= int(W) <= 3840 and 16 <= int(H) <= 3840) or int(W) % 2 or int(H) % 2:
+        errs.append("size: even numbers, 16..3840")
+    items = program.get("items") or []
+    if not items:
+        errs.append("items: at least one item")
+
+    def f_ok(path: str, ref: Any) -> None:
+        if check_files and (not ref or not Path(str(ref)).is_file()):
+            errs.append(f"{path}: no such file")
+
+    for i, it in enumerate(items):
+        p = f"items[{i}]"
+        f_ok(p + ".clip", it.get("clip"))
+        if float(it.get("out", 0)) <= float(it.get("in", 0)):
+            errs.append(f"{p}: out must be after in")
+        if _len(it) > ITEM_MAX_S:
+            errs.append(f"{p}: longer than {ITEM_MAX_S:.0f} s")
+        sp = float(it.get("speed", 1.0) or 1.0)
+        if not 0.1 <= sp <= 8:
+            errs.append(f"{p}.speed: 0.1..8")
+        m = it.get("motion")
+        if m:
+            if m.get("ease", "inout") not in EASES:
+                errs.append(f"{p}.motion.ease: one of {list(EASES)}")
+            for end in ("from", "to"):
+                z = float((m.get(end) or {}).get("zoom", 1.0))
+                if not 1.0 <= z <= 4.0:
+                    errs.append(f"{p}.motion.{end}.zoom: 1..4")
+        c = it.get("color") or {}
+        if c.get("grade") and c["grade"] not in GRADES:
+            errs.append(f"{p}.color.grade: one of {list(GRADES)}")
+        if i:
+            kind, dur = _tr(program, i)
+            if kind not in TRANSITIONS:
+                errs.append(f"{p}.transition.kind: one of {list(TRANSITIONS)}")
+            if dur and (dur >= _len(it) / 2 or dur >= _len(items[i - 1]) / 2):
+                errs.append(f"{p}.transition.dur: shorter than half of both items")
+        if it.get("caption"):
+            f_ok(p + ".caption", it["caption"])
+        if it.get("vo"):
+            f_ok(p + ".vo", it["vo"])
+    for j, ov in enumerate(program.get("overlays") or []):
+        f_ok(f"overlays[{j}].clip", ov.get("clip"))
+        if float(ov.get("out", 1)) <= float(ov.get("in", 0)):
+            errs.append(f"overlays[{j}]: out must be after in")
+    for j, a in enumerate(program.get("audio") or []):
+        f_ok(f"audio[{j}].src", a.get("src"))
+    for j, s in enumerate(program.get("subtitles") or []):
+        f_ok(f"subtitles[{j}].png", s.get("png"))
+        if float(s.get("t1", 0)) <= float(s.get("t0", 0)):
+            errs.append(f"subtitles[{j}]: t1 must be after t0")
+    if (program.get("music") or {}).get("src"):
+        f_ok("music.src", program["music"]["src"])
+    return errs
+
+
+# ── expression helpers ─────────────────────────────────────────────────────
+
+def _ease(p: str, kind: str) -> str:
+    if kind == "linear":
+        return p
+    if kind == "in":
+        return f"({p})*({p})"
+    if kind == "out":
+        return f"(1-(1-({p}))*(1-({p})))"
+    return f"if(lt({p},0.5),2*({p})*({p}),1-pow(-2*({p})+2,2)/2)"
+
+
+def _keys_expr(keys: List[List[float]], var: str, scale: float = 1.0) -> str:
+    """Piecewise-linear value over `var` from [[t, v], ...] (held before the first and after the last)."""
+    ks = sorted(([float(k[0]), float(k[1]) * scale] for k in keys), key=lambda k: k[0])
+    if len(ks) == 1:
+        return f"{ks[0][1]:.4f}"
+    expr = f"{ks[-1][1]:.4f}"
+    for (t0, v0), (t1, v1) in reversed(list(zip(ks, ks[1:]))):
+        seg = f"({v0:.4f}+({v1 - v0:.4f})*({var}-{t0:.4f})/{max(1e-3, t1 - t0):.4f})"
+        expr = f"if(lt({var},{t1:.4f}),{seg},{expr})"
+    return f"if(lt({var},{ks[0][0]:.4f}),{ks[0][1]:.4f},{expr})"
+
+
+def _color_chain(c: Dict[str, Any]) -> List[str]:
+    out = []
+    eq = {k: c[k] for k in ("brightness", "contrast", "saturation", "gamma") if c.get(k) is not None}
+    if eq:
+        out.append("eq=" + ":".join(f"{k}={float(v):.3f}" for k, v in eq.items()))
+    if c.get("temperature"):
+        out.append(f"colortemperature=temperature={int(c['temperature'])}")
+    if c.get("grade") and GRADES.get(c["grade"]):
+        out.append(GRADES[c["grade"]])
+    if c.get("blur"):
+        out.append(f"gblur=sigma={float(c['blur']):.2f}")
+    if c.get("sharpen"):
+        out.append(f"unsharp=5:5:{float(c['sharpen']):.2f}")
+    if c.get("vignette"):
+        out.append(f"vignette=angle={0.2 + 0.6 * min(1.0, float(c['vignette'])):.3f}")
+    if c.get("grain"):
+        out.append(f"noise=alls={int(c['grain'])}:allf=t")
+    return out
+
+
+# ── the compiler ───────────────────────────────────────────────────────────
+
+def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final") -> List[str]:
+    """The FFmpeg arguments that render `program` to `out_path` (pure: no I/O)."""
+    W, H = (int(v) for v in (program.get("size") or [1920, 1080]))
+    fps = int(program.get("fps") or 30)
+    if preset == "draft":
+        k = 960 / max(W, H)
+        W, H = int(W * k) // 2 * 2, int(H * k) // 2 * 2
+    items = program["items"]
+    starts = timeline(program)
+    total = total_length(program)
+    args: List[str] = []
+    fl: List[str] = []
+    n_in = 0
+
+    def add_input(*a: str) -> int:
+        nonlocal n_in
+        args.extend(a)
+        n_in += 1
+        return n_in - 1
+
+    def clip_input(ref: str, still: bool, length: float) -> int:
+        if still:
+            return add_input("-loop", "1", "-framerate", str(fps), "-t", f"{length + 0.1:.3f}", "-i", str(ref))
+        return add_input("-i", str(ref))
+
+    # main track
+    vl = []
+    for i, it in enumerate(items):
+        L = _len(it)
+        still = bool(it.get("still"))
+        ci = clip_input(it["clip"], still, L)
+        a, b = float(it.get("in", 0.0)), float(it["out"])
+        ch = [] if still else [f"trim=start={a:.3f}:end={b:.3f}", "setpts=PTS-STARTPTS"]
+        if it.get("reverse") and not still:
+            ch.append("reverse")
+        sp = float(it.get("speed", 1.0) or 1.0)
+        if sp != 1.0 and not still:
+            ch.append(f"setpts=PTS/{sp:.4f}")
+        ch.append(f"fps={fps}")
+        m = it.get("motion")
+        if m:
+            # upscale first so the moving crop stays smooth, then zoompan one frame per frame
+            up = 1.5
+            ch.append(f"scale={int(W * up) // 2 * 2}:{int(H * up) // 2 * 2}:force_original_aspect_ratio=increase,"
+                      f"crop={int(W * up) // 2 * 2}:{int(H * up) // 2 * 2}")
+            f0, f1 = m.get("from") or {}, m.get("to") or {}
+            n = max(1, int(round(L * fps)) - 1)
+            e = _ease(f"min(1,on/{n})", m.get("ease", "inout"))
+            z0, z1 = float(f0.get("zoom", 1)), float(f1.get("zoom", 1))
+            x0, x1 = float(f0.get("x", .5)), float(f1.get("x", .5))
+            y0, y1 = float(f0.get("y", .5)), float(f1.get("y", .5))
+            z = f"({z0}+({z1 - z0})*{e})"
+            x = f"max(0,min(iw-iw/zoom,({x0}+({x1 - x0})*{e})*iw-iw/zoom/2))"
+            y = f"max(0,min(ih-ih/zoom,({y0}+({y1 - y0})*{e})*ih-ih/zoom/2))"
+            ch.append(f"zoompan=z='{z}':x='{x}':y='{y}':d=1:s={W}x{H}:fps={fps}")
+        else:
+            ch.append(f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}")
+        ch += _color_chain(it.get("color") or {})
+        # one time base for every item: xfade refuses inputs whose time bases differ
+        if it.get("alpha"):
+            # a see-through clip (a graphic, animated text, a PNG) sits on the program's background
+            ch += [f"trim=duration={L:.3f}", "setpts=PTS-STARTPTS", "setsar=1", "format=rgba"]
+            fl.append(f"[{ci}:v]" + ",".join(ch) + f"[va{i}]")
+            bg = str(program.get("background") or "#000000").replace("#", "0x")
+            fl.append(f"color=c={bg}:s={W}x{H}:r={fps}:d={L:.3f},format=yuv420p[bg{i}]")
+            fl.append(f"[bg{i}][va{i}]overlay=0:0:eof_action=repeat,trim=duration={L:.3f},format=yuv420p,"
+                      f"setsar=1,settb=1/{fps}[v{i}]")
+        else:
+            ch += [f"trim=duration={L:.3f}", "setpts=PTS-STARTPTS", "setsar=1", "format=yuv420p", f"settb=1/{fps}"]
+            fl.append(f"[{ci}:v]" + ",".join(ch) + f"[v{i}]")
+        lab = f"v{i}"
+        if it.get("caption"):
+            oi = add_input("-loop", "1", "-framerate", str(fps), "-t", f"{L:.3f}", "-i", str(it["caption"]))
+            c_in = float(it.get("caption_in", 0.5))
+            c_out = float(it.get("caption_out", max(c_in + 1.0, L - 0.6)))
+            fl.append(f"[{oi}:v]format=rgba,scale={W}:{H},fade=in:st={c_in:.2f}:d=0.45:alpha=1,"
+                      f"fade=out:st={c_out:.2f}:d=0.45:alpha=1[c{i}]")
+            fl.append(f"[v{i}][c{i}]overlay=0:0:shortest=1,format=yuv420p,settb=1/{fps}[vc{i}]")
+            lab = f"vc{i}"
+        vl.append(lab)
+    cur, acc = vl[0], _len(items[0])
+    for i in range(1, len(items)):
+        kind, T = _tr(program, i)
+        if kind == "cut":
+            fl.append(f"[{cur}][{vl[i]}]concat=n=2:v=1:a=0,settb=1/{fps}[x{i}]")
+        else:
+            fl.append(f"[{cur}][{vl[i]}]xfade=transition={kind}:duration={T:.3f}:offset={acc - T:.3f},settb=1/{fps}[x{i}]")
+        acc += _len(items[i]) - T
+        cur = f"x{i}"
+    # overlay track(s): picture in picture, logos, motion graphics, keyframed
+    for j, ov in enumerate(program.get("overlays") or []):
+        at = float(ov.get("at", 0))
+        a, b = float(ov.get("in", 0)), float(ov.get("out", 4))
+        L = b - a
+        oi = clip_input(ov["clip"], bool(ov.get("still")), L)
+        ow, oh = float(ov.get("w", 1)), float(ov.get("h", 1))
+        ch = [] if ov.get("still") else [f"trim=start={a:.3f}:end={b:.3f}", "setpts=PTS-STARTPTS"]
+        ch += [f"fps={fps}", f"scale={max(2, int(W * ow)) // 2 * 2}:{max(2, int(H * oh)) // 2 * 2}", "format=rgba"]
+        op = float(ov.get("opacity", 1))
+        if op < 1:
+            ch.append(f"colorchannelmixer=aa={op:.3f}")
+        if ov.get("fade_in"):
+            ch.append(f"fade=in:st=0:d={float(ov['fade_in']):.2f}:alpha=1")
+        if ov.get("fade_out"):
+            ch.append(f"fade=out:st={max(0.0, L - float(ov['fade_out'])):.2f}:d={float(ov['fade_out']):.2f}:alpha=1")
+        ch.append(f"setpts=PTS+{at:.3f}/TB")
+        fl.append(f"[{oi}:v]" + ",".join(ch) + f"[ov{j}]")
+        keys = ov.get("keys") or {}
+        tv = f"(t-{at:.3f})"
+        x = _keys_expr(keys["x"], tv, W) if keys.get("x") else f"{float(ov.get('x', 0)) * W:.1f}"
+        y = _keys_expr(keys["y"], tv, H) if keys.get("y") else f"{float(ov.get('y', 0)) * H:.1f}"
+        fl.append(f"[{cur}][ov{j}]overlay=x='{x}':y='{y}':eval=frame:eof_action=pass:"
+                  f"enable='between(t,{at:.3f},{at + L:.3f})',format=yuv420p[o{j}]")
+        cur = f"o{j}"
+    for j, s in enumerate(program.get("subtitles") or []):
+        t0, t1 = float(s["t0"]), float(s["t1"])
+        si = add_input("-loop", "1", "-framerate", str(fps), "-t", f"{t1:.3f}", "-i", str(s["png"]))
+        fl.append(f"[{si}:v]format=rgba,scale={W}:{H}[sb{j}]")
+        fl.append(f"[{cur}][sb{j}]overlay=0:0:eof_action=pass:enable='between(t,{t0:.3f},{t1:.3f})',format=yuv420p[s{j}]")
+        cur = f"s{j}"
+    fade = program.get("fade", {"in": 0.5, "out": 0.7}) or {}
+    vf = []
+    if fade.get("in"):
+        vf.append(f"fade=t=in:d={float(fade['in']):.2f}")
+    if fade.get("out"):
+        vf.append(f"fade=t=out:st={max(0.0, total - float(fade['out'])):.3f}:d={float(fade['out']):.2f}")
+    vf.append(f"trim=duration={total:.3f}")
+    fl.append(f"[{cur}]" + ",".join(vf) + "[vout]")
+    # audio: voice per item, free audio clips (sound effects, other music), music bed
+    al = []
+    for i, it in enumerate(items):
+        if not it.get("vo"):
+            continue
+        vi = add_input("-i", str(it["vo"]))
+        ms = int(round((starts[i] + float(it.get("vo_at", 0.35))) * 1000))
+        fl.append(f"[{vi}:a]aresample={VO_RATE},aformat=channel_layouts=stereo,adelay={ms}|{ms}[vo{i}]")
+        al.append(f"[vo{i}]")
+    fx = []
+    for j, a in enumerate(program.get("audio") or []):
+        ai = add_input("-i", str(a["src"]))
+        ms = int(round(float(a.get("at", 0)) * 1000))
+        ch = [f"aresample={VO_RATE}", "aformat=channel_layouts=stereo"]
+        if a.get("in") is not None or a.get("out") is not None:
+            ch += [f"atrim=start={float(a.get('in', 0)):.3f}" + (f":end={float(a['out']):.3f}" if a.get("out") is not None else ""),
+                   "asetpts=PTS-STARTPTS"]
+        if a.get("gain_db"):
+            ch.append(f"volume={float(a['gain_db']):.1f}dB")
+        if a.get("fade_in"):
+            ch.append(f"afade=t=in:d={float(a['fade_in']):.2f}")
+        if a.get("fade_out") and a.get("out") is not None:
+            ln = float(a["out"]) - float(a.get("in", 0))
+            ch.append(f"afade=t=out:st={max(0.0, ln - float(a['fade_out'])):.2f}:d={float(a['fade_out']):.2f}")
+        ch.append(f"adelay={ms}|{ms}")
+        fl.append(f"[{ai}:a]" + ",".join(ch) + f"[fx{j}]")
+        fx.append(f"[fx{j}]")
+    music = program.get("music") or {}
+    if al:
+        fl.append(f"{''.join(al)}amix=inputs={len(al)}:normalize=0:dropout_transition=0,apad=whole_dur={total:.3f}[voice]")
+    if music.get("src"):
+        mi = add_input("-i", str(music["src"]))
+        fl.append(f"[{mi}:a]aresample={VO_RATE},aformat=channel_layouts=stereo,"
+                  f"volume={float(music.get('gain_db', -20)):.1f}dB,atrim=0:{total:.3f}[bed]")
+        if al and music.get("duck", True):
+            fl.append("[voice]asplit=2[voice1][key]")
+            fl.append("[bed][key]sidechaincompress=threshold=0.03:ratio=6:attack=40:release=600[ducked]")
+            mixin = ["[voice1]", "[ducked]"]
+        else:
+            mixin = (["[voice]"] if al else []) + ["[bed]"]
+    else:
+        mixin = ["[voice]"] if al else []
+    mixin += fx
+    has_audio = bool(mixin)
+    if has_audio:
+        lufs = float((program.get("mix") or {}).get("loudness", -14))
+        fl.append(f"{''.join(mixin)}amix=inputs={len(mixin)}:normalize=0:duration=longest,"
+                  f"apad=whole_dur={total:.3f},loudnorm=I={lufs}:TP=-1.5:LRA=11,"
+                  f"afade=t=in:d=0.3,afade=t=out:st={max(0.0, total - 1.0):.3f}:d=1.0,atrim=0:{total:.3f}[aout]")
+    args += ["-filter_complex", ";".join(fl), "-map", "[vout]"]
+    if has_audio:
+        args += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "-ar", str(VO_RATE)]
+    if preset == "draft":
+        args += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p"] \
+            if "libx264" in " ".join(ff.video_encoder()) else ff.video_encoder()
+    else:
+        args += ff.video_encoder()
+    args += ["-r", str(fps), "-t", f"{total:.3f}", "-movflags", "+faststart", out_path]
+    return args
+
+
+def render(program: Dict[str, Any], out_path: str, preset: str = "final") -> Dict[str, Any]:
+    errs = validate(program)
+    if errs:
+        raise ProgramError("the edit program has problems: " + "; ".join(errs))
+    ff.run(compile_program(program, out_path, preset), timeout=1800, label="reel export")
+    out = {"path": out_path, "expected_s": round(total_length(program), 3)}
+    # loudnorm in one pass lands short of the target on sparse speech (measured: -17.1
+    # for a -14 target); measure the export and correct it exactly (audio only, video copied).
+    target = float((program.get("mix") or {}).get("loudness", -14))
+    got = ff.loudness(out_path)
+    if got is not None and abs(got - target) > 0.7:
+        tmp = str(Path(out_path).with_suffix(".level.mp4"))
+        ff.run(["-i", out_path, "-map", "0", "-c:v", "copy", "-af",
+                f"volume={target - got:.2f}dB,alimiter=limit=0.89:level=false", "-c:a", "aac", "-b:a", "192k",
+                "-movflags", "+faststart", tmp], timeout=600, label="loudness")
+        Path(tmp).replace(out_path)
+        out["loudness_corrected_from"] = got
+    return out

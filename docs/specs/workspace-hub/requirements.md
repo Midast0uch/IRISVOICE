@@ -95,6 +95,26 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   (components/workspace/field/) therefore has its own camera (camera.ts), visible-only rendering
   (C5) and canvas trails, as in concept v2. `@xyflow/react` stays installed but unused until the
   owner decides; removing it is one `npm uninstall`.
+- **D26 (owner, 2026-12-07) The completion measure: IRIS makes a product promo video of the
+  whiteboard.** "A good measurement of completion for the spec is have the agent in iris create a
+  product feature promo video for the whiteboard workspace. Anything that is missing or doesn't allow
+  the agent to plan, design and construct the video to export and give to the user will be a good
+  indicator of what's missing. This shouldn't be dependent on the intelligence of the model." The
+  agent works from ONE short prompt (plus a music file the owner supplies) and builds what it needs
+  itself: "I want the agent to create the demo from a prompt with a plate and its tools, not an already
+  orchestrated workflow." So the tools are small composable steps (no one-call producer, no prepared
+  demo board, no fixed storyboard); the video is a PLATE whose edit program the agent writes; and
+  the tools must cover a professional tech video in ANY style: camera moves, zooms, transitions,
+  overlays, motion graphics, text animation, color, sound, music on the beat. Measured by A/B
+  (owner): run A = the prompt alone; run B = the prompt plus a hint; each place B beats A is a gap to
+  close in the tools or their descriptions, never in a hidden script.
+- **D27 (2026-12-07) The board stage: the agent films and sees the REAL board.** The hub has a stage
+  page (app/workspace/stage) that IRIS opens in its own headless Chromium on 127.0.0.1 and drives
+  through `window.__irisStage` - the same moves a person makes (fly, zoom, step inside, fill, open a
+  thread, a demo pointer and clicks, camera pace). The CDP screencast gives real paint timing; FFmpeg
+  makes the clip. `board_view` uses the same stage. Chromium is already installed for IRIS's
+  browser tools, so this adds no runtime. Future (owner): the agent also uses the browser and
+  Phonon to find, listen to and extract audio, or makes it, on its own plate.
 - **D21 Dependency list approved (owner, 2026-12-07; C7).** `@xyflow/react`, `manifold3d`,
   `cadquery-ocp`, an LGPL FFmpeg build. Each is installed only after its license is verified and its
   installed size measured; an item that fails is removed and reported. Nothing else without a new
@@ -991,6 +1011,36 @@ asks when the Oracle and the rule disagree and the user gave no selection); the 
 no user context and no image; the agent says so instead of guessing); a plate in its own window (its
 address stays the same; the map marks the window); a filter that dims plates (dimmed plates stay in the
 map, marked "filtered"); the Oracle server down (None; the incumbent decides).
+
+### REQ-23: A video plate the agent edits into any professional video (D14, D26, D27)
+**User Story:** As the owner I want IRIS to plan, film, edit and export a professional video - a
+product promo of the whiteboard first - from one prompt, using its board and media tools, so that
+the result does not depend on a hand-made workflow or on the model's luck.
+
+**Acceptance Criteria:**
+- AC1 (the plate): THE SYSTEM SHALL keep a video as a plate whose body is its edit program (IRIS
+  Reel JSON); each edit is a new version the user can undo; the plate shows the program as a timeline
+  and an export shows as a playable plate linked to it.
+- AC2 (footage of the product): THE SYSTEM SHALL let the agent film the real board (`board_film`) with
+  timed stage moves - fit, region, frame, reveal, zoom, inside, fill, out, select, thread, xur,
+  narrate, keel, pace, pointer, click - and take a picture of it (`board_view`).
+- AC3 (any style): THE SYSTEM SHALL give the program per-shot camera moves (zoom/pan with easing),
+  speed, reverse, stills, color (eq, temperature, grades, vignette, grain, blur, sharpen), a transition
+  into each shot from the FFmpeg xfade set, an overlay track with position keyframes, opacity and
+  fades, subtitles, a lower-third caption per shot, a voice line per shot, free audio clips, a music
+  bed ducked under the voice, a loudness target, and landscape / vertical / square / 4K sizes.
+- AC4 (make anything): THE SYSTEM SHALL let the agent make media: cards in the IRIS look
+  (`video_card`), animated text presets (`video_text`), ANY motion graphic it writes as HTML/CSS/JS
+  filmed frame by frame with transparency (`video_graphic`), IRIS's voice (`video_voice`), music beds
+  (`video_music`), sound effects (`video_sound`), the user's own files (`video_import`, each on its
+  own plate) and the beat map of a track (`video_beats`).
+- AC5 (checked before "done"): WHEN the agent exports THE SYSTEM SHALL verify duration against the
+  program, the audio stream, loudness (+-1.5 LU) and black picture, return frame pictures to look at,
+  and report problems instead of success (CLAUDE.md "no phantom success").
+- AC6 (the gate, D26): THE SYSTEM SHALL pass the promo gate: from the prompt in
+  scripts/gates/workspace_hub_promo.py, IRIS alone exports a promo that shows the board's features
+  (the element registry), is cut on the music, credits the music, and passes AC5; the A/B gaps are
+  written down and closed.
 
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).

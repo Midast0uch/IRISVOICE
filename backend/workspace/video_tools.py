@@ -1,0 +1,708 @@
+"""The agent's media tools for the board (workspace hub T5.1/T5.6, D14, D26, D27).
+
+Small steps the agent combines itself - nothing here plans a video or picks a style:
+
+  board_view    a picture of the real board (the stage), to look at it
+  board_film    film the real board while stage moves run (fly, zoom, step inside, pointer...)
+  video_graphic film any HTML/CSS/JS animation the agent writes (motion graphics, with alpha)
+  video_text    animated text in a preset style (headline, kinetic, typewriter, counter, lower...)
+  video_card    a full-frame title / feature / end card in the IRIS look
+  video_voice   a voice-over line in IRIS's voice
+  video_music   a music bed (ambient, pulse, cinematic, bright)
+  video_sound   a sound effect (whoosh, riser, impact, tick, chime, swipe)
+  video_import  a user's own image, video or audio file into the board's media
+  video_edit    the video PLATE: its edit program (IRIS Reel), one edit per call, each a version
+  video_export  render the plate's program to an MP4 for the user, checked
+  video_inspect duration, streams, loudness, black spans and frames of a clip or export
+
+Media made by these tools is stored in the board's blob store and named
+`media:<sha256>`; the program refers to media by that name, so a video plate is
+plain JSON the user can read, undo and version like any other plate.
+"""
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+import logging
+import mimetypes
+import os
+import re
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from backend.workspace import board_tools as bt
+from backend.workspace import placement
+from backend.workspace.board_service import BoardError, get_board_service
+from backend.workspace.media import ffmpeg as ff
+
+logger = logging.getLogger(__name__)
+
+CARD_STYLES = ("title", "feature", "end")
+FILM_MAX_S = 60.0
+VOICE_MAX_CHARS = 600
+PROGRAM_ITEMS_MAX = 80
+OVERLAYS_MAX = 80
+SIZES = {"landscape": [1920, 1080], "vertical": [1080, 1920], "square": [1080, 1080], "4k": [3840, 2160]}
+ITEM_KEYS = ("in", "out", "still", "speed", "reverse", "motion", "color", "transition", "caption",
+             "voice", "voice_at")
+OVERLAY_KEYS = ("clip", "at", "in", "out", "still", "x", "y", "w", "h", "keys", "opacity", "fade_in", "fade_out")
+AUDIO_KEYS = ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out")
+
+
+def _err(msg: str, **extra: Any) -> Dict[str, Any]:
+    return {"ok": False, "error": msg, **extra}
+
+
+def _work_dir() -> Path:
+    d = Path(tempfile.gettempdir()) / "iris_media"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _tmp(prefix: str, ext: str) -> Path:
+    return _work_dir() / f"{prefix}_{int(time.time() * 1000)}_{os.getpid()}{ext}"
+
+
+def _store(ctx: bt.BoardToolContext, path: Path, mime: str) -> Dict[str, Any]:
+    """Keep a made file in the board's blob store; return its media name."""
+    blob = get_board_service().put_blob(ctx.project_id, path.read_bytes(), mime)
+    try:
+        path.unlink()
+    except OSError:
+        pass
+    return {"media": f"media:{blob['sha256']}", "bytes": blob["bytes"]}
+
+
+def _media_path(ctx: bt.BoardToolContext, ref: str) -> Path:
+    ref = str(ref or "").strip()
+    if ref.startswith("media:"):
+        p = get_board_service().blob_path(ctx.project_id, ref[6:])
+        if not p.exists():
+            raise BoardError(f"no media {ref} on this board")
+        return p
+    raise BoardError(f"{ref!r} is not a media: name (video_import brings a file in)")
+
+
+def _stage_arg(arg: Any, ctx: bt.BoardToolContext) -> Any:
+    """Addresses from board_read -> the ids the stage takes."""
+    def one(a: Any) -> Any:
+        if isinstance(a, str):
+            if a.startswith("obj:"):
+                return bt._oid(a, ctx)
+            for pre in ("thread:", "region:"):
+                if a.startswith(pre):
+                    return a[len(pre):]
+        return a
+    return [one(a) for a in arg] if isinstance(arg, list) else one(arg)
+
+
+def _run_async(coro) -> Any:
+    return asyncio.run(coro)
+
+
+# ── look and film ──────────────────────────────────────────────────────────
+
+def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """A PNG of the real board, after optional stage moves (REQ-22 AC5)."""
+    from backend.workspace.media import capture
+
+    moves = params.get("moves") or []
+    out = _tmp("view", ".png")
+
+    async def shoot(stage):
+        for m in moves:
+            await stage.act(m.get("do"), _stage_arg(m.get("arg"), ctx))
+        await asyncio.sleep(1.4 if moves else 0.2)
+        await stage.screenshot(str(out))
+
+    capture.run_stage(ctx.project_id, shoot, size=(1600, 900))
+    keep = _work_dir() / f"board_{ctx.project_id}_{int(time.time())}.png"
+    keep.write_bytes(out.read_bytes())
+    stored = _store(ctx, out, "image/png")
+    return {"ok": True, "image_path": str(keep), **stored,
+            "note": "the board as the user sees it; read image_path with a vision tool to check it"}
+
+
+def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """Film the real board for `seconds` while the moves run at their times."""
+    from backend.workspace.media import capture
+
+    seconds = float(params.get("seconds") or 0)
+    if not 1.0 <= seconds <= FILM_MAX_S:
+        return _err(f"seconds must be 1..{FILM_MAX_S:.0f}")
+    moves = params.get("moves") or []
+    bad = [m.get("do") for m in moves if m.get("do") not in capture.STAGE_ACTIONS | {"wait"}]
+    if bad:
+        return _err(f"unknown stage moves {bad}; one of {sorted(capture.STAGE_ACTIONS | {'wait'})}")
+    steps = [{"at": float(m.get("at", 0)), "do": m["do"], "arg": _stage_arg(m.get("arg"), ctx)} for m in moves]
+    late = [s["at"] for s in steps if s["at"] >= seconds]
+    if late:
+        return _err(f"moves at {late} s start after the clip ends ({seconds} s)")
+    size = SIZES.get(str(params.get("size") or "landscape"), SIZES["landscape"])
+    out = _tmp("film", ".mp4")
+
+    async def film(stage):
+        await stage.prepare(params.get("start") or "fit", params.get("pace"), bool(params.get("chrome", True)))
+        return await stage.record(steps, seconds, str(out))
+
+    info = capture.run_stage(ctx.project_id, film, size=tuple(size))
+    black = ff.black_spans(str(out), 0.8)
+    stored = _store(ctx, out, "video/mp4")
+    res = {"ok": True, **stored, "seconds": round(seconds, 2), "paint_fps": info["paint_fps"]}
+    if black:
+        res["warning"] = f"black picture at {black}: the board may not have painted; film again"
+    if info["paint_fps"] < 12:
+        res["note"] = f"the board painted {info['paint_fps']} frames/s: motion may look stepped; use speed or slower moves"
+    return res
+
+
+# ── make media ─────────────────────────────────────────────────────────────
+
+def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """Film any self-contained HTML animation (CSS animations or window.render(t))."""
+    from backend.workspace.media import scenes
+
+    htm = str(params.get("html") or "")
+    if "<" not in htm:
+        return _err("html is required: a full page whose CSS animations (or window.render(t)) draw the graphic")
+    seconds = float(params.get("seconds") or 4)
+    transparent = bool(params.get("transparent", True))
+    size = SIZES.get(str(params.get("size") or "landscape"), SIZES["landscape"])
+    out = _tmp("graphic", ".mov" if transparent else ".mp4")
+    _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size), transparent=transparent))
+    return {"ok": True, **_store(ctx, out, "video/quicktime" if transparent else "video/mp4"),
+            "seconds": round(min(seconds, scenes.GRAPHIC_MAX_S), 2), "alpha": transparent,
+            "use": "video_edit op=overlay_add (alpha) or op=add (full frame)"}
+
+
+def video_text(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    from backend.workspace.media import scenes
+
+    text = str(params.get("text") or "").strip()
+    style = str(params.get("style") or "headline")
+    if not text:
+        return _err("text is required")
+    if style not in scenes.TEXT_STYLES:
+        return _err(f"style is one of {list(scenes.TEXT_STYLES)}")
+    anim = str(params.get("animation") or "rise")
+    if anim not in scenes.TEXT_ANIMS:
+        return _err(f"animation is one of {list(scenes.TEXT_ANIMS)}")
+    seconds = float(params.get("seconds") or 4)
+    htm = scenes.text_html(text, style, sub=str(params.get("sub") or ""), kicker=str(params.get("kicker") or ""),
+                           anim=anim, position=str(params.get("position") or "center"),
+                           brand=str(params.get("accent") or scenes.brand_color()), seconds=seconds,
+                           color=str(params.get("color") or "#f2f5ff"), size_px=params.get("size_px"))
+    size = SIZES.get(str(params.get("size") or "landscape"), SIZES["landscape"])
+    out = _tmp("text", ".mov")
+    _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size), transparent=True))
+    return {"ok": True, **_store(ctx, out, "video/quicktime"), "seconds": round(seconds, 2), "alpha": True,
+            "use": "video_edit op=overlay_add with at = when it appears"}
+
+
+def video_card(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    from backend.workspace.media import scenes
+
+    style = str(params.get("style") or "feature")
+    headline = str(params.get("headline") or "").strip()
+    if style not in CARD_STYLES:
+        return _err(f"style is one of {list(CARD_STYLES)}")
+    if not headline:
+        return _err("headline is required")
+    seconds = max(1.5, min(float(params.get("seconds") or 4.0), scenes.CARD_MAX_S))
+    out = _tmp("card", ".mp4")
+    _run_async(scenes.render_cards([{"kind": style, "headline": headline, "sub": str(params.get("sub") or ""),
+                                     "kicker": str(params.get("kicker") or ""), "seconds": seconds,
+                                     "out": str(out)}], brand=str(params.get("accent") or scenes.brand_color())))
+    return {"ok": True, **_store(ctx, out, "video/mp4"), "seconds": round(seconds, 2)}
+
+
+def video_voice(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    from backend.workspace.media import reel
+
+    text = " ".join(str(params.get("text") or "").split())
+    if not text:
+        return _err("text is required")
+    if len(text) > VOICE_MAX_CHARS:
+        return _err(f"one line at most {VOICE_MAX_CHARS} characters; split it")
+    out = _tmp("voice", ".wav")
+    secs = reel.synth_voice(text, str(out))
+    if secs is None:
+        return _err("IRIS's voice is off or not loaded (Settings > Voice); make the video without voice or try again")
+    return {"ok": True, **_store(ctx, out, "audio/wav"), "seconds": round(secs, 2)}
+
+
+def video_music(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    from backend.workspace.media import reel
+
+    seconds = float(params.get("seconds") or 0)
+    if not 2 <= seconds <= 900:
+        return _err("seconds must be 2..900 (the length of the video)")
+    mood = str(params.get("mood") or "ambient")
+    if mood not in reel.MUSIC_MOODS:
+        return _err(f"mood is one of {list(reel.MUSIC_MOODS)}")
+    out = _tmp("music", ".wav")
+    reel.music_bed(seconds, str(out), mood, int(params.get("bpm") or 100))
+    return {"ok": True, **_store(ctx, out, "audio/wav"), "seconds": round(seconds, 2), "mood": mood}
+
+
+def video_sound(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    from backend.workspace.media import reel
+
+    kind = str(params.get("kind") or "")
+    if kind not in reel.SOUNDS:
+        return _err(f"kind is one of {list(reel.SOUNDS)}")
+    out = _tmp("sound", ".wav")
+    reel.sound_effect(kind, str(out), params.get("seconds"))
+    secs = ff.probe(str(out))["duration"]
+    return {"ok": True, **_store(ctx, out, "audio/wav"), "kind": kind, "seconds": round(secs, 2),
+            "use": "video_edit op=audio_add with at = the moment it plays"}
+
+
+def video_import(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """A file of the user's (in the project folder, or a path the user gave) into the board's media."""
+    raw = str(params.get("path") or "").strip()
+    if not raw:
+        return _err("path is required")
+    p = Path(raw)
+    if ctx.project_root and not p.is_absolute():
+        p = Path(ctx.project_root) / p
+    if not p.is_file():
+        return _err(f"no such file: {raw}")
+    mime = mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+    if not mime.startswith(("image/", "video/", "audio/")):
+        return _err(f"{p.name} is not an image, video or audio file")
+    if p.stat().st_size > 2 * 1024 ** 3:
+        return _err("files over 2 GB are not imported")
+    info = ff.probe(str(p)) if not mime.startswith("image/") else {"duration": 0.0}
+    svc = get_board_service()
+    blob = svc.put_blob(ctx.project_id, p.read_bytes(), mime)
+    kind = mime.split("/")[0]
+    out = {"ok": True, "media": f"media:{blob['sha256']}", "bytes": blob["bytes"], "kind": kind,
+           "seconds": round(info["duration"], 2), "still": kind == "image"}
+    if params.get("plate", True):
+        # the file gets its own plate (an audio track, a source video, a picture) so the
+        # user sees and plays what the video is made from
+        board_kind = {"audio": "audio", "video": "video", "image": "image"}[kind]
+        res = svc.upsert(ctx.project_id, kind=board_kind, title=str(params.get("title") or p.stem)[:60],
+                         blob=dict(blob, name=p.name), meta={"path": str(p), "duration": out["seconds"]},
+                         by="agent", source={"turn_id": ctx.turn_id, "imported": str(p)},
+                         layout=placement.place_new(svc.read(ctx.project_id)["objects"], board_kind),
+                         group=ctx.turn_id)
+        out["plate"] = bt._addr(res["object"]["id"])
+    return out
+
+
+def video_beats(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """Tempo, beats, bars and loud sections of a music track (cut on the music)."""
+    from backend.workspace.media import beats
+
+    ref = str(params.get("media") or "")
+    if params.get("object_id"):
+        oid = bt._oid(params["object_id"], ctx)
+        blob = (get_board_service().read(ctx.project_id)["heads"].get(oid) or {}).get("blob")
+        if not blob:
+            return _err(f"{bt._addr(oid)} has no audio file")
+        ref = f"media:{blob['sha256']}"
+    if not ref:
+        return _err("give media or object_id")
+    r = beats.analyze(str(_media_path(ctx, ref)))
+    a, b = float(params.get("from", 0)), float(params.get("to", r["duration"]))
+    r["beats"] = [t for t in r["beats"] if a <= t <= b][:400]
+    r["bars"] = [t for t in r["bars"] if a <= t <= b]
+    return {"ok": True, **r,
+            "use": "cut on bars; put the big reveal on a drop; audio_add with in= a section start to begin the music there"}
+
+
+# ── the video plate (its edit program) ─────────────────────────────────────
+
+def _new_program(size: List[int], fps: int) -> Dict[str, Any]:
+    return {"reel": 1, "fps": fps, "size": size, "items": [], "overlays": [], "audio": [],
+            "subtitles": [], "transition": {"kind": "fade", "dur": 0.5}, "music": None,
+            "mix": {"loudness": -14}, "fade": {"in": 0.5, "out": 0.7}}
+
+
+def _load(ctx: bt.BoardToolContext, oid: str):
+    data = get_board_service().read(ctx.project_id)
+    obj = next((o for o in data["objects"] if o["id"] == oid), None)
+    if obj is None or obj["kind"] != "video":
+        raise BoardError(f"no video plate obj:{oid} on this board (video_edit op=create makes one)")
+    body = (data["heads"].get(oid) or {}).get("body") or ""
+    try:
+        prog = json.loads(body)
+        assert prog.get("reel") == 1
+    except Exception as exc:  # noqa: BLE001
+        raise BoardError(f"obj:{oid} is a video file, not an edit program") from exc
+    for k in ("overlays", "audio", "subtitles"):
+        prog.setdefault(k, [])
+    return obj, prog
+
+
+def _media_len(ctx, ref: str) -> float:
+    return float(ff.probe(str(_media_path(ctx, ref)))["duration"])
+
+
+def _is_still(ctx, ref: str) -> bool:
+    p = ff.probe(str(_media_path(ctx, ref)))
+    v = p.get("video") or {}
+    return p["duration"] <= 0.05 or (v.get("codec") in ("png", "mjpeg", "webp", "gif") and p["duration"] < 0.2)
+
+
+def _has_alpha(ctx, ref: str) -> bool:
+    return bool((ff.probe(str(_media_path(ctx, ref))).get("video") or {}).get("alpha"))
+
+
+def _summary(ctx: bt.BoardToolContext, prog: Dict[str, Any]) -> Dict[str, Any]:
+    from backend.workspace.media import reel
+
+    items, warnings = [], []
+    starts = reel.timeline(prog) if prog["items"] else []
+    for i, it in enumerate(prog["items"]):
+        L = reel._len(it)
+        row = {"index": i, "at": round(starts[i], 2), "seconds": round(L, 2), "clip": it["clip"][:18] + "…"}
+        for k in ("motion", "color", "transition", "speed", "still"):
+            if it.get(k):
+                row[k] = it[k] if k != "color" else ",".join(f"{a}={b}" for a, b in it[k].items())
+        if it.get("caption"):
+            row["caption"] = (it["caption"] or {}).get("headline")
+        if it.get("voice"):
+            vl = float(it.get("voice_seconds") or 0) + float(it.get("voice_at", 0.35))
+            row["voice_seconds"] = it.get("voice_seconds")
+            if vl > L - 0.2:
+                warnings.append(f"item {i}: the voice ({vl:.1f} s) runs past the shot ({L:.1f} s): "
+                                f"lengthen the shot, slow it (speed < 1), or shorten the line")
+        items.append(row)
+    total = reel.total_length(prog) if prog["items"] else 0.0
+    for j, ov in enumerate(prog["overlays"]):
+        end = float(ov.get("at", 0)) + float(ov.get("out", 0)) - float(ov.get("in", 0))
+        if end > total + 0.05:
+            warnings.append(f"overlay {j} ends at {end:.1f} s, after the video ({total:.1f} s)")
+    out = {"items": items, "total_seconds": round(total, 2), "size": prog["size"], "fps": prog["fps"],
+           "overlays": [{"index": j, "at": o.get("at"), "seconds": round(float(o.get("out", 0)) - float(o.get("in", 0)), 2),
+                         "box": [o.get("x", 0), o.get("y", 0), o.get("w", 1), o.get("h", 1)]} for j, o in enumerate(prog["overlays"])],
+           "audio": [{"index": j, "at": a.get("at")} for j, a in enumerate(prog["audio"])],
+           "subtitles": len(prog["subtitles"]), "transition": prog.get("transition"),
+           "music": bool(prog.get("music"))}
+    if warnings:
+        out["warnings"] = warnings
+    errs = reel.validate(_resolved(ctx, prog, render=False), check_files=False) if prog["items"] else []
+    if errs:
+        out["problems"] = errs
+    return out
+
+
+def _clean_caption(cap: Any) -> Optional[Dict[str, str]]:
+    if not cap:
+        return None
+    if isinstance(cap, str):
+        cap = {"headline": cap}
+    c = {k: str(cap.get(k, "")) for k in ("headline", "sub", "kicker", "style", "position") if cap.get(k)}
+    return c or None
+
+
+def _apply_item_fields(ctx, it: Dict[str, Any], params: Dict[str, Any]) -> None:
+    for k in ("in", "out", "speed", "voice_at"):
+        if params.get(k) is not None:
+            it[k] = float(params[k])
+    for k in ("reverse", "still"):
+        if params.get(k) is not None:
+            it[k] = bool(params[k])
+    for k in ("motion", "color", "transition"):
+        if k in params:
+            v = params[k]
+            if v:
+                it[k] = v
+            else:
+                it.pop(k, None)
+    if "caption" in params:
+        cap = _clean_caption(params["caption"])
+        if cap:
+            it["caption"] = cap
+        else:
+            it.pop("caption", None)
+    if "voice" in params:
+        if params["voice"]:
+            it["voice"] = str(params["voice"])
+            it["voice_seconds"] = round(_media_len(ctx, it["voice"]), 2)
+            it.setdefault("voice_at", 0.35)
+        else:
+            for k in ("voice", "voice_seconds", "voice_at"):
+                it.pop(k, None)
+
+
+def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """One edit on a video plate's program; each edit is a new version (undoable)."""
+    svc = get_board_service()
+    op = str(params.get("op") or "")
+    if op == "create":
+        title = str(params.get("title") or "").strip()
+        if not title:
+            return _err("create needs a title")
+        size = SIZES.get(str(params.get("size") or "landscape"))
+        if size is None:
+            return _err(f"size is one of {list(SIZES)}")
+        prog = _new_program(list(size), int(params.get("fps") or 30))
+        lay = placement.place_new(svc.read(ctx.project_id)["objects"], "video")
+        res = svc.upsert(ctx.project_id, kind="video", title=title, body=json.dumps(prog, indent=1),
+                         by="agent", source={"turn_id": ctx.turn_id}, layout=lay, group=ctx.turn_id)
+        return {"ok": True, "address": bt._addr(res["object"]["id"]), "version": res["version"],
+                "program": _summary(ctx, prog)}
+    oid = bt._oid(params.get("object_id"), ctx)
+    obj, prog = _load(ctx, oid)
+    items: List[Dict[str, Any]] = prog["items"]
+
+    def idx(seq: list, key: str = "index") -> int:
+        i = params.get(key)
+        if i is None or not (0 <= int(i) < len(seq)):
+            raise BoardError(f"{key} must be 0..{len(seq) - 1}")
+        return int(i)
+
+    if op == "add":
+        clip = str(params.get("clip") or "")
+        still = bool(params.get("still")) or _is_still(ctx, clip)
+        length = 3600.0 if still else _media_len(ctx, clip)
+        it: Dict[str, Any] = {"clip": clip, "in": 0.0, "out": float(params.get("seconds") or 4.0) if still else length}
+        if still:
+            it["still"] = True
+        if _has_alpha(ctx, clip):
+            it["alpha"] = True
+        if len(items) >= PROGRAM_ITEMS_MAX:
+            return _err(f"a program holds at most {PROGRAM_ITEMS_MAX} items")
+        _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
+        if not still and not 0 <= it["in"] < it["out"] <= length + 0.05:
+            return _err(f"in/out must be inside the clip (0..{length:.2f} s)")
+        pos = int(params["index"]) if params.get("index") is not None else len(items)
+        items.insert(max(0, min(pos, len(items))), it)
+    elif op == "update":
+        it = items[idx(items)]
+        _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
+        if params.get("clip"):
+            it["clip"] = str(params["clip"])
+            it["alpha"] = _has_alpha(ctx, it["clip"])
+        if not it.get("still"):
+            length = _media_len(ctx, it["clip"])
+            if not 0 <= float(it.get("in", 0)) < float(it["out"]) <= length + 0.05:
+                return _err(f"in/out must be inside the clip (0..{length:.2f} s)")
+    elif op == "remove":
+        items.pop(idx(items))
+    elif op == "move":
+        it = items.pop(idx(items))
+        items.insert(max(0, min(int(params.get("to", 0)), len(items))), it)
+    elif op == "overlay_add":
+        if len(prog["overlays"]) >= OVERLAYS_MAX:
+            return _err(f"at most {OVERLAYS_MAX} overlays")
+        clip = str(params.get("clip") or "")
+        still = bool(params.get("still")) or _is_still(ctx, clip)
+        ln = float(params.get("seconds") or 4.0) if still else _media_len(ctx, clip)
+        ov = {"clip": clip, "at": float(params.get("at", 0)), "in": 0.0, "out": ln}
+        if still:
+            ov["still"] = True
+        ov.update({k: params[k] for k in OVERLAY_KEYS if k in params and k not in ("clip",)})
+        prog["overlays"].append(ov)
+    elif op == "overlay_update":
+        ov = prog["overlays"][idx(prog["overlays"])]
+        ov.update({k: params[k] for k in OVERLAY_KEYS if k in params})
+    elif op == "overlay_remove":
+        prog["overlays"].pop(idx(prog["overlays"]))
+    elif op == "audio_add":
+        src = str(params.get("src") or params.get("clip") or "")
+        _media_path(ctx, src)
+        prog["audio"].append({"src": src, **{k: params[k] for k in AUDIO_KEYS if k in params and k != "src"}})
+    elif op == "audio_update":
+        prog["audio"][idx(prog["audio"])].update({k: params[k] for k in AUDIO_KEYS if k in params})
+    elif op == "audio_remove":
+        prog["audio"].pop(idx(prog["audio"]))
+    elif op == "subtitle_add":
+        text = str(params.get("text") or "").strip()
+        t0, t1 = float(params.get("t0", 0)), float(params.get("t1", 0))
+        if not text or t1 <= t0:
+            return _err("subtitle_add needs text, t0 and t1 > t0")
+        prog["subtitles"].append({"text": text, "t0": t0, "t1": t1})
+    elif op == "subtitle_remove":
+        prog["subtitles"].pop(idx(prog["subtitles"]))
+    elif op == "transition":
+        kind = params.get("kind") or "cut"
+        prog["transition"] = {"kind": kind, "dur": float(params.get("dur", 0.5))}
+    elif op == "music":
+        src = params.get("music") or params.get("src")
+        if src:
+            _media_path(ctx, str(src))
+            prog["music"] = {"src": str(src), "gain_db": float(params.get("gain_db", -20)),
+                             "duck": bool(params.get("duck", True))}
+        else:
+            prog["music"] = None
+    elif op == "settings":
+        if params.get("size"):
+            size = SIZES.get(str(params["size"]))
+            if size is None:
+                return _err(f"size is one of {list(SIZES)}")
+            prog["size"] = list(size)
+        if params.get("fps"):
+            prog["fps"] = int(params["fps"])
+        if params.get("background"):
+            if not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(params["background"])):
+                return _err("background is a color #rrggbb")
+            prog["background"] = str(params["background"])
+        if params.get("lufs") is not None:
+            prog["mix"] = {"loudness": float(params["lufs"])}
+        if "fade" in params:
+            prog["fade"] = params["fade"] or {}
+    else:
+        return _err("op is create, add, update, remove, move, overlay_add, overlay_update, overlay_remove, "
+                    "audio_add, audio_update, audio_remove, subtitle_add, subtitle_remove, transition, music or settings")
+    from backend.workspace.media import reel
+    bad = reel.validate(_resolved(ctx, prog, render=False), check_files=False)
+    if bad and op not in ("remove", "overlay_remove", "audio_remove", "subtitle_remove"):
+        return _err("this edit would break the program: " + "; ".join(bad))
+    res = svc.upsert(ctx.project_id, object_id=oid, kind="video", title=obj["title"],
+                     body=json.dumps(prog, indent=1), by="agent", group=ctx.turn_id)
+    return {"ok": True, "address": bt._addr(oid), "version": res["version"], "program": _summary(ctx, prog)}
+
+
+def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path] = None,
+              stills: Optional[list] = None) -> Dict[str, Any]:
+    """The stored program -> the renderer's program (media names -> files, captions and
+    subtitles -> PNG layers to make). With render=False, files are not looked up."""
+    from backend.workspace.media import scenes
+
+    run = copy.deepcopy(prog)
+    path = (lambda r: str(_media_path(ctx, r))) if render else (lambda r: r)
+    brand = scenes.brand_color()
+    for i, it in enumerate(run["items"]):
+        it["clip"] = path(it["clip"])
+        if it.get("voice"):
+            it["vo"] = path(it.pop("voice"))
+            it["vo_at"] = float(it.get("voice_at", 0.35))
+        cap = it.pop("caption", None)
+        if cap and render:
+            png = tmp / f"cap{i}.png"
+            stills.append({"html": scenes.text_html(cap.get("headline", ""), cap.get("style") or "lower",
+                                                     sub=cap.get("sub", ""), kicker=cap.get("kicker", ""),
+                                                     anim="none", position=cap.get("position") or "bottom-left",
+                                                     brand=brand, seconds=10), "out": str(png)})
+            it["caption"] = str(png)
+            from backend.workspace.media import reel
+            L = reel._len(it)
+            it["caption_in"], it["caption_out"] = 0.5, max(1.0, L - 0.8)
+    for ov in run["overlays"]:
+        ov["clip"] = path(ov["clip"])
+    for a in run["audio"]:
+        a["src"] = path(a["src"])
+    subs = []
+    for j, s in enumerate(run.get("subtitles") or []):
+        if render:
+            png = tmp / f"sub{j}.png"
+            stills.append({"html": scenes.text_html(s["text"], "subtitle", anim="none", position="bottom",
+                                                     brand=brand, seconds=10), "out": str(png)})
+            subs.append({"png": str(png), "t0": s["t0"], "t1": s["t1"]})
+        else:
+            subs.append({"png": "x", "t0": s["t0"], "t1": s["t1"]})
+    run["subtitles"] = subs
+    if run.get("music"):
+        run["music"] = dict(run["music"], src=path(run["music"]["src"]))
+    return run
+
+
+# ── export and check ───────────────────────────────────────────────────────
+
+def _export_dir() -> Path:
+    d = Path(os.environ.get("IRIS_EXPORT_DIR") or (Path.home() / "Videos" / "IRIS"))
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _inspect_file(path: Path, frames: Optional[List[float]] = None) -> Dict[str, Any]:
+    p = ff.probe(str(path))
+    dur = p["duration"]
+    ts = frames or [round(dur * f, 2) for f in (0.08, 0.3, 0.5, 0.7, 0.92)]
+    shots = []
+    for t in ts[:10]:
+        png = _work_dir() / f"frame_{path.stem}_{float(t):.2f}.png"
+        try:
+            shots.append({"t": t, "image_path": ff.frame_png(str(path), float(t), str(png))})
+        except ff.MediaError as exc:
+            shots.append({"t": t, "error": str(exc)[:160]})
+    return {"duration": round(dur, 2), "video": p["video"], "audio": p["audio"], "bytes": p["bytes"],
+            "loudness_lufs": ff.loudness(str(path)) if p["audio"] else None,
+            "black_spans": ff.black_spans(str(path)), "frames": shots}
+
+
+def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    from backend.workspace.media import reel, scenes
+
+    svc = get_board_service()
+    oid = bt._oid(params.get("object_id"), ctx)
+    obj, prog = _load(ctx, oid)
+    if not prog["items"]:
+        return _err("the program is empty: add items first")
+    preset = "draft" if params.get("draft") else "final"
+    tmp = Path(tempfile.mkdtemp(prefix="iris_export_", dir=_work_dir()))
+    stills: list = []
+    run = _resolved(ctx, prog, render=True, tmp=tmp, stills=stills)
+    if stills:
+        _run_async(scenes.render_stills(stills, size=tuple(prog["size"])))
+    name = re.sub(r"[^A-Za-z0-9 _.-]+", "", str(params.get("name") or obj["title"])).strip() or "IRIS video"
+    if preset == "draft":
+        name += " (draft)"
+    out = _export_dir() / f"{name}.mp4"
+    if out.exists():
+        out = _export_dir() / f"{name} {time.strftime('%Y-%m-%d %H%M%S')}.mp4"
+    t0 = time.perf_counter()
+    rendered = reel.render(run, str(out), preset)
+    took = time.perf_counter() - t0
+    check = _inspect_file(out)
+    problems = []
+    if abs(check["duration"] - rendered["expected_s"]) > 0.25:
+        problems.append(f"duration {check['duration']} s, the program says {rendered['expected_s']} s")
+    has_sound = any(it.get("voice") for it in prog["items"]) or prog.get("music") or prog["audio"]
+    if has_sound and not check["audio"]:
+        problems.append("no audio stream although the program has sound")
+    lufs = check.get("loudness_lufs")
+    target = float((prog.get("mix") or {}).get("loudness", -14))
+    if lufs is not None and abs(lufs - target) > 1.5:
+        problems.append(f"loudness {lufs} LUFS, target {target}")
+    long_black = [s for s in check["black_spans"] if s[1] - s[0] > 1.2]
+    if long_black:
+        problems.append(f"black picture at {long_black}")
+    exp_id = f"{oid}-export" if preset == "final" else f"{oid}-draft"
+    blob = svc.put_blob(ctx.project_id, out.read_bytes(), "video/mp4")
+    lay = next((o["layout"] for o in svc.read(ctx.project_id)["objects"] if o["id"] == exp_id), None)
+    res = svc.upsert(ctx.project_id, object_id=exp_id, kind="video",
+                     title=f"{obj['title']} ({'export' if preset == 'final' else 'draft'})",
+                     blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"],
+                                                           "duration": check["duration"]},
+                     by="agent", source={"turn_id": ctx.turn_id},
+                     layout=None if lay else placement.place_new(svc.read(ctx.project_id)["objects"], "video"),
+                     group=ctx.turn_id)
+    svc.link(ctx.project_id, oid, exp_id, "produced", by="agent", group=ctx.turn_id)
+    logger.info("[video] export project=%s plate=%s preset=%s dur=%.2f took=%.1fs problems=%d",
+                ctx.project_id, oid, preset, check["duration"], took, len(problems))
+    return {"ok": not problems, "path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
+            "render_seconds": round(took, 1), "check": check,
+            **({"problems": problems} if problems else
+               {"verified": "duration, audio, loudness and picture checked; look at check.frames to judge the look"})}
+
+
+def video_inspect(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    ref = str(params.get("media") or "")
+    if params.get("object_id"):
+        oid = bt._oid(params["object_id"], ctx)
+        head = get_board_service().read(ctx.project_id)["heads"].get(oid) or {}
+        blob = head.get("blob")
+        if not blob:
+            return _err(f"obj:{oid} has no video file (export it first)")
+        ref = f"media:{blob['sha256']}"
+    if not ref:
+        return _err("give media or object_id")
+    return {"ok": True, **_inspect_file(_media_path(ctx, ref), params.get("frames"))}
+
+
+HANDLERS = {
+    "board_view": board_view, "board_film": board_film,
+    "video_graphic": video_graphic, "video_text": video_text, "video_card": video_card,
+    "video_voice": video_voice, "video_music": video_music, "video_sound": video_sound,
+    "video_import": video_import, "video_beats": video_beats, "video_edit": video_edit, "video_export": video_export,
+    "video_inspect": video_inspect,
+}

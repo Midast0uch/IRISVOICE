@@ -1,0 +1,319 @@
+{
+ "_doc": "The ONE registry of board element types (workspace hub REQ-22 AC1, D24). Read by lib/workspace/elements.ts (hub, list view) and by the backend (board_read with elements=true). Each type: its address form, where it is in the agent's board map, the agent actions (or readOnly with a reason), what it does for the user (`does`), and the stage moves that show it on film (`show`, for board_film). Knowledge only: nothing here plans a video or a board.",
+ "stage_moves": {
+  "fit": "frame the whole board",
+  "region": "fly to a region: build, make, media or run",
+  "frame": "frame a list of plates (arg: [obj:...])",
+  "reveal": "bring one plate into view and select it",
+  "zoom": "zoom to a scale (0.22 far .. 1.6 near; below 0.42 plates become labels)",
+  "inside": "step inside a plate (its content is live)",
+  "fill": "fill the view with one plate",
+  "out": "step back out",
+  "select": "select plates (arg: [obj:...])",
+  "thread": "open a comment thread (arg: thread:...)",
+  "xur": "move IRIS's light to a plate",
+  "narrate": "show IRIS's one-line narration (arg: text)",
+  "keel": "show (true) or fold (false) the Keel",
+  "clear": "close threads and clear the selection",
+  "wait": "hold still (arg: seconds)",
+  "pace": "camera speed for the next moves: 0.02 slow and cinematic .. 0.16 normal .. 0.4 snappy",
+  "pointer": "move a demo cursor to a plate (obj:..) or a screen point [x, y] in 0..1",
+  "click": "show a click ripple at the cursor",
+  "hidePointer": "hide the demo cursor"
+ },
+ "elements": [
+  {
+   "type": "field",
+   "label": "The field",
+   "address": "board",
+   "map": "regions",
+   "actions": [
+    "board_read",
+    "board_view",
+    "board_film"
+   ],
+   "does": "One living board per project: everything the project makes, in one calm field.",
+   "show": [
+    "fit",
+    "zoom"
+   ]
+  },
+  {
+   "type": "region",
+   "label": "Region",
+   "address": "region:<build|make|media|run>",
+   "map": "regions",
+   "actions": [
+    "board_layout frame"
+   ],
+   "does": "Plates land in their region by kind: build (code, docs, tasks), make (diagrams, images, 3D), media (video, audio), run (pages, terminals).",
+   "show": [
+    "region"
+   ]
+  },
+  {
+   "type": "plate",
+   "label": "Plate",
+   "address": "obj:<id>",
+   "map": "regions[].plates[]",
+   "actions": [
+    "board_open",
+    "board_update",
+    "board_layout move|resize|fold|unfold|park|unpark|window|dock",
+    "board_remove"
+   ],
+   "does": "Each piece of work is a plate; step inside to read, run or play it right on the board.",
+   "show": [
+    "reveal",
+    "inside",
+    "fill",
+    "out"
+   ]
+  },
+  {
+   "type": "task",
+   "label": "Plan bead",
+   "address": "obj:<task id>",
+   "map": "keel:plan",
+   "actions": [
+    "board_task add|move|close"
+   ],
+   "does": "The agent's plan appears as tasks that move backlog -> in progress -> learned from the real run; a failed step goes to review with its reason.",
+   "show": [
+    "frame",
+    "xur"
+   ]
+  },
+  {
+   "type": "diff",
+   "label": "Change",
+   "address": "obj:<diff id>",
+   "map": "keel:waits",
+   "actions": [
+    "board_open",
+    "board_comment"
+   ],
+   "does": "Every code change lands as a diff linked to the step that made it and waits for the user's review.",
+   "show": [
+    "reveal",
+    "inside"
+   ]
+  },
+  {
+   "type": "comment",
+   "label": "Comment aperture",
+   "address": "thread:<id>",
+   "map": "comments",
+   "actions": [
+    "board_comments",
+    "board_reply",
+    "board_comment"
+   ],
+   "does": "The user comments on a plate or a line; the agent answers on the thread - the same conversation as chat and voice.",
+   "show": [
+    "thread"
+   ]
+  },
+  {
+   "type": "agent",
+   "label": "IRIS on the field",
+   "address": "xur",
+   "map": "user_context",
+   "actions": [
+    "board_add",
+    "board_layout"
+   ],
+   "does": "A small light shows where IRIS works; its changes come with one quiet narration line and one undo.",
+   "show": [
+    "xur",
+    "narrate"
+   ]
+  },
+  {
+   "type": "camera",
+   "label": "Camera and semantic zoom",
+   "address": "camera",
+   "map": "user_context.camera",
+   "actions": [
+    "board_view"
+   ],
+   "does": "Zoom out and plates become labels that show the shape of the project; zoom in and they open into detail.",
+   "show": [
+    "zoom"
+   ]
+  },
+  {
+   "type": "page",
+   "label": "Live page",
+   "address": "obj:<page id>",
+   "map": "regions.run",
+   "actions": [
+    "board_add kind=page"
+   ],
+   "does": "Web pages run on the board in a sandbox, beside the code that drives them.",
+   "show": [
+    "inside",
+    "fill"
+   ]
+  },
+  {
+   "type": "media",
+   "label": "Images, video, diagrams",
+   "address": "obj:<image|video|diagram id>",
+   "map": "regions.make|media",
+   "actions": [
+    "board_add",
+    "video_edit",
+    "video_export"
+   ],
+   "does": "Images, diagrams and videos live on the board; videos are edit programs IRIS cuts and exports, with every version kept.",
+   "show": [
+    "region",
+    "inside"
+   ]
+  },
+  {
+   "type": "keel",
+   "label": "The Keel",
+   "address": "keel:<waits|plan|dock|live|views|filter>",
+   "map": "keel",
+   "actions": [
+    "board_read"
+   ],
+   "does": "The steady side rail: what waits for the user, the plan, the dock, live ports and jobs, saved views, filters.",
+   "show": [
+    "keel"
+   ]
+  },
+  {
+   "type": "history",
+   "label": "Versions, snapshots, undo",
+   "address": "obj:<id>@v<n>",
+   "map": "regions[].plates[].version",
+   "actions": [
+    "board_snapshot save|restore|undo|redo"
+   ],
+   "does": "Nothing is lost: every plate keeps its versions, snapshots restore a whole board, one undo removes a turn's work, offline changes wait and save.",
+   "show": [
+    "fit"
+   ]
+  },
+  {
+   "type": "link",
+   "label": "Link",
+   "address": "link:<a>-><b>",
+   "map": "regions[].plates[].links",
+   "actions": [
+    "board_layout link|unlink"
+   ],
+   "does": "Links tie a plate to what made it (a step to its diff, a diff to its file) and draw as trails.",
+   "show": [
+    "frame"
+   ]
+  },
+  {
+   "type": "frame",
+   "label": "Frame",
+   "address": "obj:<frame id>",
+   "map": "regions[].plates[]",
+   "actions": [
+    "board_add kind=frame",
+    "board_layout frame|unframe"
+   ],
+   "does": "Frames group plates the user wants together.",
+   "show": [
+    "frame"
+   ]
+  },
+  {
+   "type": "dock",
+   "label": "Dock (parked plates)",
+   "address": "keel:dock",
+   "map": "keel:dock",
+   "actions": [
+    "board_layout park|unpark"
+   ],
+   "does": "Park a plate to clear the field; it waits in the Keel's dock with its state kept.",
+   "show": [
+    "keel"
+   ]
+  },
+  {
+   "type": "window",
+   "label": "Own window",
+   "address": "obj:<id>",
+   "map": "regions[].plates[].state",
+   "actions": [
+    "board_layout window|dock"
+   ],
+   "does": "Any plate can open in its own window and dock back without losing its place.",
+   "show": []
+  },
+  {
+   "type": "selection",
+   "label": "Selection",
+   "address": "user_context.selected",
+   "map": "user_context",
+   "actions": [],
+   "readOnly": "the user's own pointer; the agent names plates instead",
+   "does": "What the user selected; 'this' in chat or voice means it.",
+   "show": [
+    "select"
+   ]
+  },
+  {
+   "type": "input_state",
+   "label": "Input state",
+   "address": "user_context.inside|fill",
+   "map": "user_context",
+   "actions": [],
+   "readOnly": "set by the user's gestures (REQ-19)",
+   "does": "Whether the user is on the board, inside a plate, or has filled the view with one.",
+   "show": []
+  },
+  {
+   "type": "minimap",
+   "label": "Minimap",
+   "address": "minimap",
+   "map": "regions",
+   "actions": [],
+   "readOnly": "a view of the same map board_read returns",
+   "does": "A small map of the whole board for quick orientation.",
+   "show": [
+    "fit"
+   ]
+  },
+  {
+   "type": "save_state",
+   "label": "Save state",
+   "address": "save_state",
+   "map": "save_state",
+   "actions": [],
+   "readOnly": "the backend's truth; nothing to set",
+   "does": "Shows saved only after the write is on disk.",
+   "show": []
+  },
+  {
+   "type": "removed",
+   "label": "Removed list",
+   "address": "keel:removed",
+   "map": "keel",
+   "actions": [
+    "board_snapshot undo"
+   ],
+   "does": "Removed plates wait here with their versions and can be restored.",
+   "show": []
+  },
+  {
+   "type": "port",
+   "label": "Port and job",
+   "address": "port:<n>|job:<id>",
+   "map": "keel:live",
+   "actions": [],
+   "does": "The project's running servers and jobs, with start and stop.",
+   "show": [
+    "keel"
+   ]
+  }
+ ]
+}

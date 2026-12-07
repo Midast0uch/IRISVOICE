@@ -96,6 +96,35 @@ NODE_SCREEN_TOOLS = (
     "take_screenshot", "vision_analyze_screen", "gui_click", "gui_type", "gui_press_key",
 )
 
+# The board and media family (workspace hub REQ-15/REQ-23) joins the menu when the
+# step is about the whiteboard or a video - like the screen family above. Measured
+# 2026-12-07 (promo gate run A): without it a step "Capture visual footage of the
+# whiteboard workspace" had only file tools and searched the disk with run_python
+# for "whiteboard data" nine times; the board tools existed but no step could call them.
+NODE_BOARD_TOOLS = (
+    "board_read", "board_find", "board_open", "board_add", "board_update", "board_remove",
+    "board_layout", "board_task", "board_comments", "board_reply", "board_comment", "board_snapshot",
+    "board_view", "board_film",
+    "video_graphic", "video_text", "video_card", "video_voice", "video_music", "video_sound",
+    "video_import", "video_beats", "video_edit", "video_export", "video_inspect",
+)
+_BOARD_PREFIXES = (
+    "board", "whiteboard", "plate", "video", "promo", "film", "footage", "clip", "storyboard",
+    "music", "soundtrack", "audio", "voiceover", "voice-over", "narrat", "trailer", "montage",
+    "animat", "scene", "keyframe", "subtitle", "caption", "b-roll", "reel", "teaser", "motion",
+)
+
+
+_NOT_BOARD = ("clipboard", "boarding", "motionless")
+
+
+def board_relevant(goal: str) -> bool:
+    """A step about the whiteboard or a video (token prefixes, never substrings
+    inside other words: 'keyboard' and 'clipboard' do not fire)."""
+    toks = [t.strip(",.?!:;()[]\"'").lower() for t in (goal or "").split()]
+    return any(t.startswith(_BOARD_PREFIXES) and not t.startswith(_NOT_BOARD) for t in toks if t)
+
+
 _SYSTEM = (
     "You are doing ONE step of a larger task. Files are in the project folder "
     "(written `.`). Use the tools to do the step, then answer with a short plain "

@@ -15,7 +15,7 @@ import { readLensDrop, hasLensDrag } from '@/lib/lens/dragPayload'
 import { lensToUpsert } from '@/lib/workspace/addLensItem'
 import { brandFrom, trailColor, xurPoint, type Brand } from '@/components/chat/spine/spineModel'
 import {
-  DEFAULT_SCALE, follow, fractionInView, frameRect, intersects, levelFor, screenToWorld,
+  DEFAULT_SCALE, clampScale, follow, fractionInView, frameRect, intersects, levelFor, screenToWorld,
   visibleWorld, wheelFactor, worldToScreen, zoomAt, type Cam, type Rect, type ZoomLevel,
 } from './camera'
 import {
@@ -35,6 +35,29 @@ export interface FieldHandle {
   /** Bring a plate into view and select it (Keel beads, Waits-for-you, find, chat links). */
   reveal: (objectId: string) => void
   fit: () => void
+  /**
+   * The stage (workspace hub D27): the same moves a person makes, for the video
+   * recorder and the board view. Each one drives the real field - nothing here is
+   * a mock-up of the board.
+   */
+  stage: {
+    reveal: (id: string) => void
+    region: (id: RegionId) => void
+    frame: (ids: string[]) => void
+    zoom: (s: number) => void
+    inside: (id: string) => void
+    fill: (id: string) => void
+    out: () => void
+    select: (ids: string[]) => void
+    thread: (threadId: string) => void
+    xur: (id: string) => void
+    narrate: (text: string) => void
+    clear: () => void
+    pace: (k: number) => void
+    pointer: (target: string | [number, number]) => void
+    click: () => void
+    hidePointer: () => void
+  }
 }
 
 interface Props {
@@ -119,6 +142,8 @@ export function Field(props: Props) {
     try { localStorage.setItem('iris.board.tipsUsed', '1') } catch { /* fine */ }
   }, [dragIds])
   const drag = useRef<Drag | null>(null)
+  const followK = useRef(0.16)                       // camera follow per frame; the stage may slow it (pace)
+  const [pointer, setPointer] = useState<{ x: number; y: number; click: number } | null>(null)
   const space = useRef(false)
   const scrollPans = useRef(false)
   const agentQ = useRef(new AgentQueue())
@@ -254,7 +279,7 @@ export function Field(props: Props) {
       const fr = fieldRef.current.getBoundingClientRect()
       size.current = { w: fr.width, h: fr.height }
       const panning = drag.current?.owner === 'field' && drag.current.started && !drag.current.marquee
-      cam.current = panning || RM ? { ...goal.current } : follow(cam.current, goal.current, 0.16)
+      cam.current = panning || RM ? { ...goal.current } : follow(cam.current, goal.current, followK.current)
       applyCam()
       if (now - lastVis > 120) { lastVis = now; recomputeVisible() }
       const B = brand.current
@@ -319,9 +344,10 @@ export function Field(props: Props) {
           X.p = [u * u * X.from[0] + 2 * u * e * mid[0] + e * e * X.to[0], u * u * X.from[1] + 2 * u * e * mid[1] + e * e * X.to[1]]
         }
         const sp = worldToScreen(c, X.p[0], X.p[1])
-        X.trail.push(sp); if (X.trail.length > 40) X.trail.shift()
-        X.trail.forEach((q, i) => { const f = i / X.trail.length; g.fillStyle = trailColor(B, f, f * 0.5); g.beginPath(); g.arc(q[0], q[1], 0.6 + f * 2.2, 0, 6.283); g.fill() })
-        const R = Math.max(9, 14 * c.s + 4)
+        X.trail.push(sp); if (X.trail.length > 24) X.trail.shift()
+        X.trail.forEach((q, i) => { const f = i / X.trail.length; g.fillStyle = trailColor(B, f, f * 0.5); g.beginPath(); g.arc(q[0], q[1], 0.4 + f * 1.2, 0, 6.283); g.fill() })
+        // owner 2026-12-07: smaller - a marker, not a cursor that hides the work
+        const R = Math.min(11, Math.max(5, 7 * c.s + 2))
         const rot = RM ? 0.6 : (now / 30000) * Math.PI * 12 * (t < 1 ? 2.4 : 1)
         for (let i = 0; i < 48; i++) {
           const a = rot - (i / 48) * Math.PI * 2
@@ -860,12 +886,43 @@ export function Field(props: Props) {
   }
 
   // ── public handle (Keel, chat links) ──────────────────────────────────────
+  /** A plate id as the stage was given it: the id itself, or the id behind an `obj:` address. */
+  const sid = useCallback((t: string) => (byId[t] ? t : byId[`obj:${t}`] ? `obj:${t}` : String(t).replace(/^obj:(?=[^:]+:)/, '')), [byId])
   useEffect(() => {
     cb.current.onReady?.({
       reveal: (id: string) => { select([id]); frameObject(id, false) },
       fit: fitAll,
+      stage: {
+        reveal: (id) => { const k = sid(id); select([k]); frameObject(k, false) },
+        region: (id) => { const r = regions[id]; if (r) goal.current = frameRect(r, size.current.w, size.current.h, 0, 40, 1.3) },
+        frame: (ids) => {
+          const rs = ids.map((i) => byId[sid(i)]).filter(Boolean).map(rectOf)
+          if (!rs.length) return
+          const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y))
+          const x2 = Math.max(...rs.map((r) => r.x + r.w)), y2 = Math.max(...rs.map((r) => r.y + r.h))
+          goal.current = frameRect({ x, y, w: x2 - x, h: y2 - y }, size.current.w, size.current.h, 0, 70, 1.4)
+        },
+        zoom: (z) => { goal.current = zoomAt(cam.current, size.current.w / 2, size.current.h / 2, clampScale(z) / cam.current.s) },
+        inside: (id) => stepInside(sid(id)),
+        fill: (id) => fill(sid(id)),
+        out: () => { setLens(null); stepOut() },
+        select: (ids) => select((Array.isArray(ids) ? ids : [ids]).map(sid)),
+        thread: (tid) => setLens({ threadId: tid }),
+        xur: (id) => flyTo(sid(id)),
+        narrate: (t) => narrate(t),
+        clear: () => { setLens(null); select([]); setFind(null); setMenu(null) },
+        pace: (k) => { followK.current = Math.min(0.5, Math.max(0.015, Number(k) || 0.16)) },
+        pointer: (t) => {
+          let x: number, y: number
+          if (Array.isArray(t)) { [x, y] = screenToWorld(cam.current, Number(t[0]) * size.current.w, Number(t[1]) * size.current.h) }
+          else { const o = byId[sid(t)]; if (!o) return; x = o.layout.x + Math.min(o.layout.w * 0.5, 140); y = o.layout.y + 22 }
+          setPointer((p) => ({ x, y, click: p?.click ?? 0 }))
+        },
+        click: () => setPointer((p) => (p ? { ...p, click: p.click + 1 } : p)),
+        hidePointer: () => setPointer(null),
+      },
     })
-  }, [select, frameObject, fitAll])
+  }, [select, frameObject, fitAll, regions, byId, stepInside, fill, stepOut, flyTo, narrate, sid])
 
   // ── render ────────────────────────────────────────────────────────────────
   const fillObj = fillId ? byId[fillId] : null
@@ -895,6 +952,13 @@ export function Field(props: Props) {
         onPaste={onPaste} onDragOver={onDragOver} onDragLeave={() => setDropOver(false)} onDrop={onDrop}>
         <canvas ref={bgRef} className="layer" aria-hidden />
         <div ref={worldRef} className="ifr-world">
+          {pointer && (
+            // the stage pointer (D27): a person's cursor for demo films; world coordinates, screen size
+            <div className="ifr-pointer" style={{ left: pointer.x, top: pointer.y }} aria-hidden>
+              <svg width="26" height="26" viewBox="0 0 26 26"><path d="M3 2l18 9.5-8 1.8L9.6 21z" fill="#f4f6ff" stroke="#0a0c18" strokeWidth="1.4" strokeLinejoin="round" /></svg>
+              {pointer.click > 0 && <i key={pointer.click} />}
+            </div>
+          )}
           {REGIONS.map((r) => (
             <div key={r.id} className={`ifr-region${hotRegion === r.id ? ' hot' : ''}`}
               style={{ left: regions[r.id].x, top: regions[r.id].y, width: regions[r.id].w, height: regions[r.id].h }}>
@@ -938,7 +1002,7 @@ export function Field(props: Props) {
 
       {narr && (() => {
         const [sx, sy] = worldToScreen(cam.current, xur.current.p[0], xur.current.p[1])
-        return <div className="ifr-narr" style={{ left: sx + 24, top: sy - 12 }}>{narr}</div>
+        return <div className="ifr-narr" style={{ left: sx + 14, top: sy - 12 }}>{narr}</div>
       })()}
       <div className={`ifr-toast${toast ? ' show' : ''}`} role="status" aria-live="polite">
         <span>{toast?.msg}</span>
