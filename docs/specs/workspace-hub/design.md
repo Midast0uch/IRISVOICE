@@ -195,6 +195,8 @@ while their module is enabled (REQ-7 AC3).
 | backend/agent/kernel/planning.py (plan made) | Yes | CHANGE NEEDED | Plan steps -> BACKLOG task objects via board_service lane |
 | backend/agent/tool_bridge.py:4171-4190 | Yes | CHANGE NEEDED | Allowlist = active project root (+ iris-main protections), not every project at once |
 | backend/agent/tool_registry.py:45 | Yes | CHANGE NEEDED | board_* tools; module tools registered by manifest |
+| backend/api/browser_surface.py, hooks/useActiveFrameSrc.ts | Yes | CHANGE NEEDED | New project-preview path for connected-project ports and project HTML files (REQ-6 AC3b-c); same sandbox (no allow-same-origin) and CSP |
+| backend/proxy/egress_guard.py | No | CONTRACT LOCK | Must keep refusing loopback/private for the general proxy; CT-7 pins it (a preview of an UNconnected port is refused) |
 | backend/dev_worktree.py | No | NO CHANGE (verified) | Stays the iris-main developer-mode path (REQ-6 AC5) |
 | backend/memory (corrections, events) | Yes | CHANGE NEEDED (small) | Reference rows for comment_read / user_edit transitions (REQ-10 AC4) |
 | backend/utils/durability_queue | No | NO CHANGE (verified) | Used as-is: one lane per board |
@@ -232,6 +234,9 @@ Contract tests (CT):
   must FAIL on a version that writes inline — prove it).
 - **CT-5 project scope**: the tool allowlist for a turn equals the strand's active project root (+
   iris-main rules); a path in another project is refused.
+- **CT-7 preview scope**: the project-preview path serves loopback ONLY for ports of connected
+  projects; an unconnected port, a private LAN address and a redirect to either are refused; the
+  general /api/browser/proxy still refuses loopback (the guard is unchanged).
 - **CT-6 comment context**: only open/new comments of the active project enter context, capped, as
   references.
 

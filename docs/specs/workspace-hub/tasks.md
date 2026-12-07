@@ -45,6 +45,11 @@
 - [ ] T2.4 (REQ-6 AC3): ports panel data — listeners per project (psutil net_connections filtered to
   the project's processes) + run commands start/stop/logs; never kill a process IRIS did not start. —
   RIPPLE: Tauri preview/open; .mcm/GOALS.md:75.
+- [ ] T2.4b (REQ-6 AC3-AC3c, D7): port map — read each project's config/env (.env, package.json
+  scripts, vite/next config, docker-compose) for frontend -> backend -> db links, confirm by a live
+  request, draw them as board connectors; project-preview route for connected ports and project HTML
+  files into the in-app browser (sandboxed, no credentials); CT-7. Do NOT relax egress_guard.py. —
+  RIPPLE: browser_surface.py, useActiveFrameSrc.ts, Browser surface.
 - [ ] T2.5: REST `/api/board/<project>/*` + WS `board:*` events; CT-1. — RIPPLE: useIRISWebSocket.ts.
 - [ ] T2.6 gate: unit + CT-1, CT-5 + behavioral B-5; live: connect a second folder project, switch,
   ask the agent to list files (root changes), switch back.

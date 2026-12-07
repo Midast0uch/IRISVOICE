@@ -25,6 +25,10 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
 - **D6 The spec ends with a beta build.** The last task produces a fresh Windows installer (Tauri
   NSIS .exe) that someone else can download and install: none of the owner's settings, keys,
   conversations or memory inside; the app is ready for beta testing at that point.
+- **D7 "Port connection" (owner, 2026-12-06).** The ports of other projects that IRIS works on — their
+  backend, frontend and so on — show on the hub with the connections between them (frontend -> backend
+  -> database), and HTML files and those ports open with their real content in the app's own browser
+  (the in-app Browser surface), not an outside browser.
 
 ## Introduction
 
@@ -179,7 +183,10 @@ between them, so that the agent and the board work on the project I choose.
 config and does not move anything (:2143-2146); `active_project_id` is read but never assigned
 (backend/agent/kernel/surface.py:2025); the tool allowlist already includes every configured project
 path (backend/agent/tool_bridge.py:4171-4190); developer mode uses a worktree (backend/dev_worktree.py,
-kernel/context.py:713-727). .mcm/GOALS.md:75 asks the hub to list running dev servers.
+kernel/context.py:713-727). .mcm/GOALS.md:75 asks the hub to list running dev servers. The in-app
+browser fetches through /api/browser/proxy (backend/api/browser_surface.py:259) and its egress guard
+refuses loopback, private and link-local addresses (backend/proxy/egress_guard.py header), so a
+project's localhost port cannot be shown there today.
 
 **Acceptance Criteria:**
 - AC1: THE SYSTEM SHALL let the user connect a project by folder path or git URL (clone) and give it
@@ -187,8 +194,17 @@ kernel/context.py:713-727). .mcm/GOALS.md:75 asks the hub to list running dev se
 - AC2: WHEN the user switches the active project THEN THE SYSTEM SHALL set the agent's working root
   and file allowlist to that project for new turns, load its board, and show the project in the turn
   context.
-- AC3: THE SYSTEM SHALL show the dev servers and ports of the active project (detected listeners and
-  the project's run commands) with start, stop, logs and open-in-preview.
+- AC3: THE SYSTEM SHALL show the ports of each connected project (backend, frontend, database,
+  others: detected listeners and the project's run commands) with start, stop and logs, and SHALL draw
+  the connections between them on the board (for example frontend :3000 -> api :8000 -> db :5432, read
+  from the project's config/env files and confirmed by live requests where possible).
+- AC3b: WHEN the user opens a project port or an HTML file of a project THEN THE SYSTEM SHALL show its
+  real content in the app's in-app browser (a board object or the Browser surface), sandboxed, with no
+  credentials or app cookies forwarded.
+- AC3c: THE SYSTEM SHALL allow loopback addresses in the in-app browser ONLY for ports that belong to a
+  connected project (detected or started by IRIS) and ONLY through a dedicated project-preview path; the
+  general proxy's egress guard (backend/proxy/egress_guard.py refuses loopback/private addresses, SSRF
+  defense) SHALL stay unchanged.
 - AC4: IF a project path is missing or not readable THEN THE SYSTEM SHALL mark the project offline and
   refuse to make it active, with the reason.
 - AC5: THE SYSTEM SHALL keep IRIS's own source (iris-main, developer mode worktree) as one project
@@ -352,8 +368,6 @@ install over an old beta (data kept, schema migrated).
 - **OQ-2 Canvas library.** xyflow/React Flow (MIT; node/edge board, good for cards + connectors) vs
   Excalidraw (MIT; hand-drawn whiteboard, free drawing) vs tldraw (production use needs a license key).
   Recommended: xyflow for the board, with a free-draw layer later if needed. Measure 500 objects first.
-- **OQ-3 "Port connection".** This spec reads it as BOTH connecting other projects (REQ-6 AC1-AC2) and
-  showing their dev-server ports (REQ-6 AC3). Confirm, or name a third meaning (for example a remote
-  machine over the mesh).
+- **OQ-3 "Port connection" — RESOLVED 2026-12-06, see D7.**
 - **OQ-4 Comment delivery.** A board comment starts a turn at once (like a chat message) or waits for
   the next turn in that project. Recommended: waits, with a "send now" button.
