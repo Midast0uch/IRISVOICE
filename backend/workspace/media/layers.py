@@ -69,6 +69,12 @@ function phase(t) {              // entrance / exit progress (0 = hidden, 1 = sh
 function render(t) {
   const W = innerWidth, H = innerHeight;
   let x = val('x', t, L.x ?? .5) * W, y = val('y', t, L.y ?? .5) * H;
+  // a layer without position keys stays fully inside the frame (3% margin): A13 put a wide
+  // headline at a left position and its words ran off the edge ("lates land in ...")
+  const keys = L.keys || {}, m = .03;
+  const bw = el.offsetWidth * val('scale', t, 1), bh = el.offsetHeight * val('scale', t, 1);
+  if (!keys.x) x = Math.min(Math.max(x, bw / 2 + m * W), W - bw / 2 - m * W);
+  if (!keys.y) y = Math.min(Math.max(y, bh / 2 + m * H), H - bh / 2 - m * H);
   let s = val('scale', t, 1), r = val('rotation', t, 0), o = val('opacity', t, L.opacity ?? 1);
   let blur = (L.effects || {}).blur || 0, clip = '';
   const [a, p] = phase(t);

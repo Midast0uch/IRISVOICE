@@ -134,3 +134,28 @@ def test_layers_in_one_page_each_get_placed():
 
     first, second = asyncio.run(run())
     assert first > 100 and second > first + 600, (first, second)
+
+
+def test_a_layer_without_position_keys_stays_inside_the_frame():
+    """A13 (2026-12-07): a wide headline at a left position ran off the frame's edge."""
+    import asyncio
+
+    from backend.workspace.media import chromium, layers as lay
+    from backend.workspace.media.scenes import _fresh
+
+    async def run():
+        from playwright.async_api import async_playwright
+
+        async with async_playwright() as pw:
+            br = await pw.chromium.launch(headless=True, **chromium.launch_kwargs(pw))
+            pg = await br.new_page(viewport={"width": 1920, "height": 1080})
+            await _fresh(pg, lay.layer_html({"type": "text", "text": "Plates land in the right region", "x": .3,
+                                             "y": .82, "w": .8, "h": .3, "style": {"size": 96, "align": "center"}},
+                                            3.0, 1920, 1080, "#8fb2ff"))
+            await pg.evaluate("(t) => window.render(t)", 1.5)
+            r = await pg.evaluate("() => { const b = document.getElementById('L').getBoundingClientRect(); return [b.left, b.right] }")
+            await br.close()
+            return r
+
+    left, right = asyncio.run(run())
+    assert left >= 0 and right <= 1920, (left, right)
