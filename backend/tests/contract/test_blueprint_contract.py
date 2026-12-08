@@ -464,6 +464,8 @@ def test_a_board_tool_failure_is_a_failed_call():
     assert _failed({"ok": False, "error": "AttributeError: 'str' object has no attribute 'get'"})
     assert not _failed({"ok": True, "media": "media:abc"})
     assert _failed({"success": False}) and not _failed({"success": True, "returncode": 0})
+    assert _failed({"error": "Tool execution failed: 'error'"})          # B11: a crashed dispatch
+    assert not _failed({"success": True, "error": None})
 
 
 def test_parts_beside_the_blueprint_or_under_another_name_are_the_parts(svc):
@@ -492,3 +494,23 @@ def test_a_measurable_check_gets_its_look_tool_added():
     fix, advice, order = bpm.validate(bp)
     assert fix == [] and order[0]["check"].endswith("(look with page_check)")
     assert any("added the look tool page_check" in a for a in advice)
+
+
+def test_a_tool_that_fails_without_an_error_field_reports_why(monkeypatch):
+    """B11 (2026-12-08): an export that rendered but failed its checks answered
+    {"ok": false, "problems": [...]}; the bridge read out["error"], raised KeyError, and the
+    step saw "Tool execution failed: 'error'" instead of the problems."""
+    import asyncio
+    import inspect
+
+    from backend.agent.tool_bridge import AgentToolBridge
+    from backend.workspace import board_tools as _bt
+    from backend.workspace import video_tools as vt
+
+    monkeypatch.setattr(_bt, "run", lambda *a, **k: {"ok": False, "problems": ["loudness -19.0 LUFS, target -14"]})
+    b = AgentToolBridge.__new__(AgentToolBridge)
+    b._session_project_ids, b._session_projects = {}, {}
+    b._live_turn_id = lambda sid: "t"
+    r = asyncio.run(b._execute_board_tool("video_export", {}, "s"))
+    assert r["success"] is False and "loudness" in r["error"]
+    assert '"exported, but the checks found problems: "' in inspect.getsource(vt.video_export)

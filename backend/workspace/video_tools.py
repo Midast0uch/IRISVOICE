@@ -1204,6 +1204,8 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     except Exception as exc:  # noqa: BLE001 - an export never fails on its critic
         logger.debug("[video] critic skipped plate=%s: %s", oid, exc)
     return {"ok": not problems, "path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
+            **({"error": "exported, but the checks found problems: " + "; ".join(str(p) for p in problems)[:600]
+                + " - fix them and export again"} if problems else {}),
             "render_seconds": round(took, 1), "check": check, **({"critic": critic} if critic else {}),
             **({"problems": problems} if problems else
                {"verified": "duration, audio, loudness and picture checked; look at check.frames to judge the look"})}

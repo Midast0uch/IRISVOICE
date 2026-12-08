@@ -917,6 +917,10 @@ def _failed(raw: Any) -> bool:
         # all logged "-> ok", counted as producing (a continuation), and retried blind.
         if raw.get("ok") is False:
             return True
+        # A crashed dispatch comes back as {"error": "Tool execution failed: ..."} with no
+        # success flag at all (B11 2026-12-08: logged "-> ok" after the bridge's KeyError).
+        if raw.get("error") and raw.get("success") is not True and raw.get("ok") is not True:
+            return True
         rc = raw.get("returncode")
         return rc not in (None, 0)
     return False
