@@ -393,3 +393,16 @@ def test_the_stuck_gate_never_replaces_open_blueprint_parts():
     assert not k._der_streak_gate(_plan(), q, "sess") and k.steering_calls == []
     q.completed_ids.append("x8")                                  # the parts settled: the gate decides again
     assert k._der_streak_gate(_plan(), q, "sess") and len(k.steering_calls) == 1
+
+
+def test_a_foreign_tool_name_is_advice_when_the_part_has_a_real_tool():
+    """B8 (2026-12-08): a sound blueprint was refused twice over tool names ("tools mu...") and
+    the direction step gave up - the turn ran on the planner's sketch."""
+    bp = _bp()
+    bp["parts"][0]["tools"] = ["video_graphic (custom motion)", "javascript", "tools.video_edit"]
+    fix, advice, order = bpm.validate(bp)
+    assert fix == [] and any("no tool 'javascript'" in a for a in advice)
+    assert order[0]["tools"] == ["video_graphic", "video_edit"]
+    only_foreign = _bp()
+    only_foreign["parts"][0]["tools"] = ["ffmpeg", "javascript"]
+    assert any("part open: tools - which IRIS tools" in f for f in bpm.validate(only_foreign)[0])

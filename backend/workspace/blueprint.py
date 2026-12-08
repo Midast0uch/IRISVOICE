@@ -31,6 +31,7 @@ brief every step sees. The plan's sketch steps that have not started are superse
 from __future__ import annotations
 
 import json
+import logging
 import random
 import re
 import secrets
@@ -39,6 +40,8 @@ from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend.workspace import craft
+
+logger = logging.getLogger(__name__)
 
 PARTS_MAX = 12
 DETAILS_MIN = 3
@@ -230,14 +233,27 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
             # tool that shows it, or exact words.
             fix.append(f"part {pid}: check - measurable: a count, the tool that shows it, or exact words "
                        "(e.g. 'board_view shows 6 content plates in 3 named regions, none overlapping')")
-        tools = [str(t).strip() for t in (p.get("tools") or []) if str(t).strip()]
-        if not tools:
-            fix.append(f"part {pid}: tools - which tools make it")
+        raw_tools = p.get("tools") or []
+        if isinstance(raw_tools, str):
+            raw_tools = re.split(r"[,;]", raw_tools)
+        tools = []
+        for t in raw_tools:
+            # "board_film (camera moves)", "tools.video_edit", "Video_Edit" -> the tool name
+            m = re.match(r"\s*(?:tools\.)?([A-Za-z_][A-Za-z0-9_]*)", str(t or ""))
+            if m and m.group(1).lower() not in tools:
+                tools.append(m.group(1).lower())
+        real = [t for t in tools if t in known]
+        if not real:
+            fix.append(f"part {pid}: tools - which IRIS tools make it (the catalog in your brief)")
         for t in tools:
             if t not in known:
                 near = difflib.get_close_matches(t, sorted(known), n=3, cutoff=0.4)
-                fix.append(f"part {pid}: no tool {t!r}" + (f" - did you mean {near}?" if near else ""))
-        p["tools"] = tools
+                note = f"part {pid}: no tool {t!r}" + (f" - did you mean {near}?" if near else "")
+                # B8 (2026-12-08): a sound blueprint was refused twice over tool names and the
+                # direction step gave up - the plan ran on the planner's sketch. A name that
+                # is not an IRIS tool blocks only when the part names no real tool at all.
+                (fix if not real else advice).append(note)
+        p["tools"] = real or tools
     order: List[Dict[str, Any]] = []
     indeg = {pid: 0 for pid in ids}
     for pid, p in ids.items():
@@ -321,6 +337,7 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         bp.setdefault("seed", rec["seed"])
     fix, advice, order = validate(bp)
     if fix:
+        logger.info("[blueprint] write refused turn=%s fixes=%d: %s", ctx.turn_id, len(fix), " | ".join(fix[:8])[:900])
         return {"ok": False, "error": "the blueprint misses the detail standard - fix these and write it again",
                 "fix": fix[:20], "advice": advice}
     body = _render(bp, order)
