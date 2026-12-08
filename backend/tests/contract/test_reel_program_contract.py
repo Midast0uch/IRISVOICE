@@ -16,7 +16,8 @@ import pytest
 from backend.workspace.media import reel
 
 LGPL_FILTERS = {
-    "trim", "setpts", "reverse", "fps", "scale", "crop", "zoompan", "pad", "format", "eq",
+    # "eq" left 2026-12-08: FFmpeg builds it only with --enable-gpl (eq_filter_deps="gpl")
+    "trim", "setpts", "reverse", "fps", "scale", "crop", "zoompan", "pad", "format", "lutyuv", "hue",
     "colortemperature", "colorbalance", "curves", "vignette", "noise", "gblur", "unsharp", "overlay",
     "fade", "xfade", "concat", "colorchannelmixer", "setsar", "settb", "color", "adelay", "atrim",
     "asetpts", "volume", "amix", "apad", "sidechaincompress", "afade", "loudnorm", "aresample",

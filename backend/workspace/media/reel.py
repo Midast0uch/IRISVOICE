@@ -55,17 +55,32 @@ TRANSITIONS = (
     "hlslice", "hrslice", "vuslice", "vdslice", "hblur", "zoomin", "squeezeh", "squeezev",
     "coverleft", "coverright", "revealleft", "revealright",
 )
+def tone(contrast: float = 1.0, brightness: float = 0.0, saturation: float = 1.0, gamma: float = 1.0) -> str:
+    """Brightness / contrast / gamma / saturation with LGPL filters (CT-13). FFmpeg's `eq` is a
+    GPL filter (configure: eq_filter_deps="gpl") - an LGPL build does not have it, so a reel that
+    used it could not render there (owner check, 2026-12-08). The luma is shaped by lutyuv with
+    eq's own formula; saturation by hue=s."""
+    parts = []
+    if contrast != 1.0 or brightness or gamma != 1.0:
+        expr = (f"clip(pow(max((val/maxval-0.5)*{float(contrast):.4f}+0.5+{float(brightness):.4f},0),"
+                f"{1.0 / max(0.05, float(gamma)):.4f})*maxval,minval,maxval)")
+        parts.append(f"lutyuv=y='{expr}'")   # quoted: the commas stay inside the value
+    if saturation != 1.0:
+        parts.append(f"hue=s={float(saturation):.3f}")
+    return ",".join(parts)
+
+
 GRADES = {
     "none": "",
-    "teal_orange": "colorbalance=rs=-.08:gs=-.02:bs=.12:rh=.12:gh=.02:bh=-.10,eq=saturation=1.12:contrast=1.06",
-    "warm": "colortemperature=temperature=5200,eq=saturation=1.08",
-    "cool": "colortemperature=temperature=8200,eq=saturation=1.02",
-    "mono": "eq=saturation=0:contrast=1.12",
-    "vintage": "curves=preset=vintage,eq=saturation=.85",
-    "punch": "eq=contrast=1.14:saturation=1.22,unsharp=5:5:.5",
-    "film": "curves=preset=medium_contrast,eq=saturation=.92,noise=alls=5:allf=t",
-    "neon": "eq=contrast=1.18:saturation=1.45:gamma=.95,colorbalance=bs=.15:rh=.08",
-    "soft": "eq=contrast=.92:brightness=.03:saturation=.9,gblur=sigma=.6",
+    "teal_orange": "colorbalance=rs=-.08:gs=-.02:bs=.12:rh=.12:gh=.02:bh=-.10," + tone(contrast=1.06, saturation=1.12),
+    "warm": "colortemperature=temperature=5200," + tone(saturation=1.08),
+    "cool": "colortemperature=temperature=8200," + tone(saturation=1.02),
+    "mono": tone(contrast=1.12, saturation=0),
+    "vintage": "curves=preset=vintage," + tone(saturation=.85),
+    "punch": tone(contrast=1.14, saturation=1.22) + ",unsharp=5:5:.5",
+    "film": "curves=preset=medium_contrast," + tone(saturation=.92) + ",noise=alls=5:allf=t",
+    "neon": tone(contrast=1.18, saturation=1.45, gamma=.95) + ",colorbalance=bs=.15:rh=.08",
+    "soft": tone(contrast=.92, brightness=.03, saturation=.9) + ",gblur=sigma=.6",
 }
 EASES = ("linear", "in", "out", "inout")
 # Shot effects (owner 2026-12-07: "any style as if it was using Final Cut or Premiere").
@@ -407,9 +422,9 @@ def _keys_expr(keys: List[List[float]], var: str, scale: float = 1.0) -> str:
 
 def _color_chain(c: Dict[str, Any]) -> List[str]:
     out = []
-    eq = {k: c[k] for k in ("brightness", "contrast", "saturation", "gamma") if c.get(k) is not None}
-    if eq:
-        out.append("eq=" + ":".join(f"{k}={float(v):.3f}" for k, v in eq.items()))
+    eq = {k: float(c[k]) for k in ("brightness", "contrast", "saturation", "gamma") if c.get(k) is not None}
+    if eq and tone(**eq):
+        out.append(tone(**eq))
     if c.get("temperature"):
         out.append(f"colortemperature=temperature={int(c['temperature'])}")
     if c.get("grade") and GRADES.get(c["grade"]):
@@ -503,7 +518,7 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
         if "glitch" in fx:           # an RGB split for 2-3 frames on each beat
             ch.append(f"rgbashift=rh=14:gv=4:bh=-14:enable='{_windows(_local_beats(program, starts[i], L), 3 / fps)}'")
         if "flash" in fx:            # a white hit on every bar (4 beats)
-            ch.append(f"eq=brightness=0.38:enable='{_windows(_local_beats(program, starts[i], L, 4), 2 / fps)}'")
+            ch.append(tone(brightness=0.38) + f":enable='{_windows(_local_beats(program, starts[i], L, 4), 2 / fps)}'")
         # one time base for every item: xfade refuses inputs whose time bases differ
         if it.get("alpha"):
             # a see-through clip (a graphic, animated text, a PNG) sits on the program's background
