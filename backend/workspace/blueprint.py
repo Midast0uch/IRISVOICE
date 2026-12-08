@@ -313,7 +313,7 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
             name = str(f.get("feature"))[:40]
             # B13: one feature is often shown by several parts - a list (or "parts") is fine
             raw = f.get("part") if f.get("part") is not None else f.get("parts")
-            plist = [str(x) for x in (raw if isinstance(raw, list) else [raw]) if x is not None]
+            plist = [_match_part(str(x), ids) for x in (raw if isinstance(raw, list) else [raw]) if x is not None]
             if not plist or any(x not in ids for x in plist):
                 fix.append(f"features '{name}': part - the id(s) of the part(s) that show it ({sorted(ids)})")
             else:
@@ -384,6 +384,27 @@ _PRODUCT_RE = re.compile(r"\b(promo|product|launch|demo|explainer|showcase|walkt
                          r"advert|commercial|trailer)\b", re.I)
 FEATURES_MIN = 3
 _PART_ALIASES = ("steps", "shots", "scenes", "sections", "components", "elements", "plan")
+
+
+def _match_part(ref: str, ids: Dict[str, Dict[str, Any]]) -> str:
+    """A feature's part reference -> a part id. B14 (2026-12-08): 15 refusals - the features
+    named parts by a longer name or their description ("p2 - stage the code", "the cut") while
+    the ids were p1..p10. Exact id; an id the reference starts with or contains as a word; the
+    part whose `make` shares the most words with it."""
+    r = (ref or "").strip()
+    if r in ids:
+        return r
+    low = r.lower()
+    for pid in sorted(ids, key=len, reverse=True):
+        if re.match(rf"{re.escape(pid.lower())}\b", low) or re.search(rf"\b{re.escape(pid.lower())}\b", low):
+            return pid
+    words = set(re.findall(r"[a-z]{4,}", low))
+    best, score = r, 0
+    for pid, p in ids.items():
+        n = len(words & set(re.findall(r"[a-z]{4,}", str(p.get("make") or "").lower())))
+        if n > score:
+            best, score = pid, n
+    return best if score >= 2 else r
 
 
 def _parts_list(parts) -> List[Dict[str, Any]]:

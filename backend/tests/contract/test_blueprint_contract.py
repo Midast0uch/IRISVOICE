@@ -624,3 +624,16 @@ def test_a_blueprint_part_gets_a_departments_budget():
     assert _der_node_budget(part)["max_calls"] >= 24 and _der_node_budget(part)["budget_s"] >= 600
     assert _der_node_budget(QueueItem(step_id="s1", step_number=1, description="read a file")) == {}
     assert "**_der_node_budget(item)" in kernel_source()
+
+
+def test_a_feature_may_name_its_part_loosely():
+    """B14 (2026-12-08): 15 refusals - features named parts by a longer name or a description."""
+    bp = _bp()
+    bp["features"][0]["part"] = "tour - the camera flight"
+    bp["features"][1]["part"] = ["tour", "the cut of the promo film"]
+    fix, _a, _o = bpm.validate(bp)
+    assert fix == [], fix
+    assert bp["features"][0]["part"] == "tour" and bp["features"][1]["part"] == ["tour", "cut"]
+    bad = _bp()
+    bad["features"][0]["part"] = "nothing like any part"
+    assert any("features 'one field': part" in f for f in bpm.validate(bad)[0])
