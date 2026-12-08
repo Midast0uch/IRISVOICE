@@ -136,3 +136,74 @@ def test_the_direction_step_starts_with_the_tool_catalog():
     d = q.items[0]
     assert d.step_id == "direction" and "board_film" in d.approach and "video_export" in d.approach
     assert "board_blueprint op=write" in DIRECTION_GOAL and "op=seed" in DIRECTION_GOAL
+
+
+# ── long work continues (B2, 2026-12-07) ───────────────────────────────────────
+# Measured: blueprint part x12 (stage the board) used its 13 calls, every one a board_add or
+# board_task that succeeded; as a non-critical step its stop only aborted the 6 parts after
+# it, and the turn ended with 2 of 8 parts made.
+
+def _failing_kernel(monkeypatch, graft_attempts=0):
+    from backend.agent.agent_kernel import AgentKernel
+
+    k = AgentKernel.__new__(AgentKernel)
+    k.conversation_id, k.session_id = "t-cont", "t-cont"
+    k._der_work_units = 10_000
+    seen = {}
+    child = QueueItem(step_id="x12_c1", step_number=12, description="continue staging", is_subloop=True)
+    monkeypatch.setattr(k, "_split_step", lambda *a, **kw: [child], raising=False)
+    monkeypatch.setattr(k, "_der_live_cad_state", lambda *a, **kw: {}, raising=False)
+    monkeypatch.setattr(k, "_verified_fraction", lambda *a, **kw: 0.0, raising=False)
+    monkeypatch.setattr(k, "_der_consult_routing", lambda *a, **kw: None, raising=False)
+
+    def _amend(children, *a, continuation=False, **kw):
+        seen["continuation"] = continuation
+        return True
+
+    monkeypatch.setattr(k, "_der_amend_graph", _amend, raising=False)
+    return k, seen, child
+
+
+def _queue_with(item, graft_attempts=0):
+    nxt = QueueItem(step_id="x13", step_number=13, description="lay the plates out", depends_on=[item.step_id])
+    q = DirectorQueue(objective="promo", items=[item, nxt])
+    q.graft_attempts = graft_attempts
+    return q
+
+
+def test_a_step_stopped_while_producing_continues_even_when_not_critical(monkeypatch):
+    from backend.agent.der_constants import DER_MAX_GRAFTS
+
+    k, seen, _child = _failing_kernel(monkeypatch)
+    it = QueueItem(step_id="x12", step_number=12, description="stage the board", critical=False)
+    it.node_calls = [("board_add", True)] * 10 + [("board_task", True)] * 3
+    q = _queue_with(it, graft_attempts=DER_MAX_GRAFTS)        # the repair budget is spent
+    k._der_handle_step_failure(it, q, SimpleNamespace(original_task="promo"), "t-cont", "turn",
+                               None, step_result="closed (step call limit reached (13 calls))")
+    assert seen.get("continuation") is True
+    assert q.graft_attempts == DER_MAX_GRAFTS                  # a continuation is not a repair
+    assert "x13" not in q.failed_ids                           # the next part waits, it is not aborted
+
+
+def test_a_non_productive_failure_of_a_minor_step_still_aborts(monkeypatch):
+    k, seen, _child = _failing_kernel(monkeypatch)
+    it = QueueItem(step_id="x12", step_number=12, description="stage the board", critical=False)
+    it.node_calls = [("board_read", True)] * 13
+    q = _queue_with(it)
+    k._der_handle_step_failure(it, q, SimpleNamespace(original_task="promo"), "t-cont", "turn",
+                               None, step_result="closed (step call limit reached (13 calls))")
+    assert "continuation" not in seen and "x13" in q.failed_ids
+
+
+def test_continuations_do_not_spend_the_repair_bound_and_parts_are_critical():
+    from backend.tests._kernel_source import kernel_function_source
+
+    src = kernel_function_source("_der_amend_graph")
+    assert "and not continuation" in src and "if not continuation:" in src
+    from backend.agent.kernel.der import run as r
+
+    q = DirectorQueue(objective="promo", items=[QueueItem(step_id="d", step_number=0, description="d")])
+    k = SimpleNamespace(conversation_id="t", _current_turn_id="t-crit", _der_card_terminal_emitted=set())
+    new = r.der_expand_graph(k, q, [{"goal": "Make blueprint part one on the board"}], origin="blueprint",
+                             critical=True, counter="_der_blueprint_count")
+    assert q.items[-1].step_id == new[0] and q.items[-1].critical is True

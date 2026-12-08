@@ -891,8 +891,14 @@ class DerRecoveryMixin:
         _token_budget: int = 0,
         _tokens_used: int = 0,
         _turn_id: str = "",
+        continuation: bool = False,
     ) -> bool:
         """Extend the executing graph with *new_steps* (REQ-5).
+
+        ``continuation``: the children continue a step that stopped at its bound while it
+        was producing (der/physics.py _der_productive_stop). That is long work going on,
+        not a repair, so the per-task REPAIR bound (_AMENDMENT_BOUND) neither refuses nor
+        counts it; the chain has its own bound (DER_CONTINUATIONS_MAX).
 
         Returns True when the amendment was applied. Refused amendments are
         recorded with their cause (REQ-5 AC5, REQ-9 AC3) and execution
@@ -931,7 +937,7 @@ class DerRecoveryMixin:
                 return False
             # AC3: per-task bound on amendments.
             _used = getattr(self, "_der_amendment_count", 0)
-            if _used >= self._AMENDMENT_BOUND:
+            if _used >= self._AMENDMENT_BOUND and not continuation:
                 log_amendment(
                     task_id=_task_id, kind="refused",
                     cause="amendment_bound",
@@ -1004,7 +1010,8 @@ class DerRecoveryMixin:
                     )
                 )
             queue.items.extend(_fresh)
-            self._der_amendment_count = _used + 1
+            if not continuation:
+                self._der_amendment_count = _used + 1
             log_amendment(
                 task_id=_task_id, kind="amend",
                 cause="planner_driven",
@@ -1732,12 +1739,23 @@ class DerRecoveryMixin:
         if _recovery_queued:
             logger.info("[DER] %s failed - a recovery step is queued; no graft split",
                         item.step_id)
+        # B2 (2026-12-07): a step that ran out of calls WHILE PRODUCING (a blueprint part
+        # staging the board: 13 calls, all board_add ok) is long work, not a failure. It
+        # was routed here, and as a non-critical step it only aborted the 6 parts after it
+        # - the turn ended with 2 of 8 parts made. A productive stop continues at the same
+        # depth for ANY step, and never spends the repair budget (DER_MAX_GRAFTS).
+        try:
+            from backend.agent.kernel.der.physics import _der_productive_stop as _dps
+
+            _productive = bool(_dps(item, "verify_failed", step_result or ""))
+        except Exception:  # noqa: BLE001 - the repair rules below decide alone
+            _productive = False
         if (
             _split_ok
-            and item.critical
+            and (item.critical or _productive)
             and not _terminal_failure
             and not _recovery_queued
-            and queue.graft_attempts < DER_MAX_GRAFTS
+            and (_productive or queue.graft_attempts < DER_MAX_GRAFTS)
         ):
             # â”€â”€ Session 247: GOAL-SUFFICIENCY GATE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             # Before grafting another round of gather children, ask the one
@@ -1840,13 +1858,15 @@ class DerRecoveryMixin:
                     # applied AND refused amendment (REQ-5 AC5, REQ-9 AC3).
                     if not self._der_amend_graph(
                         _children, _session, plan, queue, _turn_id=_turn_id,
+                        continuation=_productive,
                     ):
                         logger.info(
                             "[DER] amendment refused for failed %s â€” continuing "
                             "on the existing graph (REQ-5 AC5)", item.step_id,
                         )
                         return aborted
-                    queue.graft_attempts += 1
+                    if not _productive:
+                        queue.graft_attempts += 1
                     # The gate queued the children themselves; they run as
                     # nodes (their own tool loops). Routing them again here
                     # queued each child twice.

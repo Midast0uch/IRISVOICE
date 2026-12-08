@@ -218,7 +218,7 @@ def _ancestors(queue, step_id: str) -> set:
 def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: bool = True,
                      inflight=(), plan=None, origin: str = "discovery", why_default: str = "",
                      per_step: int = 0, per_turn: int = 0, counter: str = "_der_expansion_count",
-                     desc_max: int = 600, exact_dedupe: bool = False) -> list:
+                     desc_max: int = 600, exact_dedupe: bool = False, critical: bool = False) -> list:
     """Graft proposed goals into the running DAG. Returns the new step ids.
 
     A goal may carry an `id` that later goals in the SAME batch name in `after` (a blueprint's
@@ -278,7 +278,7 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
         if cyc:
             log_amendment(task_id=task_id, kind="refused", cause="expansion_cycle", detail=f"{sid} before={cyc}")
         item = QueueItem(step_id=sid, step_number=n, description=goal[:desc_max], tool=None, params={},
-                         critical=False, depends_on=after,
+                         critical=critical, depends_on=after,
                          objective_anchor=(getattr(plan, "original_task", "") if plan else "") or "")
         item._origin_kind = origin
         item._expansion = {"origin": origin, "proposer": proposer, "why": str((g or {}).get("why") or why_default)[:300]
@@ -374,7 +374,8 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> None:
     new = der_expand_graph(kernel, queue, goals, proposer=item.step_id, proposer_ok=False, inflight=inflight,
                            plan=plan, origin="blueprint", per_step=_DER_BLUEPRINT_PARTS,
                            per_turn=_DER_BLUEPRINT_PARTS, counter="_der_blueprint_count",
-                           desc_max=2000, exact_dedupe=True)
+                           desc_max=2000, exact_dedupe=True,
+                           critical=True)   # the parts ARE the plan: a failed part gets recovery
     if not new:
         return
     started = set(inflight or ()) | set(queue.completed_ids) | set(queue.failed_ids) | set(queue.vetoed_ids)
