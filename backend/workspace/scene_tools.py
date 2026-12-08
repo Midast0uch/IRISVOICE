@@ -1,0 +1,235 @@
+"""The agent's 3D scene plate tools (workspace hub T8.5, REQ-25 AC4) - IRIS Scene.
+
+  scene_edit    the scene PLATE (kind model3d): a JSON scene program (media/scene3d.py) - shapes,
+                text and image panels, materials, lights, the camera (keys or an orbit), object
+                keys, spin and float, and rigs (bone chains posed by keys or solved by IK).
+                One edit per call, each a version; batches for objects.
+  scene_render  film the scene frame-exact into a clip (or one still) the video tools use as a
+                shot or a layer (transparent background keeps alpha); the picture comes back to
+                look at.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import mimetypes
+from typing import Any, Dict
+
+from backend.workspace import board_tools as bt
+from backend.workspace import placement
+from backend.workspace.board_service import BoardError, get_board_service
+from backend.workspace.media import scene3d
+
+logger = logging.getLogger(__name__)
+
+_OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scale", "parent", "text", "font_px",
+                "height", "image", "spin", "float", "keys", "ease")
+
+
+def _err(msg: str, **extra: Any) -> Dict[str, Any]:
+    return {"ok": False, "error": msg, **extra}
+
+
+def _load(ctx, oid: str):
+    data = get_board_service().read(ctx.project_id)
+    oid = bt._oid(oid, ctx)
+    obj = next((o for o in data["objects"] if o["id"] == oid), None)
+    if obj is None or obj["kind"] != "model3d":
+        raise BoardError(f"no scene plate {bt._addr(oid)} (scene_edit op=create makes one)")
+    try:
+        prog = json.loads((data["heads"].get(oid) or {}).get("body") or "")
+        assert prog.get("scene") == 1
+    except Exception as exc:  # noqa: BLE001
+        raise BoardError(f"{bt._addr(oid)} is not a scene program") from exc
+    for k in ("objects", "lights", "rigs"):
+        prog.setdefault(k, [])
+    return obj, prog
+
+
+def _picture(ctx, ref: str) -> str:
+    """A media: name or a file -> a data URL an image panel can show."""
+    from backend.workspace import video_tools as vt
+
+    if str(ref).startswith("data:image/"):
+        return str(ref)
+    path = vt._media_path(ctx, str(ref))
+    head = path.read_bytes()[:12]
+    mime = ("image/png" if head.startswith(b"\x89PNG") else "image/jpeg" if head.startswith(b"\xff\xd8")
+            else "image/webp" if head[8:12] == b"WEBP" else mimetypes.guess_type(str(path))[0] or "image/png")
+    return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+def _object(ctx, raw: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str, Any]:
+    o = {k: raw[k] for k in _OBJECT_KEYS if k in raw}
+    if not o.get("id"):
+        n = int(prog.get("next_id", 1) or 1)
+        prog["next_id"] = n + 1
+        o["id"] = f"o{n}"
+    if o.get("shape") == "image" and o.get("image"):
+        o["image"] = _picture(ctx, o["image"])
+    return o
+
+
+def _save(ctx, oid: str, obj: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str, Any]:
+    errs = scene3d.validate(prog)
+    if errs:
+        raise BoardError("; ".join(errs[:8]))
+    res = get_board_service().upsert(ctx.project_id, object_id=oid, kind="model3d", title=obj["title"],
+                                     body=json.dumps(prog), by="agent", group=ctx.turn_id)
+    return {"ok": True, "address": bt._addr(oid), "version": res["version"],
+            "objects": [o["id"] for o in prog["objects"]], "rigs": [r.get("id") for r in prog["rigs"]],
+            "next": "scene_render to film it (seconds, still_at for one picture, transparent for a layer)"}
+
+
+def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    from backend.workspace.video_tools import _size_of
+
+    svc = get_board_service()
+    op = str(params.get("op") or "")
+    try:
+        if op == "create":
+            title = str(params.get("title") or "").strip()
+            if not title:
+                return _err("create needs a title")
+            size = _size_of(params.get("size") or "landscape")
+            if size is None:
+                return _err("size is landscape, vertical, square, 4k or WxH like 1920x1080")
+            prog = scene3d.new_program(size[0], size[1], float(params.get("seconds") or 4),
+                                       str(params.get("background") or "#0b0e14"))
+            for raw in params.get("objects") or []:
+                prog["objects"].append(_object(ctx, raw, prog))
+            errs = scene3d.validate(prog)
+            if errs:
+                return _err("; ".join(errs[:8]))
+            res = svc.upsert(ctx.project_id, kind="model3d", title=title, body=json.dumps(prog), by="agent",
+                             source={"turn_id": ctx.turn_id}, group=ctx.turn_id,
+                             layout=placement.place_new(svc.read(ctx.project_id)["objects"], "model3d"))
+            return {"ok": True, "address": bt._addr(res["object"]["id"]), "version": res["version"],
+                    "lights": [li["id"] for li in prog["lights"]],
+                    "next": "scene_edit op=add objects=[{shape, size, material, position, keys ...}], then scene_render"}
+        oid = bt._oid(params.get("object_id"), ctx)
+        obj, prog = _load(ctx, oid)
+        if op == "add":
+            batch = params.get("objects") or ([params.get("object")] if params.get("object") else [])
+            for raw in batch:
+                if isinstance(raw, dict):
+                    prog["objects"].append(_object(ctx, raw, prog))
+            for li in params.get("lights") or []:
+                prog["lights"].append(dict(li, id=li.get("id") or f"light{len(prog['lights']) + 1}"))
+            for rg in params.get("rigs") or []:
+                prog["rigs"].append(dict(rg, id=rg.get("id") or f"rig{len(prog['rigs']) + 1}"))
+            if not (batch or params.get("lights") or params.get("rigs")):
+                return _err("add needs objects=[...], lights=[...] or rigs=[...]")
+        elif op == "update":
+            target = str(params.get("id") or "")
+            changes = params.get("set") or {k: v for k, v in params.items() if k not in ("op", "object_id", "id")}
+            for coll in ("objects", "lights", "rigs"):
+                for item in prog[coll]:
+                    if item.get("id") == target:
+                        if coll == "objects" and changes.get("image"):
+                            changes = dict(changes, image=_picture(ctx, changes["image"]))
+                        item.update(changes)
+                        break
+                else:
+                    continue
+                break
+            else:
+                return _err(f"no object, light or rig {target!r}; ids: "
+                            f"{[i.get('id') for c in ('objects', 'lights', 'rigs') for i in prog[c]]}")
+        elif op == "remove":
+            target = str(params.get("id") or "")
+            before = sum(len(prog[c]) for c in ("objects", "lights", "rigs"))
+            for coll in ("objects", "lights", "rigs"):
+                prog[coll] = [i for i in prog[coll] if i.get("id") != target]
+            if sum(len(prog[c]) for c in ("objects", "lights", "rigs")) == before:
+                return _err(f"no object, light or rig {target!r}")
+        elif op == "camera":
+            prog["camera"] = {**(prog.get("camera") or {}),
+                              **{k: params[k] for k in ("fov", "position", "target", "orbit", "keys") if k in params}}
+        elif op == "settings":
+            for k in ("seconds", "background", "fog", "ground", "fps"):
+                if k in params:
+                    prog[k] = params[k]
+            if params.get("size"):
+                size = _size_of(params["size"])
+                if size is None:
+                    return _err("size is landscape, vertical, square, 4k or WxH like 1920x1080")
+                prog["w"], prog["h"] = size
+        else:
+            return _err("op is create, add, update, remove, camera or settings")
+        return _save(ctx, oid, obj, prog)
+    except BoardError as exc:
+        return _err(str(exc))
+
+
+def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """Film the scene (or one still at still_at seconds) -> a media clip or picture."""
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import scenes
+
+    try:
+        obj, prog = _load(ctx, bt._oid(params.get("object_id"), ctx))
+    except BoardError as exc:
+        return _err(str(exc))
+    if not prog["objects"] and not prog["rigs"]:
+        return _err("the scene is empty: scene_edit op=add objects first")
+    seconds = float(params.get("seconds") or prog.get("seconds") or 4)
+    if not 0.1 <= seconds <= scene3d.SECONDS_MAX:
+        return _err(f"seconds: 0.1..{scene3d.SECONDS_MAX:.0f}")
+    prog = dict(prog, seconds=seconds)
+    size = (int(prog["w"]), int(prog["h"]))
+    transparent = bool(params.get("transparent")) or prog.get("background") == "transparent"
+    if transparent:
+        prog["background"] = "transparent"
+    page = scene3d.html(prog)
+    still_at = params.get("still_at")
+    try:
+        if still_at is not None:
+            out = vt._tmp("scene_still", ".png")
+            vt._run_async(_still(page, float(still_at), str(out), size))
+            stored = vt._store(ctx, out, "image/png", params.get("save_as"), "scene_render",
+                               {"scene": bt._addr(obj["id"]), "still_at": float(still_at)})
+            return {"ok": True, **stored, "image_path": str(out),
+                    "note": "one frame of the scene; read image_path to look at it"}
+        out = vt._tmp("scene", ".mov" if transparent else ".mp4")
+        vt._run_async(scenes.render_graphic(page, seconds, str(out), size=size, fps=int(prog.get("fps") or 30),
+                                            transparent=transparent, gl=True))
+    except Exception as exc:  # noqa: BLE001 - a failed render is a readable result
+        logger.warning("[scene] render failed project=%s: %r", ctx.project_id, exc)
+        return _err(f"render failed: {exc}")
+    stored = vt._store(ctx, out, "video/quicktime" if transparent else "video/mp4", params.get("save_as"),
+                       "scene_render", {"scene": bt._addr(obj["id"]), "seconds": seconds})
+    frame = vt._tmp("scene_frame", ".png")
+    try:
+        from backend.workspace.media import ffmpeg as ff
+
+        ff.frame_png(str(out), seconds / 2, str(frame))
+    except Exception as exc:  # noqa: BLE001 - the clip stands without its preview frame
+        logger.debug("[scene] preview frame failed: %r", exc)
+    return {"ok": True, **stored, "seconds": seconds, "transparent": transparent,
+            **({"image_path": str(frame)} if frame.exists() else {}),
+            "next": "video_edit op=add clip=<media> (a shot) or op=layer_add type=clip src=<media> (a layer)"}
+
+
+async def _still(page_html: str, t: float, out: str, size) -> None:
+    from playwright.async_api import async_playwright
+
+    from backend.workspace.media import chromium
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True, args=["--force-color-profile=srgb", *scene3d.GL_ARGS],
+                                           **chromium.launch_kwargs(pw))
+        try:
+            page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
+            await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:"))
+                             else r.continue_())
+            await page.set_content(page_html)
+            await page.wait_for_function("window.__sceneReady === true", timeout=30000)
+            await page.evaluate(f"window.render({float(t)})")
+            await page.screenshot(path=out, type="png")
+        finally:
+            await browser.close()
+
+
+HANDLERS = {"scene_edit": scene_edit, "scene_render": scene_render}

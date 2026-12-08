@@ -55,7 +55,7 @@ _pending: "OrderedDict[str, List[Dict[str, Any]]]" = OrderedDict()   # turn -> g
 _turns: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()          # turn -> {plate, seed, brief, compiled}
 
 _REVIEW_TOOLS = {"video_review", "video_inspect", "page_check", "image_export", "board_view"}
-_LOOK_TOOLS = _REVIEW_TOOLS | {"video_beats", "board_read", "board_open", "board_blueprint"}
+_LOOK_TOOLS = _REVIEW_TOOLS | {"video_beats", "board_read", "board_open", "board_blueprint", "scene_render"}
 _CONCRETE_RE = re.compile(r"\d|#[0-9a-fA-F]{3}|[\"'“‘]|\b[a-z]+_[a-z_]+\b")
 
 

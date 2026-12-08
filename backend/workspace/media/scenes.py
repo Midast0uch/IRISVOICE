@@ -227,7 +227,7 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
 
 
 async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1080), fps: int = 30,
-                         transparent: bool = True) -> None:
+                         transparent: bool = True, gl: bool = False) -> None:
     """Film an HTML page frame by frame. CSS animations and transitions are stepped
     exactly (Web Animations API); a page may also define window.render(t). With
     `transparent`, the page background is see-through and the clip keeps alpha
@@ -236,7 +236,12 @@ async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1
 
     seconds = max(0.2, min(float(seconds), GRAPHIC_MAX_S))
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True, args=["--force-color-profile=srgb"], **chromium.launch_kwargs(pw))
+        args = ["--force-color-profile=srgb"]
+        if gl:   # WebGL (the 3D scene plate) needs software GL in the headless shell
+            from backend.workspace.media.scene3d import GL_ARGS
+
+            args += GL_ARGS
+        browser = await pw.chromium.launch(headless=True, args=args, **chromium.launch_kwargs(pw))
         try:
             page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
             # no network: a graphic is self-contained (fonts from the system, images as data: URLs)

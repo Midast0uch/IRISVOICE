@@ -554,9 +554,24 @@ def board_blueprint(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, 
     return blueprint.board_blueprint(params, ctx)
 
 
+def scene_edit(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """The 3D scene plate (backend/workspace/scene_tools.py, T8.5)."""
+    from backend.workspace import scene_tools
+
+    return scene_tools.scene_edit(params, ctx)
+
+
+def scene_render(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    from backend.workspace import scene_tools
+
+    return scene_tools.scene_render(params, ctx)
+
+
 HANDLERS: Dict[str, Callable[[Dict[str, Any], BoardToolContext], Dict[str, Any]]] = {
     "craft_guide": craft_guide,
     "board_blueprint": board_blueprint,
+    "scene_edit": scene_edit,
+    "scene_render": scene_render,
     "board_verdict": board_verdict,
     "board_read": board_read,
     "board_find": board_find,
@@ -609,8 +624,9 @@ def run(name: str, params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, A
     """Dispatch one board tool. Never raises: an error is a result the model reads."""
     fn = HANDLERS.get(name)
     if fn is None:
-        from backend.workspace import image_tools, page_tools, video_tools
-        fn = video_tools.HANDLERS.get(name) or image_tools.HANDLERS.get(name) or page_tools.HANDLERS.get(name)
+        from backend.workspace import image_tools, page_tools, scene_tools, video_tools
+        fn = (video_tools.HANDLERS.get(name) or image_tools.HANDLERS.get(name) or page_tools.HANDLERS.get(name)
+              or scene_tools.HANDLERS.get(name))
     if fn is None:
         return _err(f"unknown board tool {name}")
     params = _as_params(name, params)

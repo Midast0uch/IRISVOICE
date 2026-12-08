@@ -317,6 +317,8 @@ ORACLE_HINTS: Dict[str, str] = {
     "page_edit": "Change a web page plate by CSS selector: text, styles, attributes, insert or remove parts",
     "craft_guide": "Read the craft notebook for a medium: what makes it work, styles (lenses) and how to judge it",
     "video_review": "Have a demanding critic review a video plate: what is generic, empty or flat, and how to push it",
+    "scene_edit": "Build a 3D scene on the board: shapes, text and image panels, materials, lights, camera, animation, rigs",
+    "scene_render": "Film a 3D scene plate into a clip or one still, for a video shot or layer",
     "board_blueprint": "Plan the whole piece as a detailed blueprint before making it: tools, taste, design system, parts",
     "plan_expand": "Add goals the plan is missing, found while working - the plan grows, not only on failure",
     "tool_help": "Read one tool's full description and parameters before calling it",
@@ -715,6 +717,49 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "seed": {"type": "integer", "description": "seed: reuse a recorded seed", **o},
                         "object_id": {"type": "string", "description": "read/revise: the blueprint plate", **o}},
             required=["op"], **ro),
+        ToolSpec(name="scene_edit", description=(
+            "The 3D scene plate (IRIS Scene - our own engine, three.js, no Blender). op=create {title, size "
+            "(landscape, vertical, square, 4k or WxH), seconds, background (#hex or transparent), objects?}; "
+            "op=add {objects:[{id?, shape: box|sphere|cylinder|cone|torus|torusknot|plane|capsule|ring|"
+            "icosahedron|dodecahedron|octahedron|text|image, size, material: {color, metalness, roughness, "
+            "emissive, emissive_intensity, opacity, wireframe, flat}, position, rotation (degrees), scale, "
+            "parent, text (text panel), image (media: name or file - an image panel), spin: {axis, turns}, "
+            "float: {amp, period}, keys: {position|rotation|scale: [[t, [x,y,z]], ...], opacity: [[t, v], "
+            "...]}, ease}], lights:[{type: ambient|hemisphere|directional|point|spot, color, intensity, "
+            "position, target, shadow}], rigs:[{bones: [lengths], base, thickness, color, angles: [[t, "
+            "[deg per bone]]], ik: {target: [x,y,z] or keys}}]}; op=update {id, set:{...}}; op=remove {id}; "
+            "op=camera {fov, position, target, orbit: {turns, radius, height, start_deg}, keys}; "
+            "op=settings {seconds, background, fog, ground: {color, shadow}, size}."),
+            parameters={"op": {"type": "string", "enum": ["create", "add", "update", "remove", "camera", "settings"],
+                               "description": "What to do"},
+                        "object_id": {"type": "string", "description": "The scene plate (not for create)", **o},
+                        "title": {"type": "string", "description": "create: the plate title", **o},
+                        "size": {"type": "string", "description": "landscape, vertical, square, 4k or WxH", **o},
+                        "seconds": {"type": "number", "description": "the scene's length", **o},
+                        "background": {"type": "string", "description": "#hex or transparent", **o},
+                        "objects": {"type": "array", "items": {"type": "object"}, "description": "add/create: objects", **o},
+                        "lights": {"type": "array", "items": {"type": "object"}, "description": "add: lights", **o},
+                        "rigs": {"type": "array", "items": {"type": "object"}, "description": "add: bone chains", **o},
+                        "id": {"type": "string", "description": "update/remove: the object, light or rig id", **o},
+                        "set": {"type": "object", "description": "update: the fields to change", **o},
+                        "orbit": {"type": "object", "description": "camera: a turntable orbit", **o},
+                        "keys": {"type": "object", "description": "camera: position/target/fov keys", **o},
+                        "position": {"type": "array", "items": {"type": "number"}, "description": "camera: [x,y,z]", **o},
+                        "target": {"type": "array", "items": {"type": "number"}, "description": "camera: look at [x,y,z]", **o},
+                        "fov": {"type": "number", "description": "camera: field of view", **o},
+                        "ground": {"type": "object", "description": "settings: a floor that takes shadows", **o},
+                        "fog": {"type": "object", "description": "settings: {color, near, far}", **o}},
+            required=["op"], **ro),
+        ToolSpec(name="scene_render", description=(
+            "Film a 3D scene plate frame-exact: a clip (mp4, or a transparent mov to lay over video) or one "
+            "still (still_at seconds -> PNG). Returns a media name for video_edit (a shot) or layer_add "
+            "(type clip / image) and a picture to look at."),
+            parameters={"object_id": {"type": "string", "description": "The scene plate"},
+                        "seconds": {"type": "number", "description": "Length (default: the scene's)", **o},
+                        "still_at": {"type": "number", "description": "One picture at this time instead of a clip", **o},
+                        "transparent": {"type": "boolean", "description": "Keep alpha (for a layer)", **o},
+                        "save_as": {"type": "string", "description": "Also save as this file in the project", **o}},
+            required=["object_id"], long_running=True, **ro),
         ToolSpec(name="craft_guide", description=(
             "The craft notebook for a medium - video, audio, image, page, board: its grammar as topics (story, "
             "rhythm, framing, camera, light, type, graphics, transitions, sound ... - each principle paired with the "

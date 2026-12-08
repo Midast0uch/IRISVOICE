@@ -1,0 +1,78 @@
+"""IRIS Scene - the 3D scene plate (workspace hub T8.5, REQ-25 AC4; owner: our own 3D generation,
+rigging and scene creation, no Blender).
+
+The turntable gate: a scene with a torus knot, a text panel and a two-bone rig that reaches a
+moving target by IK, under an orbiting camera, films frame-exact into a clip of the asked
+length whose frames change over time and show the object (not only the background); one still
+renders; an invalid program is refused with its JSON path. Measured 2026-12-08: the headless
+shell rendered a blank WebGL canvas without software GL (SwiftShader) - the gate catches it.
+"""
+from __future__ import annotations
+
+import subprocess
+
+import pytest
+
+from backend.workspace import board_service as bs
+from backend.workspace import board_tools as bt
+from backend.workspace.media import scene3d
+
+
+@pytest.fixture
+def svc(tmp_path, monkeypatch):
+    s = bs.BoardService(base_dir=tmp_path)
+    monkeypatch.setattr(bs, "_service", s)
+    return s
+
+
+def _frame_stats(path: str, t: float):
+    """Mean and max of a frame's grey levels (96x54)."""
+    from backend.workspace.media import ffmpeg as ff
+
+    raw = subprocess.run([ff.ffmpeg_bin(), "-v", "error", "-ss", f"{t:.2f}", "-i", path, "-frames:v", "1",
+                          "-vf", "scale=96:54", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                         capture_output=True, timeout=60).stdout
+    return (sum(raw) / max(1, len(raw)), max(raw or b"\0")), raw
+
+
+def test_an_invalid_scene_is_refused_with_its_path():
+    prog = scene3d.new_program(640, 360, 2)
+    prog["objects"] = [{"id": "a", "shape": "blob"}, {"id": "a", "shape": "box", "keys": {"position": [[0, 1]]}},
+                       {"id": "t", "shape": "text"}]
+    prog["rigs"] = [{"bones": [], "ik": {"target": "there"}}]
+    errs = " | ".join(scene3d.validate(prog))
+    for part in ("objects[0].shape", "objects[1].id", "objects[1].keys.position", "objects[2].text",
+                 "rigs[0].bones", "rigs[0].ik.target"):
+        assert part in errs, part
+
+
+def test_the_turntable_gate(svc):
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-scene")
+    made = bt.run("scene_edit", {"op": "create", "title": "turntable", "size": "480x270", "seconds": 2,
+                                 "background": "#0b0e14"}, ctx)
+    assert made["ok"], made
+    r = bt.run("scene_edit", {"op": "add", "object_id": made["address"], "objects": [
+        {"id": "knot", "shape": "torusknot", "size": [0.8, 0.26], "material": {"color": "#6ee7b7", "metalness": 0.4},
+         "position": [0, 0.9, 0], "spin": {"axis": "y", "turns": 0.5}},
+        {"id": "label", "shape": "text", "text": "IRIS", "height": 0.4, "position": [0, 2.1, 0]}],
+        "rigs": [{"id": "arm", "base": [1.6, 0, 0], "bones": [0.7, 0.6],
+                  "ik": {"target": [[0, [1.2, 1.0, 0.4]], [2, [2.0, 0.6, -0.3]]]}}]}, ctx)
+    assert r["ok"], r
+    cam = bt.run("scene_edit", {"op": "camera", "object_id": made["address"],
+                                "orbit": {"turns": 1, "radius": 5, "height": 1.6}, "target": [0, 0.9, 0]}, ctx)
+    assert cam["ok"], cam
+    film = bt.run("scene_render", {"object_id": made["address"]}, ctx)
+    if not film.get("ok") and "Executable doesn't exist" in str(film.get("error")):
+        pytest.skip("no headless browser here")
+    assert film["ok"], film
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import ffmpeg as ff
+
+    path = str(vt._media_path(ctx, film["media"]))
+    assert abs(ff.probe(path)["duration"] - 2.0) < 0.15
+    (mean0, max0), raw0 = _frame_stats(path, 0.1)
+    (mean1, max1), raw1 = _frame_stats(path, 1.1)
+    assert max0 > 60 and max1 > 60, "only the background was drawn (no WebGL?)"
+    assert sum(abs(a - b) for a, b in zip(raw0, raw1)) / len(raw0) > 2, "the turntable did not turn"
+    still = bt.run("scene_render", {"object_id": made["address"], "still_at": 0.5}, ctx)
+    assert still["ok"] and still["image_path"].endswith(".png")

@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional
 PURPOSE_LEN = {"promo": (30, 60), "social": (10, 35), "trailer": (45, 120), "explainer": (45, 180),
                "music-video": (60, 300), "podcast": (30, 3600), "vlog": (60, 900)}
 FOOTAGE_TOOLS = {"board_film", "board_record", "video_import"}
-DESIGN_TOOLS = {"image_export", "video_graphic"}
+DESIGN_TOOLS = {"image_export", "video_graphic", "scene_render"}
 
 
 ACCENT_SHARE = 0.35     # effects on more than this share of shots read as wallpaper
@@ -37,7 +37,7 @@ def _shot_len(it: Dict[str, Any]) -> float:
     return max(0.1, (float(it["out"]) - float(it.get("in", 0))) / max(0.05, float(it.get("speed", 1) or 1)))
 
 
-ALIVE_TOOLS = {"board_film", "board_record", "video_graphic", "video_card", "video_text"}
+ALIVE_TOOLS = {"board_film", "board_record", "video_graphic", "video_card", "video_text", "scene_render"}
 
 
 def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total: float,

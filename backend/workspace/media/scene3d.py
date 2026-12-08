@@ -1,0 +1,297 @@
+"""IRIS Scene - our own 3D engine (workspace hub T8.5, REQ-25 AC4; owner: "our own version of 3D
+image generation, rigging and scene creation" - no Blender).
+
+Plain picture: a small film set in a box. The scene program is the set list - props (shapes,
+text and image panels), their materials, the lights, the camera and how everything moves -
+written as JSON. Rendering opens the set in the headless browser with three.js (r160, the
+repo's own copy, software GL through SwiftShader) and films it frame by frame: frame i is
+exactly time i / fps, so a render is reproducible and lines up with the music.
+
+Program (one schema; the agent writes it through scene_edit):
+  {scene: 1, w, h, fps, seconds, background: "#hex" | "transparent", fog?: {color, near, far},
+   ground?: {color, shadow: bool},
+   camera: {fov, position: [x,y,z], target: [x,y,z], orbit?: {turns, radius, height, start_deg},
+            keys?: {position: [[t, [x,y,z]], ...], target: [...], fov: [[t, v], ...]}},
+   lights: [{id, type: ambient|hemisphere|directional|point|spot, color, intensity, position,
+             target, ground_color, shadow}],
+   objects: [{id, shape, size, material: {color, metalness, roughness, emissive,
+              emissive_intensity, opacity, wireframe, flat}, position, rotation (degrees), scale,
+              parent, text, font_px, image (data URL), spin: {axis, turns}, float: {amp, period},
+              keys: {position|rotation|scale: [[t, [x,y,z]], ...], opacity: [[t, v], ...]},
+              ease: inout|linear}],
+   rigs: [{id, base: [x,y,z], bones: [lengths], thickness, color, angles?: [[t, [deg...]], ...],
+           ik?: {target: [x,y,z] | keys [[t, [x,y,z]], ...], iterations}}]}
+
+Rigging: a rig is a chain of bones; `angles` poses it by keys (forward kinematics) and `ik`
+solves the chain to reach a moving target every frame (cyclic coordinate descent).
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any, Dict, List
+
+SHAPES = ("box", "sphere", "cylinder", "cone", "torus", "torusknot", "plane", "capsule", "ring",
+          "icosahedron", "dodecahedron", "octahedron", "text", "image")
+LIGHTS = ("ambient", "hemisphere", "directional", "point", "spot")
+OBJECTS_MAX = 200
+SECONDS_MAX = 30.0
+THREE_JS = Path(__file__).resolve().parents[3] / "node_modules" / "three" / "build" / "three.min.js"
+# WebGL in the headless shell needs software GL (measured 2026-12-08: the default launch
+# rendered a blank canvas; with SwiftShader the cube's centre pixel was the mint material).
+GL_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+
+
+def new_program(w: int = 1920, h: int = 1080, seconds: float = 4.0, background: str = "#0b0e14") -> Dict[str, Any]:
+    return {"scene": 1, "w": int(w), "h": int(h), "fps": 30, "seconds": float(seconds), "background": background,
+            "camera": {"fov": 40, "position": [0, 1.6, 6], "target": [0, 0.4, 0]},
+            "lights": [{"id": "key", "type": "directional", "color": "#ffffff", "intensity": 2.2,
+                        "position": [4, 6, 3], "shadow": True},
+                       {"id": "fill", "type": "hemisphere", "color": "#dfe8ff", "ground_color": "#1a1f2e",
+                        "intensity": 0.9}],
+            "objects": [], "rigs": []}
+
+
+def _vec(v: Any, n: int = 3) -> bool:
+    return isinstance(v, (list, tuple)) and len(v) == n and all(isinstance(x, (int, float)) for x in v)
+
+
+def _keys_ok(keys: Any, n: int) -> bool:
+    if not isinstance(keys, list) or not keys:
+        return False
+    for k in keys:
+        if not (isinstance(k, (list, tuple)) and len(k) == 2 and isinstance(k[0], (int, float))):
+            return False
+        if n == 1 and not isinstance(k[1], (int, float)):
+            return False
+        if n > 1 and not _vec(k[1], n):
+            return False
+    return True
+
+
+def validate(prog: Dict[str, Any]) -> List[str]:
+    """Readable errors with the JSON path, or []."""
+    errs: List[str] = []
+    if prog.get("scene") != 1:
+        errs.append("scene: 1")
+    if not (0.1 <= float(prog.get("seconds") or 0) <= SECONDS_MAX):
+        errs.append(f"seconds: 0.1..{SECONDS_MAX:.0f}")
+    cam = prog.get("camera") or {}
+    for k in ("position", "target"):
+        if k in cam and not _vec(cam[k]):
+            errs.append(f"camera.{k}: [x, y, z]")
+    for k, v in (cam.get("keys") or {}).items():
+        if not _keys_ok(v, 1 if k == "fov" else 3):
+            errs.append(f"camera.keys.{k}: [[t, value], ...]")
+    ids = set()
+    for i, li in enumerate(prog.get("lights") or []):
+        if li.get("type") not in LIGHTS:
+            errs.append(f"lights[{i}].type: one of {list(LIGHTS)}")
+    objs = prog.get("objects") or []
+    if len(objs) > OBJECTS_MAX:
+        errs.append(f"objects: at most {OBJECTS_MAX}")
+    for i, o in enumerate(objs):
+        path = f"objects[{i}]"
+        if not o.get("id"):
+            errs.append(f"{path}.id: required")
+        elif o["id"] in ids:
+            errs.append(f"{path}.id: {o['id']!r} is used twice")
+        ids.add(o.get("id"))
+        if o.get("shape") not in SHAPES:
+            errs.append(f"{path}.shape: one of {list(SHAPES)}")
+        for k in ("position", "rotation", "scale"):
+            if k in o and not _vec(o[k]):
+                errs.append(f"{path}.{k}: [x, y, z]")
+        for k, v in (o.get("keys") or {}).items():
+            if k not in ("position", "rotation", "scale", "opacity"):
+                errs.append(f"{path}.keys.{k}: one of position, rotation, scale, opacity")
+            elif not _keys_ok(v, 1 if k == "opacity" else 3):
+                errs.append(f"{path}.keys.{k}: [[t, value], ...]")
+        if o.get("shape") == "text" and not str(o.get("text") or "").strip():
+            errs.append(f"{path}.text: the words on the panel")
+        if o.get("shape") == "image" and not str(o.get("image") or "").startswith("data:image/"):
+            errs.append(f"{path}.image: a picture (scene_edit resolves a media: name or a file path)")
+    for i, o in enumerate(objs):
+        if o.get("parent") and o["parent"] not in ids:
+            errs.append(f"objects[{i}].parent: no object {o['parent']!r}")
+    for i, r in enumerate(prog.get("rigs") or []):
+        bones = r.get("bones") or []
+        if not (bones and all(isinstance(b, (int, float)) and b > 0 for b in bones) and len(bones) <= 12):
+            errs.append(f"rigs[{i}].bones: 1-12 bone lengths above 0")
+        ik = r.get("ik") or {}
+        tgt = ik.get("target")
+        if ik and not (_vec(tgt) or _keys_ok(tgt, 3)):
+            errs.append(f"rigs[{i}].ik.target: [x, y, z] or keys [[t, [x, y, z]], ...]")
+        if r.get("angles") and not _keys_ok(r["angles"], len(bones)):
+            errs.append(f"rigs[{i}].angles: [[t, [one angle per bone in degrees]], ...]")
+    return errs
+
+
+_RUNTIME = r"""
+const P = window.__PROG;
+const W = P.w, H = P.h;
+const renderer = new THREE.WebGLRenderer({canvas: document.getElementById('c'), antialias: true,
+  alpha: P.background === 'transparent', preserveDrawingBuffer: true});
+renderer.setSize(W, H, false);
+renderer.shadowMap.enabled = true;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+if (P.background !== 'transparent') scene.background = new THREE.Color(P.background || '#0b0e14');
+if (P.fog) scene.fog = new THREE.Fog(P.fog.color || '#0b0e14', P.fog.near || 5, P.fog.far || 30);
+const cam = new THREE.PerspectiveCamera((P.camera || {}).fov || 40, W / H, 0.05, 500);
+const D2R = Math.PI / 180;
+const ease = (u, kind) => kind === 'linear' ? u : u * u * (3 - 2 * u);
+function sample(keys, t, kind) {
+  if (!keys || !keys.length) return null;
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i][0]) {
+      const [t0, a] = keys[i - 1], [t1, b] = keys[i];
+      const u = ease((t - t0) / Math.max(1e-6, t1 - t0), kind);
+      return Array.isArray(a) ? a.map((x, j) => x + (b[j] - x) * u) : a + (b - a) * u;
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+function panel(text, px) {
+  const c = document.createElement('canvas'); const g = c.getContext('2d');
+  g.font = `700 ${px}px Inter, Segoe UI, sans-serif`;
+  const lines = String(text).split('\n');
+  const w = Math.max(...lines.map(l => g.measureText(l).width)) + px; const h = lines.length * px * 1.25 + px * .5;
+  c.width = Math.ceil(w); c.height = Math.ceil(h);
+  g.font = `700 ${px}px Inter, Segoe UI, sans-serif`; g.textBaseline = 'top'; g.fillStyle = '#ffffff';
+  lines.forEach((l, i) => g.fillText(l, px / 2, px * .25 + i * px * 1.25));
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  return [tex, c.width / c.height];
+}
+function geometry(o) {
+  const s = o.size || [];
+  switch (o.shape) {
+    case 'box': return new THREE.BoxGeometry(s[0] || 1, s[1] || s[0] || 1, s[2] || s[0] || 1);
+    case 'sphere': return new THREE.SphereGeometry(s[0] || 0.6, 48, 32);
+    case 'cylinder': return new THREE.CylinderGeometry(s[0] || 0.5, s[1] ?? s[0] ?? 0.5, s[2] || 1, 48);
+    case 'cone': return new THREE.ConeGeometry(s[0] || 0.5, s[1] || 1, 48);
+    case 'torus': return new THREE.TorusGeometry(s[0] || 0.6, s[1] || 0.2, 32, 96);
+    case 'torusknot': return new THREE.TorusKnotGeometry(s[0] || 0.5, s[1] || 0.16, 200, 24);
+    case 'plane': case 'image': case 'text': return new THREE.PlaneGeometry(s[0] || 2, s[1] || 1.2);
+    case 'capsule': return new THREE.CapsuleGeometry(s[0] || 0.35, s[1] || 0.8, 8, 24);
+    case 'ring': return new THREE.RingGeometry(s[0] || 0.4, s[1] || 0.7, 64);
+    case 'icosahedron': return new THREE.IcosahedronGeometry(s[0] || 0.7, s[1] || 0);
+    case 'dodecahedron': return new THREE.DodecahedronGeometry(s[0] || 0.7, 0);
+    case 'octahedron': return new THREE.OctahedronGeometry(s[0] || 0.7, 0);
+  }
+  return new THREE.BoxGeometry(1, 1, 1);
+}
+function material(o, tex) {
+  const m = o.material || {};
+  const base = {color: tex ? '#ffffff' : (m.color || '#6ee7b7'), metalness: m.metalness ?? 0.2,
+    roughness: m.roughness ?? 0.45, emissive: m.emissive || '#000000', emissiveIntensity: m.emissive_intensity ?? 1,
+    transparent: (m.opacity ?? 1) < 1 || !!tex || !!(o.keys && o.keys.opacity), opacity: m.opacity ?? 1,
+    wireframe: !!m.wireframe, flatShading: !!m.flat, side: ['plane', 'image', 'text', 'ring'].includes(o.shape) ? THREE.DoubleSide : THREE.FrontSide};
+  if (tex) {
+    // a text or image panel shows its own colours: unlit, so the lights never grey it out
+    return new THREE.MeshBasicMaterial({map: tex, transparent: true, opacity: m.opacity ?? 1,
+      side: THREE.DoubleSide, toneMapped: false});
+  }
+  return new THREE.MeshStandardMaterial(base);
+}
+const nodes = {};
+for (const o of P.objects || []) {
+  let tex = null, aspect = null;
+  if (o.shape === 'text') [tex, aspect] = panel(o.text || '', o.font_px || 96);
+  if (o.shape === 'image') { const img = new Image(); img.src = o.image; tex = new THREE.Texture(img);
+    img.onload = () => { tex.needsUpdate = true }; tex.colorSpace = THREE.SRGBColorSpace; }
+  const geo = (o.shape === 'text' && !o.size) ? new THREE.PlaneGeometry(aspect * (o.height || 0.6), o.height || 0.6) : geometry(o);
+  const mesh = new THREE.Mesh(geo, material(o, tex));
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  nodes[o.id] = mesh;
+}
+for (const o of P.objects || []) (o.parent ? nodes[o.parent] : scene).add(nodes[o.id]);
+if (P.ground) {
+  const g = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({color: P.ground.color || '#141922', roughness: 0.9}));
+  g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
+}
+for (const l of P.lights || []) {
+  let L;
+  const c = l.color || '#ffffff', i = l.intensity ?? 1;
+  if (l.type === 'ambient') L = new THREE.AmbientLight(c, i);
+  else if (l.type === 'hemisphere') L = new THREE.HemisphereLight(c, l.ground_color || '#202430', i);
+  else if (l.type === 'directional') L = new THREE.DirectionalLight(c, i);
+  else if (l.type === 'point') L = new THREE.PointLight(c, i * 10, 0, 2);
+  else L = new THREE.SpotLight(c, i * 10, 0, (l.angle || 30) * D2R, 0.3, 2);
+  if (l.position) L.position.set(...l.position);
+  if (L.target && l.target) { L.target.position.set(...l.target); scene.add(L.target); }
+  if (l.shadow && L.shadow) { L.castShadow = true; L.shadow.mapSize.set(1024, 1024); }
+  scene.add(L);
+}
+const rigs = [];
+for (const r of P.rigs || []) {
+  const root = new THREE.Object3D(); root.position.set(...(r.base || [0, 0, 0])); scene.add(root);
+  const joints = []; let parent = root;
+  const mat = new THREE.MeshStandardMaterial({color: r.color || '#7aa2ff', roughness: 0.4, metalness: 0.3});
+  (r.bones || []).forEach((len, i) => {
+    const j = new THREE.Object3D(); if (i > 0) j.position.y = r.bones[i - 1]; parent.add(j);
+    const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r.thickness || 0.08, Math.max(0.01, len - 2 * (r.thickness || 0.08)), 6, 16), mat);
+    seg.position.y = len / 2; seg.castShadow = true; j.add(seg);
+    joints.push(j); parent = j;
+  });
+  const tip = new THREE.Object3D(); tip.position.y = (r.bones || [1]).slice(-1)[0]; parent.add(tip);
+  rigs.push({spec: r, joints, tip});
+}
+function solveIK(rig, target, iters) {
+  const tgt = new THREE.Vector3(...target), tipW = new THREE.Vector3(), jW = new THREE.Vector3();
+  for (let n = 0; n < (iters || 12); n++) {
+    for (let k = rig.joints.length - 1; k >= 0; k--) {
+      const j = rig.joints[k];
+      rig.tip.getWorldPosition(tipW); j.getWorldPosition(jW);
+      const a = tipW.clone().sub(jW).normalize(), b = tgt.clone().sub(jW).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(a, b);
+      const pq = new THREE.Quaternion(); j.parent.getWorldQuaternion(pq);
+      const wq = new THREE.Quaternion(); j.getWorldQuaternion(wq);
+      j.quaternion.copy(pq.clone().invert().multiply(q.multiply(wq)));
+      j.updateMatrixWorld(true);
+    }
+  }
+}
+window.render = (t) => {
+  for (const o of P.objects || []) {
+    const n = nodes[o.id], k = o.keys || {};
+    const pos = sample(k.position, t, o.ease) || o.position || [0, 0, 0];
+    const rot = sample(k.rotation, t, o.ease) || o.rotation || [0, 0, 0];
+    const sc = sample(k.scale, t, o.ease) || o.scale || [1, 1, 1];
+    n.position.set(...pos);
+    if (o.float) n.position.y += (o.float.amp || 0.1) * Math.sin(2 * Math.PI * t / (o.float.period || 2));
+    n.rotation.set(rot[0] * D2R, rot[1] * D2R, rot[2] * D2R);
+    if (o.spin) { const ax = o.spin.axis || 'y'; n.rotation[ax] += 2 * Math.PI * (o.spin.turns || 1) * t / P.seconds; }
+    n.scale.set(...sc);
+    const op = sample(k.opacity, t, o.ease); if (op !== null) n.material.opacity = op;
+  }
+  for (const r of rigs) {
+    const ang = sample(r.spec.angles, t, 'inout');
+    if (ang) r.joints.forEach((j, i) => { j.rotation.set(0, 0, (ang[i] || 0) * D2R) });
+    const ik = r.spec.ik;
+    if (ik) { const tg = Array.isArray(ik.target[0]) ? sample(ik.target, t, 'inout') : ik.target; scene.updateMatrixWorld(true); solveIK(r, tg, ik.iterations); }
+  }
+  const C = P.camera || {};
+  let cp = sample((C.keys || {}).position, t, 'inout') || C.position || [0, 1.6, 6];
+  if (C.orbit) { const a = ((C.orbit.start_deg || 0) * D2R) + 2 * Math.PI * (C.orbit.turns ?? 1) * t / P.seconds;
+    const rad = C.orbit.radius || 6; cp = [Math.sin(a) * rad, C.orbit.height ?? 1.6, Math.cos(a) * rad]; }
+  cam.position.set(...cp);
+  const fov = sample((C.keys || {}).fov, t, 'inout'); if (fov !== null) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  cam.lookAt(...(sample((C.keys || {}).target, t, 'inout') || C.target || [0, 0, 0]));
+  renderer.render(scene, cam);
+};
+window.__sceneReady = true;
+window.render(0);
+"""
+
+
+def html(prog: Dict[str, Any]) -> str:
+    """The self-contained page that renders the program (three.js inlined, no network)."""
+    three = THREE_JS.read_text(encoding="utf-8")
+    bg = "transparent" if prog.get("background") == "transparent" else (prog.get("background") or "#0b0e14")
+    data = json.dumps(prog).replace("</", "<\\/")
+    return (f"<!doctype html><html><head><meta charset='utf-8'><style>html,body{{margin:0;background:{bg}}}"
+            f"canvas{{display:block;width:100vw;height:100vh}}</style></head><body><canvas id='c' "
+            f"width='{int(prog['w'])}' height='{int(prog['h'])}'></canvas><script>{three}</script>"
+            f"<script>window.__PROG={data};</script><script>{_RUNTIME}</script></body></html>")

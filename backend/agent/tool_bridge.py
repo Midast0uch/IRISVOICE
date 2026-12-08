@@ -3298,7 +3298,7 @@ class AgentToolBridge:
                 return {"success": False, "error": "plan_expand works only inside a planned step"}
 
             # Workspace hub board tools (T4.4/T4.6): the turn's project board.
-            if tool_name.startswith(("board_", "video_", "image_", "page_", "craft_")):
+            if tool_name.startswith(("board_", "video_", "image_", "page_", "craft_", "scene_")):
                 return await self._execute_board_tool(tool_name, params, session_id)
 
             if tool_name in vision_tools:
