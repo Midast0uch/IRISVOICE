@@ -32,7 +32,10 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 SHAPES = ("box", "sphere", "cylinder", "cone", "torus", "torusknot", "plane", "capsule", "ring",
-          "icosahedron", "dodecahedron", "octahedron", "text", "image", "model")
+          "icosahedron", "dodecahedron", "octahedron", "text", "image", "model", "character")
+CHAR_CLIPS = ("idle", "walk", "run", "wave", "point", "talk", "cheer", "sit")
+CHAR_BUILDS = ("slim", "regular", "strong")
+CHAR_HAIR = ("none", "short", "long", "bun")
 LIGHTS = ("ambient", "hemisphere", "directional", "point", "spot")
 OBJECTS_MAX = 200
 SECONDS_MAX = 30.0
@@ -109,6 +112,15 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 errs.append(f"{path}.keys.{k}: [[t, value], ...]")
         if o.get("shape") == "text" and not str(o.get("text") or "").strip():
             errs.append(f"{path}.text: the words on the panel")
+        if o.get("shape") == "character":
+            if o.get("clip") and o["clip"] not in CHAR_CLIPS:
+                errs.append(f"{path}.clip: one of {list(CHAR_CLIPS)}")
+            if o.get("build") and o["build"] not in CHAR_BUILDS:
+                errs.append(f"{path}.build: one of {list(CHAR_BUILDS)}")
+            if o.get("hair") and o["hair"] not in CHAR_HAIR:
+                errs.append(f"{path}.hair: one of {list(CHAR_HAIR)}")
+            if o.get("height") is not None and not 0.3 <= float(o["height"]) <= 5:
+                errs.append(f"{path}.height: 0.3..5 (units; 1.8 = a person)")
         if o.get("shape") == "model":
             ext = "." + str(o.get("format") or "").lower().lstrip(".")
             if ext not in LOADERS:
@@ -203,7 +215,85 @@ function material(o, tex) {
 }
 const nodes = {};
 const mixers = [];
+window.__CLIPS = [];
+// ── characters: a bone skeleton (THREE.Bone) with parts on the bones, and clips ──
+function makeCharacter(o) {
+  const H = o.height || 1.8, u = H / 8;
+  const bw = ({slim: 0.85, regular: 1, strong: 1.25})[o.build || 'regular'] || 1;
+  const hs = o.head || 1;
+  const C = Object.assign({skin: '#e0b18e', hair: '#2b2b33', shirt: '#6ee7b7', pants: '#2a3348', shoes: '#15171c'}, o.colors || {});
+  const mat = (c, r) => new THREE.MeshStandardMaterial({color: c, roughness: r ?? 0.6});
+  const root = new THREE.Group(); root.name = o.id;
+  const bone = (name, parent, x, y) => { const b = new THREE.Bone(); b.name = `${o.id}_${name}`; b.position.set(x, y, 0); (parent || root).add(b); return b; };
+  const limb = (b, len, r, color) => { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.01, len - 2 * r), 6, 16), mat(color)); m.position.y = -len / 2; b.add(m); return m; };
+  const B = {};
+  B.hips = bone('hips', null, 0, 4 * u);
+  B.spine = bone('spine', B.hips, 0, 0.15 * u); B.chest = bone('chest', B.spine, 0, 1.1 * u);
+  B.neck = bone('neck', B.chest, 0, 1.25 * u); B.head = bone('head', B.neck, 0, 0.3 * u);
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(1.5 * u * bw, 0.9 * u, 0.85 * u), mat(C.pants)); pelvis.position.y = -0.1 * u; B.hips.add(pelvis);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.75 * u * bw, 1.2 * u, 6, 16), mat(C.shirt)); torso.scale.z = 0.62; torso.position.y = 0.95 * u; B.spine.add(torso);
+  const neckM = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * u, 0.22 * u, 0.4 * u, 16), mat(C.skin)); neckM.position.y = 0.1 * u; B.neck.add(neckM);
+  const headM = new THREE.Mesh(new THREE.SphereGeometry(0.5 * u * hs, 32, 24), mat(C.skin, 0.5)); headM.scale.set(0.9, 1.05, 0.95); headM.position.y = 0.55 * u * hs; B.head.add(headM);
+  for (const sx of [-1, 1]) { const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06 * u * hs, 12, 8), mat('#111318', 0.3)); eye.position.set(sx * 0.17 * u * hs, 0.62 * u * hs, 0.44 * u * hs); B.head.add(eye); }
+  if ((o.hair || 'short') !== 'none') {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.53 * u * hs, 32, 16, 0, Math.PI * 2, 0, Math.PI * (o.hair === 'long' ? 0.62 : 0.48)), mat(C.hair, 0.8));
+    cap.position.y = 0.6 * u * hs; cap.rotation.x = -0.25; B.head.add(cap);
+    if (o.hair === 'long') { const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.4 * u * hs, 0.9 * u, 6, 12), mat(C.hair, 0.8)); back.position.set(0, 0.1 * u, -0.28 * u * hs); B.head.add(back); }
+    if (o.hair === 'bun') { const bun = new THREE.Mesh(new THREE.SphereGeometry(0.22 * u * hs, 16, 12), mat(C.hair, 0.8)); bun.position.set(0, 1.08 * u * hs, -0.25 * u * hs); B.head.add(bun); }
+  }
+  for (const [side, sx] of [['L', 1], ['R', -1]]) {
+    B['upperArm' + side] = bone('upperArm' + side, B.chest, sx * 0.95 * u * bw, 1.0 * u);
+    B['lowerArm' + side] = bone('lowerArm' + side, B['upperArm' + side], 0, -1.45 * u);
+    B['hand' + side] = bone('hand' + side, B['lowerArm' + side], 0, -1.25 * u);
+    limb(B['upperArm' + side], 1.45 * u, 0.24 * u * bw, C.shirt); limb(B['lowerArm' + side], 1.25 * u, 0.2 * u * bw, C.skin);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.22 * u, 16, 12), mat(C.skin)); hand.position.y = -0.18 * u; B['hand' + side].add(hand);
+    B['thigh' + side] = bone('thigh' + side, B.hips, sx * 0.42 * u * bw, -0.15 * u);
+    B['shin' + side] = bone('shin' + side, B['thigh' + side], 0, -2.0 * u);
+    B['foot' + side] = bone('foot' + side, B['shin' + side], 0, -1.85 * u);
+    limb(B['thigh' + side], 2.0 * u, 0.32 * u * bw, C.pants); limb(B['shin' + side], 1.85 * u, 0.26 * u * bw, C.pants);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.42 * u, 0.3 * u, 0.95 * u), mat(C.shoes, 0.5)); foot.position.set(0, -0.12 * u, 0.25 * u); B['foot' + side].add(foot);
+  }
+  // clips: degrees per bone at evenly spaced times over one period; QuaternionKeyframeTracks
+  const q = (e) => new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0] * D2R, (e[1] || 0) * D2R, (e[2] || 0) * D2R));
+  const clip = (name, T, rot, hipsY) => {
+    const tracks = [];
+    for (const [b, keys] of Object.entries(rot)) {
+      const times = keys.map((_, i) => keys.length > 1 ? i * T / (keys.length - 1) : 0);
+      const vals = []; keys.forEach(e => { const k = q(e); vals.push(k.x, k.y, k.z, k.w); });
+      tracks.push(new THREE.QuaternionKeyframeTrack(B[b].name + '.quaternion', times, vals));
+    }
+    if (hipsY) { const times = hipsY.map((_, i) => i * T / (hipsY.length - 1));
+      const vals = []; hipsY.forEach(dy => vals.push(0, 4 * u + dy * u, 0));
+      tracks.push(new THREE.VectorKeyframeTrack(B.hips.name + '.position', times, vals)); }
+    return new THREE.AnimationClip(`${o.id}_${name}`, T, tracks);
+  };
+  const A = (n) => [n, 0, 0];
+  const clips = {
+    idle: clip('idle', 3, {chest: [A(0), A(2), A(0)], upperArmL: [[0, 0, 6], [0, 0, 9], [0, 0, 6]], upperArmR: [[0, 0, -6], [0, 0, -9], [0, 0, -6]], head: [[0, 0, 0], [0, 5, 0], [0, 0, 0]]}),
+    walk: clip('walk', 1, {thighL: [A(-25), A(25), A(-25)], thighR: [A(25), A(-25), A(25)], shinL: [A(10), A(40), A(10)], shinR: [A(40), A(10), A(40)],
+      upperArmL: [A(25), A(-25), A(25)], upperArmR: [A(-25), A(25), A(-25)], lowerArmL: [A(-15), A(-15), A(-15)], lowerArmR: [A(-15), A(-15), A(-15)]}, [0, 0.1, 0, 0.1, 0]),
+    run: clip('run', 0.6, {chest: [A(10), A(10), A(10)], thighL: [A(-45), A(40), A(-45)], thighR: [A(40), A(-45), A(40)], shinL: [A(20), A(80), A(20)], shinR: [A(80), A(20), A(80)],
+      upperArmL: [A(45), A(-45), A(45)], upperArmR: [A(-45), A(45), A(-45)], lowerArmL: [A(-70), A(-70), A(-70)], lowerArmR: [A(-70), A(-70), A(-70)]}, [0, 0.25, 0, 0.25, 0]),
+    wave: clip('wave', 1.2, {upperArmR: [[0, 0, -160], [0, 0, -160], [0, 0, -160]], lowerArmR: [[0, 0, -25], [0, 0, 25], [0, 0, -25]], head: [[0, 0, 0], [0, 0, 5], [0, 0, 0]]}),
+    point: clip('point', 2, {upperArmR: [A(-85), A(-88), A(-85)], lowerArmR: [A(0), A(0), A(0)], chest: [[0, -12, 0], [0, -12, 0], [0, -12, 0]], head: [[0, -15, 0], [0, -15, 0], [0, -15, 0]]}),
+    talk: clip('talk', 2, {head: [A(0), A(6), A(-3), A(0)], upperArmR: [A(-30), A(-45), A(-30), A(-30)], lowerArmR: [A(-40), A(-65), A(-40), A(-40)], upperArmL: [A(-10), A(-15), A(-20), A(-10)], lowerArmL: [A(-30), A(-35), A(-50), A(-30)]}),
+    cheer: clip('cheer', 1, {upperArmL: [[0, 0, 150], [0, 0, 165], [0, 0, 150]], upperArmR: [[0, 0, -150], [0, 0, -165], [0, 0, -150]], lowerArmL: [[0, 0, 10], [0, 0, 20], [0, 0, 10]], lowerArmR: [[0, 0, -10], [0, 0, -20], [0, 0, -10]]}, [0, 0.35, 0]),
+    sit: clip('sit', 1, {thighL: [A(-90), A(-90)], thighR: [A(-90), A(-90)], shinL: [A(90), A(90)], shinR: [A(90), A(90)]}, [-1.9, -1.9]),
+  };
+  return {root, clips, bones: B};
+}
 for (const o of P.objects || []) {
+  if (o.shape === 'character') {
+    const ch = makeCharacter(o);
+    nodes[o.id] = ch.root;
+    ch.root.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+    const mixer = new THREE.AnimationMixer(ch.root);
+    const chosen = ch.clips[o.clip || 'idle'] || ch.clips.idle;
+    mixer.clipAction(chosen).play();
+    mixers.push({mixer, o});
+    window.__CLIPS.push(chosen);
+    continue;
+  }
   if (o.shape === 'model') {
     const m = (window.__LOADED || {})[o.id];
     if (!m) { nodes[o.id] = new THREE.Group(); continue; }
@@ -313,7 +403,7 @@ window.__exportScene = async (fmt) => {
   const E = window.__EXPORTERS[fmt];
   const mod = await import('three/addons/' + E[1]);
   const ex = new mod[E[0]]();
-  const clips = [].concat(...Object.values(window.__LOADED || {}).map(m => m.clips || []));
+  const clips = [].concat(...Object.values(window.__LOADED || {}).map(m => m.clips || []), window.__CLIPS || []);
   let out;
   if (fmt === 'glb' || fmt === 'gltf') out = await ex.parseAsync(scene, {binary: fmt === 'glb', animations: clips});
   else if (fmt === 'stl') out = ex.parse(scene, {binary: true});

@@ -75,8 +75,9 @@ A figure that acts sells an idea faster than a label.
   Levers: a rig (bones, base) posed by angles keys; ik target on the thing it points at.
 - Gesture over detail: a capsule figure that points, waves or reaches beats a detailed one
   that stands.
-  Levers: rig ik target keys moving to the feature; an imported character (glb / fbx) with
-  clip "wave" / "walk" and anim_speed.
+  Levers: shape character (height, build, hair, colors, clip idle / walk / run / wave /
+  point / talk / cheer / sit, anim_speed) turned with rotation keys toward the feature; rig
+  ik target keys; an imported character (glb / fbx) with its own clip and anim_speed.
 - Eyeline: what the figure looks at, the viewer looks at.
   Levers: the head (top bone) and the ik target aimed at the hero; camera target the same.
 

@@ -126,3 +126,40 @@ def test_a_studio_blueprint_may_have_16_parts_and_a_feature_in_several_parts():
     fix, _a, _o = bpm.validate(bp)
     assert fix == [], fix
     assert bpm.PARTS_MAX >= 16
+
+
+def test_a_character_has_bones_clips_that_move_and_exports_its_rig(svc):
+    """Owner 2026-12-08: 3D character creation and rigging. A character is a real bone skeleton
+    (THREE.Bone) with parts on the bones and AnimationClips (idle, walk, run, wave, point,
+    talk, cheer, sit): the clip moves the figure over time, and the GLB carries the named bones
+    and the animation - Blender opens it rigged."""
+    import json as _json
+    import struct
+
+    from PIL import Image, ImageChops
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-char")
+    made = bt.run("scene_edit", {"op": "create", "title": "cast", "size": "480x270", "seconds": 2, "objects": [
+        {"id": "ada", "shape": "character", "clip": "wave", "hair": "long", "build": "slim",
+         "colors": {"shirt": "#ffb86b"}}]}, ctx)
+    assert made["ok"], made
+    assert bt.run("scene_edit", {"op": "camera", "object_id": made["address"], "position": [0, 1.4, 4],
+                                 "target": [0, 1.1, 0]}, ctx)["ok"]
+    a = bt.run("scene_render", {"object_id": made["address"], "still_at": 0.0}, ctx)
+    if not a.get("ok") and "Executable doesn't exist" in str(a.get("error")):
+        pytest.skip("no headless browser here")
+    b = bt.run("scene_render", {"object_id": made["address"], "still_at": 0.3}, ctx)
+    assert a["ok"] and b["ok"]
+    diff = ImageChops.difference(Image.open(a["image_path"]).convert("L"), Image.open(b["image_path"]).convert("L"))
+    assert max(diff.getdata()) > 40, "the wave clip did not move the arm"
+    bad = bt.run("scene_edit", {"op": "add", "object_id": made["address"],
+                                "objects": [{"id": "x", "shape": "character", "clip": "moonwalk"}]}, ctx)
+    assert bad["ok"] is False and "clip" in bad["error"]
+    glb = bt.run("scene_export", {"object_id": made["address"], "format": "glb"}, ctx)
+    assert glb["ok"], glb
+    data = open(glb["path"], "rb").read()
+    n = struct.unpack("<I", data[12:16])[0]
+    doc = _json.loads(data[20:20 + n])
+    names = {nd.get("name") for nd in doc.get("nodes", [])}
+    assert {"ada_hips", "ada_upperArmR", "ada_lowerArmR"} <= names
+    assert doc.get("animations") and doc["animations"][0]["name"] == "ada_wave"

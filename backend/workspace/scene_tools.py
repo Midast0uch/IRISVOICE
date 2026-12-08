@@ -25,7 +25,8 @@ from backend.workspace.media import scene3d
 logger = logging.getLogger(__name__)
 
 _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scale", "parent", "text", "font_px",
-                "height", "image", "spin", "float", "keys", "ease", "src", "format", "fit", "clip", "anim_speed")
+                "height", "image", "spin", "float", "keys", "ease", "src", "format", "fit", "clip", "anim_speed",
+                "build", "head", "hair", "colors")
 # a model file's format from its first bytes (a media: blob has no extension)
 _MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
 
