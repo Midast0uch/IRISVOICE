@@ -911,6 +911,12 @@ def _failed(raw: Any) -> bool:
     if isinstance(raw, dict):
         if raw.get("success") is False:
             return True
+        # The board / media tools answer {"ok": false, "error": ...} and the decision box
+        # hands the node that answer, not the bridge's {"success": ...} wrapper. B6/B8
+        # (2026-12-08): failed exports, a failed desktop screenshot and a refused size were
+        # all logged "-> ok", counted as producing (a continuation), and retried blind.
+        if raw.get("ok") is False:
+            return True
         rc = raw.get("returncode")
         return rc not in (None, 0)
     return False

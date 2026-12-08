@@ -453,3 +453,14 @@ def test_a_write_that_sends_only_its_fixes_keeps_the_rest(svc):
     assert r2["ok"], r2
     assert r2["order"] == ["open", "tour", "cut"]
     assert bt.run("board_blueprint", {"op": "read"}, ctx)["blueprint"]["concept"].startswith("one continuous")
+
+
+def test_a_board_tool_failure_is_a_failed_call():
+    """B6/B8 (2026-12-08): a board/media tool answers {"ok": false, ...}; the node's failure
+    test read only "success", so failed exports were logged "-> ok", counted as producing and
+    retried blind."""
+    from backend.agent.node_executor import _failed
+
+    assert _failed({"ok": False, "error": "AttributeError: 'str' object has no attribute 'get'"})
+    assert not _failed({"ok": True, "media": "media:abc"})
+    assert _failed({"success": False}) and not _failed({"success": True, "returncode": 0})
