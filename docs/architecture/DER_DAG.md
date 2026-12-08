@@ -1,8 +1,12 @@
 # DER-DAG — architecture concept map
 
 Status: verified against the code at commit `e9059e33` + the speed changes of
-2026-10-05 (branch `feat/agent-multi-step-tool-execution`). Line numbers drift;
-search by the function name. `K` = `backend/agent/agent_kernel.py`.
+2026-10-05 (branch `feat/agent-multi-step-tool-execution`); graph growth, the direction
+node, the blueprint and long-work continuations added 2026-12-07/08 (§10, branch
+`chore/repo-cleanup-2026-12-03`, verified live on promo gate B7). Line numbers drift;
+search by the function name. `K` = `backend/agent/agent_kernel.py`; the kernel's code lives
+in `backend/agent/kernel/` (`der/run.py`, `node.py`, `finalize.py`, `physics.py`,
+`recovery.py`).
 Related: `docs/architecture/CADUCEAN_ARCHITECTURE.md` (physics), `docs/architecture/CADUCEAN_CONCURRENCY_MODEL.md`
 (lanes, fold-back), `docs/architecture/oracle.md`, `docs/architecture/PHASE_DOMAINS.md`
 (its Execution row is stale — see §9), `docs/audits/2026-09-29/PROGRESS.md` (Standards).
@@ -77,13 +81,18 @@ flowchart TB
   quotes do not split). Stored in `kernel._goal_contract_state` with C (coverage) and g = 1 − C.
 - Known gap: the planner parse never reads `expected_output`, so `map_to_steps` maps
   nothing and node verification has no expectation (§9).
+- **The planner's plan is a sketch, not the final shape** (§10). A creative board turn
+  starts with a **direction node** that explores first and writes a **blueprint**; the
+  blueprint's parts replace the sketch steps that have not started. Any node may add goals
+  it discovers (`plan_expand`). The graph grows from what the work finds, not only from
+  failure.
 
 ## 3. Scheduling — one scheduler, DAG decides WHAT, phase domain decides WHEN
 
 | Piece | Where | Role |
 |---|---|---|
-| Loop | `_execute_plan_der` | `while not queue.is_complete()` and cycle/token/600 s budgets and no stop |
-| `DirectorQueue.next_ready(exclude=inflight)` | `der_loop.py` | Items whose `depends_on` are all completed; skips completed/vetoed/failed/`split_pending`; under rec==1 prefers critical items |
+| Loop | `_execute_plan_der` | `while not queue.is_complete()` and cycle/token budgets and no stop. Time: a **stagnation window** of 600 s (`_DER_TURN_BUDGET_S`) restarted by `der_note_progress` on every completed step AND every producing stop (§10); a backstop of 3600 s (`IRIS_DER_TURN_BACKSTOP_S`) |
+| `DirectorQueue.next_ready(exclude=inflight)` | `der_loop.py` | Items whose hard `depends_on` are all completed and whose `soft_depends_on` have all SETTLED (`_deps_met`); skips completed/vetoed/failed/`split_pending`; under rec==1 prefers critical items |
 | `_der_start_node` | K (module level) | One daemon thread per node; `execution.der_nodes` phase domain `enter`; resource claim; `run_step` with retry |
 | `_der_take_finished` / `_der_post_step` | K (module level) | On the loop thread: failure → `_der_route_step_failure` + `_der_handle_step_failure`; success → `_der_finalize_step`, `_der_graft_missing_artifacts`, `_der_settle_split` |
 | Phase domain | `_der_node_domain()` → `phase_domain.get_phase_domain("execution.der_nodes", period 0.5 s, k 0.6)` | Load from the provider rate meter, never live u/xi (CT-3/4); fail-open |
@@ -112,14 +121,23 @@ flowchart LR
   `tools` (`NODE_TOOLS`, + screen tools only for a screen goal), `prior_results`,
   `task` (the user's words verbatim), `max_calls=12`, `budget_s=300`, `result_chars=8000`,
   `helper_role` (the Brain helps a struggling tool model once), `sees`/`look` (vision),
-  `expected`, `parent_goal`, `review_note`, `parallel_ok`.
+  `expected`, `parent_goal`, `review_note`, `parallel_ok`, `brief` (the plan's approach -
+  the blueprint's design system - plus, for a blueprint part, the board inventory read at
+  node start; `_der_step_brief`, shown as "THE BRIEF THIS STEP BUILDS TO", up to 3400 chars).
+- **Menu**: `NODE_TOOLS` (+ `plan_expand`, `tool_help` on every step) + the board/media family
+  when the goal or the turn is about the board; the desktop-screen family stays off a
+  board step unless its goal names the user's desktop.
 - **Closing**: every tool takes `step_done`/`step_summary`; a closing answer whose calls all
   succeed ends the node (a change first gets one more call to look at its effect).
 - **Natural split**: calls of one answer that are all read-only and claim-free run side by side.
 - **Result shape**: each call keeps its own head (`NODE_BLOCK_HEAD=2500`, share = 8000/n)
   so a three-search node hands all three answers on (S53).
 - Writes on the item: `node_calls`, `node_call_log` (what the step did), `node_digest`
-  (repeat key).
+  (repeat key), `bound_stop` (the node closed at its call limit or time budget -
+  `NodeResult.bound_stop`; a fact, because the model's own STATUS text replaces the bound
+  words in the result), `proposed_goals` (from `plan_expand`, grafted when the step settles).
+- Deadlines (`_der_tool_deadline`): run_command / run_python 630 s, browser and gather their
+  own, a **long_running** tool (film, render, export, review) at least 900 s, else 90 s.
 
 ## 5. Finalize — check, record, decide (`_der_finalize_step`)
 
@@ -164,12 +182,24 @@ flowchart TB
 ```
 
 **Failure paths**: `_der_route_step_failure` (skipped for node steps — §9) →
-`_der_handle_step_failure`: `mark_failed`, `abort_descendants`, grafts
-(`_der_amend_graph`, `_der_enqueue_recovery`, `_split_step`). Recovery (`_der_maybe_open_recovery`,
-`_der_graft_recovery_plan`) adds goal-only items.
+`_der_handle_step_failure`: `mark_failed`, `abort_descendants` (hard edges only; a soft
+edge never aborts), then one of:
+- **continuation** - the step stopped at its bound while PRODUCING (`_der_productive_stop`:
+  `bound_stop` and a successful producing call): a same-depth child continues the work for
+  ANY step, critical or not; it spends neither the repair budget nor the repair-amendment
+  bound, its status words are never read as an unrecoverable cause, and it notes progress
+  for the turn clock. Bounded per chain by `DER_CONTINUATIONS_MAX` (12);
+- **repair** - a critical step that made nothing: `_split_step` children through
+  `_der_amend_graph` (bound `_AMENDMENT_BOUND` 3) within `DER_MAX_GRAFTS` (3);
+- **abort** - otherwise; the dependents were already aborted.
+The held parent (`hold_split_parent`) revives its aborted dependents when a child wins.
+Recovery (`_der_maybe_open_recovery`, `_der_graft_recovery_plan`) adds goal-only items.
 
 **Streak gate** (`_der_streak_gate`, at boundaries): repeated/empty/mismatched envelopes →
-replan through `_der_apply_steering`; capped at 2 fires; never when the contract is met.
+replan through `_der_apply_steering`; capped at 2 fires; never when the contract is met;
+never while a **blueprint part is open** (B7: the coverage arm read long production as
+stuck and its re-plan replaced 9 open parts with a sketch). Its re-plan reuses the card
+origin `user_steering` - read that origin as "re-plan", not as a user message.
 
 ## 6. Turn end
 
@@ -227,7 +257,8 @@ flowchart LR
 | Object | Where | Key fields |
 |---|---|---|
 | `PlanStep` | `core_models.py` | step_id, description, tool (None), depends_on, criticality, expected_output |
-| `QueueItem` | `der_loop.py` | step_id, depends_on, tool, params, node_record, envelope, is_subloop, result; runtime: node_call_log, node_digest, _race_lost |
+| `QueueItem` | `der_loop.py` | step_id, depends_on (hard), soft_depends_on (order-only), tool, params, critical, approach (the brief), node_record, envelope, is_subloop, result; runtime: node_call_log, node_digest, bound_stop, proposed_goals, continuation_n, _origin_kind (direction / blueprint / discovery), _expansion (origin, proposer, why), _race_lost |
+| Blueprint | `backend/workspace/blueprint.py` (a board plate) | goal, audience, concept, design, taste (seeded), parts [id, make, media, tools, details, check, after], deliver |
 | `NodeRecord` | `der_loop.py` | node_type, objective_anchor, content_summary, expected_output, outcome, verified_fraction, mediator, domains, required/covered/blocked facts |
 | `DirectorQueue` | `der_loop.py` | items, completed/vetoed/failed ids, split_pending, mode, streak counters |
 | `NodeContext` / `NodeResult` | `node_executor.py` | see §4 |
@@ -264,7 +295,60 @@ tasks across gates 3-6.
    part is missing, the reply is written once more, told that every part has evidence
    (`_claims_missing`).
 
+**Graph growth, solid since 2026-12-08** (guards: `test_der_graph_expansion_contract.py`,
+`test_blueprint_contract.py`, `test_d1_own_server_contract.py`; live: promo gate B7 made a
+37.2 s 1920x1080 video end to end in 28 min, reviewed and re-exported three times):
+direction node, blueprint compile, discovery expansion with soft edges, producing-stop
+continuations for any step, the board inventory in the brief, the stuck gate that leaves
+an open blueprint alone, the Oracle on its own GPU server (decision p50 16 ms).
+
 **Still open:**
 1. `agent_kernel.py` is ~22k lines; most of DER lives there (execution audit Phase 5).
+   (Since 2026-11-11 the code is split into `backend/agent/kernel/`; the facade remains.)
 2. Facts without a name use own words or a passing run as evidence - weaker than names.
 3. True reply streaming waits for the turn protocol (execution audit Phase 3).
+4. Long production is slow: a part has 12 calls and media steps need many continuations;
+   the review loop can export an unchanged cut (B6). A failed turn's reply quotes the
+   direction goal verbatim instead of summarising it.
+
+---
+
+## 10. Graph growth — the plan grows from what the work finds (2026-12-07/08)
+
+Plain picture: a film crew. The producer's first list is a sketch. A director scouts the
+location, then writes the shooting script - every scene, every prop, the look - and the
+crew shoots from the script. When a crew member finds something the script missed, they
+add a scene; when a shoot runs long but is getting footage, it continues the next
+morning instead of being cancelled. Before this, the DAG could add a step only to repair a
+failure.
+
+```mermaid
+flowchart TB
+  P[planner sketch] --> D["direction node<br/>(creative board turn)"]
+  D -->|craft notebooks · board_read/view · seed| BP["board_blueprint op=write<br/>detail standard → fix list or plate"]
+  BP -->|"_der_graft_blueprint<br/>(when the step settles)"| PARTS[part steps, after = part edges<br/>critical · brief = design system]
+  PARTS -.supersede.-> P
+  N[any node] -->|plan_expand goals| EX["der_expand_graph<br/>after = hard · before = soft"]
+  PARTS --> R{stopped at its bound<br/>while producing?}
+  R -->|yes| C[same-depth continuation<br/>no repair budget · progress noted]
+  R -->|no, made nothing| RP[repair split, DER_MAX_GRAFTS]
+```
+
+| Piece | Where | Role |
+|---|---|---|
+| Soft edges | `QueueItem.soft_depends_on`, `DirectorQueue._deps_met` | An order-only edge: wait until the step settles (done, failed or vetoed); its failure never aborts the waiter |
+| `der_expand_graph` | `der/run.py` | Grafts goals: `after` = hard deps (default the proposer; pending steps allowed; a batch's own part ids resolve), `before` = soft deps added to steps not started; duplicate and cycle refusal; bounds 4 per step / 12 per turn (blueprint: its own 12); refused after the turn's card settled; logged `kind=expand` with origin, proposer, why |
+| `plan_expand` | tool on every step; recorded in `der/node.py` `_execute` | The node records proposals on its item; the loop grafts them on its own thread when the step settles (`der_settle_proposals`) |
+| Direction node | `der_seed_direction` at queue build (`creative_turn`: board-relevant + a creative noun; `IRIS_DER_DIRECTION=0` off) | Step `direction` first, the planned roots wait for it softly; its brief starts with the media tool catalog |
+| Blueprint | `backend/workspace/blueprint.py`, tool `board_blueprint` (catalog, seed, write, read) | One schema for every medium; the detail standard (3+ concrete details per part, a check that names a look tool, real tools, no loops, a delivery part) returns a fix list instead of storing a vague plan; parts accepted as a list, a JSON string or an object |
+| Compile | `_der_graft_blueprint` | Each new part one step (critical, `_origin_kind` blueprint), the design system the brief of every open step, the sketch steps not started vetoed as superseded (and anything that needed one hard); the writing step's loose `plan_expand` goals give way |
+| Board inventory | `blueprint.inventory`, `_der_step_brief` | A part starts knowing the content plates (address, kind, title) and the media made so far; plan cards are not content (`board_read` keeps them in `keel:plan`) |
+| Taste | `lib/workspace/craft/_taste.md`, `op=seed` | One option per axis + a lens per medium from a recorded seed; the seed and taste go into the export lineage |
+| Continuation | `_der_productive_stop`, `_der_handle_step_failure` | See §5 failure paths |
+| Oracle home | `backend/agent/d1_server.py` (:8094, GPU, `IRIS_D1_SIDECAR` / `IRIS_D1_GPU_LAYERS`) | d1 no longer borrows the chat-model slot; started at boot, spared by the orphan sweep |
+
+Measured path (promo gate, one prompt + the B1 hint): A13 plan grew only by repairs →
+A14 direction node grew it by discovery → B2 blueprint compiled, 2 of 8 parts (no
+continuation for non-critical steps) → B3-B6 each trace fixed one seam (loose goals vs
+blueprint, bound words lost, terminal reading, plan cards as content, scripts as checks,
+one clip per call) → B7 a finished, reviewed video.
