@@ -112,7 +112,8 @@ def _der_productive_stop(item, trigger: str, step_result: str) -> bool:
     """The node stopped at its bound (calls or time) and its calls PRODUCED something:
     the split is a same-depth continuation (coupling), not a failure layer. Counts the
     chain on the item; stops being a continuation after DER_CONTINUATIONS_MAX."""
-    if trigger != "verify_failed" or not _BOUND_STOP_RE.search(step_result or ""):
+    if trigger != "verify_failed" or not (getattr(item, "bound_stop", False)
+                                          or _BOUND_STOP_RE.search(step_result or "")):
         return False
     from backend.agent.node_executor import NODE_PRODUCING_TOOLS
 

@@ -429,6 +429,10 @@ class NodeResult:
     # G1 (Round 5): True when the step closed on a PASSED harness check (the `_manifest_only`
     # return) - the planner's own completeness test, run by the harness. The step verdict reads it.
     check_passed: bool = False
+    # The node closed at its bound (call limit or time budget) - kept as a fact, not words:
+    # the closing STATUS text replaces `why` in `error` (B3 2026-12-07: a producing step's
+    # "step call limit reached" was lost, so its same-depth continuation never fired).
+    bound_stop: bool = False
 
     def as_step_result(self) -> str:
         lines = [self.summary.strip() or "(no summary)"]
@@ -1818,7 +1822,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     + (blk if len(blk) <= share else blk[:share] + "\n[...rest of this result cut...]")).strip()
         return NodeResult(ok, body, calls,
                           "" if ok else (reason or why),
-                          last_command_failed=bool(last_command_failed), helped=helped)
+                          last_command_failed=bool(last_command_failed), helped=helped,
+                          bound_stop=not ok)
     except Exception as exc:  # noqa: BLE001 — a broken node is a failed step, not a crashed turn
         # AC14.2: an exception never adjudicated a claim - UNTESTED.
         _resolve_claims("untested")

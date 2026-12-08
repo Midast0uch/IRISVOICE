@@ -227,3 +227,23 @@ def test_a_blueprint_supersedes_the_same_steps_loose_goals(monkeypatch):
     r.der_settle_proposals(k, q, d, "concept", True, {"direction"}, None)
     kinds = [getattr(it, "_origin_kind", "") for it in q.items[1:]]
     assert kinds == ["blueprint"] * 3 and d.proposed_goals == []
+
+
+def test_a_bound_stop_is_a_fact_not_words():
+    """B3 (2026-12-07): part x13 made images and motion graphics, hit its 12-call limit, and
+    closed with the model's own `STATUS: failed: ...` text - which replaced "step call limit
+    reached" in the result, so the producing-stop check never matched and no continuation ran."""
+    import inspect
+
+    from backend.agent import node_executor as ne
+    from backend.agent.kernel.der.physics import _der_productive_stop
+    from backend.tests._kernel_source import kernel_source
+
+    it = QueueItem(step_id="x13", step_number=13, description="make the graphics")
+    it.node_calls = [("image_edit", True), ("video_graphic", True)]
+    it.bound_stop = True
+    assert _der_productive_stop(it, "verify_failed", "STATUS: failed: two cards still missing")
+    it.bound_stop = False
+    assert not _der_productive_stop(it, "verify_failed", "STATUS: failed: two cards still missing")
+    assert "bound_stop=not ok" in inspect.getsource(ne.run_node)
+    assert 'item.bound_stop = bool(getattr(result, "bound_stop", False))' in kernel_source()

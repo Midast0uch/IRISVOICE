@@ -2972,6 +2972,7 @@ class DerNodeMixin:
             item.node_calls = []
         # Every "what did this step do" reader goes through _step_calls(item).
         item.node_call_log = [dict(c) for c in (result.calls or [])]
+        item.bound_stop = bool(getattr(result, "bound_stop", False))
         # A node's identity for repeat detection is the calls it made: its
         # item has no tool and no params (the planner emits goals only), so
         # params_digest(None, {}) was one key for EVERY node step and any node
