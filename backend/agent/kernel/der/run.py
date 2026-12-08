@@ -702,9 +702,15 @@ class DerRunMixin:
         start = getattr(self, "_der_start_time", None)
         if start is not None and der_turn_elapsed(self, start) >= _DER_TURN_BUDGET_S:
             self._der_stop_requested = True
+            # Name the limit that fired: after the backstop the elapsed check above is
+            # true, but the old message always printed the progress window (600 s), so
+            # a backstop stop looked like the progress rule failing (B18, 2026-12-08).
+            _age = time.perf_counter() - start
+            _limit = (f"turn backstop ({_DER_TURN_BACKSTOP_S:.0f}s of wall time)"
+                      if _age >= _DER_TURN_BACKSTOP_S
+                      else f"no plan step completed in {_DER_TURN_BUDGET_S:.0f}s")
             raise RuntimeError(
-                f"[DER] turn budget ({_DER_TURN_BUDGET_S:.0f}s) exhausted - "
-                "aborting to synthesis over completed steps"
+                f"[DER] {_limit} - aborting to synthesis over completed steps"
             )
         session = getattr(self, "_der_session", None)
         if session is None:
