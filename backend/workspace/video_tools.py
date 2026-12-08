@@ -1073,10 +1073,12 @@ def _lineage(ctx, oid: str, obj: Dict[str, Any], prog: Dict[str, Any]) -> Dict[s
     """Where an output came from (D29): the turn, the program version, the lenses read and
     the look - what node chains (Stage C) extract from, and what "make another like this"
     forks."""
-    from backend.workspace import craft
+    from backend.workspace import blueprint, craft
 
+    bp = blueprint.turn_record(ctx.turn_id)
     return {"turn_id": ctx.turn_id, "session_id": ctx.session_id, "program": f"{bt._addr(oid)}@v{obj['head_version']}",
-            "lenses": craft.lenses_used(ctx.turn_id), "look": prog.get("look")}
+            "lenses": craft.lenses_used(ctx.turn_id), "look": prog.get("look"),
+            "blueprint": {"plate": bp.get("plate"), "seed": bp.get("seed"), "taste": bp.get("taste")} if bp else None}
 
 
 def _export_dir() -> Path:

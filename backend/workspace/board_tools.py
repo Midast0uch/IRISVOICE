@@ -535,8 +535,16 @@ def board_verdict(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, An
     return {"ok": True, **v}
 
 
+def board_blueprint(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    """The piece planned as structured data before production (backend/workspace/blueprint.py)."""
+    from backend.workspace import blueprint
+
+    return blueprint.board_blueprint(params, ctx)
+
+
 HANDLERS: Dict[str, Callable[[Dict[str, Any], BoardToolContext], Dict[str, Any]]] = {
     "craft_guide": craft_guide,
+    "board_blueprint": board_blueprint,
     "board_verdict": board_verdict,
     "board_read": board_read,
     "board_find": board_find,

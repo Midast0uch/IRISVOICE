@@ -1,0 +1,355 @@
+"""The blueprint (workspace hub, 2026-12-07): plan the whole piece as structured data before
+any production tool runs - for ANY medium the goal needs (a live UI, a custom motion graphic,
+board footage, a 3D render, a sound, an image, a page, or a mix).
+
+Plain picture: an architect's drawing set. Before the crew pours concrete, every room, every
+material and every fixture is drawn and specified; the crew then builds parts in order, and a
+change is a revision of the drawing, not an improvisation on site. One drawing format serves
+every building - the parts and the design system change with the goal, not the format.
+
+Why (owner, after promo gate A14): the agent discovered its tools while producing, steps
+spent their calls asking "what options does board_film take", and the plan was a sketch of
+six lines made before anything was explored. When a skilled maker builds a video in
+JavaScript, the film is first written as data - scenes with times, a palette, a type scale,
+the motion style, what moves in each scene - and only then built. That structure is what
+carries quality from one model to another.
+
+One schema for all media:
+  goal, audience, concept, design (the shared system: any keys the goal needs - palette,
+  type, motion, sound, camera, materials ...), taste (the seed draw), parts: [{id, make,
+  media, tools, details[], check, after[]}], deliver (the part that hands the result over).
+
+The detail standard is enforced, not suggested: every part carries at least three CONCRETE
+details (a number, a colour, exact words, a tool parameter, or a full specification), a
+check, and only real tools. A blueprint that misses the standard is returned with a fix list,
+not stored - the smallest things that align with the goal are part of the plan.
+
+Written blueprints become DAG steps (der/run.py der_settle_proposals pops them when the step
+settles): each part one step, its `after` edges hard dependencies, the design system the
+brief every step sees. The plan's sketch steps that have not started are superseded.
+"""
+from __future__ import annotations
+
+import json
+import random
+import re
+import secrets
+import threading
+from collections import OrderedDict
+from typing import Any, Dict, List, Optional, Tuple
+
+from backend.workspace import craft
+
+PARTS_MAX = 12
+DETAILS_MIN = 3
+DESIGN_KEYS_MIN = 3
+BRIEF_MAX = 1500
+CATALOG_MAX = 5000
+_TURNS_MAX = 200
+
+_lock = threading.Lock()
+_pending: "OrderedDict[str, List[Dict[str, Any]]]" = OrderedDict()   # turn -> goals not yet grafted
+_turns: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()          # turn -> {plate, seed, brief, compiled}
+
+_REVIEW_TOOLS = {"video_review", "video_inspect", "page_check", "image_export", "board_view"}
+_CONCRETE_RE = re.compile(r"\d|#[0-9a-fA-F]{3}|[\"'“‘]|\b[a-z]+_[a-z_]+\b")
+
+
+def _remember(turn_id: Optional[str], **kw: Any) -> Dict[str, Any]:
+    key = turn_id or "-"
+    with _lock:
+        rec = _turns.setdefault(key, {"compiled": set()})
+        rec.update(kw)
+        _turns.move_to_end(key)
+        while len(_turns) > _TURNS_MAX:
+            _turns.popitem(last=False)
+        return rec
+
+
+def turn_record(turn_id: Optional[str]) -> Dict[str, Any]:
+    with _lock:
+        rec = _turns.get(turn_id or "-") or {}
+        return {k: v for k, v in rec.items() if k != "compiled"}
+
+
+def pop_pending(turn_id: Optional[str]) -> Tuple[List[Dict[str, Any]], str]:
+    """(goals, brief) written by this turn and not yet grafted into its plan."""
+    with _lock:
+        goals = _pending.pop(turn_id or "-", [])
+        brief = (_turns.get(turn_id or "-") or {}).get("brief", "")
+    return goals, brief
+
+
+# ── the taste draw ─────────────────────────────────────────────────────────────
+
+def taste_axes() -> Dict[str, List[str]]:
+    p = craft.CRAFT_DIR / "_taste.md"
+    try:
+        text = p.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    out: Dict[str, List[str]] = {}
+    for m in re.finditer(r"^## (.+?)\n(.*?)(?=^## |\Z)", text, re.S | re.M):
+        opts = [ln[2:].strip() for ln in m.group(2).splitlines() if ln.startswith("- ")]
+        if opts:
+            out[m.group(1).strip().lower()] = opts
+    return out
+
+
+def seed(params: Dict[str, Any], turn_id: Optional[str]) -> Dict[str, Any]:
+    """One option per taste axis and a lens per medium named, from a recorded seed."""
+    raw = params.get("seed")
+    s = int(raw) if isinstance(raw, (int, float)) or (isinstance(raw, str) and raw.isdigit()) else secrets.randbits(32)
+    rng = random.Random(s)
+    taste = {axis: rng.choice(opts) for axis, opts in taste_axes().items()}
+    media = params.get("media") or []
+    media = [media] if isinstance(media, str) else list(media)
+    lenses = []
+    for m in media:
+        m = str(m).strip().lower()
+        if m in craft.media():
+            names = sorted(craft._parse(m)["lenses"])
+            if names:
+                pick = rng.choice(names)
+                lenses.append(f"{m}/{pick}")
+                craft.note_lens(turn_id, m, pick)
+    _remember(turn_id, seed=s, taste=taste, lenses=lenses)
+    return {"ok": True, "seed": s, "taste": taste, "lenses": lenses,
+            "note": ("a starting taste: put it in the blueprint (taste=...) and design to it; keep it unless "
+                     "the goal argues against an axis, and say why when you change one. The same seed "
+                     "gives the same draw (lineage).")}
+
+
+# ── the tool catalog ───────────────────────────────────────────────────────────
+
+def catalog_text(names: Optional[List[str]] = None) -> str:
+    """Every media tool with its purpose and parameters, compact - read before planning, so
+    no step discovers its tools while producing."""
+    from backend.agent.node_executor import NODE_BOARD_TOOLS
+    from backend.agent.tool_registry import ORACLE_HINTS, resolve_tool
+
+    lines = []
+    for n in names or list(NODE_BOARD_TOOLS):
+        spec = resolve_tool(n)
+        if spec is None:
+            continue
+        req = list(spec.required or [])
+        opt = [k for k in (spec.parameters or {}) if k not in req]
+        hint = ORACLE_HINTS.get(n) or spec.description.split(". ")[0]
+        line = f"- {n}: {hint[:110]}"
+        if req:
+            line += f" | needs {', '.join(req)}"
+        if opt:
+            line += f" | also {', '.join(opt[:7])}"
+        lines.append(line)
+    text = "\n".join(lines)
+    return text[:CATALOG_MAX]
+
+
+# ── write / read ───────────────────────────────────────────────────────────────
+
+def _known_tools() -> set:
+    from backend.agent.node_executor import NODE_BOARD_TOOLS, NODE_TOOLS
+
+    return set(NODE_TOOLS) | set(NODE_BOARD_TOOLS) | {"run_python"}
+
+
+def _concrete(d: str) -> bool:
+    return bool(_CONCRETE_RE.search(d)) or len(d.split()) >= 7
+
+
+def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, Any]]]:
+    """(fixes that block, advice, parts in dependency order)."""
+    import difflib
+
+    fix: List[str] = []
+    advice: List[str] = []
+    for key in ("goal", "concept"):
+        if len(str(bp.get(key) or "").split()) < 4:
+            fix.append(f"{key}: say it in a full sentence (what, for whom, the feeling)")
+    design = bp.get("design")
+    if not isinstance(design, dict) or len([v for v in design.values() if v]) < DESIGN_KEYS_MIN:
+        fix.append(f"design: the shared system every part follows, at least {DESIGN_KEYS_MIN} keys the goal "
+                   "needs (e.g. palette with hex values, type with sizes, motion with easing and timing, "
+                   "sound, camera, materials, voice)")
+    parts = bp.get("parts")
+    if not isinstance(parts, list) or not 2 <= len(parts) <= PARTS_MAX:
+        fix.append(f"parts: 2 to {PARTS_MAX} parts (group small items into one part's details)")
+        return fix, advice, []
+    known = _known_tools()
+    ids: Dict[str, Dict[str, Any]] = {}
+    for i, p in enumerate(parts):
+        if not isinstance(p, dict):
+            fix.append(f"part {i}: an object {{id, make, media, tools, details, check, after}}")
+            continue
+        pid = re.sub(r"[^A-Za-z0-9_-]+", "-", str(p.get("id") or f"p{i + 1}"))[:32]
+        if pid in ids:
+            fix.append(f"part {pid}: the id is used twice")
+        p["id"] = pid
+        ids[pid] = p
+        if len(str(p.get("make") or "").split()) < 4:
+            fix.append(f"part {pid}: make - what this part is, in a sentence")
+        details = [str(d).strip() for d in (p.get("details") or []) if str(d).strip()]
+        concrete = [d for d in details if _concrete(d)]
+        if len(concrete) < DETAILS_MIN:
+            fix.append(f"part {pid}: at least {DETAILS_MIN} concrete details (has {len(concrete)}) - the "
+                       "smallest things that serve the goal: exact words, seconds or frames, hex colours, "
+                       "sizes and positions, easing, the transition in and out, sync points, the tool "
+                       "parameters")
+        p["details"] = details
+        if len(str(p.get("check") or "").split()) < 3:
+            fix.append(f"part {pid}: check - how you will know this part is right (look at it how?)")
+        tools = [str(t).strip() for t in (p.get("tools") or []) if str(t).strip()]
+        if not tools:
+            fix.append(f"part {pid}: tools - which tools make it")
+        for t in tools:
+            if t not in known:
+                near = difflib.get_close_matches(t, sorted(known), n=3, cutoff=0.4)
+                fix.append(f"part {pid}: no tool {t!r}" + (f" - did you mean {near}?" if near else ""))
+        p["tools"] = tools
+    order: List[Dict[str, Any]] = []
+    indeg = {pid: 0 for pid in ids}
+    for pid, p in ids.items():
+        after = [a for a in (p.get("after") or []) if isinstance(a, str)]
+        bad = [a for a in after if a not in ids]
+        if bad:
+            fix.append(f"part {pid}: after names unknown parts {bad}")
+        p["after"] = [a for a in after if a in ids and a != pid]
+        indeg[pid] = len(p["after"])
+    ready = [pid for pid, n in indeg.items() if n == 0]
+    while ready:
+        cur = ready.pop(0)
+        order.append(ids[cur])
+        for pid, p in ids.items():
+            if cur in p["after"]:
+                indeg[pid] -= 1
+                if indeg[pid] == 0:
+                    ready.append(pid)
+    if len(order) < len(ids):
+        fix.append(f"parts: the after edges form a loop among {sorted(set(ids) - {p['id'] for p in order})}")
+    deliver = str(bp.get("deliver") or "")
+    if deliver not in ids:
+        fix.append("deliver: name the part that hands the finished result to the user (export, page, file)")
+    if ids and not any(set(p.get("tools") or []) & _REVIEW_TOOLS for p in ids.values()):
+        advice.append("no part looks at the result (video_review, video_inspect, page_check, image_export, "
+                      "board_view): make, look, push - two passes beat one")
+    if not bp.get("taste"):
+        advice.append("no taste: board_blueprint op=seed draws one (and records it for the lineage)")
+    return fix, advice, order
+
+
+def _render(bp: Dict[str, Any], order: List[Dict[str, Any]]) -> str:
+    lines = [f"# Blueprint: {bp.get('goal')}", "", f"**Concept:** {bp.get('concept')}"]
+    if bp.get("audience"):
+        lines.append(f"**Audience:** {bp['audience']}")
+    if bp.get("taste"):
+        lines.append(f"**Taste:** {json.dumps(bp['taste'], ensure_ascii=False)}")
+    lines += ["", "## Design system"] + [f"- **{k}:** {v}" for k, v in (bp.get("design") or {}).items()]
+    lines += ["", "## Parts"]
+    for p in order:
+        dl = "".join(f"\n  - {d}" for d in p["details"])
+        lines.append(f"### {p['id']} ({p.get('media') or '-'}){' - delivers' if p['id'] == bp.get('deliver') else ''}"
+                     f"\n{p['make']}\n- tools: {', '.join(p['tools'])}\n- after: {', '.join(p['after']) or 'start'}"
+                     f"\n- details:{dl}\n- check: {p['check']}")
+    lines += ["", "```json", json.dumps(bp, ensure_ascii=False, indent=1), "```"]
+    return "\n".join(lines)
+
+
+def _brief(bp: Dict[str, Any], address: str) -> str:
+    design = "; ".join(f"{k}: {v}" for k, v in (bp.get("design") or {}).items())
+    taste = ", ".join(f"{k}: {v}" for k, v in (bp.get("taste") or {}).items()) if isinstance(bp.get("taste"), dict) else ""
+    text = (f"BLUEPRINT {address} - build your part to it exactly, down to the smallest detail.\n"
+            f"Concept: {bp.get('concept')}\nAudience: {bp.get('audience') or '-'}\nDesign system: {design}"
+            + (f"\nTaste: {taste}" if taste else ""))
+    return text[:BRIEF_MAX]
+
+
+def _goal_text(p: Dict[str, Any], address: str, delivers: bool) -> str:
+    det = "\n".join(f"- {d}" for d in p["details"])
+    return (f"Make blueprint part '{p['id']}' on the board ({p.get('media') or 'media'}): {p['make']}\n"
+            f"Every detail, exactly:\n{det}\nTools: {', '.join(p['tools'])}\nDone when: {p['check']}"
+            + ("\nThis part DELIVERS the result: export it and hand it to the user." if delivers else "")
+            + f"\n(Blueprint {address}; read it with board_blueprint op=read if you need the whole plan.)")
+
+
+def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
+    from backend.workspace import board_tools as bt
+
+    bp = params.get("blueprint")
+    if isinstance(bp, str):
+        try:
+            bp = json.loads(bp)
+        except ValueError:
+            return bt._err("blueprint: a JSON object")
+    if not isinstance(bp, dict):
+        bp = {k: params[k] for k in ("goal", "audience", "concept", "design", "taste", "parts", "deliver") if k in params}
+    rec = turn_record(ctx.turn_id)
+    if not bp.get("taste") and rec.get("taste"):
+        bp["taste"] = rec["taste"]
+    if rec.get("seed") is not None:
+        bp.setdefault("seed", rec["seed"])
+    fix, advice, order = validate(bp)
+    if fix:
+        return {"ok": False, "error": "the blueprint misses the detail standard - fix these and write it again",
+                "fix": fix[:20], "advice": advice}
+    body = _render(bp, order)
+    target = params.get("object_id") or rec.get("plate")
+    if target:
+        res = bt.board_update({"object_id": target, "body": body}, ctx)
+    else:
+        res = bt.board_add({"kind": "document", "title": f"Blueprint: {str(bp.get('goal'))[:60]}", "body": body}, ctx)
+    if not res.get("ok"):
+        return res
+    address = res["address"]
+    brief = _brief(bp, address)
+    with _lock:
+        cur = _turns.setdefault(ctx.turn_id or "-", {"compiled": set()})
+        done = cur["compiled"]
+        new = [p for p in order if p["id"] not in done]
+        goals = [{"id": p["id"], "goal": _goal_text(p, address, p["id"] == bp.get("deliver")),
+                  "after": [a for a in p["after"]], "why": f"blueprint part {p['id']}", "origin": "blueprint"}
+                 for p in new]
+        done.update(p["id"] for p in new)
+        if goals:
+            _pending.setdefault(ctx.turn_id or "-", []).extend(goals)
+            _pending.move_to_end(ctx.turn_id or "-")
+            while len(_pending) > _TURNS_MAX:
+                _pending.popitem(last=False)
+    _remember(ctx.turn_id, plate=address, brief=brief)
+    return {"ok": True, "address": address, "version": res.get("version"),
+            "order": [p["id"] for p in order], "new_steps": [g["id"] for g in goals], "advice": advice,
+            "note": ("the new parts join the plan as steps when this step settles (in dependency order; "
+                     "the plan's sketch steps that have not started give way to them). Every step sees the "
+                     "design system as its brief. Revise: write again (same plate, a new version) - new "
+                     "part ids become new steps.")}
+
+
+def read(params: Dict[str, Any], ctx) -> Dict[str, Any]:
+    from backend.workspace import board_tools as bt
+
+    target = params.get("object_id") or turn_record(ctx.turn_id).get("plate")
+    if not target:
+        return bt._err("no blueprint for this turn yet: op=write first (op=catalog and op=seed help)")
+    got = bt.board_open({"object_id": target}, ctx)
+    body = str(((got.get("plate") or {}).get("body")) or got.get("body") or got.get("content") or "")
+    m = re.search(r"```json\n(.*?)\n```", body, re.S)
+    if m:
+        try:
+            return {"ok": True, "address": bt._addr(bt._oid(target, ctx)), "blueprint": json.loads(m.group(1))}
+        except ValueError:
+            pass
+    return {"ok": True, "address": str(target), "text": body[:6000]}
+
+
+def board_blueprint(params: Dict[str, Any], ctx) -> Dict[str, Any]:
+    op = str(params.get("op") or ("write" if params.get("blueprint") or params.get("parts") else "read")).lower()
+    if op == "catalog":
+        return {"ok": True, "tools": catalog_text(),
+                "next": "tool_help name=<tool> for one tool's full parameters"}
+    if op == "seed":
+        return seed(params, ctx.turn_id)
+    if op in ("write", "revise"):
+        return write(params, ctx)
+    if op == "read":
+        return read(params, ctx)
+    return {"ok": False, "error": "op is catalog, seed, write, revise or read"}

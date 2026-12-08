@@ -80,6 +80,7 @@ _ACTION_TOOLS = frozenset({
     "board_comment", "board_snapshot", "board_film", "board_record", "video_graphic", "video_text", "video_card",
     "video_voice", "video_music", "video_sound", "video_import", "video_edit", "video_export",
     "image_edit", "image_export", "page_edit", "board_verdict",
+    "board_blueprint",   # writes the blueprint plate (its read/catalog/seed ops answer too)
 })
 _READ_TOOLS = frozenset({
     "read_file", "get_document", "read_document", "get_rendered_document",

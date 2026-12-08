@@ -172,15 +172,18 @@ _CREATIVE_RE = re.compile(
     r"scene|3d|graphic|music|story|ad|campaign|brand|film|vlog|podcast|mockup|illustration|website|page)\b",
     re.I)
 DIRECTION_GOAL = (
-    "Creative direction for this piece, before anything is made: read the craft notebooks "
-    "(craft_guide - the medium's grammar topics, the lenses that fit, the spirit), look at the real "
-    "material you will work with (board_read, board_view - is there enough real content to show?), "
-    "then decide the direction: the concept, the lens or blend, what the audience will see and which "
-    "plates and tools will make each part, the story beats, and what would make it exceptional "
-    "rather than generic. Write that brief as your result. Then add every goal the plan is missing "
-    "with plan_expand (for example staging or making the material, designing parts on other plates, "
-    "filming it working, a review-and-push pass); use before=[step ids] for goals that must happen "
-    "before a planned step."
+    "Direction and blueprint for this piece, before anything is made. 1) Know the material and the "
+    "craft: the media tools are listed in your brief; read the craft notebooks for the media this goal "
+    "needs (craft_guide - grammar topics, lenses, the spirit) and the real material (board_read, "
+    "board_view - is there enough true content to show?). 2) Draw a taste: board_blueprint op=seed with "
+    "the media involved. 3) Write the blueprint: board_blueprint op=write with the concept, the audience, "
+    "the design system every part shares, and the parts - each part one thing to make (live UI, a custom "
+    "motion graphic, board footage, a 3D render, a sound, an image, staging real content, assembly, a "
+    "review pass, the delivery), with the tools that make it, at least three concrete details down to "
+    "the smallest thing that serves the goal (exact words, seconds, hex colours, sizes, positions, "
+    "easing, transitions in and out, sync points, tool parameters), how to check it, and which parts it "
+    "comes after. If the tool returns a fix list, fix and write again. The parts become the plan's "
+    "steps. Your result: the concept and design system in a few lines."
 )
 
 
@@ -213,13 +216,21 @@ def _ancestors(queue, step_id: str) -> set:
 
 
 def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: bool = True,
-                     inflight=(), plan=None, origin: str = "discovery", why_default: str = "") -> list:
-    """Graft proposed goals into the running DAG. Returns the new step ids."""
+                     inflight=(), plan=None, origin: str = "discovery", why_default: str = "",
+                     per_step: int = 0, per_turn: int = 0, counter: str = "_der_expansion_count",
+                     desc_max: int = 600, exact_dedupe: bool = False) -> list:
+    """Graft proposed goals into the running DAG. Returns the new step ids.
+
+    A goal may carry an `id` that later goals in the SAME batch name in `after` (a blueprint's
+    parts reference each other before they have step ids)."""
     from backend.agent.der_loop import QueueItem
     from backend.agent.nodes.telemetry import log_amendment
 
     task_id = getattr(kernel, "conversation_id", None) or ""
-    used = int(getattr(kernel, "_der_expansion_count", 0) or 0)
+    used = int(getattr(kernel, counter, 0) or 0)
+    per_step = per_step or _DER_EXPAND_PER_STEP
+    per_turn = per_turn or _DER_EXPAND_PER_TURN
+    local: dict = {}
     settled = getattr(kernel, "_der_card_terminal_emitted", None) or ()
     if settled and getattr(kernel, "_current_turn_id", None) in settled:
         log_amendment(task_id=task_id, kind="refused", cause="expansion_after_turn_end", detail=proposer)
@@ -230,16 +241,17 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
     existing = {_norm_goal(it.description) for it in queue.items}
     started = set(inflight or ()) | done | failed
     new_ids: list = []
-    for g in list(goals or [])[:_DER_EXPAND_PER_STEP]:
-        if used + len(new_ids) >= _DER_EXPAND_PER_TURN:
+    for g in list(goals or [])[:per_step]:
+        if used + len(new_ids) >= per_turn:
             log_amendment(task_id=task_id, kind="refused", cause="expansion_bound",
-                          detail=f"used={used + len(new_ids)} bound={_DER_EXPAND_PER_TURN}")
+                          detail=f"used={used + len(new_ids)} bound={per_turn}")
             break
         goal = str((g or {}).get("goal") or "").strip() if isinstance(g, dict) else str(g or "").strip()
         if len(goal) < 8:
             continue
         key = _norm_goal(goal)
-        if key in existing or any(key and (key in e or e in key) for e in existing if len(e) > 20):
+        if key in existing or (not exact_dedupe
+                               and any(key and (key in e or e in key) for e in existing if len(e) > 20)):
             log_amendment(task_id=task_id, kind="refused", cause="expansion_duplicate", detail=goal[:80])
             continue
         after = g.get("after") if isinstance(g, dict) else None
@@ -247,8 +259,8 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
             after = [proposer] if (proposer and proposer_ok and proposer in known) else []
         elif after in ("start", "none"):
             after = []
-        after = [a for a in (after if isinstance(after, list) else [after])
-                 if isinstance(a, str) and a in known and a not in failed]
+        after = [local.get(a, a) for a in (after if isinstance(after, list) else [after]) if isinstance(a, str)]
+        after = [a for a in after if a in known and a not in failed]
         before = g.get("before") if isinstance(g, dict) else None
         before = [b for b in (before if isinstance(before, list) else ([before] if before else []))
                   if isinstance(b, str) and b in known and b not in started]
@@ -265,7 +277,7 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
         before = [b for b in before if b not in anc]
         if cyc:
             log_amendment(task_id=task_id, kind="refused", cause="expansion_cycle", detail=f"{sid} before={cyc}")
-        item = QueueItem(step_id=sid, step_number=n, description=goal[:600], tool=None, params={},
+        item = QueueItem(step_id=sid, step_number=n, description=goal[:desc_max], tool=None, params={},
                          critical=False, depends_on=after,
                          objective_anchor=(getattr(plan, "original_task", "") if plan else "") or "")
         item._origin_kind = origin
@@ -279,10 +291,12 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
         known[sid] = item
         existing.add(key)
         new_ids.append(sid)
+        if isinstance(g, dict) and g.get("id"):
+            local[str(g["id"])] = sid
         log_amendment(task_id=task_id, kind="expand", cause=origin,
                       detail=f"step={sid} proposer={proposer} after={after} before={before} goal={goal[:80]}")
     if new_ids:
-        kernel._der_expansion_count = used + len(new_ids)
+        setattr(kernel, counter, used + len(new_ids))
         logger.info("[DER] graph expanded: +%d goal(s) %s origin=%s proposer=%s", len(new_ids), new_ids,
                     origin, proposer)
         _der_emit_expansion(kernel, queue, plan)
@@ -326,7 +340,9 @@ def der_settle_proposals(kernel, queue, item, step_result: str, step_success: bo
             der_expand_graph(kernel, queue, props, proposer=item.step_id, proposer_ok=bool(step_success),
                              inflight=inflight, plan=plan, origin=origin)
             item.proposed_goals = []
-        if origin == "direction" and step_success and step_result:
+        _der_graft_blueprint(kernel, queue, item, inflight, plan)
+        if (origin == "direction" and step_success and step_result
+                and not getattr(kernel, "_der_blueprint_brief", "")):
             brief = str(step_result).split("\nTool results:", 1)[0].strip()[:900]
             started = set(inflight or ()) | set(queue.completed_ids) | set(queue.failed_ids)
             for it in queue.items:
@@ -340,12 +356,70 @@ def der_settle_proposals(kernel, queue, item, step_result: str, step_success: bo
         logger.warning("[DER] proposals not settled step=%s: %r", getattr(item, "step_id", "?"), exc)
 
 
+_DER_BLUEPRINT_PARTS = int(os.environ.get("IRIS_DER_BLUEPRINT_PARTS", "12"))
+_SUPERSEDED = "[SUPERSEDED: the blueprint planned this work in detail]"
+
+
+def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> None:
+    """A blueprint written during this turn (board_blueprint op=write) becomes steps: each part
+    one step in dependency order, its own bound (a blueprint is the plan, not a discovery);
+    the design system becomes the brief of every step that has not started; the planner's
+    sketch steps that have not started are superseded by the detailed parts."""
+    from backend.workspace import blueprint
+
+    turn = getattr(kernel, "_current_turn_id", None)
+    goals, brief = blueprint.pop_pending(turn)
+    if not goals:
+        return
+    new = der_expand_graph(kernel, queue, goals, proposer=item.step_id, proposer_ok=False, inflight=inflight,
+                           plan=plan, origin="blueprint", per_step=_DER_BLUEPRINT_PARTS,
+                           per_turn=_DER_BLUEPRINT_PARTS, counter="_der_blueprint_count",
+                           desc_max=2000, exact_dedupe=True)
+    if not new:
+        return
+    started = set(inflight or ()) | set(queue.completed_ids) | set(queue.failed_ids) | set(queue.vetoed_ids)
+    if brief:
+        kernel._der_blueprint_brief = brief
+        for it in queue.items:
+            if it.step_id not in started and it is not item:
+                prev = str(getattr(it, "approach", "") or "")
+                if "CREATIVE BRIEF" in prev or "BLUEPRINT " in prev:
+                    prev = ""
+                it.approach = brief + (f"\n{prev}" if prev else "")
+    if len(new) >= 3:
+        sketch = [it for it in queue.items
+                  if it.step_id not in started and it is not item
+                  and not getattr(it, "_origin_kind", "") and it.step_id not in new]
+        gone = {it.step_id for it in sketch}
+        changed = True
+        while changed:   # a step that needs a superseded one hard would wait forever: it goes too
+            changed = False
+            for it in queue.items:
+                if (it.step_id not in started and it.step_id not in gone and it is not item
+                        and getattr(it, "_origin_kind", "") != "blueprint"
+                        and any(d in gone for d in it.depends_on)):
+                    gone.add(it.step_id)
+                    sketch.append(it)
+                    changed = True
+        for it in sketch:
+            it.result = _SUPERSEDED
+            queue.mark_vetoed(it.step_id)
+        if sketch:
+            from backend.agent.nodes.telemetry import log_amendment
+
+            log_amendment(task_id=getattr(kernel, "conversation_id", None) or "", kind="expand",
+                          cause="blueprint_supersedes", detail=f"sketch={[it.step_id for it in sketch]} parts={new}")
+    logger.info("[DER] blueprint compiled: %d part step(s) %s", len(new), new)
+
+
 def der_seed_direction(kernel, queue, plan) -> None:
     """A creative turn starts with a direction node; the plan's root steps wait for it softly."""
     try:
         from backend.agent.der_loop import QueueItem
 
         kernel._der_expansion_count = 0
+        kernel._der_blueprint_count = 0
+        kernel._der_blueprint_brief = ""
         task = getattr(plan, "original_task", "") or ""
         if (os.environ.get("IRIS_DER_DIRECTION", "1") == "0" or not creative_turn(task)
                 or len(queue.items) < 2 or any(it.step_id == "direction" for it in queue.items)):
@@ -353,6 +427,12 @@ def der_seed_direction(kernel, queue, plan) -> None:
         d = QueueItem(step_id="direction", step_number=0, description=DIRECTION_GOAL, tool=None, params={},
                       critical=False, depends_on=[], objective_anchor=task)
         d._origin_kind = "direction"
+        try:   # the tools are known BEFORE planning (A14: steps discovered them while producing)
+            from backend.workspace.blueprint import catalog_text
+
+            d.approach = "THE MEDIA TOOLS (name: purpose | needs | also):\n" + catalog_text()
+        except Exception as exc:  # noqa: BLE001 - board_blueprint op=catalog still answers
+            logger.debug("[DER] catalog not attached: %r", exc)
         for it in queue.items:
             if not it.depends_on:
                 it.soft_depends_on.append("direction")

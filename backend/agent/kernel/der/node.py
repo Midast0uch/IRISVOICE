@@ -2729,6 +2729,7 @@ class DerNodeMixin:
             expected=str(getattr(item, "expected_output", "") or ""),
             parent_goal=str(getattr(item, "parent_description", "") or ""),
             review_note=str(getattr(item, "review_feedback", "") or ""),
+            brief=str(getattr(item, "approach", "") or ""),
             parallel_ok=_node_call_parallel_ok if _DER_PARALLEL else None,  # one off switch
             close_probe=_close_probe,
             **(_clm_node_hooks(self, item, _turn_id, session=_session, goal=goal)

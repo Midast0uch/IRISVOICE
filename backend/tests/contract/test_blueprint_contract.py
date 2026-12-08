@@ -1,0 +1,138 @@
+"""The blueprint (2026-12-07, owner after promo gate A14): plan the whole piece as structured
+data before any production tool runs, for any medium the goal needs, with attention to the
+smallest detail - one schema for all media, not one template per medium.
+
+Measured in A14: production steps spent calls discovering tools ("Get exact options for
+board_film" x4, tool_help on guessed names), two steps hit their call limits, and the plan was
+a six-line sketch made before anything was explored. These pins hold:
+  - the detail standard is enforced (a vague part comes back with a fix list, not stored);
+  - the taste draw is seeded, recorded and reproducible; its axes are editable markdown;
+  - a written blueprint becomes DAG steps in dependency order, with its own bound; its design
+    system reaches every open step as the brief; the planner's sketch steps that have not
+    started give way (and so does a step that needed one of them hard);
+  - the brief reaches a TOOL-calling step's prompt (before: only Workbench code steps);
+  - the direction step starts with the tool catalog in its brief.
+"""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from backend.agent.der_loop import DirectorQueue, QueueItem
+from backend.workspace import blueprint as bpm
+from backend.workspace import board_service as bs
+from backend.workspace import board_tools as bt
+
+
+def _part(pid, after=(), tools=("video_graphic",), media="motion graphic"):
+    return {"id": pid, "make": f"the {pid} scene of the promo film", "media": media, "tools": list(tools),
+            "details": ["headline 'Think on one canvas' in #F5F5F7 at 120 px", "enters at 0.4 s with ease-out 600 ms",
+                        "cut on the beat at 2.81 s into the next part"],
+            "check": "look at frames 0, 1 s and 2.8 s with video_inspect", "after": list(after)}
+
+
+def _bp(**over):
+    bp = {"goal": "a 45 second promo of the whiteboard for new users",
+          "audience": "people who have never seen IRIS",
+          "concept": "one continuous flight through a living board that builds itself",
+          "design": {"palette": "#0B0B0F with accent #7C5CFF", "type": "Inter 120/48/24 px",
+                     "motion": "ease-out 600 ms, springs on reveals"},
+          "parts": [_part("open"), _part("tour", after=["open"], tools=("board_film",)),
+                    _part("cut", after=["open", "tour"], tools=("video_edit", "video_review", "video_export"))],
+          "deliver": "cut"}
+    bp.update(over)
+    return bp
+
+
+@pytest.fixture
+def svc(tmp_path, monkeypatch):
+    s = bs.BoardService(base_dir=tmp_path)
+    monkeypatch.setattr(bs, "_service", s)
+    return s
+
+
+def test_a_vague_blueprint_comes_back_with_a_fix_list():
+    vague = _bp(design={"style": "nice"}, deliver="nowhere")
+    vague["parts"][1]["details"] = ["make it look good", "smooth"]
+    vague["parts"][2]["tools"] = ["video_plate"]
+    fix, _advice, _order = bpm.validate(vague)
+    text = " ".join(fix)
+    assert "design" in text and "part tour: at least 3 concrete details" in text
+    assert "no tool 'video_plate'" in text and "deliver" in text
+    loop = _bp()
+    loop["parts"][0]["after"] = ["cut"]
+    assert any("loop" in f for f in bpm.validate(loop)[0])
+
+
+def test_a_concrete_blueprint_passes_in_dependency_order():
+    fix, advice, order = bpm.validate(_bp())
+    assert fix == [] and [p["id"] for p in order] == ["open", "tour", "cut"]
+
+
+def test_the_taste_draw_is_seeded_reproducible_and_editable():
+    axes = bpm.taste_axes()
+    assert len(axes) >= 8 and all(len(v) >= 4 for v in axes.values())
+    a = bpm.seed({"seed": 42, "media": ["video"]}, "t-seed")
+    b = bpm.seed({"seed": 42, "media": ["video"]}, "t-seed-2")
+    assert a["taste"] == b["taste"] and a["lenses"] == b["lenses"] and a["lenses"][0].startswith("video/")
+    assert bpm.turn_record("t-seed")["seed"] == 42
+
+
+def test_write_stores_a_plate_and_queues_the_parts_once(svc):
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-bp")
+    r = bt.run("board_blueprint", {"op": "write", "blueprint": _bp()}, ctx)
+    assert r["ok"] and r["new_steps"] == ["open", "tour", "cut"]
+    goals, brief = bpm.pop_pending("t-bp")
+    assert [g["id"] for g in goals] == ["open", "tour", "cut"] and goals[2]["after"] == ["open", "tour"]
+    assert "DELIVERS" in goals[2]["goal"] and "#F5F5F7" in goals[0]["goal"]
+    assert "Design system" in brief and "#7C5CFF" in brief
+    again = bt.run("board_blueprint", {"op": "write", "blueprint": _bp()}, ctx)
+    assert again["ok"] and again["new_steps"] == []                    # revise: same parts are not re-added
+    assert bt.run("board_blueprint", {"op": "read"}, ctx)["blueprint"]["concept"].startswith("one continuous")
+    bad = bt.run("board_blueprint", {"op": "write", "blueprint": _bp(design={})}, ctx)
+    assert bad["ok"] is False and bad["fix"]
+
+
+def test_a_written_blueprint_becomes_the_plan(monkeypatch):
+    from backend.agent.kernel.der import run as r
+
+    d = QueueItem(step_id="direction", step_number=0, description="direction and blueprint")
+    d._origin_kind = "direction"
+    s1 = QueueItem(step_id="s1", step_number=1, description="capture the board", soft_depends_on=["direction"])
+    s2 = QueueItem(step_id="s2", step_number=2, description="assemble the cut", depends_on=["s1"])
+    q = DirectorQueue(objective="promo", items=[d, s1, s2])
+    k = SimpleNamespace(conversation_id="t", _current_turn_id="turn-bp", _der_card_terminal_emitted=set(),
+                        _der_expansion_count=0, _der_blueprint_count=0, _der_blueprint_brief="")
+    goals = [{"id": p["id"], "goal": f"Make blueprint part {p['id']} on the board", "after": p["after"],
+              "origin": "blueprint"} for p in _bp()["parts"]]
+    monkeypatch.setattr(bpm, "pop_pending", lambda turn: (goals, "BLUEPRINT obj:x - Design system: ..."))
+    r.der_settle_proposals(k, q, d, "concept ...", True, {"direction"}, None)
+    new = [it for it in q.items if getattr(it, "_origin_kind", "") == "blueprint"]
+    assert len(new) == 3
+    ids = {g["id"]: it.step_id for g, it in zip(goals, new)}
+    assert new[2].depends_on == [ids["open"], ids["tour"]]
+    assert set(q.vetoed_ids) == {"s1", "s2"}                           # s2 needed s1 hard: it goes too
+    assert all(it.approach.startswith("BLUEPRINT") for it in new)
+    assert "direction" not in q.vetoed_ids
+
+
+def test_the_brief_reaches_a_tool_calling_steps_prompt():
+    from backend.agent.node_executor import _user_message
+    from backend.tests._kernel_source import kernel_source
+
+    msg = _user_message("make part open", "the task", [], 4000, brief="BLUEPRINT obj:x - palette #0B0B0F")
+    assert "THE BRIEF THIS STEP BUILDS TO" in msg and "#0B0B0F" in msg
+    assert 'brief=str(getattr(item, "approach", "") or "")' in kernel_source()
+
+
+def test_the_direction_step_starts_with_the_tool_catalog():
+    from backend.agent.kernel.der.run import DIRECTION_GOAL, der_seed_direction
+
+    q = DirectorQueue(objective="promo", items=[QueueItem(step_id="s1", step_number=1, description="a"),
+                                                 QueueItem(step_id="s2", step_number=2, description="b")])
+    k = SimpleNamespace(conversation_id="t")
+    der_seed_direction(k, q, SimpleNamespace(original_task="Make a product promo video of the whiteboard"))
+    d = q.items[0]
+    assert d.step_id == "direction" and "board_film" in d.approach and "video_export" in d.approach
+    assert "board_blueprint op=write" in DIRECTION_GOAL and "op=seed" in DIRECTION_GOAL

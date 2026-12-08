@@ -317,6 +317,7 @@ ORACLE_HINTS: Dict[str, str] = {
     "page_edit": "Change a web page plate by CSS selector: text, styles, attributes, insert or remove parts",
     "craft_guide": "Read the craft notebook for a medium: what makes it work, styles (lenses) and how to judge it",
     "video_review": "Have a demanding critic review a video plate: what is generic, empty or flat, and how to push it",
+    "board_blueprint": "Plan the whole piece as a detailed blueprint before making it: tools, taste, design system, parts",
     "plan_expand": "Add goals the plan is missing, found while working - the plan grows, not only on failure",
     "tool_help": "Read one tool's full description and parameters before calling it",
     "board_verdict": "Record the user's verdict (good, mixed, bad) on an output they judged",
@@ -692,6 +693,27 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "snapshot_id": {"type": "string", "description": "restore: the snapshot id", **o}},
             required=["action"], **ro),
         # ── media on the board (video_tools.py): small steps the agent combines ──
+        ToolSpec(name="board_blueprint", description=(
+            "Plan the whole piece before any production tool runs - for any medium the goal needs: a live "
+            "UI, a custom motion graphic, board footage, a 3D render, a sound, an image, a page, or a mix. "
+            "op=catalog: every media tool with its parameters (plan with the real tools). op=seed: draw a "
+            "taste (opening, pacing, palette, type, motion, texture, framing, sound, twist) and a lens per "
+            "medium - recorded for the lineage. op=write: the blueprint {goal, audience, concept, design "
+            "(the shared system: palette with hex, type with sizes, motion with easing and timing, sound, "
+            "camera ... whatever the goal needs), taste, parts:[{id, make, media, tools, details:[concrete "
+            "specifics - exact words, seconds, hex colours, sizes, positions, easing, transitions, sync "
+            "points, tool parameters], check, after:[part ids]}], deliver: the part id that hands it over}. "
+            "It is checked against a detail standard (a fix list comes back when a part is vague), stored "
+            "as a plate, and its parts become the plan's steps when this step settles; every step builds "
+            "to its design system. Write again to revise. op=read: the blueprint."),
+            parameters={"op": {"type": "string", "enum": ["catalog", "seed", "write", "revise", "read"],
+                               "description": "What to do"},
+                        "blueprint": {"type": "object", "description": "write/revise: the blueprint object", **o},
+                        "media": {"type": "array", "items": {"type": "string"},
+                                  "description": "seed: the media involved (video, audio, image, page, board) for a lens draw", **o},
+                        "seed": {"type": "integer", "description": "seed: reuse a recorded seed", **o},
+                        "object_id": {"type": "string", "description": "read/revise: the blueprint plate", **o}},
+            required=["op"], **ro),
         ToolSpec(name="craft_guide", description=(
             "The craft notebook for a medium - video, audio, image, page, board: its grammar as topics (story, "
             "rhythm, framing, camera, light, type, graphics, transitions, sound ... - each principle paired with the "

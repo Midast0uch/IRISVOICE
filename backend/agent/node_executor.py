@@ -112,6 +112,7 @@ NODE_BOARD_TOOLS = (
     "video_graphic", "video_text", "video_card", "video_voice", "video_music", "video_sound",
     "video_import", "video_beats", "video_edit", "video_export", "video_inspect",
     "image_edit", "image_export", "page_edit", "page_check", "craft_guide", "board_verdict", "video_review",
+    "board_blueprint",
 )
 # What counts as a step making progress (the sub-loop continuation, der/physics.py
 # _split_step): calls that leave something behind - files, board changes, media. Not
@@ -121,7 +122,7 @@ NODE_PRODUCING_TOOLS = frozenset({
     "board_add", "board_update", "board_layout", "board_task", "board_reply", "board_comment",
     "board_film", "board_record", "board_view", "video_graphic", "video_text", "video_card", "video_voice",
     "video_music", "video_sound", "video_import", "video_edit", "video_export",
-    "image_edit", "image_export", "page_edit",
+    "image_edit", "image_export", "page_edit", "board_blueprint",
 })
 _BOARD_PREFIXES = (
     "board", "whiteboard", "plate", "video", "promo", "film", "footage", "clip", "storyboard",
@@ -333,6 +334,10 @@ class NodeContext:
     expected: str = ""
     parent_goal: str = ""
     review_note: str = ""
+    # The plan's brief for this step (item.approach: the planner's approach, or the blueprint's
+    # design system). Before 2026-12-07 it reached only Workbench code steps; a tool-calling
+    # step built a blueprint part without seeing the design system it had to match.
+    brief: str = ""
     # Natural split (owner 2026-10-04): the calls ONE model answer asks for
     # are sibling nodes of the DAG. (name, params) -> True when that call may
     # run side by side with its siblings (no side effect, no exclusive
@@ -926,13 +931,15 @@ def _relative(text: str, workdir: str) -> str:
 
 def _user_message(goal: str, task: str, prior: List[Dict[str, Any]], limit: int,
                   expected: str = "", parent_goal: str = "", review_note: str = "",
-                  prior_limit: int = 0) -> str:
+                  prior_limit: int = 0, brief: str = "") -> str:
     parts = []
     if task.strip() and task.strip() != goal.strip():
         parts.append("THE WHOLE TASK (the user's request, word for word — every rule in it "
                      "applies to this step's work):\n" + _clip(task.strip(), limit))
     if parent_goal.strip():
         parts.append(f"THE STEP THIS PART BELONGS TO: {parent_goal.strip()}")
+    if brief.strip():
+        parts.append("THE BRIEF THIS STEP BUILDS TO:\n" + brief.strip()[:1600])
     parts.append(f"STEP: {goal}")
     if expected.strip() and expected.strip() != goal.strip():
         parts.append(f"DONE WHEN (this step's result is checked against this): {expected.strip()}")
@@ -1012,7 +1019,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         {"role": "user", "content": _relative(
             _user_message(goal, ctx.task, ctx.prior_results, _step_clip(ctx)[0],
                           ctx.expected, ctx.parent_goal, ctx.review_note,
-                          prior_limit=_step_clip(ctx)[1])
+                          prior_limit=_step_clip(ctx)[1], brief=ctx.brief)
             + (("\n\nMEMORY (earlier statements, with their source):\n"
                 + ctx.memory_facts) if ctx.memory_facts else "")
             + _landmark_section(ctx.landmarks)
