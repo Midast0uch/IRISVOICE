@@ -480,3 +480,15 @@ def test_parts_beside_the_blueprint_or_under_another_name_are_the_parts(svc):
     ctx3 = bt.BoardToolContext(project_id="shop", turn_id="t-alias3")
     r3 = bt.run("board_blueprint", {"op": "write", "blueprint": head}, ctx3)
     assert r3["ok"] is False and any("the blueprint's fields" in f for f in r3["fix"])
+
+
+def test_a_measurable_check_gets_its_look_tool_added():
+    """B10 (2026-12-08): six parts were refused only for not naming the look tool - a round trip
+    per write. A measurable check gets the tool its media needs; a script or a vague check is
+    still refused."""
+    bp = _bp()
+    bp["parts"][0]["check"] = "the headline reads 'Think on one canvas' at 0.4 s"
+    bp["parts"][0]["media"] = "page"
+    fix, advice, order = bpm.validate(bp)
+    assert fix == [] and order[0]["check"].endswith("(look with page_check)")
+    assert any("added the look tool page_check" in a for a in advice)

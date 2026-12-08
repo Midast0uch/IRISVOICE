@@ -227,15 +227,20 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
         # B6 (2026-12-07): with "measurable" alone, parts wrote their own checker scripts
         # (cardcheck.py, check_shape.py) and probed for OCR, spending their calls. The look
         # tools already return the frames / pictures the step sees: a check names one.
-        if not any(t in check for t in _LOOK_TOOLS):
+        # Order (B5/B6/B10, 2026-12-07/08): a checker script is refused (the look tools show
+        # the step its result); a vague check is refused (judged on the part's OWN words); a
+        # measurable check that names no look tool gets the one its media needs, as advice -
+        # a refusal for that alone cost a full round trip per write (B10: six parts).
+        if _SCRIPT_RE.search(check):
             fix.append(f"part {pid}: check - name the look tool that shows it ({', '.join(sorted(_LOOK_TOOLS))}) "
                        "and what you will see; no checker scripts")
         elif len(check.split()) < 3 or not _CONCRETE_RE.search(check):
-            # B5 (2026-12-07): "arrange every staged plate into clean readable regions" had no
-            # measurable end - the step looped for four attempts. A check names a count, a
-            # tool that shows it, or exact words.
             fix.append(f"part {pid}: check - measurable: a count, the tool that shows it, or exact words "
                        "(e.g. 'board_view shows 6 content plates in 3 named regions, none overlapping')")
+        elif not any(t in check for t in _LOOK_TOOLS):
+            look = _look_tool_for(str(p.get("media") or ""), p.get("tools") or [])
+            p["check"] = f"{check} (look with {look})"
+            advice.append(f"part {pid}: check - added the look tool {look}")
         raw_tools = p.get("tools") or []
         if isinstance(raw_tools, str):
             raw_tools = re.split(r"[,;]", raw_tools)
@@ -322,6 +327,19 @@ def _goal_text(p: Dict[str, Any], address: str, delivers: bool) -> str:
             + f"\n(Blueprint {address}; read it with board_blueprint op=read if you need the whole plan.)")
 
 
+def _look_tool_for(media: str, tools) -> str:
+    """The look tool that shows a part, from what it makes."""
+    m = (media or "").lower() + " " + " ".join(str(t) for t in tools or [])
+    for words, look in ((("page", "ui", "site", "web"), "page_check"),
+                        (("image", "poster", "graphic still", "image_edit", "background"), "image_export"),
+                        (("audio", "music", "sound", "beat", "voice"), "video_beats"),
+                        (("board", "stage", "plate", "layout", "field"), "board_view")):
+        if any(w in m for w in words):
+            return look
+    return "video_inspect"
+
+
+_SCRIPT_RE = re.compile(r"\.py\b|\bpython\b|\bscripts?\b|run_command|\bbash\b|\bnode\s|\.js\b|\bocr\b", re.I)
 _FIELDS = ("goal", "audience", "concept", "design", "taste", "parts", "deliver")
 _PART_ALIASES = ("steps", "shots", "scenes", "sections", "components", "elements", "plan")
 
