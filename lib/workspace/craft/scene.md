@@ -78,6 +78,12 @@ A figure that acts sells an idea faster than a label.
   Levers: shape character (height, build, hair, colors, clip idle / walk / run / wave /
   point / talk / cheer / sit, anim_speed) turned with rotation keys toward the feature; rig
   ik target keys; an imported character (glb / fbx) with its own clip and anim_speed.
+- Any creature acts: a dog that wags, a bird that flies past, a serpent that circles, an
+  octopus that juggles - not every character is a person.
+  Levers: shape creature rig humanoid / quadruped / bird / serpent / tentacle / custom (your
+  own bones and clips_def); skin {color, texture fur / scales / skin}; clothes; expression and
+  face_keys (smile, open, blink, brows); clips layered with masks (walk on the lower body,
+  wave on the upper) and blend_keys; retarget a Mixamo clip onto the rig.
 - Eyeline: what the figure looks at, the viewer looks at.
   Levers: the head (top bone) and the ik target aimed at the hero; camera target the same.
 

@@ -26,7 +26,9 @@ logger = logging.getLogger(__name__)
 
 _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scale", "parent", "text", "font_px",
                 "height", "image", "spin", "float", "keys", "ease", "src", "format", "fit", "clip", "anim_speed",
-                "build", "head", "hair", "colors")
+                "build", "head", "hair", "colors", "rig", "bones", "clips", "clips_def", "blend_keys",
+                "skin", "clothes", "expression", "face_keys", "face", "face_colors", "length", "segments",
+                "arms", "retarget")
 # a model file's format from its first bytes (a media: blob has no extension)
 _MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
 
@@ -59,6 +61,10 @@ def _models(ctx, prog: Dict[str, Any]) -> Dict[str, str]:
     for o in prog.get("objects") or []:
         if o.get("shape") == "model":
             out[o["id"]] = scene3d.serve_url(vt._media_path(ctx, str(o["src"])), "." + str(o.get("format")))
+        rt = o.get("retarget") if o.get("shape") == "creature" else None
+        if isinstance(rt, dict) and rt.get("src"):
+            fmt = rt.get("format") or _model_format(ctx, str(rt["src"]))
+            out[o["id"] + "__src"] = scene3d.serve_url(vt._media_path(ctx, str(rt["src"])), "." + fmt)
     return out
 
 

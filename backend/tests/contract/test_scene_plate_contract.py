@@ -163,3 +163,74 @@ def test_a_character_has_bones_clips_that_move_and_exports_its_rig(svc):
     names = {nd.get("name") for nd in doc.get("nodes", [])}
     assert {"ada_hips", "ada_upperArmR", "ada_lowerArmR"} <= names
     assert doc.get("animations") and doc["animations"][0]["name"] == "ada_wave"
+
+
+def _scene_with(ctx, title, objects, seconds=2):
+    made = bt.run("scene_edit", {"op": "create", "title": title, "size": "480x270", "seconds": seconds,
+                                 "objects": objects}, ctx)
+    assert made["ok"], made
+    assert bt.run("scene_edit", {"op": "camera", "object_id": made["address"], "position": [0, 1.4, 5],
+                                 "target": [0, .9, 0]}, ctx)["ok"]
+    return made["address"]
+
+
+def _moves(ctx, addr, t0, t1):
+    from PIL import Image, ImageChops
+
+    a = bt.run("scene_render", {"object_id": addr, "still_at": t0}, ctx)
+    if not a.get("ok") and "Executable doesn't exist" in str(a.get("error")):
+        pytest.skip("no headless browser here")
+    b = bt.run("scene_render", {"object_id": addr, "still_at": t1}, ctx)
+    assert a["ok"] and b["ok"], (a, b)
+    diff = ImageChops.difference(Image.open(a["image_path"]).convert("L"), Image.open(b["image_path"]).convert("L"))
+    return max(diff.getdata())
+
+
+def test_any_creature_rig_is_one_skinned_surface_with_clothes_face_and_texture(svc):
+    """Owner 2026-12-08: characters won't always be humanoid; rig them, one skin over the
+    skeleton, faces, clothing as parts, textures of all kinds (skin, clothes ...)."""
+    import json as _json
+    import struct
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-creature")
+    for rig, clip in (("quadruped", "walk"), ("bird", "fly"), ("serpent", "slither"), ("tentacle", "swim")):
+        addr = _scene_with(ctx, rig, [{"id": "c", "shape": "creature", "rig": rig, "clip": clip,
+                                       "skin": {"color": "#b07a45", "texture": "fur"}}])
+        assert _moves(ctx, addr, 0.0, 0.25) > 30, f"the {rig} {clip} did not move"
+    addr = _scene_with(ctx, "person", [{"id": "ada", "shape": "creature", "rig": "humanoid", "expression": "smile",
+        "skin": {"color": "#d9a07c", "texture": "skin"},
+        "clothes": [{"type": "shirt", "color": "#7aa2ff", "texture": "plaid"}, {"type": "pants", "texture": "denim"},
+                    {"type": "hat"}],
+        "clips": [{"clip": "walk", "mask": "lower"}, {"clip": "wave", "mask": "upper"}]}])
+    assert _moves(ctx, addr, 0.0, 0.3) > 30
+    glb = bt.run("scene_export", {"object_id": addr, "format": "glb"}, ctx)
+    assert glb["ok"], glb
+    data = open(glb["path"], "rb").read()
+    n = struct.unpack("<I", data[12:16])[0]
+    doc = _json.loads(data[20:20 + n])
+    assert len(doc.get("skins", [])) >= 3, "body + shirt + pants are skinned meshes on one skeleton"
+    assert {"ada_walk_masked", "ada_wave_masked"} <= {a["name"] for a in doc.get("animations", [])}
+    assert any("images" in doc and img for img in doc.get("images", [])), "the textures travel with the glb"
+    bad = bt.run("scene_edit", {"op": "add", "object_id": addr, "objects": [
+        {"id": "z", "shape": "creature", "rig": "dragon"}, ]}, ctx)
+    assert bad["ok"] is False and "rig" in bad["error"]
+    bad2 = bt.run("scene_edit", {"op": "add", "object_id": addr, "objects": [
+        {"id": "z", "shape": "creature", "rig": "bird", "clip": "walk", "clothes": [{"type": "tuxedo"}]}]}, ctx)
+    assert bad2["ok"] is False and "clothes[0].type" in bad2["error"]
+    tex = bt.run("scene_edit", {"op": "add", "object_id": addr, "objects": [
+        {"id": "crate", "shape": "box", "material": {"texture": "wood", "color": "#a16207"}}]}, ctx)
+    assert tex["ok"], tex
+
+
+def test_a_clip_from_another_rig_is_retargeted_onto_ours(svc):
+    """Mixamo retargeting: an animation made on another skeleton plays on ours (bone names
+    mapped - Mixamo's or a suffix match), through three's SkeletonUtils.retargetClip."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-retarget")
+    src = _scene_with(ctx, "source", [{"id": "src", "shape": "creature", "rig": "humanoid", "clip": "run"}])
+    glb = bt.run("scene_export", {"object_id": src, "format": "glb"}, ctx)
+    if not glb.get("ok") and "Executable doesn't exist" in str(glb.get("error")):
+        pytest.skip("no headless browser here")
+    assert glb["ok"], glb
+    dst = _scene_with(ctx, "target", [{"id": "bob", "shape": "creature", "rig": "humanoid", "build": "strong",
+                                       "height": 2.0, "retarget": {"src": glb["media"], "clip": 0}}])
+    assert _moves(ctx, dst, 0.0, 0.2) > 30, "the retargeted run did not move our rig"
