@@ -96,7 +96,16 @@ async def run(text: str, project_id: str, timeout: float, thread: str, strand: s
             except asyncio.TimeoutError:
                 rec["error"] = "timeout"
                 break
-            msg = json.loads(raw)
+            try:
+                msg = json.loads(raw)
+            except ValueError:
+                # A14 (2026-12-07): one frame that was not a single JSON object killed the
+                # runner, the socket closed and the server ended the turn mid-work.
+                rec["events"]["non_json"] = rec["events"].get("non_json", 0) + 1
+                rec.setdefault("non_json_heads", []).append(str(raw)[:120])
+                continue
+            if not isinstance(msg, dict):
+                continue
             t = msg.get("type", "")
             p = msg.get("payload") if isinstance(msg.get("payload"), dict) else {}
             rec["events"][t] = rec["events"].get(t, 0) + 1

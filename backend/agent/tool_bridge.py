@@ -4104,10 +4104,25 @@ class AgentToolBridge:
         """One tool's description and parameters (the registry's own spec)."""
         from backend.agent.tool_registry import resolve_tool
 
-        name = str((params or {}).get("name") or (params or {}).get("tool") or "").strip()
+        if isinstance(params, str):
+            params = {"name": params}
+        params = params if isinstance(params, dict) else {}
+        name = str(params.get("name") or params.get("tool") or params.get("tool_name") or "").strip()
         spec = resolve_tool(name) if name else None
         if spec is None or getattr(spec, "hidden", False):
-            return {"success": False, "error": f"no tool named {name!r}"}
+            # A14 (2026-12-07): the agent guessed names (video_plate, media_add); three misses
+            # locked the tool. A miss is an answer, not a failure: the nearest real names.
+            import difflib
+
+            from backend.agent.node_executor import NODE_BOARD_TOOLS, NODE_TOOLS
+
+            names = sorted(set(NODE_TOOLS) | set(NODE_BOARD_TOOLS))
+            near = difflib.get_close_matches(name, names, n=5, cutoff=0.3) if name else []
+            fam = name.split("_", 1)[0] + "_" if "_" in name else ""
+            return {"success": True, "result": {
+                "found": False, "asked": name, "did_you_mean": near,
+                "same_family": [n for n in names if fam and n.startswith(fam)],
+                "media_tools": list(NODE_BOARD_TOOLS)}}
         req = set(spec.required or [])
         return {"success": True, "result": {
             "name": spec.name, "description": spec.description,

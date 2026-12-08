@@ -154,7 +154,9 @@ def test_every_step_has_plan_expand_and_tool_help():
     assert resolve_tool("plan_expand") and resolve_tool("tool_help")
     h = AgentToolBridge._execute_tool_help({"name": "video_edit"})
     assert h["success"] and h["result"]["parameters"]["op"]["required"] is True
-    assert AgentToolBridge._execute_tool_help({"name": "nope_tool"})["success"] is False
+    miss = AgentToolBridge._execute_tool_help({"name": "video_plate"})   # A14: a guessed name
+    assert miss["success"] and miss["result"]["found"] is False and "video_edit" in miss["result"]["same_family"]
+    assert AgentToolBridge._execute_tool_help("video_edit")["result"]["name"] == "video_edit"
 
 
 # ── friction ───────────────────────────────────────────────────────────────────
