@@ -12,6 +12,22 @@ import { boardApi, flushBoardQueue, queuedCount } from '@/lib/workspace/boardApi
 
 const META_DEBOUNCE_MS = 300
 
+/**
+ * `board:project_changed` (design.md CONTRACT LOCK): a folder was connected, the
+ * default changed, or a turn moved to another project - in this window or another.
+ * The project list is refetched so the switcher never shows a stale set. The view
+ * itself does not jump to the agent's project (REQ-21: the board never surprises);
+ * a window with no project yet takes the default.
+ */
+export async function refreshProjects(): Promise<void> {
+  try {
+    const r = await boardApi.projects()
+    useBoardStore.getState().setProjects(r.projects, r.default)
+  } catch (err) {
+    console.warn('[BoardSync] project list refresh failed', err)
+  }
+}
+
 export function BoardSync(): null {
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -35,6 +51,7 @@ export function BoardSync(): null {
 
     const onEvent = (e: Event) => {
       const ev = (e as CustomEvent<BoardEvent>).detail
+      if (ev?.type === 'board:project_changed') { void refreshProjects(); return }
       try {
         if (useBoardStore.getState().applyEvent(ev) && ev.project_id && ev.type !== 'board:saved') {
           refreshMeta(ev.project_id)

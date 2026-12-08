@@ -40,6 +40,17 @@ def _slug(name: str) -> str:
     return (s or "project")[:48]
 
 
+def _announce(project_id: str, reason: str, **extra: Any) -> None:
+    """board:project_changed to every window (an event sink never fails the operation)."""
+    try:
+        from backend.workspace.board_service import get_board_service
+
+        get_board_service().project_changed(project_id, reason, **extra)
+    except Exception as exc:  # noqa: BLE001 - logged; the project change already happened
+        logger.warning("[projects] project_changed not sent project=%s reason=%s: %s",
+                       project_id, reason, exc)
+
+
 class ProjectService:
     def __init__(self, load_cfg: Callable[[], dict], save_cfg: Callable[[dict], None]) -> None:
         self._load_cfg = load_cfg
@@ -120,6 +131,7 @@ class ProjectService:
             cfg["projects"] = projects
             self._save_cfg(cfg)
         logger.info("[projects] connected project=%s path=%s", pid, root)
+        _announce(pid, "connected")
         return dict(entry, online=True, offline_reason=None)
 
     # ── turn binding (REQ-6 AC2) ────────────────────────────────────────────
@@ -140,12 +152,16 @@ class ProjectService:
             project = self.get(PERSONAL)
         if not project.get("online", False):
             raise ProjectError(f"project {project['name']} is offline: {project['offline_reason']}")
+        moved = False
         if conversation_id:
             with self._lock:
+                moved = self._by_conversation.get(conversation_id) != project["id"]
                 self._by_conversation[conversation_id] = project["id"]
                 self._by_conversation.move_to_end(conversation_id)
                 while len(self._by_conversation) > _LRU_MAX:
                     self._by_conversation.popitem(last=False)
+        if moved:
+            _announce(project["id"], "turn", conversation_id=conversation_id)
         return project
 
     def project_of_conversation(self, conversation_id: Optional[str]) -> Optional[str]:
@@ -163,6 +179,7 @@ class ProjectService:
             cfg = self._load_cfg() or {}
             cfg["active_project"] = project_id
             self._save_cfg(cfg)
+        _announce(project_id, "default")
         return project
 
 

@@ -136,6 +136,13 @@ class BoardService:
         """Set the ``board:*`` event sink (the WebSocket bridge, T2.5)."""
         self._emit_fn = emit
 
+    def project_changed(self, project_id: str, reason: str, **extra: Any) -> None:
+        """Tell every window that the project set or a project binding changed
+        (``board:project_changed``, design.md CONTRACT LOCK): a folder was connected,
+        the default changed, or a conversation's turn moved to another project. Each
+        hub refreshes its project list from it; a window never misses a project."""
+        self._emit("board:project_changed", {"project_id": project_id, "reason": reason, **extra})
+
     def base_dir(self) -> Path:
         if self._base_dir is None:
             self._base_dir = resolve_board_store_dir()
