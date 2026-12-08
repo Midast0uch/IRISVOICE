@@ -1239,6 +1239,25 @@ _NODE_BACKSTOP_CALLS = int(os.environ.get("IRIS_DER_NODE_BACKSTOP_CALLS", "80"))
 _NODE_BACKSTOP_S = float(os.environ.get("IRIS_DER_NODE_BACKSTOP_S", "1800"))
 
 
+def _der_iteration_progress(kernel, turn_id, name: str, raw) -> bool:
+    """A refused write that comes back with a FIX LIST is an iteration on a kept artifact (the
+    blueprint merges every attempt): the first attempt, and every attempt with fewer fixes than
+    the last, is progress for the turn. Promo gate B15 (2026-12-08): one 8-minute generation
+    wrote the blueprint, it came back with 3 fixes, and the turn's stagnation window (no
+    producing call for 600 s) stopped the turn while the agent was fixing them. A refusal with
+    as many or more fixes is not progress (a loop stays bounded by the node's stall window)."""
+    fix = raw.get("fix") if isinstance(raw, dict) else None
+    if not isinstance(fix, list) or not fix:
+        return False
+    seen = getattr(kernel, "_der_fix_counts", None)
+    if not isinstance(seen, dict) or seen.get("_turn") != turn_id:
+        seen = {"_turn": turn_id}
+        kernel._der_fix_counts = seen
+    prev = seen.get(name)
+    seen[name] = len(fix)
+    return prev is None or len(fix) < prev
+
+
 def _der_node_budget(item) -> dict:
     """How long a node runs. Owner 2026-12-08: "why a timed budget - progress towards the
     goal". Every node runs on a PROGRESS WINDOW: it goes on while its calls produce (a board
@@ -2416,7 +2435,8 @@ class DerNodeMixin:
             try:
                 from backend.agent.node_executor import NODE_PRODUCING_TOOLS, _failed
 
-                if name in NODE_PRODUCING_TOOLS and raw is not None and not _failed(raw):
+                if name in NODE_PRODUCING_TOOLS and raw is not None and (
+                        not _failed(raw) or _der_iteration_progress(self, _turn_id, name, raw)):
                     from backend.agent.kernel.der.run import der_note_progress
 
                     der_note_progress(self)

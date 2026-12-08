@@ -51,3 +51,23 @@ def test_every_dag_node_runs_on_the_progress_window():
     assert b["stall_calls"] > 0 and 0 < b["fold_at"] < 1 and b["max_calls"] >= 60
     src = kernel_source()
     assert "der_note_progress(self)" in src and "NODE_PRODUCING_TOOLS" in src
+
+
+def test_a_converging_plan_revision_is_turn_progress():
+    """B15 (2026-12-08): a refused blueprint write with a fix list is an iteration on a kept
+    artifact - the first attempt and each attempt with FEWER fixes resets the turn's
+    stagnation window; the same or more fixes does not (a loop stays bounded)."""
+    from types import SimpleNamespace
+
+    from backend.agent.kernel.der.node import _der_iteration_progress
+
+    k = SimpleNamespace()
+    r = lambda n: {"ok": False, "error": "fix these", "fix": ["x"] * n}  # noqa: E731
+    assert _der_iteration_progress(k, "t1", "board_blueprint", r(3))
+    assert not _der_iteration_progress(k, "t1", "board_blueprint", r(3))
+    assert _der_iteration_progress(k, "t1", "board_blueprint", r(1))
+    assert not _der_iteration_progress(k, "t1", "board_blueprint", r(2))
+    assert not _der_iteration_progress(k, "t1", "board_blueprint", {"ok": False, "error": "crash"})
+    assert _der_iteration_progress(k, "t2", "board_blueprint", r(5)), "a new turn starts fresh"
+    assert "_der_iteration_progress(self, _turn_id, name, raw)" in __import__(
+        "backend.tests._kernel_source", fromlist=["kernel_source"]).kernel_source()
