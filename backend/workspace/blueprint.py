@@ -197,7 +197,10 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
         parts = [dict(v, id=v.get("id") or k) if isinstance(v, dict) else v for k, v in parts.items()]
     bp["parts"] = parts
     if not isinstance(parts, list) or not 2 <= len(parts) <= PARTS_MAX:
-        fix.append(f"parts: 2 to {PARTS_MAX} parts (group small items into one part's details)")
+        got = (f"got {type(parts).__name__}" + (f" of {len(parts)}" if hasattr(parts, "__len__") else "")
+               + f"; the blueprint's fields: {sorted(bp)}")
+        fix.append(f"parts: 2 to {PARTS_MAX} parts in blueprint.parts (group small items into one part's "
+                   f"details) - {got}")
         return fix, advice, []
     known = _known_tools()
     ids: Dict[str, Dict[str, Any]] = {}
@@ -319,6 +322,10 @@ def _goal_text(p: Dict[str, Any], address: str, delivers: bool) -> str:
             + f"\n(Blueprint {address}; read it with board_blueprint op=read if you need the whole plan.)")
 
 
+_FIELDS = ("goal", "audience", "concept", "design", "taste", "parts", "deliver")
+_PART_ALIASES = ("steps", "shots", "scenes", "sections", "components", "elements", "plan")
+
+
 def _parts_list(parts) -> List[Dict[str, Any]]:
     if isinstance(parts, str):
         try:
@@ -363,7 +370,19 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         except ValueError:
             return bt._err("blueprint: a JSON object")
     if not isinstance(bp, dict):
-        bp = {k: params[k] for k in ("goal", "audience", "concept", "design", "taste", "parts", "deliver") if k in params}
+        bp = {}
+    # B10 (2026-12-08): writes were refused twice "2 to 12 parts" - the fields can arrive
+    # next to `blueprint` (blueprint={goal...}, parts=[...]) or under another name.
+    bp = dict(bp)
+    for k in _FIELDS:
+        if k not in bp and k in params:
+            bp[k] = params[k]
+    if "parts" not in bp:
+        for alias in _PART_ALIASES:
+            src = bp.get(alias) if alias in bp else params.get(alias)
+            if src:
+                bp["parts"] = src
+                break
     rec = turn_record(ctx.turn_id)
     bp = _merge_attempt(bp, rec.get("attempt"))
     if not bp.get("taste") and rec.get("taste"):

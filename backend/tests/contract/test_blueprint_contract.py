@@ -464,3 +464,19 @@ def test_a_board_tool_failure_is_a_failed_call():
     assert _failed({"ok": False, "error": "AttributeError: 'str' object has no attribute 'get'"})
     assert not _failed({"ok": True, "media": "media:abc"})
     assert _failed({"success": False}) and not _failed({"success": True, "returncode": 0})
+
+
+def test_parts_beside_the_blueprint_or_under_another_name_are_the_parts(svc):
+    """B10 (2026-12-08): two writes were refused "2 to 12 parts" - the parts came next to the
+    blueprint object or under another name; the refusal did not say what it got."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-alias")
+    full = _bp()
+    head = {k: v for k, v in full.items() if k != "parts"}
+    r = bt.run("board_blueprint", {"op": "write", "blueprint": head, "parts": full["parts"]}, ctx)
+    assert r["ok"], r
+    ctx2 = bt.BoardToolContext(project_id="shop", turn_id="t-alias2")
+    r2 = bt.run("board_blueprint", {"op": "write", "blueprint": dict(head, shots=full["parts"])}, ctx2)
+    assert r2["ok"], r2
+    ctx3 = bt.BoardToolContext(project_id="shop", turn_id="t-alias3")
+    r3 = bt.run("board_blueprint", {"op": "write", "blueprint": head}, ctx3)
+    assert r3["ok"] is False and any("the blueprint's fields" in f for f in r3["fix"])
