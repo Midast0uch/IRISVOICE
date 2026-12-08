@@ -1133,8 +1133,21 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     svc.link(ctx.project_id, oid, exp_id, "produced", by="agent", group=ctx.turn_id)
     logger.info("[video] export project=%s plate=%s preset=%s dur=%.2f took=%.1fs problems=%d",
                 ctx.project_id, oid, preset, check["duration"], took, len(problems))
+    # the critic rides along with every render (A13: the turn ended before its own review step,
+    # so the agent never learned its shots filmed an empty board)
+    critic: Dict[str, Any] = {}
+    try:
+        from backend.workspace.media import review
+
+        rv = review.review_program(prog, media_index(ctx), check["duration"])
+        critic = {"level": rv.get("level"), "ambition": rv.get("ambition"),
+                  "push_next": [f"{n['finding']} -> {n['push']}" for n in sorted(
+                      rv.get("notes", []), key=lambda n: _CRITIC_ORDER.get(n["area"], 9))[:3]],
+                  "more": "video_review for every note and the contact sheet"}
+    except Exception as exc:  # noqa: BLE001 - an export never fails on its critic
+        logger.debug("[video] critic skipped plate=%s: %s", oid, exc)
     return {"ok": not problems, "path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
-            "render_seconds": round(took, 1), "check": check,
+            "render_seconds": round(took, 1), "check": check, **({"critic": critic} if critic else {}),
             **({"problems": problems} if problems else
                {"verified": "duration, audio, loudness and picture checked; look at check.frames to judge the look"})}
 
@@ -1151,6 +1164,11 @@ def video_inspect(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
     if not ref:
         return _err("give media or object_id")
     return {"ok": True, **_inspect_file(_media_path(ctx, ref), params.get("frames"))}
+
+
+# what matters most first: a cut of an empty board is weak whatever its transitions are
+_CRITIC_ORDER = {"content": 0, "motion": 1, "hook": 2, "sources": 3, "layers": 4, "length": 5,
+                 "sound": 6, "rhythm": 7, "style": 8, "transitions": 9}
 
 
 def video_review(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
