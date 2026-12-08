@@ -35,8 +35,13 @@ API = "http://127.0.0.1:8090"
 OUT = Path(os.environ.get("IRIS_GATE_OUT", r"D:\IRIS\scratch\promo_runs"))
 
 PROMPT = ("Make a professional product promo video of the IRIS whiteboard workspace - everything it "
-          "offers - for people who have never seen it. Use this as the background music: {music}. "
-          "It is NCS music, so credit it in the video. Export it and give it to me.")
+          "offers - for people who have never seen it. Give it a high-tech, cinematic, dramatic feel. "
+          "Emphasise what the plates can do and how modular the workspace is: each plate is a working "
+          "tool you can move, resize, combine and zoom into, and together they are one field. Make the "
+          "viewer dream of what they could build with it. "
+          "Use this as the background music: {music}. It is a free track: do not spend work on music "
+          "or sound design, and do not add a music credit. "
+          "Export it and give it to me.")
 
 
 def rest(method: str, path: str, body=None):
@@ -151,7 +156,7 @@ def main() -> None:
     ap.add_argument("--music", required=True)
     ap.add_argument("--hint", default="")
     ap.add_argument("--project", default="iris-promo")
-    ap.add_argument("--timeout", type=float, default=3600)
+    ap.add_argument("--timeout", type=float, default=5400)
     ap.add_argument("--name", default="")
     ap.add_argument("--thread", default="promo-gate-thread", help="the ONE thread every run shares")
     ap.add_argument("--new-thread", action="store_true", help="open the thread (the first run only)")

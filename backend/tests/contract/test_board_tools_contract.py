@@ -334,6 +334,21 @@ def test_a_design_plate_exports_its_layers_at_size(svc, tmp_path, monkeypatch):
     assert ex["ok"] and Image.open(ex["path"]).size == (640, 400)
 
 
+def test_a_design_plate_takes_a_size_written_as_list_text(svc, tmp_path, monkeypatch):
+    """B17 (2026-12-08): size arrived as the text "[640, 400]" (create) and crashed the
+    settings op on int('['); a correctable refusal carries a fix list, so it does not
+    spend the tool's failure budget."""
+    monkeypatch.setenv("IRIS_IMAGE_EXPORT_DIR", str(tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    r = bt.run("image_edit", {"op": "create", "title": "Post", "size": "[640, 400]"}, ctx)
+    assert r["ok"] and r["design"]["canvas"] == [640, 400]
+    r2 = bt.run("image_edit", {"object_id": r["address"], "op": "settings", "size": "[800, 600]"}, ctx)
+    assert r2["ok"] and r2["design"]["canvas"] == [800, 600]
+    bad = bt.run("image_edit", {"object_id": r["address"], "op": "layer_add", "type": "shape",
+                                "shape": "star"}, ctx)
+    assert bad["ok"] is False and bad["fix"]
+
+
 def test_a_page_plate_is_edited_by_its_dom_and_checked_at_three_sizes(svc):
     """T8.3 (REQ-25 AC2): edits by selector touch exactly the elements named; a bad selector
     saves nothing; page_check opens the page at three sizes and finds overflow and a11y issues."""

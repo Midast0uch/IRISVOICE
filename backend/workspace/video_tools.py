@@ -48,13 +48,16 @@ VOICE_MAX_CHARS = 600
 PROGRAM_ITEMS_MAX = 80
 OVERLAYS_MAX = 80
 SIZES = {"landscape": [1920, 1080], "vertical": [1080, 1920], "square": [1080, 1080], "4k": [3840, 2160]}
-_WH_RE = re.compile(r"^\s*(\d{3,4})\s*[x×*, ]\s*(\d{3,4})\s*$", re.I)
+# Also a list written as text ("[1080, 1350]") or as a Python/JSON value: B17 (2026-12-08)
+# sent size as the text "[1080, 1350]" and image_edit refused it three times.
+_WH_RE = re.compile(r"^\s*[\[\('\"{]?\s*(\d{3,4})\s*[x×*, ]\s*(\d{3,4})\s*[\]\)'\"}]?\s*$", re.I)
 
 
 def parse_wh(value) -> Optional[List[int]]:
-    """A size written as text - "1920x1080", "1080 x 1920", "1920*1080" - as [w, h] (even,
-    256..4096), else None. B6 (2026-12-07): a blueprint said 1920x1080, image_edit refused
-    the text, and the step repeated the same refused call until the loop guard closed it."""
+    """A size written as text or a pair - "1920x1080", "1080 x 1920", "1920*1080",
+    "[1080, 1350]", [1080, 1350] - as [w, h] (even, 256..4096), else None. B6 (2026-12-07):
+    a blueprint said 1920x1080, image_edit refused the text, and the step repeated the same
+    refused call until the loop guard closed it."""
     m = _WH_RE.match(str(value or ""))
     if not m:
         return None

@@ -353,6 +353,17 @@ def test_a_size_as_text_is_a_size():
     assert parse_wh("banana") is None and _size_of("vertical") == [1080, 1920]
 
 
+def test_a_size_written_as_a_list_text_is_a_size():
+    """B17 (2026-12-08): the agent sent size as the text "[1080, 1350]"; image_edit refused
+    it three times, then the failure budget banned the tool for the rest of the turn."""
+    from backend.workspace.video_tools import parse_wh
+
+    assert parse_wh("[1080, 1350]") == [1080, 1350]
+    assert parse_wh("1080,1350") == [1080, 1350]
+    assert parse_wh([1080, 1350]) == [1080, 1350]
+    assert parse_wh("[banana]") is None
+
+
 def test_board_steps_keep_the_desktop_tools_out_unless_the_goal_names_the_desktop():
     from backend.agent.kernel.der.node import _DESKTOP_RE
     from backend.tests._kernel_source import kernel_source

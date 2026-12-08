@@ -38,6 +38,31 @@ def _err(msg: str, **extra: Any) -> Dict[str, Any]:
     return {"ok": False, "error": msg, **extra}
 
 
+def _input_err(msg: str, **extra: Any) -> Dict[str, Any]:
+    """A refusal that says how to fix the input. The fix list marks it as input feedback, not
+    tool failure, so a correctable mistake does not spend the tool's failure budget and ban it
+    for the rest of the turn (tool_decision._input_feedback; B16/B17, 2026-12-08)."""
+    return {"ok": False, "error": msg, "fix": [msg], **extra}
+
+
+def _canvas_size(value: Any) -> Optional[tuple]:
+    """A size name ("portrait"), a pair [w, h], or text ("1080x1350", "[1080, 1350]")."""
+    from backend.workspace.video_tools import parse_wh
+
+    if isinstance(value, str) and value.strip().lower() in SIZES:
+        return SIZES[value.strip().lower()]
+    if isinstance(value, dict):
+        value = [value.get("w") or value.get("width"), value.get("h") or value.get("height")]
+    if isinstance(value, (list, tuple)) and len(value) == 2:
+        try:
+            w, h = int(value[0]), int(value[1])
+        except (TypeError, ValueError):
+            return None
+        return (w, h) if (16 <= w <= 8192 and 16 <= h <= 8192) else None
+    got = parse_wh(value)
+    return (got[0], got[1]) if got else None
+
+
 def _load(ctx, oid: str):
     data = get_board_service().read(ctx.project_id)
     obj = next((o for o in data["objects"] if o["id"] == oid), None)
@@ -76,20 +101,14 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         if not title:
             return _err("create needs a title")
         size = params.get("size") or "landscape"
-        if isinstance(size, str) and size not in SIZES:
-            from backend.workspace.video_tools import parse_wh
-
-            size = parse_wh(size) or size     # "1920x1080" (B6 2026-12-07: refused, looped)
-        if isinstance(size, str):
-            if size not in SIZES:
-                return _err(f"size is one of {list(SIZES)} or [w, h]")
-            w, h = SIZES[size]
-        else:
-            w, h = int(size[0]), int(size[1])
+        wh = _canvas_size(size)
+        if wh is None:
+            return _input_err(f"size: one of {list(SIZES)}, [w, h], or 'WxH' text; got {size!r}")
+        w, h = wh
         prog = {"image": 1, "w": w, "h": h, "bg": params.get("bg") or "#04050c", "layers": []}
         errs = imagecomp.validate(prog)
         if errs:
-            return _err("; ".join(errs))
+            return _input_err("; ".join(errs))
         res = svc.upsert(ctx.project_id, kind="image", title=title, body=imagecomp.dumps(prog), by="agent",
                          source={"turn_id": ctx.turn_id}, group=ctx.turn_id,
                          layout=placement.place_new(svc.read(ctx.project_id)["objects"], "image"))
@@ -135,9 +154,11 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             prog["layers"].append(src)
         elif op == "settings":
             if p.get("size"):
-                s = p["size"]
-                w, h = SIZES[s] if isinstance(s, str) and s in SIZES else (int(s[0]), int(s[1]))
-                prog["w"], prog["h"] = w, h
+                wh = _canvas_size(p["size"])
+                if wh is None:
+                    raise BoardError(f"size: one of {list(SIZES)}, [w, h], or 'WxH' text; "
+                                     f"got {p['size']!r}")
+                prog["w"], prog["h"] = wh
             if "bg" in p:
                 prog["bg"] = p["bg"]
         else:
@@ -148,18 +169,18 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         if isinstance(params.get("layers"), list):          # many edits in ONE call, one version
             for i, el in enumerate(params["layers"]):
                 if not isinstance(el, dict):
-                    return _err(f"layers[{i}] must be an object")
+                    return _input_err(f"layers[{i}] must be an object")
                 try:
                     apply(str(el.get("op") or "layer_add"), el)
                 except (BoardError, ValueError, TypeError) as exc:
-                    return _err(f"layers[{i}]: {exc} (nothing saved)")
+                    return _input_err(f"layers[{i}]: {exc} (nothing saved)")
         else:
             apply(op, params)
     except (BoardError, ValueError, TypeError) as exc:
-        return _err(str(exc))
+        return _input_err(str(exc))
     errs = imagecomp.validate(prog)
     if errs:
-        return _err("this edit would break the design: " + "; ".join(errs))
+        return _input_err("this edit would break the design: " + "; ".join(errs))
     res = svc.upsert(ctx.project_id, object_id=oid, kind="image", title=obj["title"], body=imagecomp.dumps(prog),
                      by="agent", group=ctx.turn_id)
     return {"ok": True, "address": bt._addr(oid), "version": res["version"], "design": imagecomp.summary(prog)}
