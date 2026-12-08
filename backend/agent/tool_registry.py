@@ -317,6 +317,8 @@ ORACLE_HINTS: Dict[str, str] = {
     "page_edit": "Change a web page plate by CSS selector: text, styles, attributes, insert or remove parts",
     "craft_guide": "Read the craft notebook for a medium: what makes it work, styles (lenses) and how to judge it",
     "video_review": "Have a demanding critic review a video plate: what is generic, empty or flat, and how to push it",
+    "plan_expand": "Add goals the plan is missing, found while working - the plan grows, not only on failure",
+    "tool_help": "Read one tool's full description and parameters before calling it",
     "board_verdict": "Record the user's verdict (good, mixed, bad) on an output they judged",
     "page_check": "See a web page plate at phone, tablet and desktop sizes; find errors and accessibility issues",
     "video_beats": "Find a music track's tempo, beats, bars and drops to cut a video on the music",
@@ -566,6 +568,31 @@ def to_function_schema(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 _SAVE_AS_TOOLS = frozenset({"board_view", "board_film", "board_record", "video_graphic", "video_text", "video_card",
                             "video_voice", "video_music", "video_sound"})
+
+
+def _plan_tool_specs() -> List[ToolSpec]:
+    """Tools every DER step has (2026-12-07): grow the plan from what the step learned
+    (graph expansion, der/run.py der_expand_graph), and read a tool's schema before a call
+    (promo gate A13: the agent probed parameters by error)."""
+    ro = dict(category="planning", executor="internal", requires_internet=False, permission_tier="read_only")
+    return [
+        ToolSpec(name="plan_expand", description=(
+            "Grow the plan from what this step discovered - not only when something fails. Propose goals the "
+            "plan is missing (e.g. 'the board is empty: stage real content before filming', 'design a "
+            "background on the image plate', 'review and push the cut'). Each goal runs after this step by "
+            "default (after=[step ids] to change that); before=[step ids] makes planned steps that have not "
+            "started wait for it. The goals join the plan when this step settles; then finish this step."),
+            parameters={"goals": {"type": "array", "description": (
+                "Up to 4 goals: [{goal: what to do (one outcome), after: [step ids] (optional), "
+                "before: [step ids] (optional), why: what you found that needs it}]"),
+                "items": {"type": "object"}}},
+            required=["goals"], **ro),
+        ToolSpec(name="tool_help", description=(
+            "Read one tool's full description, its parameters (type, meaning, required or optional) - "
+            "before calling a tool whose parameters you are not sure of."),
+            parameters={"name": {"type": "string", "description": "The tool name, e.g. video_edit"}},
+            required=["name"], parallel_safe=True, **ro),
+    ]
 
 
 def _board_tool_specs() -> List[ToolSpec]:
@@ -2024,6 +2051,7 @@ def register_builtin_tools() -> None:
     ]
 
     specs.extend(_board_tool_specs())
+    specs.extend(_plan_tool_specs())
     for spec in specs:
         register_tool(spec)
     # REQ-6 AC4 / T14: vision.* MCP tools + media/STT + web tools become

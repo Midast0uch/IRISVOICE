@@ -94,6 +94,26 @@ def _board_content(ctx) -> Dict[str, Any]:
         return {}
 
 
+THIN_BOARD = 4   # fewer content plates than this: a picture or film shows mostly empty field
+
+
+def _board_says(res: Dict[str, Any], content: Dict[str, Any]) -> Dict[str, Any]:
+    """A picture or film says what the board held (promo gate A13, 2026-12-07: board_view
+    never said the board was empty, and a step spent six minutes making distinct stills of
+    empty field). The result carries the content count; a thin board adds a warning."""
+    if not content:
+        return res
+    res["board"] = {"content_plates": content.get("content_plates", 0), "kinds": content.get("kinds", {}),
+                    "empty_regions": content.get("empty_regions", [])}
+    n = int(content.get("content_plates", 0) or 0)
+    if n < THIN_BOARD:
+        warn = (f"the board holds {n} content plate(s) (empty regions: {content.get('empty_regions', [])}): "
+                "this shows mostly empty field. Stage real content first (board_add documents, code, "
+                "diagrams, pages, images, tasks), then film it")
+        res["warning_board"] = warn
+    return res
+
+
 def media_index(ctx) -> Dict[str, Dict[str, Any]]:
     """media:<name> -> {tool, ...} for what this board's tools made (blobs/media_index.jsonl)."""
     f = get_board_service().blob_path(ctx.project_id, "0" * 64).parent / "media_index.jsonl"
@@ -338,9 +358,10 @@ def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         keep.write_bytes(out.read_bytes())
         pictures.append({"name": name, "image_path": str(keep), **_store(ctx, out, "image/png", save_as, "board_view", board_now)})
     if len(pictures) == 1:
-        return {"ok": True, **pictures[0],
-                "note": "the board as the user sees it; read image_path with a vision tool to check it"}
-    return {"ok": True, "pictures": pictures}
+        return _board_says({"ok": True, **pictures[0],
+                            "note": "the board as the user sees it; read image_path with a vision tool to check it"},
+                           board_now)
+    return _board_says({"ok": True, "pictures": pictures}, board_now)
 
 
 def board_record(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -359,9 +380,10 @@ def board_record(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         if action == "stop":
             info = capture.record_stop()
             out = Path(info["path"])
-            stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_record", _board_content(ctx))
-            return {"ok": True, **stored, "seconds": round(float(info.get("seconds", 0)), 2),
-                    "paint_fps": info.get("paint_fps")}
+            board_now = _board_content(ctx)
+            stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_record", board_now)
+            return _board_says({"ok": True, **stored, "seconds": round(float(info.get("seconds", 0)), 2),
+                                "paint_fps": info.get("paint_fps")}, board_now)
     except capture.StageError as exc:
         return _err(str(exc))
     return _err("action is start or stop")
@@ -394,8 +416,9 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         return _err("a board_record recording holds the stage: stop it first (board_record action=stop)")
     info = capture.run_stage(ctx.project_id, film, size=tuple(size))
     black = ff.black_spans(str(out), 0.8)
-    stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_film", _board_content(ctx))
-    res = {"ok": True, **stored, "seconds": round(seconds, 2), "paint_fps": info["paint_fps"]}
+    board_now = _board_content(ctx)
+    stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_film", board_now)
+    res = _board_says({"ok": True, **stored, "seconds": round(seconds, 2), "paint_fps": info["paint_fps"]}, board_now)
     if black:
         res["warning"] = f"black picture at {black}: the board may not have painted; film again"
     if info["paint_fps"] < 12:

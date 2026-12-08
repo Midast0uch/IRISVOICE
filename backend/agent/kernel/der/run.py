@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import os
+import re
 from backend.agent.inference.errors import RateLimitedError
 from backend.agent.call_context import (
     CallClass,
@@ -148,6 +149,218 @@ def der_turn_elapsed(kernel, start: float) -> float:
     last = max(start, float(getattr(kernel, "_der_last_progress", 0.0) or 0.0))
     return now - last
 
+
+
+# ── Graph expansion (2026-12-07, owner: "DER shouldn't be constricted to add steps only on
+# failure ... our DAG is dynamic, not forced to be linear"). Before this, the ONLY way to add
+# work to a running plan was _der_amend_graph from the failure paths, and it refused any new
+# step that depended on a pending one - so a step that LEARNED something ("the board is
+# empty: stage it before filming") had no way to grow the plan. Measured on promo gate A13:
+# all 3 plan additions were failure repairs; no insight ever reached the plan.
+#
+# der_expand_graph grafts goals proposed by a node (plan_expand) or by the direction node:
+#   after  = hard dependencies (default: the proposer when it succeeded; any known step,
+#            pending ones included - a DAG may wait on work that has not run yet);
+#   before = steps that have not started yet; they gain a SOFT (order-only) dependency on the
+#            new goal: they wait for it to settle, and its failure never aborts them;
+# with de-duplication, a cycle check, its own bounds (per step and per turn) and a recorded
+# trigger (origin, proposer, why) - the pivot record node chains will read.
+_DER_EXPAND_PER_STEP = int(os.environ.get("IRIS_DER_EXPAND_PER_STEP", "4"))
+_DER_EXPAND_PER_TURN = int(os.environ.get("IRIS_DER_EXPAND_PER_TURN", "12"))
+_CREATIVE_RE = re.compile(
+    r"\b(video|promo|poster|banner|thumbnail|landing|design|animation|animate|trailer|reel|teaser|logo|"
+    r"scene|3d|graphic|music|story|ad|campaign|brand|film|vlog|podcast|mockup|illustration|website|page)\b",
+    re.I)
+DIRECTION_GOAL = (
+    "Creative direction for this piece, before anything is made: read the craft notebooks "
+    "(craft_guide - the medium's grammar topics, the lenses that fit, the spirit), look at the real "
+    "material you will work with (board_read, board_view - is there enough real content to show?), "
+    "then decide the direction: the concept, the lens or blend, what the audience will see and which "
+    "plates and tools will make each part, the story beats, and what would make it exceptional "
+    "rather than generic. Write that brief as your result. Then add every goal the plan is missing "
+    "with plan_expand (for example staging or making the material, designing parts on other plates, "
+    "filming it working, a review-and-push pass); use before=[step ids] for goals that must happen "
+    "before a planned step."
+)
+
+
+def creative_turn(task: str) -> bool:
+    """A turn that makes a creative piece on the board (a video, a design, a page ...)."""
+    try:
+        from backend.agent.node_executor import board_relevant
+
+        return bool(board_relevant(task) and _CREATIVE_RE.search(task or ""))
+    except Exception:  # noqa: BLE001 - no direction node is the safe default
+        return False
+
+
+def _norm_goal(text: str) -> str:
+    return re.sub(r"[^a-z0-9 ]+", " ", (text or "").lower()).strip()
+
+
+def _ancestors(queue, step_id: str) -> set:
+    by_id = {it.step_id: it for it in queue.items}
+    seen, stack = set(), [step_id]
+    while stack:
+        cur = by_id.get(stack.pop())
+        if cur is None:
+            continue
+        for d in list(cur.depends_on or []) + list(getattr(cur, "soft_depends_on", None) or []):
+            if d not in seen:
+                seen.add(d)
+                stack.append(d)
+    return seen
+
+
+def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: bool = True,
+                     inflight=(), plan=None, origin: str = "discovery", why_default: str = "") -> list:
+    """Graft proposed goals into the running DAG. Returns the new step ids."""
+    from backend.agent.der_loop import QueueItem
+    from backend.agent.nodes.telemetry import log_amendment
+
+    task_id = getattr(kernel, "conversation_id", None) or ""
+    used = int(getattr(kernel, "_der_expansion_count", 0) or 0)
+    settled = getattr(kernel, "_der_card_terminal_emitted", None) or ()
+    if settled and getattr(kernel, "_current_turn_id", None) in settled:
+        log_amendment(task_id=task_id, kind="refused", cause="expansion_after_turn_end", detail=proposer)
+        return []
+    done = set(queue.completed_ids) | set(queue.vetoed_ids)
+    failed = set(queue.failed_ids)
+    known = {it.step_id: it for it in queue.items}
+    existing = {_norm_goal(it.description) for it in queue.items}
+    started = set(inflight or ()) | done | failed
+    new_ids: list = []
+    for g in list(goals or [])[:_DER_EXPAND_PER_STEP]:
+        if used + len(new_ids) >= _DER_EXPAND_PER_TURN:
+            log_amendment(task_id=task_id, kind="refused", cause="expansion_bound",
+                          detail=f"used={used + len(new_ids)} bound={_DER_EXPAND_PER_TURN}")
+            break
+        goal = str((g or {}).get("goal") or "").strip() if isinstance(g, dict) else str(g or "").strip()
+        if len(goal) < 8:
+            continue
+        key = _norm_goal(goal)
+        if key in existing or any(key and (key in e or e in key) for e in existing if len(e) > 20):
+            log_amendment(task_id=task_id, kind="refused", cause="expansion_duplicate", detail=goal[:80])
+            continue
+        after = g.get("after") if isinstance(g, dict) else None
+        if after in (None, "", "this", "proposer"):
+            after = [proposer] if (proposer and proposer_ok and proposer in known) else []
+        elif after in ("start", "none"):
+            after = []
+        after = [a for a in (after if isinstance(after, list) else [after])
+                 if isinstance(a, str) and a in known and a not in failed]
+        before = g.get("before") if isinstance(g, dict) else None
+        before = [b for b in (before if isinstance(before, list) else ([before] if before else []))
+                  if isinstance(b, str) and b in known and b not in started]
+        n = len(queue.items) + 1
+        sid = f"x{n}"
+        while sid in known:
+            n += 1
+            sid = f"x{n}"
+        # a before-target that is an ancestor of one of the new goal's deps would close a cycle
+        anc = set()
+        for a in after:
+            anc |= _ancestors(queue, a) | {a}
+        cyc = [b for b in before if b in anc]
+        before = [b for b in before if b not in anc]
+        if cyc:
+            log_amendment(task_id=task_id, kind="refused", cause="expansion_cycle", detail=f"{sid} before={cyc}")
+        item = QueueItem(step_id=sid, step_number=n, description=goal[:600], tool=None, params={},
+                         critical=False, depends_on=after,
+                         objective_anchor=(getattr(plan, "original_task", "") if plan else "") or "")
+        item._origin_kind = origin
+        item._expansion = {"origin": origin, "proposer": proposer, "why": str((g or {}).get("why") or why_default)[:300]
+                           if isinstance(g, dict) else why_default}
+        queue.items.append(item)
+        for b in before:
+            tgt = known[b]
+            if sid not in (tgt.soft_depends_on or []):
+                tgt.soft_depends_on.append(sid)
+        known[sid] = item
+        existing.add(key)
+        new_ids.append(sid)
+        log_amendment(task_id=task_id, kind="expand", cause=origin,
+                      detail=f"step={sid} proposer={proposer} after={after} before={before} goal={goal[:80]}")
+    if new_ids:
+        kernel._der_expansion_count = used + len(new_ids)
+        logger.info("[DER] graph expanded: +%d goal(s) %s origin=%s proposer=%s", len(new_ids), new_ids,
+                    origin, proposer)
+        _der_emit_expansion(kernel, queue, plan)
+    return new_ids
+
+
+def _der_emit_expansion(kernel, queue, plan) -> None:
+    """The plan card shows the grown plan (the amendment path's payload shape)."""
+    try:
+        from backend.agent.event_bus import get_event_bus, IRISStreamEvent
+
+        task_id = getattr(kernel, "conversation_id", None) or ""
+        card_id, card_relation = kernel._resolve_card_identity(task_id, "amendment")
+        done, failed = set(queue.completed_ids), set(queue.failed_ids)
+        get_event_bus().emit(
+            IRISStreamEvent.TASK_START,
+            data=kernel._task_start_payload(
+                task_id=task_id,
+                description=(getattr(plan, "original_task", "") or "")[:120],
+                plan_title=kernel._effective_plan_title(plan),
+                mode=queue.mode.value if getattr(queue, "mode", None) else "full",
+                steps=[{"id": it.step_id, "description": it.description,
+                        "status": "done" if it.step_id in done else "failed" if it.step_id in failed else "pending",
+                        "toolName": None} for it in list(queue.items)],
+                total_steps=len(queue.items), origin="amendment", card_id=card_id,
+                card_relation=card_relation, conversation_id=getattr(kernel, "conversation_id", None),
+                turn_id=getattr(kernel, "_current_turn_id", None),
+            ),
+        )
+    except Exception as exc:  # noqa: BLE001 - the card is a view; the graph already grew
+        logger.debug("[DER] expansion card update skipped: %r", exc)
+
+
+def der_settle_proposals(kernel, queue, item, step_result: str, step_success: bool, inflight, plan) -> None:
+    """On the loop thread, when a node settles: graft its proposals; a direction node's brief
+    goes to every step that has not started."""
+    try:
+        props = list(getattr(item, "proposed_goals", None) or [])
+        origin = getattr(item, "_origin_kind", "") or "discovery"
+        if props:
+            der_expand_graph(kernel, queue, props, proposer=item.step_id, proposer_ok=bool(step_success),
+                             inflight=inflight, plan=plan, origin=origin)
+            item.proposed_goals = []
+        if origin == "direction" and step_success and step_result:
+            brief = str(step_result).split("\nTool results:", 1)[0].strip()[:900]
+            started = set(inflight or ()) | set(queue.completed_ids) | set(queue.failed_ids)
+            for it in queue.items:
+                if it is item or it.step_id in started:
+                    continue
+                prev = str(getattr(it, "approach", "") or "")
+                if "CREATIVE BRIEF" not in prev:
+                    it.approach = (f"CREATIVE BRIEF (from the direction step - build toward it): {brief}"
+                                   + (f"\n{prev}" if prev else ""))
+    except Exception as exc:  # noqa: BLE001 - a proposal never breaks the loop
+        logger.warning("[DER] proposals not settled step=%s: %r", getattr(item, "step_id", "?"), exc)
+
+
+def der_seed_direction(kernel, queue, plan) -> None:
+    """A creative turn starts with a direction node; the plan's root steps wait for it softly."""
+    try:
+        from backend.agent.der_loop import QueueItem
+
+        kernel._der_expansion_count = 0
+        task = getattr(plan, "original_task", "") or ""
+        if (os.environ.get("IRIS_DER_DIRECTION", "1") == "0" or not creative_turn(task)
+                or len(queue.items) < 2 or any(it.step_id == "direction" for it in queue.items)):
+            return
+        d = QueueItem(step_id="direction", step_number=0, description=DIRECTION_GOAL, tool=None, params={},
+                      critical=False, depends_on=[], objective_anchor=task)
+        d._origin_kind = "direction"
+        for it in queue.items:
+            if not it.depends_on:
+                it.soft_depends_on.append("direction")
+        queue.items.insert(0, d)
+        logger.info("[DER] creative turn: direction node first (%d planned steps wait for it)",
+                    len(queue.items) - 1)
+    except Exception as exc:  # noqa: BLE001 - the plan runs as planned without it
+        logger.warning("[DER] direction node skipped: %r", exc)
 
 class DerRunMixin:
     def _maybe_trigger_skill_creation(
@@ -592,6 +805,7 @@ class DerRunMixin:
             for step in plan.steps
         ]
         queue = DirectorQueue(objective=plan.original_task, items=items)
+        der_seed_direction(self, queue, plan)       # creative turns: explore and direct first
         # Taxonomy CONTROL: the plan is accepted. Episode id = Wave E's task id.
         self._event_episode_id = f"{_session}:{_turn_id or ''}"
         _plan_rec = getattr(items[0], "node_record", None) if items else None
@@ -954,6 +1168,8 @@ class DerRunMixin:
                     if _fin is None:
                         continue
             if _fin is not None:
+                # what the node discovered can grow the plan - not only a failure (graph expansion)
+                der_settle_proposals(self, queue, _fin[0], _fin[1], _fin[2], _inflight, plan)
                 _tokens_used = _der_post_step(self, 
                     *_fin, queue=queue, plan=plan, _session=_session, _turn_id=_turn_id,
                     context_package=context_package, completed_items=completed_items,

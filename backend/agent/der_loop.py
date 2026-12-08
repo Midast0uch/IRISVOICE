@@ -229,6 +229,11 @@ class QueueItem:
     tool: Optional[str] = None
     params: Dict[str, Any] = field(default_factory=dict)
     depends_on: List[str] = field(default_factory=list)
+    # ORDER-ONLY dependencies (graph expansion, 2026-12-07): the item waits until each of these
+    # has SETTLED (completed, failed or vetoed) but is never aborted by their failure. An
+    # inserted enabling goal ("stage the board before filming") orders the work without being
+    # able to kill the deliverable that follows it.
+    soft_depends_on: List[str] = field(default_factory=list)
     critical: bool = True
     parallel_safe: bool = False  # Phase 4: safe to execute concurrently with other ready steps
     objective_anchor: str = ""  # overall task goal — never changes
@@ -641,7 +646,7 @@ class DirectorQueue:
                 continue
             if item.step_id in self.split_pending:
                 continue
-            if all(dep in completed for dep in item.depends_on):
+            if self._deps_met(item, completed):
                 ready_items.append(item)
 
         if not ready_items:
@@ -670,6 +675,17 @@ class DirectorQueue:
         # EXPAND or CONTINUE — return first ready
         return ready_items[0]
 
+    def _deps_met(self, item: "QueueItem", completed: set) -> bool:
+        """Hard deps completed; soft (order-only) deps settled - done, failed or vetoed."""
+        if not all(dep in completed for dep in item.depends_on):
+            return False
+        soft = getattr(item, "soft_depends_on", None) or ()
+        if soft:
+            settled = completed | set(self.failed_ids) | set(self.vetoed_ids)
+            known = {it.step_id for it in self.items}
+            return all(dep in settled or dep not in known for dep in soft)
+        return True
+
     def all_ready_items(self, session_id: str = "default") -> List["QueueItem"]:
         """
         Every item whose dependencies are satisfied and which is not
@@ -695,7 +711,7 @@ class DirectorQueue:
                 continue
             if item.step_id in self.split_pending:
                 continue
-            if all(dep in completed for dep in item.depends_on):
+            if self._deps_met(item, completed):
                 ready_items.append(item)
 
         if not ready_items:

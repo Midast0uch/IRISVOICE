@@ -3290,6 +3290,13 @@ class AgentToolBridge:
             if tool_name == "create_artifact":
                 return await self._execute_create_artifact(params, session_id)
 
+            # A tool's schema (any step; 2026-12-07).
+            if tool_name == "tool_help":
+                return self._execute_tool_help(params)
+            # plan_expand is recorded inside a DER step (der/node.py); anywhere else it has no plan.
+            if tool_name == "plan_expand":
+                return {"success": False, "error": "plan_expand works only inside a planned step"}
+
             # Workspace hub board tools (T4.4/T4.6): the turn's project board.
             if tool_name.startswith(("board_", "video_", "image_", "page_", "craft_")):
                 return await self._execute_board_tool(tool_name, params, session_id)
@@ -4091,6 +4098,22 @@ class AgentToolBridge:
         self._session_projects[session_id] = os.path.normpath(root) if root else ""
         if project_id:
             self._session_project_ids[session_id] = project_id
+
+    @staticmethod
+    def _execute_tool_help(params: Dict) -> Dict:
+        """One tool's description and parameters (the registry's own spec)."""
+        from backend.agent.tool_registry import resolve_tool
+
+        name = str((params or {}).get("name") or (params or {}).get("tool") or "").strip()
+        spec = resolve_tool(name) if name else None
+        if spec is None or getattr(spec, "hidden", False):
+            return {"success": False, "error": f"no tool named {name!r}"}
+        req = set(spec.required or [])
+        return {"success": True, "result": {
+            "name": spec.name, "description": spec.description,
+            "parameters": {k: {**{kk: vv for kk, vv in (v or {}).items() if kk != "optional"},
+                               "required": k in req} for k, v in (spec.parameters or {}).items()},
+            "long_running": bool(spec.long_running)}}
 
     async def _execute_board_tool(self, tool_name: str, params: Dict, session_id: str) -> Dict:
         """Run one board tool on the turn's project board, off the event loop

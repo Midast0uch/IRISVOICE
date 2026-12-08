@@ -1220,7 +1220,32 @@ def _der_node_domain():
 _NODE_CORE_TOOLS = frozenset({
     "read_file", "edit_file", "write_file", "run_command",
     "list_directory", "glob_files", "grep_files",
+    "plan_expand", "tool_help",          # every step may grow the plan / read a schema
 })
+
+
+_PROPOSAL_KEYS = ("goal", "after", "before", "why")
+
+
+def _der_note_proposal(item, params) -> dict:
+    """plan_expand inside a step: the goals wait on the item and join the plan when the step
+    settles (der_settle_proposals, on the loop thread - never from a node thread)."""
+    raw = params.get("goals") if isinstance(params, dict) else None
+    if raw is None and isinstance(params, dict) and params.get("goal"):
+        raw = [params]
+    if isinstance(raw, dict):
+        raw = [raw]
+    goals = [{k: g[k] for k in _PROPOSAL_KEYS if k in g} for g in (raw or []) if isinstance(g, dict) and g.get("goal")]
+    if not goals:
+        return {"success": False, "error": "plan_expand needs goals=[{goal, after?, before?, why}]"}
+    have = list(getattr(item, "proposed_goals", None) or [])
+    room = max(0, 4 - len(have))
+    item.proposed_goals = have + goals[:room]
+    return {"success": True, "result": {
+        "accepted": len(goals[:room]), "refused_over_limit": max(0, len(goals) - room),
+        "note": ("the goals join the plan when THIS step settles (after: this step by default; "
+                 "before: steps that have not started wait for them). Finish this step now.")}}
+
 
 def _narrow_node_tools(tools, goal, engine=None, k=None):
     """Advisory narrowing: keep the CORE coding tools + the Oracle's top picks.
@@ -1436,12 +1461,22 @@ class DerNodeMixin:
             # run_python: a script may run up to tool_bridge._WB_TIMEOUT_MAX_S (300 s)
             # and its clock PAUSES during tools.x() callbacks, so the "direct" default
             # (90 s) stopped waiting on a script that was still running (2026-11-16).
+            try:
+                from backend.agent.tool_registry import resolve_tool as _rt
+
+                _long = bool(getattr(_rt(tool or ""), "long_running", False))
+            except Exception:  # noqa: BLE001 - no spec: the family default
+                _long = False
             if (tool or "").lower() in ("run_command", "run_python"):
                 _base = max(float(DEADLINE_COMMAND_S), 1.0)
             elif (tool or "").lower().startswith("browser_"):
                 _base = max(float(DEADLINE_BROWSER_S), 1.0)
             elif _fam == "gather":
                 _base = max(float(DEADLINE_CRAWL_S), 1.0)
+            elif _long:
+                # filming, rendering, encoding (A13 2026-12-07: a final export with layers ran
+                # past the 90 s default and failed with TimeoutError after a good draft)
+                _base = max(float(DEADLINE_COMMAND_S), 900.0)
             elif _fam == "read":
                 _base = max(float(DEADLINE_READ_S), 1.0)
             else:
@@ -2249,6 +2284,8 @@ class DerNodeMixin:
         def _execute(name, params):
             if not _turn_live():
                 return {"success": False, "error": _ended, "error_type": "aborted"}
+            if name == "plan_expand":            # the step grows the plan (graph expansion)
+                return _der_note_proposal(item, params or {})
             # â”€â”€ Domain guard (2026-10-08) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             # A step whose goal names an EXTERNAL resource, but which reaches
             # for a LOCAL tool, is searching the wrong domain. Measured live: a

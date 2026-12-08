@@ -47,7 +47,13 @@ class ConfineFailed(ProtocolError):
 
 
 def resolve_interpreter(workdir: str) -> Optional[str]:
-    """Project venv, then PATH python, then sys.executable (not when frozen); else None."""
+    """Project venv, then the app's own interpreter (not when frozen), then PATH python; else None.
+
+    The app's interpreter comes before PATH python (promo gate A13, 2026-12-07): the worker
+    runs `-I` at Low integrity, so a PATH python's packages in the USER site
+    (%APPDATA%/Python/.../site-packages - PIL, numpy there) are invisible to it, and a script
+    failed with "No module named 'PIL'" while run_command found PIL. The app's venv keeps its
+    packages in a site dir the worker adds (base_launch -> --site)."""
     rels = (
         os.path.join(".venv", "Scripts", "python.exe"), os.path.join("venv", "Scripts", "python.exe"),
         os.path.join(".venv", "bin", "python"), os.path.join("venv", "bin", "python"),
@@ -56,12 +62,9 @@ def resolve_interpreter(workdir: str) -> Optional[str]:
         cand = os.path.join(workdir, rel)
         if os.path.isfile(cand):
             return cand
-    found = shutil.which("python")
-    if found:
-        return found
     if not getattr(sys, "frozen", False) and sys.executable:
         return sys.executable
-    return None
+    return shutil.which("python")
 
 
 def low_root() -> str:

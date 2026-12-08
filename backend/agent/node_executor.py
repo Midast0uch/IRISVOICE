@@ -87,6 +87,10 @@ NODE_TOOLS = (
     "create_artifact",
     # custom MCP servers (2026-12-01, owner: "the agent access to create those"): list, call, add (add always asks)
     "mcp_list_servers", "mcp_call", "mcp_add_server", "mcp_search", "mcp_scaffold_server",
+    # Graph expansion and schema reading (2026-12-07): any step may grow the plan from what
+    # it learned (the node records it; the loop grafts it when the step settles), and read a
+    # tool's parameters instead of probing them by error.
+    "plan_expand", "tool_help",
 )
 
 # The screen family joins the menu only when the step's goal is about the
