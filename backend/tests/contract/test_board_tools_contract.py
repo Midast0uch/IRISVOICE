@@ -425,3 +425,14 @@ def test_the_critic_calls_a_thin_cut_generic_and_a_crafted_cut_rich():
             "media:h1": {"tool": "video_sound"}, "media:h2": {"tool": "video_sound"}}
     r2 = review.review_program(rich, idx2, 15.5, purpose="social")
     assert r2["level"] == "rich", r2
+
+
+def test_a_bare_or_json_argument_reaches_the_tool_as_its_parameters(svc):
+    """A13 (2026-12-07): tools.video_export("obj:...") from a script failed on str.get after a
+    good draft. Bare values, JSON strings and one-dict lists all arrive as parameters."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    a = bt.run("board_add", '{"kind": "note", "title": "n", "body": "x"}', ctx)
+    assert a["ok"], a
+    assert bt.run("board_open", a["address"], ctx)["ok"]                    # bare value -> object_id
+    assert bt.run("board_open", [{"object_id": a["address"]}], ctx)["ok"]
+    assert bt.run("craft_guide", "video", ctx)["ok"]                         # bare value -> medium

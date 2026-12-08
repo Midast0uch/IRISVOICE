@@ -553,6 +553,38 @@ HANDLERS: Dict[str, Callable[[Dict[str, Any], BoardToolContext], Dict[str, Any]]
 }
 
 
+def _as_params(name: str, params: Any) -> Dict[str, Any]:
+    """The arguments as a dict, whatever shape the caller used. Measured 2026-12-07 (promo
+    gate A13): a Workbench script called tools.video_export("obj:...") with a bare value and
+    the export failed on str.get after a good draft. A JSON string is parsed; a bare value
+    goes to the tool's first required parameter; a list of one dict is that dict."""
+    if isinstance(params, dict):
+        return params
+    if params is None:
+        return {}
+    if isinstance(params, (list, tuple)) and len(params) == 1 and isinstance(params[0], dict):
+        return dict(params[0])
+    if isinstance(params, str):
+        import json as _json
+
+        try:
+            got = _json.loads(params)
+            if isinstance(got, dict):
+                return got
+        except ValueError:
+            pass
+    try:
+        from backend.agent.tool_registry import resolve_tool
+
+        spec = resolve_tool(name)
+        req = list(getattr(spec, "required", None) or [])
+        if req:
+            return {req[0]: params}
+    except Exception:  # noqa: BLE001 - fall through to the readable error below
+        pass
+    return {"_unparsed": params}
+
+
 def run(name: str, params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     """Dispatch one board tool. Never raises: an error is a result the model reads."""
     fn = HANDLERS.get(name)
@@ -561,8 +593,9 @@ def run(name: str, params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, A
         fn = video_tools.HANDLERS.get(name) or image_tools.HANDLERS.get(name) or page_tools.HANDLERS.get(name)
     if fn is None:
         return _err(f"unknown board tool {name}")
+    params = _as_params(name, params)
     try:
-        out = fn(params or {}, ctx)
+        out = fn(params, ctx)
     except BoardError as exc:
         out = _err(str(exc))
     except Exception as exc:  # noqa: BLE001 - a tool error must reach the model, not crash the turn
