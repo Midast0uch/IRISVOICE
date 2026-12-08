@@ -139,6 +139,10 @@ async def run(text: str, project_id: str, timeout: float, thread: str, strand: s
                 rec["reply"] = p.get("text") or p.get("final_text") or json.dumps(p)[:2000]
                 break
     rec["seconds"] = round(time.monotonic() - t0, 1)
+    if str(rec.get("reply") or "").startswith("Still working on your previous request"):
+        # B4 (2026-12-07): a resume ticket restarted the previous run's turn in this thread
+        # after a backend restart; the new prompt was refused and the "run" lasted 1 s.
+        rec["error"] = "busy: a previous turn in this thread is still running (resume ticket?)"
     return rec
 
 

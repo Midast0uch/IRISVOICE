@@ -1693,6 +1693,24 @@ class DerRecoveryMixin:
             _terminal_failure = _goal_records_terminal_failure(_res_text)
         except Exception:  # noqa: BLE001 â€” classification must never break recovery
             _terminal_failure = False
+        # B2 (2026-12-07): a step that ran out of calls WHILE PRODUCING (a blueprint part
+        # staging the board: 13 calls, all board_add ok) is long work, not a failure. It
+        # was routed here, and as a non-critical step it only aborted the 6 parts after it
+        # - the turn ended with 2 of 8 parts made. A productive stop continues at the same
+        # depth for ANY step, and never spends the repair budget (DER_MAX_GRAFTS).
+        try:
+            from backend.agent.kernel.der.physics import _der_productive_stop as _dps
+
+            _productive = bool(_dps(item, "verify_failed", step_result or ""))
+        except Exception:  # noqa: BLE001 - the repair rules below decide alone
+            _productive = False
+        # B4 (2026-12-07): x15 made 11 plates, hit its call limit, and closed with "cut off
+        # ... still missing" - the terminal-failure reading of that text blocked its
+        # continuation and aborted 6 parts. A bound stop while producing is work cut short,
+        # never an unrecoverable cause, and its own status words do not veto it.
+        if _productive:
+            _terminal_failure = False
+            _split_ok = True
         if _terminal_failure:
             logger.info(
                 "[DER] critical step %s failed with an unrecoverable cause â€” "
@@ -1739,17 +1757,6 @@ class DerRecoveryMixin:
         if _recovery_queued:
             logger.info("[DER] %s failed - a recovery step is queued; no graft split",
                         item.step_id)
-        # B2 (2026-12-07): a step that ran out of calls WHILE PRODUCING (a blueprint part
-        # staging the board: 13 calls, all board_add ok) is long work, not a failure. It
-        # was routed here, and as a non-critical step it only aborted the 6 parts after it
-        # - the turn ended with 2 of 8 parts made. A productive stop continues at the same
-        # depth for ANY step, and never spends the repair budget (DER_MAX_GRAFTS).
-        try:
-            from backend.agent.kernel.der.physics import _der_productive_stop as _dps
-
-            _productive = bool(_dps(item, "verify_failed", step_result or ""))
-        except Exception:  # noqa: BLE001 - the repair rules below decide alone
-            _productive = False
         if (
             _split_ok
             and (item.critical or _productive)

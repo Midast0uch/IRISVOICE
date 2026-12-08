@@ -247,3 +247,20 @@ def test_a_bound_stop_is_a_fact_not_words():
     assert not _der_productive_stop(it, "verify_failed", "STATUS: failed: two cards still missing")
     assert "bound_stop=not ok" in inspect.getsource(ne.run_node)
     assert 'item.bound_stop = bool(getattr(result, "bound_stop", False))' in kernel_source()
+
+
+def test_a_producing_stop_is_never_read_as_an_unrecoverable_cause(monkeypatch):
+    """B4 (2026-12-07): part x15 made 11 plates, hit its call limit and closed with its own
+    words "cut off at the tool-call limit ... still missing"; the terminal-failure reading of
+    that text blocked the continuation and aborted the 6 parts after it."""
+    k, seen, _child = _failing_kernel(monkeypatch)
+    it = QueueItem(step_id="x15", step_number=15, description="stage the board", critical=True)
+    it.node_calls = [("board_add", True)] * 11
+    it.bound_stop = True
+    q = _queue_with(it)
+    text = ("Step was cut off at the tool-call limit. Here's what landed on the board and what's still "
+            "missing.\n\nDone this step:\n- board_add x11\n\nSTATUS: failed: the diagram and the page are "
+            "still missing; no such file or directory for the page asset")
+    k._der_handle_step_failure(it, q, SimpleNamespace(original_task="promo"), "t-cont", "turn", None,
+                               step_result=text)
+    assert seen.get("continuation") is True and "x13" not in q.failed_ids

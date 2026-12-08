@@ -178,7 +178,7 @@
   "method:_der_finalize_step": "a51e27b9f1fa4ccb85850af60210b6aba4569edf1d44bbead36fe3e77e4edbfd",
   "method:_der_findings_sufficient": "38c04857c281eb16cf794b0f256954fa69be16441a641ee0b07f7905d1110c2b",
   "method:_der_graft_missing_artifacts": "3c5792da67e3f9c8484c8c4ba8293d8f0b76198637914484426ca9651820dae0",
-  "method:_der_handle_step_failure": "52b8413244050724882547de87093ece54f5f211572939f5da8f3e508ce5d223",
+  "method:_der_handle_step_failure": "2cbc52f572ad2fa5330bb55153c9599352726f2952572fff942f6da335408256",
   "method:_der_live_cad_state": "5d67cda6fc5ed93c9427a6d2bd40dfee2dd02e2316c44e0919362f93cdaa4ac2",
   "method:_der_maybe_open_recovery": "7b8e1fa97808a6c28a79d37a1420184be1084cd65f798e91b537a28cd802bd22",
   "method:_der_mediator_for": "70dd2146e0e0fea9a24e32874a4b0143ff5536aca8d284d385010594d6029b1a",
