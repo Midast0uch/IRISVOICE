@@ -780,7 +780,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             "each feels like and which levers make that feeling) and a critique to judge the result. Lenses are "
             "SEEDS: blend them, invert them, or invent your own when the work asks. Read it before you make "
             "anything with a style; give lens=<name> for one lens in full."),
-            parameters={"medium": {"type": "string", "description": "video, audio, image, page or board"},
+            parameters={"medium": {"type": "string", "description": "video, audio, image, page, scene (3D) or board"},
                         "topic": {"type": "string", "description": "One grammar topic in full (its principles, each with levers)", **o},
                         "lens": {"type": "string", "description": "One lens in full (from the medium's list)", **o}},
             required=["medium"], parallel_safe=True, **ro),

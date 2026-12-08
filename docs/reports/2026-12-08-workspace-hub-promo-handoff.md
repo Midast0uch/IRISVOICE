@@ -99,6 +99,20 @@ Workspace tools (`backend/workspace/`):
 - 3D scene plate T8.5 (`media/scene3d.py`, `scene_tools.py`): scene program, rigs with IK,
   frame-exact renders through SwiftShader; `test_scene_plate_contract.py` (turntable gate).
 
+## 4b. Added after the first handoff pin (same day)
+
+- 3D exchange formats (65949236): the scene page is an ES module graph served from
+  `https://iris.local` by `scene3d.route` (three r160 + jsm loaders/exporters; model folders
+  served so .gltf siblings load); `model` objects import glb, gltf, fbx, obj, stl, ply, dae,
+  usdz, 3mf (fit, clip, anim_speed - an imported character's clips play frame-exact);
+  `scene_export` writes glb (with animations), gltf, obj, stl, ply, usdz. `.blend` cannot be
+  read or written outside Blender - say so; Blender imports the glb.
+  Guard: test_blender_exchange_formats_round_trip.
+- 3D craft notebook `lib/workspace/craft/scene.md` (8 grammar topics with levers, 6 lenses,
+  critique) - `craft_guide medium=scene`.
+- Blueprint from B13 live: PARTS_MAX 16; a feature may name several parts; a rewrite with
+  renamed parts replaces instead of appending (13 -> 24 -> 32 bug).
+
 ## 5. What needs more work (priority order)
 
 1. **3D to Blender level (owner 2026-12-08, "I want it all")**: file import/export of every
@@ -106,7 +120,7 @@ Workspace tools (`backend/workspace/`):
    (import through three's examples/jsm loaders, ES modules: load `three.module.min.js` and
    the addons as data: URLs through an importmap in `scene3d.html`); export GLB/glTF, OBJ,
    STL, PLY, USDZ. `.blend` itself cannot be read without Blender - tell the owner.
-   Character creation: a parametric humanoid (body proportions, skinned mesh on a standard
+   STILL OPEN after 65949236: character creation: a parametric humanoid (body proportions, skinned mesh on a standard
    skeleton), clothing as parts, rigging (bones + skin weights), animation clips (idle, walk,
    wave, point, talk) and playing an imported model's clips (Mixamo FBX/GLB); materials
    (PBR, textures from the image plate), cameras with depth of field, environment lighting.
