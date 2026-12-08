@@ -17,6 +17,14 @@ organize a project so the user can find everything.
 - **Motion shows life.** Filming plates appear, IRIS's light moving, a step inside a
   plate - board_record and board_film capture what stills cannot.
 
+- **Plates feed plates.** The board is a studio of workshops. Any plate can make a part
+  for another: an image plate designs a background, a title card, a UI frame or a
+  sticker that becomes a video layer (image_export -> layer src); a page plate becomes
+  footage when you film it (board_film inside/fill on the page) or a picture (page_check);
+  a video graphic (any HTML/CSS/JS motion) becomes an animated element; the 3D plate
+  (when present) renders objects, scenes and turntables for shots and layers; an audio
+  plate shapes the sound. Combine as many as the result deserves.
+
 ## Levers
 - board_add / board_update / board_layout (move, resize, frame, link, arrange, fold,
   park) / board_task / board_comment + board_reply / board_snapshot.
@@ -31,6 +39,13 @@ Feels like: a lively, believable project. Levers: build a small real project in 
 theme (a shop, an app, a game); fill every region; show a plan mid-flight; one comment
 thread answered; then film region by region and step inside the best plates.
 Branch off: record yourself building it (board_record), before/after boards.
+
+### compositor
+Feels like: a studio where every plate builds a part of one great result. Levers: plan
+the end piece first, then open a workshop plate per part (image plate for backgrounds and
+title frames, page plate for UI, video graphic for motion, board footage, sound), link
+each part to the final plate, and assemble. Branch off: a brand kit plate (colors, type,
+logo) every other plate reuses.
 
 ### tidy-workspace
 Feels like: everything has a place. Levers: frames per topic; arrange grids; park what

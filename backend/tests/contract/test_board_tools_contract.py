@@ -389,3 +389,34 @@ def test_a_user_verdict_is_kept_on_the_plate_without_a_version(svc):
     o = svc.read("shop")["objects"][0]
     assert o["verdict"]["verdict"] == "good" and o["head_version"] == 1
     assert bt.run("board_read", {}, ctx)["regions"]["region:build"][0]["verdict"] == "good"
+
+
+def test_the_critic_calls_a_thin_cut_generic_and_a_crafted_cut_rich():
+    """D29 step 2: the critic pushes against generic. Stills of an empty board, no layers,
+    no sound -> generic, with notes on content, sources and layers. Board footage of a staged
+    board + designed parts + mixed layers + sound + a look + varied rhythm -> rich."""
+    from backend.workspace.media import review
+
+    thin = {"items": [{"id": f"s{i}", "clip": f"media:v{i}", "in": 0, "out": 5, "still": True} for i in range(8)]}
+    idx = {f"media:v{i}": {"tool": "board_view", "content_plates": 1} for i in range(8)}
+    r = review.review_program(thin, idx, 40.0)
+    assert r["level"] == "generic", r
+    areas = {n["area"] for n in r["notes"]}
+    assert {"content", "sources", "layers", "motion", "sound"} <= areas
+
+    rich = {"look": "tech", "music": {"src": "media:m"}, "beat_s": 0.47,
+            "items": [{"id": "s1", "clip": "media:f1", "in": 0, "out": 2.8, "effects": ["punch"]},
+                      {"id": "s2", "clip": "media:g1", "in": 0, "out": 1.4},
+                      {"id": "s3", "clip": "media:f2", "in": 0, "out": 5.6, "motion": {"to": {"zoom": 1.1}}},
+                      {"id": "s4", "clip": "media:i1", "in": 0, "out": 1.9, "still": True, "motion": {"to": {"zoom": 1.2}}},
+                      {"id": "s5", "clip": "media:f3", "in": 0, "out": 3.75}],
+            "layers": [{"type": "text", "on": "s1"}, {"type": "shape", "at": 3}, {"type": "image", "src": "media:i2", "at": 6},
+                       {"type": "html", "at": 9}, {"type": "text", "on": "s5"}, {"type": "shape", "at": 12},
+                       {"type": "text", "on": "s3"}, {"type": "image", "src": "media:i2", "at": 13}],
+            "audio": [{"src": "media:h1"}, {"src": "media:h2"}]}
+    idx2 = {"media:f1": {"tool": "board_film", "content_plates": 9}, "media:f2": {"tool": "board_record", "content_plates": 7},
+            "media:f3": {"tool": "board_film", "content_plates": 9}, "media:g1": {"tool": "video_graphic"},
+            "media:i1": {"tool": "image_export"}, "media:i2": {"tool": "image_export"},
+            "media:h1": {"tool": "video_sound"}, "media:h2": {"tool": "video_sound"}}
+    r2 = review.review_program(rich, idx2, 15.5, purpose="social")
+    assert r2["level"] == "rich", r2

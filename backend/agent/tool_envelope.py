@@ -85,7 +85,7 @@ _READ_TOOLS = frozenset({
     "read_file", "get_document", "read_document", "get_rendered_document",
     # the board and media READS (see _ACTION_TOOLS): the reference resolved
     "board_read", "board_find", "board_open", "board_comments", "board_view", "video_inspect",
-    "video_beats", "page_check", "craft_guide",
+    "video_beats", "page_check", "craft_guide", "video_review",
 })
 
 _STOPWORDS = frozenset(

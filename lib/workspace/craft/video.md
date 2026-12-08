@@ -34,6 +34,10 @@ creative reason you could say out loud ("a long hold, because the detail is the 
 - Sound: video_music moods, video_sound hits, video_voice narration, video_beats grid and
   promo windows, ducking, loudness.
 - Looks: tech, energetic, cinematic, clean - a whole-video start you can override.
+- Other plates as parts: an image plate (image_edit -> image_export) for backgrounds,
+  designed title frames, UI mockups and stickers used as layers or still shots; a page
+  plate filmed as live UI; video_graphic for any custom motion; the 3D plate (when
+  present) for product renders and turntables. The best videos are assembled from many.
 - Check: video_inspect frames; look before you call it done.
 
 ## Lenses

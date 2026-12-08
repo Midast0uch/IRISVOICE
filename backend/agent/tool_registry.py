@@ -316,6 +316,7 @@ ORACLE_HINTS: Dict[str, str] = {
     "image_export": "Render a design plate to a PNG, JPG or WebP picture and check it",
     "page_edit": "Change a web page plate by CSS selector: text, styles, attributes, insert or remove parts",
     "craft_guide": "Read the craft notebook for a medium: what makes it work, styles (lenses) and how to judge it",
+    "video_review": "Have a demanding critic review a video plate: what is generic, empty or flat, and how to push it",
     "board_verdict": "Record the user's verdict (good, mixed, bad) on an output they judged",
     "page_check": "See a web page plate at phone, tablet and desktop sizes; find errors and accessibility issues",
     "video_beats": "Find a music track's tempo, beats, bars and drops to cut a video on the music",
@@ -674,6 +675,17 @@ def _board_tool_specs() -> List[ToolSpec]:
             parameters={"medium": {"type": "string", "description": "video, audio, image, page or board"},
                         "lens": {"type": "string", "description": "One lens in full (from the medium's list)", **o}},
             required=["medium"], parallel_safe=True, **ro),
+        ToolSpec(name="video_review", description=(
+            "A demanding creative director reviews a video plate and pushes it past generic: scores for hook, "
+            "motion, content (what the filmed board actually showed), layers, sources (how many plates/workshops "
+            "built it), rhythm, transitions, sound, style and length for its purpose, an ambition level "
+            "(generic / solid / rich), and notes - each a finding with a provocation to push. With an export, "
+            "also a contact sheet of its frames to look at (vision=true asks the vision model too). Review, push "
+            "the weakest area, review again."),
+            parameters={"object_id": {"type": "string", "description": "The video plate"},
+                        "purpose": {"type": "string", "description": "promo, social, trailer, explainer, music-video, podcast, vlog", **o},
+                        "vision": {"type": "boolean", "description": "Also ask the vision model about the frames", **o}},
+            required=["object_id"], parallel_safe=True, long_running=True, **ro),
         ToolSpec(name="board_verdict", description=(
             "Record the USER's verdict on an output they judged - good, mixed or bad, with their note. Only "
             "from the user's own words, never your own opinion: it is the evidence that lets a good result be "

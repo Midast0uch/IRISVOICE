@@ -28,6 +28,7 @@ import logging
 import mimetypes
 import os
 import re
+import subprocess
 import tempfile
 import threading
 import time
@@ -71,7 +72,59 @@ def _tmp(prefix: str, ext: str) -> Path:
     return _work_dir() / f"{prefix}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}{ext}"
 
 
-def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None) -> Dict[str, Any]:
+_INDEX_LOCK = threading.Lock()
+
+
+def _board_content(ctx) -> Dict[str, Any]:
+    """What the board held when it was filmed or pictured: content plates by kind (plan beads
+    and media plates are not content to show), and the empty regions (the critic reads it)."""
+    try:
+        objs = [o for o in get_board_service().read(ctx.project_id)["objects"]
+                if not (o.get("layout") or {}).get("parked")]
+        kinds: Dict[str, int] = {}
+        for o in objs:
+            if o["kind"] in ("task", "audio") or str(o.get("id", "")).endswith(("-export", "-draft", "-render")):
+                continue
+            kinds[o["kind"]] = kinds.get(o["kind"], 0) + 1
+        regions = {placement.region_of(k) for k in kinds}
+        return {"content_plates": sum(kinds.values()), "kinds": kinds,
+                "empty_regions": sorted({"build", "make", "media", "run"} - regions)}
+    except Exception as exc:  # noqa: BLE001 - the index is a hint, never a failure
+        logger.debug("[video] board content read failed: %s", exc)
+        return {}
+
+
+def media_index(ctx) -> Dict[str, Dict[str, Any]]:
+    """media:<name> -> {tool, ...} for what this board's tools made (blobs/media_index.jsonl)."""
+    f = get_board_service().blob_path(ctx.project_id, "0" * 64).parent / "media_index.jsonl"
+    out: Dict[str, Dict[str, Any]] = {}
+    try:
+        for ln in f.read_text(encoding="utf-8").splitlines():
+            try:
+                rec = json.loads(ln)
+                out[rec["media"]] = rec
+            except (ValueError, KeyError):
+                continue
+    except OSError:
+        pass
+    return out
+
+
+def _index(ctx, media: str, origin: Optional[str], extra: Optional[Dict[str, Any]] = None) -> None:
+    if not origin:
+        return
+    try:
+        f = get_board_service().blob_path(ctx.project_id, "0" * 64).parent / "media_index.jsonl"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        rec = {"media": media, "tool": origin, "turn_id": ctx.turn_id, "at": time.time(), **(extra or {})}
+        with _INDEX_LOCK, open(f, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec) + "\n")
+    except OSError as exc:
+        logger.debug("[video] media index write failed: %s", exc)
+
+
+def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None,
+           origin: Optional[str] = None, extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Keep a made file in the board's blob store; return its media name, and - in a
     project with a folder - a copy at <project>/iris-media/<name> ("file").
 
@@ -81,6 +134,7 @@ def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None)
     data = path.read_bytes()
     blob = get_board_service().put_blob(ctx.project_id, data, mime)
     out: Dict[str, Any] = {"media": _mname(blob['sha256']), "bytes": blob["bytes"]}
+    _index(ctx, out["media"], origin, extra)
     if ctx.project_root and Path(ctx.project_root).is_dir():
         try:
             dest = _save_path(ctx, save_as) if save_as else Path(ctx.project_root) / "iris-media" / path.name
@@ -278,10 +332,11 @@ def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         return _err("a board_record recording holds the stage: stop it first (board_record action=stop)")
     capture.run_stage(ctx.project_id, shoot, size=size)
     pictures = []
+    board_now = _board_content(ctx)
     for name, _, save_as, out in plan:
         keep = _work_dir() / f"board_{ctx.project_id}_{name}_{int(time.time())}.png"
         keep.write_bytes(out.read_bytes())
-        pictures.append({"name": name, "image_path": str(keep), **_store(ctx, out, "image/png", save_as)})
+        pictures.append({"name": name, "image_path": str(keep), **_store(ctx, out, "image/png", save_as, "board_view", board_now)})
     if len(pictures) == 1:
         return {"ok": True, **pictures[0],
                 "note": "the board as the user sees it; read image_path with a vision tool to check it"}
@@ -304,7 +359,7 @@ def board_record(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         if action == "stop":
             info = capture.record_stop()
             out = Path(info["path"])
-            stored = _store(ctx, out, "video/mp4", params.get("save_as"))
+            stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_record", _board_content(ctx))
             return {"ok": True, **stored, "seconds": round(float(info.get("seconds", 0)), 2),
                     "paint_fps": info.get("paint_fps")}
     except capture.StageError as exc:
@@ -339,7 +394,7 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         return _err("a board_record recording holds the stage: stop it first (board_record action=stop)")
     info = capture.run_stage(ctx.project_id, film, size=tuple(size))
     black = ff.black_spans(str(out), 0.8)
-    stored = _store(ctx, out, "video/mp4", params.get("save_as"))
+    stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_film", _board_content(ctx))
     res = {"ok": True, **stored, "seconds": round(seconds, 2), "paint_fps": info["paint_fps"]}
     if black:
         res["warning"] = f"black picture at {black}: the board may not have painted; film again"
@@ -362,7 +417,7 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
     size = SIZES.get(str(params.get("size") or "landscape"), SIZES["landscape"])
     out = _tmp("graphic", ".mov" if transparent else ".mp4")
     _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size), transparent=transparent))
-    return {"ok": True, **_store(ctx, out, "video/quicktime" if transparent else "video/mp4", params.get("save_as")),
+    return {"ok": True, **_store(ctx, out, "video/quicktime" if transparent else "video/mp4", params.get("save_as"), "video_graphic"),
             "seconds": round(min(seconds, scenes.GRAPHIC_MAX_S), 2), "alpha": transparent,
             "use": "video_edit op=overlay_add (alpha) or op=add (full frame)"}
 
@@ -387,7 +442,7 @@ def video_text(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     size = SIZES.get(str(params.get("size") or "landscape"), SIZES["landscape"])
     out = _tmp("text", ".mov")
     _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size), transparent=True))
-    return {"ok": True, **_store(ctx, out, "video/quicktime", params.get("save_as")), "seconds": round(seconds, 2), "alpha": True,
+    return {"ok": True, **_store(ctx, out, "video/quicktime", params.get("save_as"), "video_text"), "seconds": round(seconds, 2), "alpha": True,
             "use": "video_edit op=overlay_add with at = when it appears"}
 
 
@@ -405,7 +460,7 @@ def video_card(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     _run_async(scenes.render_cards([{"kind": style, "headline": headline, "sub": str(params.get("sub") or ""),
                                      "kicker": str(params.get("kicker") or ""), "seconds": seconds,
                                      "out": str(out)}], brand=str(params.get("accent") or scenes.brand_color())))
-    return {"ok": True, **_store(ctx, out, "video/mp4", params.get("save_as")), "seconds": round(seconds, 2)}
+    return {"ok": True, **_store(ctx, out, "video/mp4", params.get("save_as"), "video_card"), "seconds": round(seconds, 2)}
 
 
 def video_voice(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -420,7 +475,7 @@ def video_voice(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
     secs = reel.synth_voice(text, str(out))
     if secs is None:
         return _err("IRIS's voice is off or not loaded (Settings > Voice); make the video without voice or try again")
-    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as")), "seconds": round(secs, 2)}
+    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as"), "video_voice"), "seconds": round(secs, 2)}
 
 
 def video_music(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -434,7 +489,7 @@ def video_music(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
         return _err(f"mood is one of {list(reel.MUSIC_MOODS)}")
     out = _tmp("music", ".wav")
     reel.music_bed(seconds, str(out), mood, int(params.get("bpm") or 100))
-    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as")), "seconds": round(seconds, 2), "mood": mood}
+    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as"), "video_music"), "seconds": round(seconds, 2), "mood": mood}
 
 
 def video_sound(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -446,7 +501,7 @@ def video_sound(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
     out = _tmp("sound", ".wav")
     reel.sound_effect(kind, str(out), params.get("seconds"))
     secs = ff.probe(str(out))["duration"]
-    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as")), "kind": kind, "seconds": round(secs, 2),
+    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as"), "video_sound"), "kind": kind, "seconds": round(secs, 2),
             "use": "video_edit op=audio_add with at = the moment it plays"}
 
 
@@ -469,6 +524,7 @@ def video_import(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     svc = get_board_service()
     blob = svc.put_blob(ctx.project_id, p.read_bytes(), mime)
     kind = mime.split("/")[0]
+    _index(ctx, _mname(blob['sha256']), "video_import", {"kind": kind, "name": p.name})
     out = {"ok": True, "media": _mname(blob['sha256']), "bytes": blob["bytes"], "kind": kind,
            "seconds": round(info["duration"], 2), "still": kind == "image"}
     if params.get("plate", True):
@@ -1097,7 +1153,60 @@ def video_inspect(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
     return {"ok": True, **_inspect_file(_media_path(ctx, ref), params.get("frames"))}
 
 
+def video_review(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """The critic: what would make this cut MORE (D29). Reads the program, what made each part,
+    what the board held when it was filmed, and the last export's frames."""
+    from backend.workspace.media import reel, review
+
+    oid = bt._oid(params.get("object_id"), ctx)
+    try:
+        obj, prog = _load(ctx, oid)
+    except BoardError as exc:
+        return _err(str(exc))
+    total = reel.total_length(prog) if prog["items"] else 0.0
+    probed = {"n": 0}
+
+    def motion_probe(clip: Any, a: float, b: float) -> Optional[float]:
+        """A clip's own movement (75th percentile frame change, 3 fps, small gray frames)."""
+        if probed["n"] >= 16:
+            return None
+        probed["n"] += 1
+        try:
+            import numpy as np
+
+            src = _media_path(ctx, str(clip))
+            cp = subprocess.run([ff.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-ss", f"{a:.2f}",
+                                 "-t", f"{max(0.5, b - a):.2f}", "-i", str(src), "-vf",
+                                 "fps=3,scale=160:90,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60)
+            f = np.frombuffer(cp.stdout, dtype=np.uint8).reshape(-1, 90, 160).astype(np.float32) / 255
+            return float(np.percentile(np.abs(np.diff(f, axis=0)).mean(axis=(1, 2)), 75)) if len(f) > 1 else 0.0
+        except Exception:  # noqa: BLE001 - unknown stays unknown
+            return None
+
+    out = review.review_program(prog, media_index(ctx), total, str(params.get("purpose") or "promo"), motion_probe)
+    head = get_board_service().read(ctx.project_id)["heads"].get(f"{oid}-export") or {}
+    if head.get("blob"):
+        try:
+            src = _media_path(ctx, _mname(head["blob"]["sha256"]))
+            dur = max(1.0, ff.probe(str(src))["duration"])
+            sheet = _work_dir() / f"review_{oid.replace(':', '_')}_{int(time.time())}.png"
+            ff.run(["-i", str(src), "-vf", f"fps=12/{dur:.2f},scale=480:-2,tile=4x3", "-frames:v", "1", str(sheet)],
+                   timeout=120, label="contact sheet")
+            out["contact_sheet"] = str(sheet)
+            if params.get("vision"):
+                v = review.vision_critique(str(sheet))
+                out["vision"] = v or "no vision model was free; look at contact_sheet yourself"
+        except (ff.MediaError, BoardError) as exc:
+            out["contact_sheet_error"] = str(exc)[:200]
+    else:
+        out["frames"] = "export it (video_export draft=true is quick) to also review the frames"
+    out["ok"] = True
+    out["spirit"] = "aim past done: push the weakest area first, then review again"
+    return out
+
+
 HANDLERS = {
+    "video_review": video_review,
     "board_view": board_view, "board_film": board_film, "board_record": board_record,
     "video_graphic": video_graphic, "video_text": video_text, "video_card": video_card,
     "video_voice": video_voice, "video_music": video_music, "video_sound": video_sound,

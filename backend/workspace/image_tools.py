@@ -202,6 +202,7 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                      by="agent", source={"turn_id": ctx.turn_id}, group=ctx.turn_id,
                      layout=None if lay else placement.place_new(svc.read(ctx.project_id)["objects"], "image"))
     svc.link(ctx.project_id, oid, exp_id, "produced", by="agent", group=ctx.turn_id)
+    vt._index(ctx, vt._mname(blob["sha256"]), "image_export", {"design": bt._addr(oid)})
     if params.get("save_as") and ctx.project_root:
         try:
             dest = vt._save_path(ctx, params["save_as"])

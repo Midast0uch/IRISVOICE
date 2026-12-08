@@ -31,7 +31,16 @@ _turn_lenses: "OrderedDict[str, List[str]]" = OrderedDict()
 
 
 def media() -> List[str]:
-    return sorted(p.stem for p in CRAFT_DIR.glob("*.md")) if CRAFT_DIR.is_dir() else []
+    return sorted(p.stem for p in CRAFT_DIR.glob("*.md") if not p.stem.startswith("_")) if CRAFT_DIR.is_dir() else []
+
+
+def spirit() -> str:
+    """The shared stance every notebook carries (_spirit.md): aim past done, combine plates."""
+    p = CRAFT_DIR / "_spirit.md"
+    try:
+        return p.read_text(encoding="utf-8").split("\n", 1)[-1].strip()[:1400]
+    except OSError:
+        return ""
 
 
 def _parse(medium: str) -> Dict[str, Any]:
@@ -88,11 +97,11 @@ def guide(medium: str, lens: Optional[str] = None, turn_id: Optional[str] = None
             return {"ok": False, "error": f"no lens {lens!r} for {medium}; lenses: {list(d['lenses'])}",
                     "hint": "or invent your own from the grammar - the lenses are seeds"}
         note_lens(turn_id, medium, key)
-        return {"ok": True, "medium": medium, "lens": key, "text": d["lenses"][key][:OUT_MAX],
+        return {"ok": True, "medium": medium, "lens": key, "spirit": spirit(), "text": d["lenses"][key][:OUT_MAX],
                 "remember": d["intro"][:400],
                 "levers": d["sections"].get("levers", "")[:1800],
                 "critique": d["sections"].get("critique", "")[:800]}
-    out = {"ok": True, "medium": medium, "seeds": d["intro"],
+    out = {"ok": True, "medium": medium, "spirit": spirit(), "seeds": d["intro"],
            "grammar": d["sections"].get("grammar", ""),
            "levers": d["sections"].get("levers", ""),
            "lenses": {k: _feels(v) for k, v in d["lenses"].items()},

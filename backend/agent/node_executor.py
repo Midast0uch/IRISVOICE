@@ -107,7 +107,7 @@ NODE_BOARD_TOOLS = (
     "board_view", "board_film", "board_record",
     "video_graphic", "video_text", "video_card", "video_voice", "video_music", "video_sound",
     "video_import", "video_beats", "video_edit", "video_export", "video_inspect",
-    "image_edit", "image_export", "page_edit", "page_check", "craft_guide", "board_verdict",
+    "image_edit", "image_export", "page_edit", "page_check", "craft_guide", "board_verdict", "video_review",
 )
 # What counts as a step making progress (the sub-loop continuation, der/physics.py
 # _split_step): calls that leave something behind - files, board changes, media. Not
@@ -156,6 +156,7 @@ _BOARD_NEED = (
     (("graphic", "animation", "motion", "logo", "chart", "overlay"), ("video_graphic",)),
     (("voice", "narrat", "voiceover", "voice-over"), ("video_voice",)),
     (("sound", "sfx", "whoosh", "effect"), ("video_sound",)),
+    (("review", "critique", "polish", "improve", "refine", "quality", "iterate"), ("video_review",)),
     (("board", "whiteboard", "plate", "feature", "capabilit", "offer", "inventory"), ("board_read",)),
     (("poster", "banner", "thumbnail", "flyer", "cover", "design", "layout", "mockup", "social", "ad"),
      ("image_edit", "image_export")),
