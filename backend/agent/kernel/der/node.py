@@ -1247,6 +1247,8 @@ def _der_iteration_progress(kernel, turn_id, name: str, raw) -> bool:
     producing call for 600 s) stopped the turn while the agent was fixing them. A refusal with
     as many or more fixes is not progress (a loop stays bounded by the node's stall window)."""
     fix = raw.get("fix") if isinstance(raw, dict) else None
+    if fix is None and isinstance(raw, dict) and isinstance(raw.get("result"), dict):
+        fix = raw["result"].get("fix")            # the bridge nests a failed board result
     if not isinstance(fix, list) or not fix:
         return False
     seen = getattr(kernel, "_der_fix_counts", None)

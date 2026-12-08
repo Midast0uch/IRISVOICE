@@ -496,6 +496,17 @@ def _extract_json(text: str) -> Optional[Dict[str, Any]]:
 # ── Decision types ──────────────────────────────────────────────────────────
 
 
+
+def _input_feedback(result) -> bool:
+    """A failed result that carries a non-empty fix list (top level or the bridge's nested
+    "result"): the tool worked and said how to fix the input."""
+    if not isinstance(result, dict):
+        return False
+    for d in (result, result.get("result")):
+        if isinstance(d, dict) and isinstance(d.get("fix"), list) and d.get("fix"):
+            return True
+    return False
+
 class DecisionKind(Enum):
     """Outcome of a single tool-resolution attempt."""
 
@@ -2677,6 +2688,14 @@ class ToolDecisionBox:
                             self._permanent_failed_args.pop(
                                 (decision.tool, _args_hash), None
                             )
+                    elif _input_feedback(result):
+                        # A refusal that returns a FIX LIST (the board blueprint's detail
+                        # standard, a scene/video program validator) is feedback on the
+                        # caller's input, not tool unreliability. Promo gate B16
+                        # (2026-12-08): three converging blueprint refusals tripped this
+                        # budget and banned board_blueprint for the turn - the plan never
+                        # compiled. The node's stall window still bounds a loop.
+                        pass
                     elif _et == "aborted":
                         # REQ-19 AC4: a user abort is not tool unreliability —
                         # it never counts against the failure budget. (The

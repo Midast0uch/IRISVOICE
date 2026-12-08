@@ -69,5 +69,18 @@ def test_a_converging_plan_revision_is_turn_progress():
     assert not _der_iteration_progress(k, "t1", "board_blueprint", r(2))
     assert not _der_iteration_progress(k, "t1", "board_blueprint", {"ok": False, "error": "crash"})
     assert _der_iteration_progress(k, "t2", "board_blueprint", r(5)), "a new turn starts fresh"
+    nested = lambda n: {"success": False, "error": "x", "result": {"ok": False, "fix": ["f"] * n}}  # noqa: E731
+    assert _der_iteration_progress(k, "t2", "board_blueprint", nested(4)), "the bridge nests the result (B16)"
+
+
+def test_a_fix_list_refusal_does_not_spend_the_tool_failure_budget():
+    """B16 (2026-12-08): three refused blueprint writes - each a fix list - tripped the per-tool
+    consecutive failure budget (3) and banned board_blueprint for the turn."""
+    from backend.agent.tool_decision import _input_feedback
+
+    assert _input_feedback({"success": False, "error": "x", "result": {"ok": False, "fix": ["a"]}})
+    assert _input_feedback({"success": False, "fix": ["a"]})
+    assert not _input_feedback({"success": False, "error": "crashed"})
+    assert not _input_feedback({"success": False, "result": {"ok": False, "fix": []}})
     assert "_der_iteration_progress(self, _turn_id, name, raw)" in __import__(
         "backend.tests._kernel_source", fromlist=["kernel_source"]).kernel_source()
