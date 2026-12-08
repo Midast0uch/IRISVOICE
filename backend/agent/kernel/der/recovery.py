@@ -639,6 +639,23 @@ class DerRecoveryMixin:
                 except Exception as _gco_exc:  # noqa: BLE001 - doubt keeps the re-plan
                     logger.debug("[DER:streak-gate] check-only test failed: %r", _gco_exc)
 
+            # A blueprint is a plan made after exploration, part by part, with its own
+            # recovery (continuations, repairs). B7 (2026-12-08): during long production the
+            # goal's required facts ("export it and give it to me") stay uncovered until the
+            # end, the coverage arm read that as stuck, and its re-plan REPLACED the 9 open
+            # blueprint parts with a fresh sketch - twice. While blueprint parts are open the
+            # gate does not re-plan; a stuck part is handled where it fails.
+            _bp_settled = set(queue.completed_ids) | set(queue.failed_ids) | set(queue.vetoed_ids)
+            _bp_open = [it.step_id for it in queue.items
+                        if getattr(it, "_origin_kind", "") == "blueprint" and it.step_id not in _bp_settled]
+            if _bp_open:
+                _counters["gate_blueprint"] = _counters.get("gate_blueprint", 0) + 1
+                logger.info(
+                    "[DER:streak-gate] would fire (%s) but %d blueprint part(s) are open - the "
+                    "blueprint is the plan, no re-plan conv=%s", reason, len(_bp_open),
+                    getattr(self, "conversation_id", ""),
+                )
+                return False
             from backend.agent.der_constants import STREAK_GATE_MAX_FIRES
 
             if queue.streak_gate_fires >= STREAK_GATE_MAX_FIRES:

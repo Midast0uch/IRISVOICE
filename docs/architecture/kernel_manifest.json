@@ -205,7 +205,7 @@
   "method:_der_split_width": "f8577f84471f83d1f838ba220bdf363f08d484dc8d33dacd1243c5869a400945",
   "method:_der_stamp_session_exit": "a0fd1f93da1daec60bc502ee66d03a1847065bd6fca5dafc8a366a62f5a9943f",
   "method:_der_step_error_is_retryable": "6129bf8ac51c31f4f3c4236fd4a0fe0c11d827307bae312ffceb6f08b5e96d90",
-  "method:_der_streak_gate": "8755813fcf67993eb6f1980d5ea54920d30f1a2c018c73dbd6843841a632603d",
+  "method:_der_streak_gate": "fb8c4c0a818333859799e66cc665740225731e5bf8dc694811e676f56efb44bb",
   "method:_der_submit_physics": "c76c6124f1fbe600de6943df02b0726dba901ee707c9b52f276a7be3e5403859",
   "method:_der_surface_branch_candidates": "06ce3c4e4399cd511445bd7335316138a1e93fe3365a1a010f10e46389ab11cb",
   "method:_der_suspend_task": "ad7d23d747c936379621ba5a577e0725a9cf50fb512269eac7188719a74d49b0",

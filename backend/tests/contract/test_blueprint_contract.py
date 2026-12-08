@@ -377,3 +377,19 @@ def test_a_review_of_a_draft_reviews_its_program(svc):
                by="agent")
     _obj, prog, *_ = vt._load(ctx, f"obj:{pid}-draft")
     assert prog.get("reel") == 1 and prog["size"] == [1920, 1080]
+
+
+def test_the_stuck_gate_never_replaces_open_blueprint_parts():
+    """B7 (2026-12-08): during long production the goal's facts stay uncovered until the
+    export; the streak gate's coverage arm read that as stuck and its re-plan REPLACED the 9
+    open blueprint parts with a fresh sketch, twice. While parts are open, no re-plan."""
+    from backend.tests.contract.test_streak_gate_waits_for_plan_contract import _Kernel, _plan, _queue
+
+    k = _Kernel()
+    q = _queue(settled=3)
+    part = QueueItem(step_id="x8", step_number=8, description="Make blueprint part 'stage' on the board")
+    part._origin_kind = "blueprint"
+    q.items.append(part)
+    assert not k._der_streak_gate(_plan(), q, "sess") and k.steering_calls == []
+    q.completed_ids.append("x8")                                  # the parts settled: the gate decides again
+    assert k._der_streak_gate(_plan(), q, "sess") and len(k.steering_calls) == 1
