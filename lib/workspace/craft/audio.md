@@ -95,8 +95,12 @@ Beds: video_music (mood, bpm, seconds), video_import of a user track, op=music (
 duck, in). Hits: video_sound (whoosh, riser, impact, tick, chime, swipe), audio_add (at,
 in, out, gain_db, fade_in, fade_out). Voice: video_voice + shot voice/voice_at. Map:
 video_beats (bpm, beats, bars, sections, drops, promo_windows). Mix: settings lufs, fade.
-Next layer of depth (not yet in the tools): reverb, EQ, compression, pitch, stereo width,
-per-clip effect chains on an audio plate.
+Effects on any sound (audio_add / audio_update fx, op=music fx): reverb 0..1, echo
+{delay_ms, decay}, eq {low_db, mid_db, high_db}, highpass / lowpass Hz, compress (ratio),
+pitch (semitones, length kept), telephone, chorus, reverse, width. Examples: a voice line
+with compress 3 + a little reverb .2 sits forward; a reversed whoosh (reverse + reverb .6)
+sucks into a reveal; a telephone voice reads as a call or a memory; lowpass on the bed
+before the drop, removed at the drop, is the oldest trick that still works.
 
 ## Lenses
 

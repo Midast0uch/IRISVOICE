@@ -23,6 +23,9 @@ LGPL_FILTERS = {
     "aformat", "asplit", "anull",
     # REQ-24 / D28 (2026-12-07): shot effects and picture layers
     "rgbashift", "blend",
+    # the audio effect chain (owner's step 5, 2026-12-08) - LGPL audio filters
+    "aecho", "equalizer", "highpass", "lowpass", "acompressor", "asetrate", "atempo", "chorus",
+    "areverse", "extrastereo",
 }
 
 
@@ -40,9 +43,11 @@ def _full_program():
             "overlays": [{"clip": "g.mov", "at": 1, "in": 0, "out": 3, "x": .1, "y": .1, "w": .3, "h": .3,
                           "opacity": .8, "fade_in": .3, "fade_out": .3, "keys": {"x": [[0, .1], [2, .6]]}},
                          {"clip": "logo.png", "still": True, "at": 2, "in": 0, "out": 2}],
-            "audio": [{"src": "s.wav", "at": 2, "in": 0, "out": 1, "gain_db": -3, "fade_in": .1, "fade_out": .2}],
+            "audio": [{"src": "s.wav", "at": 2, "in": 0, "out": 1, "gain_db": -3, "fade_in": .1, "fade_out": .2,
+                       "fx": {"reverb": .5, "echo": {"delay_ms": 250, "decay": .4}, "eq": {"low_db": 3, "mid_db": -2, "high_db": 2}, "highpass": 80, "lowpass": 12000, "compress": 4, "pitch": -5, "telephone": True, "chorus": True, "reverse": True, "width": 1.6}}],
             "subtitles": [{"png": "sub.png", "t0": 1, "t1": 3}],
-            "music": {"src": "m.wav", "gain_db": -18, "duck": True, "in": 11.0}, "mix": {"loudness": -14},
+            "music": {"src": "m.wav", "gain_db": -18, "duck": True, "in": 11.0,
+                      "fx": {"lowpass": 9000, "compress": 2, "width": 1.3}}, "mix": {"loudness": -14},
             "beats": [11.2, 11.7, 12.2, 12.6, 13.1, 13.6, 14.0, 14.5],
             "layers_rendered": [{"clip": f"l{m}.mov", "at": 1, "length": 2, "blend": m, "glitch": True, "chroma": True}
                                 for m in ("normal", "screen", "add", "multiply", "overlay", "lighten", "darken")]}

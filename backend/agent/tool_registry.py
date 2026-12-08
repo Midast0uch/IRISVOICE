@@ -970,6 +970,7 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "background": {"type": "string", "description": "settings: color behind see-through shots #rrggbb", **o},
                         "look": {"type": "string", "description": "settings: tech, energetic, cinematic or clean", **o},
                         "effects": {"type": "array", "items": {"type": "string"}, "description": "Shot effects: punch, shake, glitch, flash, chroma, drift", **o},
+                        "fx": {"type": "object", "description": "audio_add / audio_update / music: sound effects - reverb 0..1, echo {delay_ms, decay}, eq {low_db, mid_db, high_db}, highpass Hz, lowpass Hz, compress ratio, pitch semitones, telephone, chorus, reverse, width", **o},
                         "beats": {"type": "number", "description": "The shot's length in beats of the music", **o},
                         "fade": {"type": "object", "description": "settings: {in, out} seconds of picture fade", **o},
                         "items": {"type": "array", "items": {"type": "object"}, "description": "Many shots in one call, each like op=add", **o},

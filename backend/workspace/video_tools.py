@@ -71,7 +71,7 @@ def _size_of(value) -> Optional[List[int]]:
 ITEM_KEYS = ("in", "out", "still", "speed", "reverse", "motion", "color", "transition", "caption",
              "voice", "voice_at", "effects")
 OVERLAY_KEYS = ("clip", "at", "in", "out", "still", "x", "y", "w", "h", "keys", "opacity", "fade_in", "fade_out")
-AUDIO_KEYS = ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out")
+AUDIO_KEYS = ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out", "fx")
 
 
 def _err(msg: str, **extra: Any) -> Dict[str, Any]:
@@ -948,7 +948,8 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             if src:
                 _media_path(ctx, str(src))
                 prog["music"] = {"src": str(src), "gain_db": float(params.get("gain_db", -20)),
-                                 "duck": bool(params.get("duck", True)), "in": float(params.get("in") or 0)}
+                                 "duck": bool(params.get("duck", True)), "in": float(params.get("in") or 0),
+                                 **({"fx": params["fx"]} if params.get("fx") else {})}
                 # the beat grid travels with the program: shots can be `beats` long and the beat
                 # effects (punch, glitch, flash) land on the music
                 try:

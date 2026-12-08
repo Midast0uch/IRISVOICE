@@ -71,6 +71,99 @@ EASES = ("linear", "in", "out", "inout")
 # Shot effects (owner 2026-12-07: "any style as if it was using Final Cut or Premiere").
 # Beat effects use the program's beat grid (beats/music_in, set when the music is added).
 EFFECTS = ("punch", "shake", "glitch", "flash", "chroma", "drift")
+
+# ── the audio effect chain (owner's step 5, 2026-12-08) ───────────────────────
+# One chain for every sound in the mix - a sound effect, a voice line, other music, the bed.
+# LGPL filters only (CT-13): aecho, the biquads (equalizer, highpass, lowpass), acompressor,
+# asetrate + atempo (pitch with the length kept), chorus, areverse, extrastereo.
+AUDIO_FX = {
+    "reverb": "0..1 - room size and tail",
+    "echo": "{delay_ms 20..2000, decay 0..0.9}",
+    "eq": "{low_db, mid_db, high_db} -24..24",
+    "highpass": "Hz 20..8000 - remove rumble / thin it out",
+    "lowpass": "Hz 200..20000 - soften / muffle",
+    "compress": "ratio 1.5..20 - even out and add punch",
+    "pitch": "semitones -12..12 (length kept)",
+    "telephone": "true - a phone / radio band",
+    "chorus": "true - a doubled, wider voice",
+    "reverse": "true - a reversed swell",
+    "width": "0..3 - stereo width (1 = as is)",
+}
+
+
+def validate_audio_fx(fx, path: str = "fx") -> List[str]:
+    if fx in (None, {}):
+        return []
+    if not isinstance(fx, dict):
+        return [f"{path}: an object of effects {sorted(AUDIO_FX)}"]
+    errs = [f"{path}.{k}: one of {sorted(AUDIO_FX)}" for k in fx if k not in AUDIO_FX]
+
+    def rng(k, lo, hi):
+        v = fx.get(k)
+        if v is not None and not (isinstance(v, (int, float)) and lo <= float(v) <= hi):
+            errs.append(f"{path}.{k}: {lo}..{hi}")
+
+    rng("reverb", 0, 1)
+    rng("highpass", 20, 8000)
+    rng("lowpass", 200, 20000)
+    rng("compress", 1.5, 20)
+    rng("pitch", -12, 12)
+    rng("width", 0, 3)
+    if "echo" in fx:
+        e = fx["echo"] if isinstance(fx["echo"], dict) else {}
+        if not (20 <= float(e.get("delay_ms", 0) or 0) <= 2000 and 0 <= float(e.get("decay", -1)) <= 0.9):
+            errs.append(f"{path}.echo: {{delay_ms 20..2000, decay 0..0.9}}")
+    if "eq" in fx:
+        e = fx["eq"] if isinstance(fx["eq"], dict) else {}
+        for b in ("low_db", "mid_db", "high_db"):
+            if b in e and not -24 <= float(e[b]) <= 24:
+                errs.append(f"{path}.eq.{b}: -24..24")
+    return errs
+
+
+def audio_fx_chain(fx) -> List[str]:
+    """The filters for one sound's effects, in a fixed order (clean up, shape, colour, space)."""
+    if not isinstance(fx, dict) or not fx:
+        return []
+    ch: List[str] = []
+    if fx.get("reverse"):
+        ch.append("areverse")
+    if fx.get("pitch"):
+        r = 2 ** (float(fx["pitch"]) / 12.0)
+        ch += [f"asetrate={int(VO_RATE * r)}", f"aresample={VO_RATE}"]
+        t = 1.0 / r                       # keep the length: atempo takes 0.5..2 per stage
+        while t < 0.5:
+            ch.append("atempo=0.5")
+            t /= 0.5
+        while t > 2.0:
+            ch.append("atempo=2.0")
+            t /= 2.0
+        ch.append(f"atempo={t:.5f}")
+    if fx.get("telephone"):
+        ch += ["highpass=f=300", "lowpass=f=3400"]
+    if fx.get("highpass"):
+        ch.append(f"highpass=f={float(fx['highpass']):.0f}")
+    if fx.get("lowpass"):
+        ch.append(f"lowpass=f={float(fx['lowpass']):.0f}")
+    eq = fx.get("eq") if isinstance(fx.get("eq"), dict) else {}
+    for f0, key in ((120, "low_db"), (1000, "mid_db"), (8000, "high_db")):
+        if eq.get(key):
+            ch.append(f"equalizer=f={f0}:t=q:w=1:g={float(eq[key]):.1f}")
+    if fx.get("compress"):
+        ch.append(f"acompressor=threshold=0.1:ratio={float(fx['compress']):.1f}:attack=5:release=120:makeup=2")
+    if fx.get("chorus"):
+        ch.append("chorus=0.6:0.9:50|60:0.4|0.32:0.25|0.4:2|2.3")
+    if isinstance(fx.get("echo"), dict):
+        e = fx["echo"]
+        ch.append(f"aecho=0.8:0.85:{float(e.get('delay_ms', 250)):.0f}:{float(e.get('decay', 0.4)):.2f}")
+    if fx.get("reverb"):
+        a = float(fx["reverb"])
+        d1, d2, d3 = (int(40 + 60 * a), int(80 + 140 * a), int(120 + 260 * a))
+        ch.append(f"aecho=0.8:0.88:{d1}|{d2}|{d3}:{0.25 + 0.3 * a:.2f}|{0.18 + 0.25 * a:.2f}|{0.1 + 0.2 * a:.2f}")
+    if fx.get("width") is not None and float(fx["width"]) != 1.0:
+        ch.append(f"extrastereo=m={float(fx['width']):.2f}")
+    return ch
+
 _BEAT_FX_MAX = 24          # beat events per shot (bounded expressions)
 # Looks: a whole-video style in one word. Each fills only what a shot did not set itself.
 LOOKS = {
@@ -277,6 +370,8 @@ def validate(program: Dict[str, Any], check_files: bool = True) -> List[str]:
             errs.append(f"overlays[{j}]: out must be after in")
     for j, a in enumerate(program.get("audio") or []):
         f_ok(f"audio[{j}].src", a.get("src"))
+        errs += validate_audio_fx(a.get("fx"), f"audio[{j}].fx")
+    errs += validate_audio_fx((program.get("music") or {}).get("fx"), "music.fx")
     for j, s in enumerate(program.get("subtitles") or []):
         f_ok(f"subtitles[{j}].png", s.get("png"))
         if float(s.get("t1", 0)) <= float(s.get("t0", 0)):
@@ -529,6 +624,7 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
         if a.get("in") is not None or a.get("out") is not None:
             ch += [f"atrim=start={float(a.get('in', 0)):.3f}" + (f":end={float(a['out']):.3f}" if a.get("out") is not None else ""),
                    "asetpts=PTS-STARTPTS"]
+        ch += audio_fx_chain(a.get("fx"))
         if a.get("gain_db"):
             ch.append(f"volume={float(a['gain_db']):.1f}dB")
         if a.get("fade_in"):
@@ -547,7 +643,8 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
         m_in = float(music.get("in", 0) or 0)            # start the bed inside the track (a promo window)
         fl.append(f"[{mi}:a]aresample={VO_RATE},aformat=channel_layouts=stereo,"
                   f"atrim=start={m_in:.3f}:end={m_in + total:.3f},asetpts=PTS-STARTPTS,"
-                  f"volume={float(music.get('gain_db', -20)):.1f}dB,afade=t=in:d=0.3[bed]")
+                  + "".join(f"{f}," for f in audio_fx_chain(music.get("fx")))
+                  + f"volume={float(music.get('gain_db', -20)):.1f}dB,afade=t=in:d=0.3[bed]")
         if al and music.get("duck", True):
             fl.append("[voice]asplit=2[voice1][key]")
             fl.append("[bed][key]sidechaincompress=threshold=0.03:ratio=6:attack=40:release=600[ducked]")
