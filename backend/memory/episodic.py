@@ -1640,7 +1640,7 @@ class EpisodicStore:
                 _ct, _tn = (_meta_of.get(_cid) or ("", None))
                 if _tn == "user_turn":
                     return "user_statement"
-                if _tn == "der_step" or _tn is None:
+                if _tn in ("der_step", "assistant_turn") or _tn is None:
                     return "agent_step"
                 return f"tool:{_tn}"
 

@@ -278,14 +278,26 @@ def submit_turn_pair(
             store = getattr(mi, "episodic", None)
             if store is None:
                 return
+            # REQ-12 AC2 (T48): the producer IS the difference between the user's
+            # statement and this agent's own earlier answer. A pair that fits one
+            # chunk stays one row (the recall splits it at "Assistant:"). A longer
+            # pair was cut into windows that ALL carried user_turn - measured
+            # 2026-12-08 on the live store: 58 of 98 user_turn rows held only the
+            # agent's reply, and blueprint part goals came back as "the user stated".
+            # Now each half is stored with its own producer.
+            if len(_turn) <= int(getattr(store, "_CHUNK_MAX_CHARS", 0) or 0):
+                store.fragment_and_store(
+                    _turn, session_id=_sid, chunk_type="context_fragment",
+                    zone=zone, keep_float=False, tool_name="user_turn",
+                )
+                return
             store.fragment_and_store(
-                _turn, session_id=_sid, chunk_type="context_fragment",
-                zone=zone, keep_float=False,
-                # REQ-12 AC2 (T48): the producer IS the difference between the
-                # user's statement and this agent's own earlier answer. Both are
-                # context_fragment/trusted, so without this marker recall cannot
-                # tell them apart and a step answers from its own echo.
-                tool_name="user_turn",
+                f"User: {user_text}", session_id=_sid, chunk_type="context_fragment",
+                zone=zone, keep_float=False, tool_name="user_turn",
+            )
+            store.fragment_and_store(
+                f"Assistant: {assistant_text}", session_id=_sid, chunk_type="context_fragment",
+                zone=zone, keep_float=False, tool_name="assistant_turn",
             )
         except Exception as exc:  # noqa: BLE001 - bookkeeping never escalates
             logger.error("[pacman_fragment] TURN PAIR store failed: %r", exc)

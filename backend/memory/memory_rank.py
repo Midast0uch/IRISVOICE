@@ -190,6 +190,7 @@ def _age_days(ts, now: float) -> float:
 PRODUCER_WEIGHTS = {
     "user_turn": 1.0,     # the user's own statement
     "der_step": 0.50,     # this agent's earlier answer to the same wording
+    "assistant_turn": 0.50,   # this agent's reply in a long turn pair (stored apart, 2026-12-08)
 }
 LEGACY_PRODUCER_WEIGHT = 0.50   # unlabelled fragment = a step echo (pre-taxonomy)
 TOOL_PRODUCER_WEIGHT = 0.90     # a tool output is evidence
