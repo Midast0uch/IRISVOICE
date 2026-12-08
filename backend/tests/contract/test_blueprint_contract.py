@@ -438,3 +438,18 @@ def test_a_layer_field_given_as_json_text_never_breaks_an_export(svc, tmp_path):
     svc.upsert("shop", object_id=pid, kind="video", title="cut", body=_json.dumps(prog), by="agent")
     _obj, prog2 = vt._load(ctx, pid)
     vt._resolved(ctx, prog2, render=True, tmp=tmp_path, stills=[], graphics=[])
+
+
+def test_a_write_that_sends_only_its_fixes_keeps_the_rest(svc):
+    """B9 (2026-12-08): after a fix list the direction step re-sent only the corrected parts and
+    the write was refused for a missing goal, concept and design it had already written."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-merge")
+    first = _bp()
+    first["parts"][1]["check"] = "it looks right"                 # refused: no look tool
+    r1 = bt.run("board_blueprint", {"op": "write", "blueprint": first}, ctx)
+    assert r1["ok"] is False and any("part tour: check" in f for f in r1["fix"])
+    fixed = dict(_bp()["parts"][1])                                 # the corrected part only
+    r2 = bt.run("board_blueprint", {"op": "write", "blueprint": {"parts": [fixed]}}, ctx)
+    assert r2["ok"], r2
+    assert r2["order"] == ["open", "tour", "cut"]
+    assert bt.run("board_blueprint", {"op": "read"}, ctx)["blueprint"]["concept"].startswith("one continuous")

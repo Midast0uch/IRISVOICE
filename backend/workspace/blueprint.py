@@ -319,6 +319,40 @@ def _goal_text(p: Dict[str, Any], address: str, delivers: bool) -> str:
             + f"\n(Blueprint {address}; read it with board_blueprint op=read if you need the whole plan.)")
 
 
+def _parts_list(parts) -> List[Dict[str, Any]]:
+    if isinstance(parts, str):
+        try:
+            parts = json.loads(parts)
+        except ValueError:
+            return []
+    if isinstance(parts, dict):
+        parts = [dict(v, id=v.get("id") or k) for k, v in parts.items() if isinstance(v, dict)]
+    return [p for p in (parts or []) if isinstance(p, dict)]
+
+
+def _merge_attempt(bp: Dict[str, Any], prev: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """A write may send only what it fixes. B9 (2026-12-08): after a fix list the direction
+    step re-sent only the corrected parts, and the write was refused for a missing goal,
+    concept and design - the fields it had already written. A write merges with this turn's
+    last attempt (refused or accepted): a field left out keeps its last value; a part with a
+    known id replaces that part in place, a new id is added, the others stay."""
+    if not prev:
+        return bp
+    out = dict(bp)
+    for k in ("goal", "audience", "concept", "design", "taste", "deliver"):
+        if k not in out and prev.get(k):          # left out keeps its value; sent empty stays empty
+            out[k] = prev[k]
+    given = _parts_list(bp.get("parts"))
+    before = _parts_list(prev.get("parts"))
+    if not given:
+        out["parts"] = before
+    elif before and len(given) < len(before):
+        by_id = {str(p.get("id")): p for p in given}
+        merged = [by_id.pop(str(p.get("id")), p) for p in before]
+        out["parts"] = merged + list(by_id.values())
+    return out
+
+
 def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
     from backend.workspace import board_tools as bt
 
@@ -331,10 +365,12 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
     if not isinstance(bp, dict):
         bp = {k: params[k] for k in ("goal", "audience", "concept", "design", "taste", "parts", "deliver") if k in params}
     rec = turn_record(ctx.turn_id)
+    bp = _merge_attempt(bp, rec.get("attempt"))
     if not bp.get("taste") and rec.get("taste"):
         bp["taste"] = rec["taste"]
     if rec.get("seed") is not None:
         bp.setdefault("seed", rec["seed"])
+    _remember(ctx.turn_id, attempt=json.loads(json.dumps(bp, default=str)))
     fix, advice, order = validate(bp)
     if fix:
         logger.info("[blueprint] write refused turn=%s fixes=%d: %s", ctx.turn_id, len(fix), " | ".join(fix[:8])[:900])
