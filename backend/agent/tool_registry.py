@@ -319,6 +319,7 @@ ORACLE_HINTS: Dict[str, str] = {
     "video_review": "Have a demanding critic review a video plate: what is generic, empty or flat, and how to push it",
     "scene_edit": "Build a 3D scene on the board: shapes, text and image panels, materials, lights, camera, animation, rigs",
     "scene_render": "Film a 3D scene plate into a clip or one still, for a video shot or layer",
+    "scene_export": "Export a 3D scene plate as a GLB, glTF, OBJ, STL, PLY or USDZ file",
     "board_blueprint": "Plan the whole piece as a detailed blueprint before making it: tools, taste, design system, parts",
     "plan_expand": "Add goals the plan is missing, found while working - the plan grows, not only on failure",
     "tool_help": "Read one tool's full description and parameters before calling it",
@@ -721,9 +722,11 @@ def _board_tool_specs() -> List[ToolSpec]:
             "The 3D scene plate (IRIS Scene - our own engine, three.js, no Blender). op=create {title, size "
             "(landscape, vertical, square, 4k or WxH), seconds, background (#hex or transparent), objects?}; "
             "op=add {objects:[{id?, shape: box|sphere|cylinder|cone|torus|torusknot|plane|capsule|ring|"
-            "icosahedron|dodecahedron|octahedron|text|image, size, material: {color, metalness, roughness, "
+            "icosahedron|dodecahedron|octahedron|text|image|model, size, material: {color, metalness, roughness, "
             "emissive, emissive_intensity, opacity, wireframe, flat}, position, rotation (degrees), scale, "
-            "parent, text (text panel), image (media: name or file - an image panel), spin: {axis, turns}, "
+            "parent, text (text panel), image (media: name or file - an image panel), model: src (a media: name or "
+            "file - glb, gltf, fbx, obj, stl, ply, dae, usdz, 3mf; format when the name has no extension), fit "
+            "(scale its largest side to this), clip (an animation name or index it plays), anim_speed; spin: {axis, turns}, "
             "float: {amp, period}, keys: {position|rotation|scale: [[t, [x,y,z]], ...], opacity: [[t, v], "
             "...]}, ease}], lights:[{type: ambient|hemisphere|directional|point|spot, color, intensity, "
             "position, target, shadow}], rigs:[{bones: [lengths], base, thickness, color, angles: [[t, "
@@ -758,6 +761,15 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "seconds": {"type": "number", "description": "Length (default: the scene's)", **o},
                         "still_at": {"type": "number", "description": "One picture at this time instead of a clip", **o},
                         "transparent": {"type": "boolean", "description": "Keep alpha (for a layer)", **o},
+                        "save_as": {"type": "string", "description": "Also save as this file in the project", **o}},
+            required=["object_id"], long_running=True, **ro),
+        ToolSpec(name="scene_export", description=(
+            "Export a 3D scene plate as a file another app opens: glb (default; with the models' animations), "
+            "gltf, obj, stl, ply or usdz. Blender, game engines and AR viewers open them; Blender's own .blend "
+            "is not written - Blender imports the glb."),
+            parameters={"object_id": {"type": "string", "description": "The scene plate"},
+                        "format": {"type": "string", "enum": ["glb", "gltf", "obj", "stl", "ply", "usdz"],
+                                   "description": "The file format", **o},
                         "save_as": {"type": "string", "description": "Also save as this file in the project", **o}},
             required=["object_id"], long_running=True, **ro),
         ToolSpec(name="craft_guide", description=(

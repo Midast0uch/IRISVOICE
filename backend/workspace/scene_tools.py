@@ -14,6 +14,7 @@ import base64
 import json
 import logging
 import mimetypes
+import time
 from typing import Any, Dict
 
 from backend.workspace import board_tools as bt
@@ -24,7 +25,40 @@ from backend.workspace.media import scene3d
 logger = logging.getLogger(__name__)
 
 _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scale", "parent", "text", "font_px",
-                "height", "image", "spin", "float", "keys", "ease")
+                "height", "image", "spin", "float", "keys", "ease", "src", "format", "fit", "clip", "anim_speed")
+# a model file's format from its first bytes (a media: blob has no extension)
+_MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
+
+
+def _model_format(ctx, src: str, given: str = "") -> str:
+    from backend.workspace import video_tools as vt
+
+    if given:
+        return str(given).lower().lstrip(".")
+    path = vt._media_path(ctx, src)
+    ext = path.suffix.lower().lstrip(".")
+    if "." + ext in scene3d.LOADERS:
+        return ext
+    head = path.read_bytes()[:64]
+    for magic, fmt in _MAGIC:
+        if head.startswith(magic):
+            return fmt
+    if head.lstrip().startswith(b"{"):
+        return "gltf"
+    if b"<COLLADA" in head or head.lstrip().startswith(b"<?xml"):
+        return "dae"
+    return ""
+
+
+def _models(ctx, prog: Dict[str, Any]) -> Dict[str, str]:
+    """id -> the URL the scene page loads each model from."""
+    from backend.workspace import video_tools as vt
+
+    out = {}
+    for o in prog.get("objects") or []:
+        if o.get("shape") == "model":
+            out[o["id"]] = scene3d.serve_url(vt._media_path(ctx, str(o["src"])), "." + str(o.get("format")))
+    return out
 
 
 def _err(msg: str, **extra: Any) -> Dict[str, Any]:
@@ -68,6 +102,11 @@ def _object(ctx, raw: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str, Any]:
         o["id"] = f"o{n}"
     if o.get("shape") == "image" and o.get("image"):
         o["image"] = _picture(ctx, o["image"])
+    if o.get("shape") == "model":
+        if not o.get("src"):
+            raise BoardError(f"model {o['id']}: src - the model file (a media: name or a path); formats "
+                             f"{sorted(e.lstrip('.') for e in scene3d.LOADERS)}")
+        o["format"] = _model_format(ctx, str(o["src"]), str(o.get("format") or ""))
     return o
 
 
@@ -182,15 +221,20 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     transparent = bool(params.get("transparent")) or prog.get("background") == "transparent"
     if transparent:
         prog["background"] = "transparent"
-    page = scene3d.html(prog)
+    try:
+        page = scene3d.html(prog, _models(ctx, prog))
+    except BoardError as exc:
+        return _err(str(exc))
     still_at = params.get("still_at")
     try:
         if still_at is not None:
             out = vt._tmp("scene_still", ".png")
             vt._run_async(_still(page, float(still_at), str(out), size))
+            keep = vt._work_dir() / f"scene_{obj['id']}_{int(time.time() * 1000)}.png"
+            keep.write_bytes(out.read_bytes())          # _store moves `out` into the board's media
             stored = vt._store(ctx, out, "image/png", params.get("save_as"), "scene_render",
                                {"scene": bt._addr(obj["id"]), "still_at": float(still_at)})
-            return {"ok": True, **stored, "image_path": str(out),
+            return {"ok": True, **stored, "image_path": str(keep),
                     "note": "one frame of the scene; read image_path to look at it"}
         out = vt._tmp("scene", ".mov" if transparent else ".mp4")
         vt._run_async(scenes.render_graphic(page, seconds, str(out), size=size, fps=int(prog.get("fps") or 30),
@@ -222,14 +266,64 @@ async def _still(page_html: str, t: float, out: str, size) -> None:
                                            **chromium.launch_kwargs(pw))
         try:
             page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
-            await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:"))
-                             else r.continue_())
+            await page.route("**/*", scene3d.route)
             await page.set_content(page_html)
-            await page.wait_for_function("window.__sceneReady === true", timeout=30000)
+            await page.wait_for_function("window.__sceneReady === true", timeout=120000)
+            err = await page.evaluate("window.__sceneError || null")
+            if err:
+                raise RuntimeError(f"scene failed to load: {err}")
             await page.evaluate(f"window.render({float(t)})")
             await page.screenshot(path=out, type="png")
         finally:
             await browser.close()
 
 
-HANDLERS = {"scene_edit": scene_edit, "scene_render": scene_render}
+async def _export(page_html: str, fmt: str, size) -> bytes:
+    import base64 as _b64
+
+    from playwright.async_api import async_playwright
+
+    from backend.workspace.media import chromium
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True, args=["--force-color-profile=srgb", *scene3d.GL_ARGS],
+                                           **chromium.launch_kwargs(pw))
+        try:
+            page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
+            await page.route("**/*", scene3d.route)
+            await page.set_content(page_html)
+            await page.wait_for_function("window.__sceneReady === true", timeout=120000)
+            err = await page.evaluate("window.__sceneError || null")
+            if err:
+                raise RuntimeError(f"scene failed to load: {err}")
+            return _b64.b64decode(await page.evaluate("(f) => window.__exportScene(f)", fmt))
+        finally:
+            await browser.close()
+
+
+def scene_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """The scene as a 3D file another app opens: GLB / glTF (with animations), OBJ, STL, PLY, USDZ."""
+    from backend.workspace import video_tools as vt
+
+    fmt = str(params.get("format") or "glb").lower().lstrip(".")
+    if fmt not in scene3d.EXPORTERS:
+        return _err(f"format is one of {sorted(scene3d.EXPORTERS)} (.blend is Blender's own format - "
+                    "Blender opens the glb)")
+    try:
+        obj, prog = _load(ctx, bt._oid(params.get("object_id"), ctx))
+        page = scene3d.html(prog, _models(ctx, prog))
+        data = vt._run_async(_export(page, fmt, (640, 360)))
+    except Exception as exc:  # noqa: BLE001 - a failed export is a readable result
+        return _err(f"export failed: {exc}")
+    if not data:
+        return _err("export produced an empty file")
+    out = vt._tmp("scene_export", f".{fmt}")
+    out.write_bytes(data)
+    stored = vt._store(ctx, out, scene3d.EXPORT_MIME[fmt], params.get("save_as"), "scene_export",
+                       {"scene": bt._addr(obj["id"]), "format": fmt})
+    # _store moves the temp file into the board's media; hand back where the file now lives
+    return {"ok": True, **stored, "format": fmt, "bytes": len(data),
+            "path": stored.get("file") or str(vt._media_path(ctx, stored["media"]))}
+
+
+HANDLERS = {"scene_edit": scene_edit, "scene_render": scene_render, "scene_export": scene_export}

@@ -567,11 +567,18 @@ def scene_render(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any
     return scene_tools.scene_render(params, ctx)
 
 
+def scene_export(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
+    from backend.workspace import scene_tools
+
+    return scene_tools.scene_export(params, ctx)
+
+
 HANDLERS: Dict[str, Callable[[Dict[str, Any], BoardToolContext], Dict[str, Any]]] = {
     "craft_guide": craft_guide,
     "board_blueprint": board_blueprint,
     "scene_edit": scene_edit,
     "scene_render": scene_render,
+    "scene_export": scene_export,
     "board_verdict": board_verdict,
     "board_read": board_read,
     "board_find": board_find,

@@ -375,7 +375,7 @@ def der_settle_proposals(kernel, queue, item, step_result: str, step_success: bo
         logger.warning("[DER] proposals not settled step=%s: %r", getattr(item, "step_id", "?"), exc)
 
 
-_DER_BLUEPRINT_PARTS = int(os.environ.get("IRIS_DER_BLUEPRINT_PARTS", "12"))
+_DER_BLUEPRINT_PARTS = int(os.environ.get("IRIS_DER_BLUEPRINT_PARTS", "16"))   # = blueprint.PARTS_MAX
 _SUPERSEDED = "[SUPERSEDED: the blueprint planned this work in detail]"
 
 

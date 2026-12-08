@@ -195,6 +195,10 @@ async def _shot(page, **kw) -> bytes:
 
 async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: int, size, transparent: bool) -> None:
     await _fresh(page, html_text)
+    # a page that loads things first (the 3D scene: modules, models) says when it is ready
+    await page.wait_for_function("() => window.__sceneReady !== false", timeout=120000)
+    if await page.evaluate("() => window.__sceneError || null"):
+        raise RuntimeError("scene failed to load: " + str(await page.evaluate("() => window.__sceneError")))
     try:
         await page.evaluate("() => document.fonts && document.fonts.ready")
     except Exception:  # noqa: BLE001 - fonts are a nicety
@@ -245,7 +249,12 @@ async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1
         try:
             page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
             # no network: a graphic is self-contained (fonts from the system, images as data: URLs)
-            await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
+            if gl:   # the scene page loads three.js modules and model files from a local origin
+                from backend.workspace.media.scene3d import route as _scene_route
+
+                await page.route("**/*", _scene_route)
+            else:
+                await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
             await _render_graphic(page, html_text, seconds, out, fps, size, transparent)
         finally:
             await browser.close()

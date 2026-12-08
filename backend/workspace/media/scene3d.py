@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 SHAPES = ("box", "sphere", "cylinder", "cone", "torus", "torusknot", "plane", "capsule", "ring",
-          "icosahedron", "dodecahedron", "octahedron", "text", "image")
+          "icosahedron", "dodecahedron", "octahedron", "text", "image", "model")
 LIGHTS = ("ambient", "hemisphere", "directional", "point", "spot")
 OBJECTS_MAX = 200
 SECONDS_MAX = 30.0
@@ -109,6 +109,12 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 errs.append(f"{path}.keys.{k}: [[t, value], ...]")
         if o.get("shape") == "text" and not str(o.get("text") or "").strip():
             errs.append(f"{path}.text: the words on the panel")
+        if o.get("shape") == "model":
+            ext = "." + str(o.get("format") or "").lower().lstrip(".")
+            if ext not in LOADERS:
+                errs.append(f"{path}.format: one of {sorted(e.lstrip('.') for e in LOADERS)}")
+            if not str(o.get("src") or "").strip():
+                errs.append(f"{path}.src: the model file (a media: name or a path)")
         if o.get("shape") == "image" and not str(o.get("image") or "").startswith("data:image/"):
             errs.append(f"{path}.image: a picture (scene_edit resolves a media: name or a file path)")
     for i, o in enumerate(objs):
@@ -196,7 +202,28 @@ function material(o, tex) {
   return new THREE.MeshStandardMaterial(base);
 }
 const nodes = {};
+const mixers = [];
 for (const o of P.objects || []) {
+  if (o.shape === 'model') {
+    const m = (window.__LOADED || {})[o.id];
+    if (!m) { nodes[o.id] = new THREE.Group(); continue; }
+    const node = m.obj;
+    if (o.fit) {   // scale the model so its largest side is `fit` units, standing on y = 0
+      const box = new THREE.Box3().setFromObject(node), size = box.getSize(new THREE.Vector3());
+      const k = o.fit / Math.max(1e-6, size.x, size.y, size.z); node.scale.multiplyScalar(k);
+      const b2 = new THREE.Box3().setFromObject(node), c = b2.getCenter(new THREE.Vector3());
+      const inner = new THREE.Group(); node.position.sub(new THREE.Vector3(c.x, b2.min.y, c.z)); inner.add(node);
+      nodes[o.id] = inner;
+    } else nodes[o.id] = node;
+    nodes[o.id].traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+    if (m.clips && m.clips.length) {
+      const mixer = new THREE.AnimationMixer(node);
+      const pick = typeof o.clip === 'number' ? m.clips[o.clip] : (m.clips.find(c => c.name === o.clip) || m.clips[0]);
+      mixer.clipAction(pick).play();
+      mixers.push({mixer, o});
+    }
+    continue;
+  }
   let tex = null, aspect = null;
   if (o.shape === 'text') [tex, aspect] = panel(o.text || '', o.font_px || 96);
   if (o.shape === 'image') { const img = new Image(); img.src = o.image; tex = new THREE.Texture(img);
@@ -264,8 +291,9 @@ window.render = (t) => {
     n.rotation.set(rot[0] * D2R, rot[1] * D2R, rot[2] * D2R);
     if (o.spin) { const ax = o.spin.axis || 'y'; n.rotation[ax] += 2 * Math.PI * (o.spin.turns || 1) * t / P.seconds; }
     n.scale.set(...sc);
-    const op = sample(k.opacity, t, o.ease); if (op !== null) n.material.opacity = op;
+    const op = sample(k.opacity, t, o.ease); if (op !== null && n.material) n.material.opacity = op;
   }
+  for (const mx of mixers) mx.mixer.setTime(t * (mx.o.anim_speed || 1));
   for (const r of rigs) {
     const ang = sample(r.spec.angles, t, 'inout');
     if (ang) r.joints.forEach((j, i) => { j.rotation.set(0, 0, (ang[i] || 0) * D2R) });
@@ -281,17 +309,135 @@ window.render = (t) => {
   cam.lookAt(...(sample((C.keys || {}).target, t, 'inout') || C.target || [0, 0, 0]));
   renderer.render(scene, cam);
 };
+window.__exportScene = async (fmt) => {
+  const E = window.__EXPORTERS[fmt];
+  const mod = await import('three/addons/' + E[1]);
+  const ex = new mod[E[0]]();
+  const clips = [].concat(...Object.values(window.__LOADED || {}).map(m => m.clips || []));
+  let out;
+  if (fmt === 'glb' || fmt === 'gltf') out = await ex.parseAsync(scene, {binary: fmt === 'glb', animations: clips});
+  else if (fmt === 'stl') out = ex.parse(scene, {binary: true});
+  else if (fmt === 'ply') out = await new Promise(res => ex.parse(scene, res, {binary: true}));
+  else if (fmt === 'usdz') out = await ex.parse(scene);
+  else out = ex.parse(scene);
+  if (typeof out === 'string') return btoa(unescape(encodeURIComponent(out)));
+  if (!(out instanceof ArrayBuffer || ArrayBuffer.isView(out))) return btoa(unescape(encodeURIComponent(JSON.stringify(out))));
+  const bytes = out instanceof ArrayBuffer ? new Uint8Array(out) : new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+  let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+  return btoa(bin);
+};
 window.__sceneReady = true;
 window.render(0);
 """
 
 
-def html(prog: Dict[str, Any]) -> str:
-    """The self-contained page that renders the program (three.js inlined, no network)."""
-    three = THREE_JS.read_text(encoding="utf-8")
+ORIGIN = "https://iris.local"
+THREE_ROOT = Path(__file__).resolve().parents[3] / "node_modules" / "three"
+# Blender's exchange formats (owner 2026-12-08: "handle all file types that blender typically
+# uses"). `.blend` itself is Blender's memory dump - no reader exists outside Blender.
+LOADERS = {".glb": ("GLTFLoader", "loaders/GLTFLoader.js"), ".gltf": ("GLTFLoader", "loaders/GLTFLoader.js"),
+           ".fbx": ("FBXLoader", "loaders/FBXLoader.js"), ".obj": ("OBJLoader", "loaders/OBJLoader.js"),
+           ".stl": ("STLLoader", "loaders/STLLoader.js"), ".ply": ("PLYLoader", "loaders/PLYLoader.js"),
+           ".dae": ("ColladaLoader", "loaders/ColladaLoader.js"), ".usdz": ("USDZLoader", "loaders/USDZLoader.js"),
+           ".3mf": ("ThreeMFLoader", "loaders/3MFLoader.js")}
+EXPORTERS = {"glb": ("GLTFExporter", "exporters/GLTFExporter.js"), "gltf": ("GLTFExporter", "exporters/GLTFExporter.js"),
+             "obj": ("OBJExporter", "exporters/OBJExporter.js"), "stl": ("STLExporter", "exporters/STLExporter.js"),
+             "ply": ("PLYExporter", "exporters/PLYExporter.js"), "usdz": ("USDZExporter", "exporters/USDZExporter.js")}
+EXPORT_MIME = {"glb": "model/gltf-binary", "gltf": "model/gltf+json", "obj": "text/plain", "stl": "model/stl",
+               "ply": "application/octet-stream", "usdz": "model/vnd.usdz+zip"}
+_SERVE: Dict[str, Any] = {}      # token -> (folder, {alias: real path}) for model files and their siblings
+
+
+def serve_url(path: Path, ext: str) -> str:
+    """A URL the page can load a model from; its folder is served too (a .gltf's .bin and
+    textures resolve). A media blob has no extension: it gets an alias with `ext`."""
+    import hashlib
+
+    path = Path(path).resolve()
+    token = hashlib.sha1(str(path.parent).encode("utf-8")).hexdigest()[:12]
+    folder, aliases = _SERVE.setdefault(token, (path.parent, {}))
+    name = path.name if path.suffix.lower() == ext else f"{path.name}{ext}"
+    if name != path.name:
+        aliases[name] = path
+    while len(_SERVE) > 64:
+        _SERVE.pop(next(iter(_SERVE)))
+    return f"{ORIGIN}/file/{token}/{name}"
+
+
+_TYPES = {".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm",
+          ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+
+
+async def route(r) -> None:
+    """The page's network: three.js from node_modules, model files from their folders, data:
+    and about: - nothing else (a scene is self-contained)."""
+    from urllib.parse import unquote
+
+    url = r.request.url
+    if url.startswith(("data:", "about:")):
+        await r.continue_()
+        return
+    try:
+        if url.startswith(ORIGIN + "/three/"):
+            f = (THREE_ROOT / unquote(url[len(ORIGIN) + 7:].split("?")[0])).resolve()
+            ok = str(f).startswith(str(THREE_ROOT.resolve()))
+        elif url.startswith(ORIGIN + "/file/"):
+            token, _, name = url[len(ORIGIN) + 6:].split("?")[0].partition("/")
+            folder, aliases = _SERVE.get(token, (None, {}))
+            name = unquote(name)
+            f = aliases.get(name) or ((folder / name).resolve() if folder else None)
+            ok = f is not None and (name in aliases or str(f).startswith(str(Path(folder).resolve())))
+        else:
+            ok, f = False, None
+        if ok and f is not None and f.is_file():
+            await r.fulfill(status=200, body=f.read_bytes(), headers={
+                "Content-Type": _TYPES.get(f.suffix.lower(), "application/octet-stream"),
+                "Access-Control-Allow-Origin": "*"})
+            return
+    except Exception:  # noqa: BLE001 - a missing file is a 404 for the loader to report
+        pass
+    if url.startswith(ORIGIN):
+        await r.fulfill(status=404, body=b"", headers={"Access-Control-Allow-Origin": "*"})
+    else:
+        await r.abort()
+
+
+def html(prog: Dict[str, Any], models: Dict[str, str] = None) -> str:
+    """The page that renders the program: an ES module graph (three r160 + the loaders and
+    exporters it needs) served from ORIGIN by `route`; window.__sceneReady turns true once
+    every model is loaded."""
     bg = "transparent" if prog.get("background") == "transparent" else (prog.get("background") or "#0b0e14")
     data = json.dumps(prog).replace("</", "<\\/")
+    imports = json.dumps({"imports": {"three": f"{ORIGIN}/three/build/three.module.min.js",
+                                      "three/addons/": f"{ORIGIN}/three/examples/jsm/"}})
+    loaders = json.dumps({k: list(v) for k, v in LOADERS.items()})
+    exporters = json.dumps({k: list(v) for k, v in EXPORTERS.items()})
+    boot = f"""
+import * as THREE from 'three';
+window.THREE = THREE;
+const LOADERS = {loaders};
+window.__EXPORTERS = {exporters};
+window.__LOADED = {{}};
+try {{
+  for (const [id, url] of Object.entries(window.__MODELS || {{}})) {{
+    const ext = '.' + url.split('?')[0].split('.').pop().toLowerCase();
+    const [name, path] = LOADERS[ext];
+    const mod = await import('three/addons/' + path);
+    const res = await new mod[name]().loadAsync(url);
+    let obj, clips = [];
+    if (res && res.scene) {{ obj = res.scene; clips = res.animations || []; }}
+    else if (res && res.isBufferGeometry) {{
+      if (!res.attributes.normal) res.computeVertexNormals();
+      obj = new THREE.Mesh(res, new THREE.MeshStandardMaterial({{color: '#c8ccd4', roughness: 0.5, vertexColors: !!res.attributes.color}}));
+    }} else {{ obj = res; clips = (res && res.animations) || []; }}
+    window.__LOADED[id] = {{obj, clips}};
+  }}
+}} catch (e) {{ window.__sceneError = String(e && e.message || e); }}
+"""
     return (f"<!doctype html><html><head><meta charset='utf-8'><style>html,body{{margin:0;background:{bg}}}"
-            f"canvas{{display:block;width:100vw;height:100vh}}</style></head><body><canvas id='c' "
-            f"width='{int(prog['w'])}' height='{int(prog['h'])}'></canvas><script>{three}</script>"
-            f"<script>window.__PROG={data};</script><script>{_RUNTIME}</script></body></html>")
+            f"canvas{{display:block;width:100vw;height:100vh}}</style>"
+            f"<script type='importmap'>{imports}</script></head><body><canvas id='c' "
+            f"width='{int(prog['w'])}' height='{int(prog['h'])}'></canvas>"
+            f"<script>window.__PROG={data};window.__MODELS={json.dumps(models or {})};"
+            f"window.__sceneReady=false;</script>"
+            f"<script type='module'>{boot}\n{_RUNTIME}</script></body></html>")

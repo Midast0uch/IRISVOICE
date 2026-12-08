@@ -81,7 +81,7 @@ _ACTION_TOOLS = frozenset({
     "video_voice", "video_music", "video_sound", "video_import", "video_edit", "video_export",
     "image_edit", "image_export", "page_edit", "board_verdict",
     "board_blueprint",   # writes the blueprint plate (its read/catalog/seed ops answer too)
-    "scene_edit", "scene_render",   # the 3D scene plate (T8.5)
+    "scene_edit", "scene_render", "scene_export",   # the 3D scene plate (T8.5)
 })
 _READ_TOOLS = frozenset({
     "read_file", "get_document", "read_document", "get_rendered_document",

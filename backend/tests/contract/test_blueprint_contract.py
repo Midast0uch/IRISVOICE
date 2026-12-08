@@ -582,3 +582,15 @@ def test_a_product_blueprint_names_its_features_and_weighs_concepts():
     poster.pop("features")
     assert not any(f.startswith("features") for f in bpm.validate(poster)[0])   # not a product piece
     assert "alternatives" in DIRECTION_GOAL and "key features" in DIRECTION_GOAL and "studio" in DIRECTION_GOAL
+
+
+def test_a_rewrite_with_new_part_ids_replaces_the_parts():
+    """B13 (2026-12-08): a rewrite whose parts were renamed was appended to the old ones
+    (13 -> 24 -> 32 parts) and refused again and again."""
+    prev = _bp()
+    renamed = [dict(p, id=f"n-{p['id']}") for p in _bp()["parts"][:2]]
+    merged = bpm._merge_attempt({"parts": renamed}, prev)
+    assert [p["id"] for p in merged["parts"]] == ["n-open", "n-tour"]
+    fixed_one = [dict(_bp()["parts"][1], check="board_film shows 3 plates")]
+    merged2 = bpm._merge_attempt({"parts": fixed_one}, prev)
+    assert [p["id"] for p in merged2["parts"]] == ["open", "tour", "cut"]

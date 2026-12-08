@@ -43,7 +43,7 @@ from backend.workspace import craft
 
 logger = logging.getLogger(__name__)
 
-PARTS_MAX = 12
+PARTS_MAX = 16   # B13 (2026-12-08): a whole-studio plan wrote 13 parts and was refused at 12
 DETAILS_MIN = 3
 DESIGN_KEYS_MIN = 3
 BRIEF_MAX = 1500
@@ -311,8 +311,13 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                        "[{feature, part: the part id that shows it, how: what the viewer sees it DO}]")
         for f in feats:
             name = str(f.get("feature"))[:40]
-            if str(f.get("part") or "") not in ids:
-                fix.append(f"features '{name}': part - the id of the part that shows it ({sorted(ids)})")
+            # B13: one feature is often shown by several parts - a list (or "parts") is fine
+            raw = f.get("part") if f.get("part") is not None else f.get("parts")
+            plist = [str(x) for x in (raw if isinstance(raw, list) else [raw]) if x is not None]
+            if not plist or any(x not in ids for x in plist):
+                fix.append(f"features '{name}': part - the id(s) of the part(s) that show it ({sorted(ids)})")
+            else:
+                f["part"] = plist[0] if len(plist) == 1 else plist
             if len(str(f.get("how") or "").split()) < 4:
                 fix.append(f"features '{name}': how - what the viewer sees this feature do, in a sentence")
     return fix, advice, order
@@ -351,7 +356,8 @@ def _brief(bp: Dict[str, Any], address: str) -> str:
 
 def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=()) -> str:
     det = "\n".join(f"- {d}" for d in p["details"])
-    mine = [f for f in features or () if str(f.get("part")) == p["id"]]
+    mine = [f for f in features or () if p["id"] in (f.get("part") if isinstance(f.get("part"), list)
+                                                      else [str(f.get("part"))])]
     show = ("\nKey features this part SHOWS, each with its own moment:\n"
             + "\n".join(f"- {f.get('feature')}: {f.get('how')}" for f in mine)) if mine else ""
     return (f"Make blueprint part '{p['id']}' on the board ({p.get('media') or 'media'}): {p['make']}\n"
@@ -407,7 +413,9 @@ def _merge_attempt(bp: Dict[str, Any], prev: Optional[Dict[str, Any]]) -> Dict[s
     before = _parts_list(prev.get("parts"))
     if not given:
         out["parts"] = before
-    elif before and len(given) < len(before):
+    elif before and len(given) < len(before) and {str(p.get("id")) for p in given} & {str(p.get("id")) for p in before}:
+        # B13 (2026-12-08): a rewrite with RENAMED parts was appended to the old ones (13 ->
+        # 24 -> 32 parts); a list sharing no id with the last attempt is a replacement.
         by_id = {str(p.get("id")): p for p in given}
         merged = [by_id.pop(str(p.get("id")), p) for p in before]
         out["parts"] = merged + list(by_id.values())

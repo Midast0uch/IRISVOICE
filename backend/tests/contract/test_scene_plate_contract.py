@@ -76,3 +76,53 @@ def test_the_turntable_gate(svc):
     assert sum(abs(a - b) for a, b in zip(raw0, raw1)) / len(raw0) > 2, "the turntable did not turn"
     still = bt.run("scene_render", {"object_id": made["address"], "still_at": 0.5}, ctx)
     assert still["ok"] and still["image_path"].endswith(".png")
+
+
+def test_blender_exchange_formats_round_trip(svc):
+    """Owner 2026-12-08: "handle all file types that blender typically uses". Export a scene
+    to GLB / OBJ / STL / PLY / USDZ (each with its signature), import the GLB back as a model
+    object (fitted), and render it - the model is drawn, not only the background."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-fmt")
+    made = bt.run("scene_edit", {"op": "create", "title": "prop", "size": "480x270", "seconds": 1, "objects": [
+        {"id": "k", "shape": "torusknot", "size": [0.6, 0.2], "material": {"color": "#ffb86b"}}]}, ctx)
+    assert made["ok"], made
+    sig = {"glb": b"glTF", "obj": b"o ", "stl": b"", "ply": b"ply", "usdz": b"PK"}
+    files = {}
+    for fmt, head in sig.items():
+        r = bt.run("scene_export", {"object_id": made["address"], "format": fmt}, ctx)
+        if not r.get("ok") and "Executable doesn't exist" in str(r.get("error")):
+            pytest.skip("no headless browser here")
+        assert r["ok"], (fmt, r)
+        data = open(r["path"], "rb").read()
+        assert data.startswith(head) and len(data) > 200, fmt
+        files[fmt] = r["media"]
+    assert bt.run("scene_export", {"object_id": made["address"], "format": "blend"}, ctx)["ok"] is False
+    again = bt.run("scene_edit", {"op": "create", "title": "imported", "size": "480x270", "seconds": 1,
+                                  "objects": [{"id": "m", "shape": "model", "src": files["glb"], "fit": 2,
+                                               "position": [0, 0.2, 0]}]}, ctx)
+    assert again["ok"], again
+    from backend.workspace import video_tools as vt
+
+    still = bt.run("scene_render", {"object_id": again["address"], "still_at": 0.2}, ctx)
+    assert still["ok"], still
+    from PIL import Image
+
+    im = Image.open(still["image_path"]).convert("L")
+    assert max(im.getdata()) > 80, "the imported model was not drawn"
+    stl = bt.run("scene_edit", {"op": "add", "object_id": again["address"],
+                                "objects": [{"id": "s", "shape": "model", "src": files["stl"], "format": "stl",
+                                             "fit": 1, "position": [1.5, 0, 0]}]}, ctx)
+    assert stl["ok"], stl
+    assert bt.run("scene_render", {"object_id": again["address"], "still_at": 0.1}, ctx)["ok"]
+    assert vt is not None
+
+
+def test_a_studio_blueprint_may_have_16_parts_and_a_feature_in_several_parts():
+    from backend.tests.contract.test_blueprint_contract import _bp
+    from backend.workspace import blueprint as bpm
+
+    bp = _bp()
+    bp["features"][0]["part"] = ["tour", "cut"]
+    fix, _a, _o = bpm.validate(bp)
+    assert fix == [], fix
+    assert bpm.PARTS_MAX >= 16
