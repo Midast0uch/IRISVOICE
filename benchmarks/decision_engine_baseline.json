@@ -12,6 +12,14 @@
       ],
       "p50_ms": 2020,
       "p95_ms": 2048
+    },
+    {
+      "accuracy": 1.0,
+      "detail": [
+        "p95 697ms > baseline 198ms (+252%, tolerance 15%)"
+      ],
+      "p50_ms": 589,
+      "p95_ms": 697
     }
   ],
   "session_options": {

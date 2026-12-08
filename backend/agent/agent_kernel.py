@@ -1045,6 +1045,12 @@ class AgentKernel(ModelsMixin, SurfaceMixin, ContextMixin, TurnMixin, PlanningMi
         # provider exists. Deliberately NOT guessing at a provider id that
         # is not yet a real preset beyond this one forward-compatible row.
         ("gemini", "gemini"),
+        # OpenCode Go - deepseek-v4.x reads images: measured on the vision path
+        # 2026-11-27 (inference/router.py: a screenshot answered with 747 hidden
+        # reasoning tokens before the answer). Without this row a step on it was
+        # told it could not see and reached for vision_analyze_screen, a desktop
+        # screenshot tool (promo gate B5 2026-12-07: "No module named 'mss'").
+        ("opencodego", "deepseek-v4"),
     ]
 
     # â”€â”€ Active-model state: DERIVED from the router, never stored â”€â”€â”€â”€â”€â”€â”€â”€â”€

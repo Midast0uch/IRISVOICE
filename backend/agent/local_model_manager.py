@@ -5040,6 +5040,18 @@ def kill_orphan_servers() -> None:
     except Exception:  # noqa: BLE001 — the default port is the fallback
         pass
 
+    # The d1 server (backend/agent/d1_server.py, 2026-12-07): the Oracle's own CPU
+    # llama-server - a chat-model load must never take the Oracle with it.
+    _d1_port = 8094
+    try:
+        from backend.agent import d1_server as _d1s
+
+        _val = getattr(_d1s, "D1_PORT", None)
+        if isinstance(_val, int) and 0 < _val < 65536:
+            _d1_port = _val
+    except Exception:  # noqa: BLE001 — the default port is the fallback
+        pass
+
     if PSUTIL_AVAILABLE:
         _killed = _spared = 0
         try:
@@ -5063,6 +5075,10 @@ def kill_orphan_servers() -> None:
                     if (f"--port {_tool_port}" in _cmd
                             or f":{_tool_port}" in _cmd):
                         _spared += 1          # the tool model server — leave it
+                        continue
+                    if (f"--port {_d1_port}" in _cmd
+                            or f":{_d1_port}" in _cmd):
+                        _spared += 1          # the d1 Oracle server — leave it
                         continue
                     _proc.kill()
                     _killed += 1

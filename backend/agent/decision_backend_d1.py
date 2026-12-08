@@ -85,6 +85,16 @@ logger = logging.getLogger("decision_backend_d1")
 # The shared llama-server (LocalModelManager.PORT). Import lazily to keep
 # this module importable without the manager's dependency chain.
 def _server_port() -> int:
+    """The d1 server's own port (backend/agent/d1_server.py, owner 2026-12-07: "d1 should always
+    be available"); IRIS_D1_SIDECAR=0 returns to the shared chat-model server, where any other
+    local model the user loads leaves the Oracle without a home."""
+    try:
+        from backend.agent import d1_server
+
+        if d1_server.enabled():
+            return int(d1_server.D1_PORT)
+    except Exception:  # noqa: BLE001 - the shared server below
+        pass
     try:
         from backend.agent.local_model_manager import LocalModelManager
 

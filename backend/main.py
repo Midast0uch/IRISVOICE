@@ -430,6 +430,27 @@ async def lifespan(app: FastAPI):
         # boot so the first tool call of a session does not pay the graph
         # compile. Best-effort: a fault leaves tool_execution on the
         # incumbent provider (the role binding is config, the server is not).
+        # The d1 Oracle server (backend/agent/d1_server.py, owner 2026-12-07: "d1 should
+        # always be available"): its own CPU llama-server, started at boot whatever chat
+        # model is loaded. Best-effort: a fault leaves the Oracle unavailable (consumers
+        # fail closed), logged - never a blocked boot.
+        def _d1_server_boot():
+            try:
+                from backend.agent import d1_server as _d1s
+
+                if not _d1s.enabled():
+                    logger.info("    [-] [D1] own server off (IRIS_D1_SIDECAR=0): the Oracle uses "
+                                "the shared chat-model server")
+                    return
+                if _d1s.ensure_running():
+                    logger.info(f"    [+] [D1] Oracle server up on :{_d1s.D1_PORT} (cpu)")
+                else:
+                    logger.warning("    [x] [D1] Oracle server unavailable - consumers fail closed")
+            except Exception as _d_exc:
+                logger.warning(f"    [x] [D1] boot start failed (non-fatal): {_d_exc}")
+
+        _threading.Thread(target=_d1_server_boot, daemon=True, name="iris-d1-server-boot").start()
+
         def _tool_server_boot_warm():
             try:
                 from backend.agent import tool_model_server as _tms
