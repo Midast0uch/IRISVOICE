@@ -684,6 +684,7 @@ def _layer_from(params: Dict[str, Any], prog: Dict[str, Any], ctx) -> Dict[str, 
                 or (head.startswith(b"RIFF") and head[8:12] == b"WEBP")):
             raise BoardError("an image layer needs a picture (PNG, JPG, GIF, WebP, SVG); a video goes in "
                              "as op=overlay_add (picture in picture) or a shot")
+    ly = lay.normalize_layer(ly)
     errs = lay.validate_layer(ly, "layer")
     if errs:
         raise BoardError("; ".join(errs))
@@ -1058,7 +1059,10 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
         span = {it.get("id"): (starts[i], reel._len(it)) for i, it in enumerate(run["items"])}
         total = reel.total_length(run)
         W, H = (int(v) for v in run.get("size") or [1920, 1080])
+        from backend.workspace.media import layers as _lay
+
         for ly in run.pop("layers"):
+            ly = _lay.normalize_layer(ly)        # a layer stored before normalize_layer (B8)
             if ly.get("on"):
                 if ly["on"] not in span:
                     continue                          # its shot was removed: the layer goes with it
@@ -1078,7 +1082,7 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
                 ly = dict(ly, src=str(_media_path(ctx, str(ly["src"]))))
             clip = tmp / f"layer_{ly.get('id', len(graphics))}.mov"
             graphics.append({"html": lay.layer_html(ly, ln, W, H, brand), "seconds": ln, "out": str(clip)})
-            fx = ly.get("effects") or {}
+            fx = ly.get("effects") if isinstance(ly.get("effects"), dict) else {}
             run["layers_rendered"].append({"clip": str(clip), "at": at, "length": ln,
                                            "blend": ly.get("blend") or "normal",
                                            "glitch": bool(fx.get("glitch")), "chroma": bool(fx.get("chroma"))})

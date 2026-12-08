@@ -406,3 +406,35 @@ def test_a_foreign_tool_name_is_advice_when_the_part_has_a_real_tool():
     only_foreign = _bp()
     only_foreign["parts"][0]["tools"] = ["ffmpeg", "javascript"]
     assert any("part open: tools - which IRIS tools" in f for f in bpm.validate(only_foreign)[0])
+
+
+def test_a_layer_field_given_as_json_text_never_breaks_an_export(svc, tmp_path):
+    """B8 (2026-12-08): layer l21 stored effects as JSON TEXT ('{"shadow": 0.6}'); the export
+    read fx.get(...) and every export after that edit crashed (AttributeError) while the step
+    log said "ok" - the cut was never finished."""
+    import json as _json
+
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import layers as lay
+
+    assert lay.normalize_layer({"effects": '{"shadow": 0.6}', "enter": "rise"}) == {
+        "effects": {"shadow": 0.6}, "enter": {"anim": "rise"}}
+    assert lay.validate_layer({"type": "text", "effects": "shadow please"}, "layer")
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-fx")
+    made = bt.run("video_edit", {"op": "create", "title": "cut"}, ctx)
+    pid = bt._oid(made["address"], ctx)
+    card = bt.run("video_card", {"style": "title", "headline": "One field"}, ctx)
+    if not card.get("ok"):
+        import pytest as _pytest
+        _pytest.skip(f"no renderer here: {card.get('error')}")
+    bt.run("video_edit", {"op": "add", "object_id": made["address"], "clip": card["media"], "seconds": 2}, ctx)
+    r = bt.run("video_edit", {"op": "layer_add", "object_id": made["address"], "type": "text", "text": "Hi",
+                              "at": 0, "length": 1, "effects": '{"shadow": 0.6}'}, ctx)
+    assert r["ok"], r
+    data = svc.read("shop")
+    prog = _json.loads(data["heads"][pid]["body"])
+    assert prog["layers"][-1]["effects"] == {"shadow": 0.6}
+    prog["layers"][-1]["effects"] = '{"shadow": 0.6}'            # a layer stored before the fix
+    svc.upsert("shop", object_id=pid, kind="video", title="cut", body=_json.dumps(prog), by="agent")
+    _obj, prog2 = vt._load(ctx, pid)
+    vt._resolved(ctx, prog2, render=True, tmp=tmp_path, stills=[], graphics=[])

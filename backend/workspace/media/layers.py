@@ -173,8 +173,39 @@ def layer_html(layer: Dict[str, Any], length: float, W: int, H: int, brand: str)
             f"window.__brand={json.dumps(brand)};{_JS}</script></body></html>")
 
 
+_DICT_FIELDS = ("effects", "enter", "exit", "keys", "style")
+
+
+def normalize_layer(layer: Dict[str, Any]) -> Dict[str, Any]:
+    """The object fields of a layer as objects. B8 (2026-12-08): a layer's effects were stored
+    as JSON text ('{"shadow": 0.6}'); the export read fx.get(...) and every export after that
+    edit failed - while the step log said "ok". JSON text is parsed; a bare word for
+    enter/exit is the animation name; anything else stays for validate_layer to refuse."""
+    out = dict(layer)
+    for k in _DICT_FIELDS:
+        v = out.get(k)
+        if isinstance(v, str):
+            t = v.strip()
+            if t.startswith("{"):
+                try:
+                    out[k] = json.loads(t)
+                    continue
+                except ValueError:
+                    pass
+            if k in ("enter", "exit") and t and " " not in t:
+                out[k] = {"anim": t}
+            elif not t:
+                out.pop(k, None)
+    return out
+
+
 def validate_layer(layer: Dict[str, Any], path: str) -> list:
     errs = []
+    for k in _DICT_FIELDS:
+        if layer.get(k) is not None and not isinstance(layer.get(k), dict):
+            errs.append(f"{path}.{k}: an object, e.g. {{\"shadow\": 0.6}}")
+    if errs:
+        return errs
     if layer.get("type") not in LAYER_TYPES + ("clip",):
         errs.append(f"{path}.type: one of {list(LAYER_TYPES + ('clip',))}")
     for which in ("enter", "exit"):
