@@ -1,111 +1,246 @@
 # Video
 
-Seeds, not rules. Every lens below is a starting point: take one, blend two, invert one,
-or leave them behind when the work asks for it. What matters is that each choice has a
-creative reason you could say out loud ("a long hold, because the detail is the point").
+Seeds, not rules. Each dimension below is a way of seeing the edit; each principle comes
+with the levers that realize it. Lenses are styles built from the same dimensions - take
+one, blend two, invert one, or leave them all when the work asks for something new. Every
+choice should have a reason you could say out loud.
 
 ## Grammar
-- **Hook first.** The first 2-3 seconds decide if anyone watches. Open on motion, a bold
-  claim, or the most beautiful frame - never on a logo in silence.
-- **One idea per shot.** If a shot says two things, cut it in two. Captions say what the
-  picture cannot; never what it already shows.
-- **Rhythm is the edit.** Shot lengths are music: hold to let a detail land, cut fast to
-  build energy, then release. A steady 4-beat or 8-beat pulse feels confident; breaking
-  it on purpose feels like a turn in the story.
-- **Arc.** Even 30 seconds has a shape: promise -> show -> peak -> resolve (the call to
-  action). Put the strongest shot near the peak of the music, not at the start.
-- **Motion language.** Slow push = importance. Pull back = context. Whip/slide = energy.
-  Still frame + moving type = calm confidence. Shake = presence, chaos, live.
-- **Type is a performer.** Headline (few words, big), sub (one line), kicker (tiny label).
-  Text enters with intent and leaves before the cut. Keep it readable for its whole time.
-- **Color and look tie it together.** One grade, one accent color, one type family.
-- **Sound is half the picture.** Music sets pace; hits and whooshes sell transitions;
-  silence before a reveal is powerful. Duck music under any voice.
-- **Show the real thing.** Real footage of the product beats stills of an empty screen.
-  If the subject is software, make it DO something on camera.
 
-## Levers
-- Footage: board_film (camera moves, pointer, step inside plates), board_record (IRIS
-  building live), board_view stills, video_import of user media.
-- Shots: motion (push/pull/pan, ease), speed, reverse, color grades, effects (punch,
-  shake, glitch, flash, chroma, drift), beats = shot length in beats, transitions.
-- Layers: text / image / shape / html with keyframes, enter/exit motion, glow, shadow,
-  blur, blend modes; video_graphic for any custom motion graphic you can write in HTML.
-- Sound: video_music moods, video_sound hits, video_voice narration, video_beats grid and
-  promo windows, ducking, loudness.
-- Looks: tech, energetic, cinematic, clean - a whole-video start you can override.
-- Other plates as parts: an image plate (image_edit -> image_export) for backgrounds,
-  designed title frames, UI mockups and stickers used as layers or still shots; a page
-  plate filmed as live UI; video_graphic for any custom motion; the 3D plate (when
-  present) for product renders and turntables. The best videos are assembled from many.
-- Check: video_inspect frames; look before you call it done.
+### story
+What the viewer should feel and know, in what order.
+- Promise -> proof -> peak -> resolve. Even 20 s has a shape: a hook that promises, shots
+  that prove, one peak, a clear ending (the name, the call to act).
+  Levers: order shots with video_edit move; mark the peak on a drop (video_beats drops);
+  end on a video_card end or a held hero shot with the final text layer.
+- One idea per shot. If a shot carries two ideas, split it; if two shots carry one, merge.
+  Levers: blade by adding the same clip twice with different in/out; remove the weaker.
+- Show, then say. The picture proves; the words name. Text never repeats what is seen.
+  Levers: text layers that add the benefit ("ships in minutes"), not the label ("code").
+- Specific beats generic. A real task done on screen beats a list of features.
+  Levers: board_record while building a real thing; board_film inside a real plate.
+- Contrast creates meaning: before/after, chaos/calm, many/one.
+  Levers: two shots back to back with opposite looks (color, speed, framing); a split
+  composition with shape layers or two overlay clips side by side.
+
+### time-and-rhythm
+How long each moment lives, and the pulse under the cut.
+- Cut length follows information: a dense frame needs time, a simple one can flash.
+  Levers: shot out/in; speed < 1 to stretch a detail, > 1 to compress a process.
+- Rhythm is music: a steady pulse (every 2 or 4 beats) feels confident; acceleration
+  builds; one long hold after fast cuts lands weight.
+  Levers: beats = shot length in beats (needs op=music first); vary 2-4-8 beats.
+- Cut on action or on the beat, rarely on nothing.
+  Levers: video_beats beats/bars; shots whose in-point starts mid-motion.
+- Breath: give the viewer one still moment before the peak.
+  Levers: a 2-bar hold with drift; a fade to black of 0.3-0.5 s; music that dips (gain).
+- Time remapping tells the eye what matters: slow-motion = importance; time-lapse = scale.
+  Levers: speed (0.1-8), reverse for a playful rewind, speed ramps by splitting one clip
+  into shots of different speed.
+
+### framing-and-composition
+Where things sit in the frame.
+- One focal point per frame; everything else supports or gets out of the way.
+  Levers: motion to zoom on the subject (from/to x, y, zoom); blur effect on background
+  layers; vignette in color.
+- Rule of thirds for life, center for authority and symmetry.
+  Levers: layer x/y at .33/.66 vs .5; motion centers (x, y) placed on thirds.
+- Scale tells importance: wide = context, close = detail, extreme close = emotion.
+  Levers: board_film zoom (0.3 wide ... 1.4 close), fill on one plate, inside for detail;
+  zoom 1.0 -> 2.5 punch-ins on stills.
+- Depth: foreground, subject, background make a flat screen feel like a place.
+  Levers: an overlay layer slightly blurred in front; a gradient image-plate background
+  behind a cut-out; shadow and glow effects on layers.
+- Negative space is a choice: room for text, room for the eye to rest.
+  Levers: frame the subject off-center and put the headline layer in the empty side.
+
+### camera-and-motion
+How the frame moves and what that means.
+- Push in = importance, attention. Pull out = reveal, context. Pan = journey, connection.
+  Levers: motion from/to zoom and x/y with ease inout; board_film zoom/region/frame moves
+  with pace (0.03 slow and cinematic ... 0.4 snappy).
+- Motion has weight: ease in and out like a real camera; linear only for mechanical feel.
+  Levers: motion ease (linear, in, out, inout); keys with "back" for a springy overshoot.
+- Move with purpose and match energy: slow in calm parts, fast in the build.
+  Levers: pace per take; effects shake for presence, drift for a quiet float.
+- Motivated movement: follow something (the pointer, the light, a new plate appearing).
+  Levers: board_film pointer + click; xur moves IRIS's light; board_record catches plates
+  arriving while you build.
+- Parallax sells depth: layers moving at different speeds.
+  Levers: keys x on a foreground layer moving faster than the background motion.
+
+### light-and-color
+The mood before anyone reads a word.
+- A look unifies: one grade across shots makes many sources feel like one film.
+  Levers: settings look (tech, energetic, cinematic, clean) or color.grade per shot
+  (teal_orange, warm, cool, mono, vintage, punch, film, neon, soft).
+- Color carries meaning: warm = human, cool = tech/calm, saturated = energy, mono = serious.
+  Levers: color temperature, saturation, grade; hue effect on layers.
+- Contrast directs the eye: the brightest point is looked at first.
+  Levers: color brightness/contrast; vignette; a glow effect on the focal layer.
+- One accent color, used for the one thing that matters (the button, the headline word).
+  Levers: text style color/accent; shape layer stroke; image plate accents.
+- Texture adds craft: a little grain, a soft glow, chromatic edges for tech energy.
+  Levers: color grain, effects chroma, glow on layers, look film.
+
+### type-and-text
+Words as performers.
+- Hierarchy: kicker (tiny label) -> headline (few words, big) -> sub (one line).
+  Levers: text layer kicker / text / sub; style size, weight.
+- Text moves with intent: it enters when the idea starts and leaves before the cut.
+  Levers: layer enter/exit (rise, drop, slide, scale, blur, pop, wipe), length, on a shot.
+- Kinetic type turns words into rhythm: word by word on the beat.
+  Levers: video_text style kinetic or typewriter; several text layers at beat times.
+- Legibility always: contrast panel, shadow, enough time (about 3 words per second).
+  Levers: style bg + radius + pad; effects shadow; length >= words/3 s.
+- Type is a brand: one family, consistent sizes and positions across the film.
+  Levers: reuse the same style object; layer_duplicate for consistency.
+
+### graphics-and-elements
+Designed parts that make it feel made, not captured.
+- Callouts point at what matters: arrows, circles, underlines that draw themselves.
+  Levers: shape layers (arrow, circle, underline, rect) with enter wipe; keys to follow.
+- Frames and panels organize: glass cards, outlined boxes, split screens.
+  Levers: shape rect with fill at low opacity and radius; two overlay clips side by side.
+- Custom motion graphics add a signature: counters, charts, particles, logo builds.
+  Levers: video_graphic (any HTML/CSS/JS, transparent), video_text counter.
+- Designed stills become shots: posters, title frames, UI mockups.
+  Levers: image_edit + image_export, then add the render as a still shot with motion.
+- Blend modes merge graphics into footage: light leaks (screen), shadows (multiply).
+  Levers: layer blend screen/add/multiply/overlay; a gradient image-plate layer.
+
+### transitions-and-continuity
+How one shot hands over to the next.
+- The cut is the default; a transition must mean something.
+  Levers: transition cut; then reserve fades and slides for turns in the story.
+- Match cuts connect: shape to shape, motion to motion, color to color.
+  Levers: end one shot on a zoom the next shot continues; same color grade across.
+- Transitions carry energy: slides and wipes push forward, fades rest, zoom-in dives in.
+  Levers: transition kind (smoothleft, slideleft, wipeleft, circleopen, zoomin, fadeblack,
+  dissolve, pixelize, hblur ...), dur 0.2-0.8.
+- Sound bridges join: let a hit or a whoosh cross the cut.
+  Levers: video_sound at the transition time; looks add cut sounds.
+
+### sound-and-music
+Half of the picture.
+- Music sets pace and emotion; choose it before the cut, then cut to it.
+  Levers: video_music mood/bpm or the user's track; video_beats promo_windows for where
+  to start; op=music in= to start there.
+- Hits sell moments: an impact on the reveal, a riser into the peak, whooshes on moves.
+  Levers: video_sound (impact, riser, whoosh, swipe, tick, chime) + audio_add at.
+- Silence is a sound: drop the music for a beat before the payoff.
+  Levers: two music clips with a gap (audio_add with in/out), or a fade (fade_out/in).
+- Voice leads when present; everything ducks under it.
+  Levers: video_voice per shot (voice, voice_at); music duck.
+- Loudness finishes it: around -14 LUFS online, no clipping.
+  Levers: settings lufs; export checks it.
+
+### platform-and-length
+Where it will be watched decides its shape.
+- A promo is 30-60 s; a social short 10-30 s; a trailer 45-120 s; a tutorial as long as it
+  needs and no longer. The music never sets the length.
+  Levers: video_review purpose; cut to the strongest beats first.
+- Vertical for phones, square for feeds, landscape for screens.
+  Levers: create size (vertical, square, landscape, 4k); board_film size.
+- Sound-off viewing: captions or text carry the story without audio.
+  Levers: subtitle_add; text layers for every key line.
+- The first second is the thumbnail; the last frame is the memory.
+  Levers: a strong first shot with motion and text; a designed end card.
+
+### finish-and-polish
+What separates made from crafted.
+- Consistency: the same margins, type, colors and motion language everywhere.
+- Details: a soft vignette, grain, a slight glow, matched shadows, aligned elements.
+- Review with fresh eyes: watch the contact sheet; fix the weakest shot first.
+  Levers: video_export draft, video_review (with vision), video_inspect frames; push, then
+  review again.
+
+## Toolbox
+Footage: board_film, board_record, board_view, video_import. Shots: video_edit add/update
+(motion, speed, reverse, color, effects, beats, transition). Layers: layer_add (text,
+image, shape, html; keys, enter/exit, effects, blend). Parts from other plates:
+image_edit/image_export, video_graphic, video_text, video_card, the 3D plate when present.
+Sound: video_music, video_sound, video_voice, video_beats, audio_add. Whole film: settings
+(look, size, lufs, fade, background). Check: video_export, video_review, video_inspect.
 
 ## Lenses
 
 ### product-minimal
 Feels like: a premium product film (Apple-like). Calm, precise, expensive.
-Levers: dark or pure white field; macro detail shots; slow push-ins (zoom 1.0 -> 1.08,
-ease inout); long holds (2-4 s); one headline at a time, blur or fade in, centered; cuts
-or fade-to-black only; cinematic or clean look; ambient or soft pulse music; a single
-sound hit on the reveal.
-Branch off: hero-object turntable (3D plate), "one feature, one shot" series, silent
-open then music drop.
+Pushes: framing (one object, lots of space), camera (slow, weighted moves), light (deep
+blacks or pure white), type (few words, perfect spacing), sound (restraint).
+Levers: dark or white field (image-plate gradient backgrounds); macro detail (zoom 1.6-2.5
+on stills, fill/inside on the board); slow push 1.0 -> 1.08 inout over 3-4 s; one centered
+headline per shot, blur enter; cuts or fadeblack only; cinematic or clean look; calm
+music, one impact on the reveal.
+Branch off: hero-object turntable (3D plate), silent open then music drop, "one feature,
+one shot" series.
 
 ### launch-friendly
 Feels like: a friendly tech launch (Google-like). Bright, human, optimistic.
-Levers: light backgrounds, colorful accents; people or hands with the product; playful
-pops and slides for type; quick but not frantic cuts (2-3 s); clean look; bright music.
-Branch off: "a day with" story, before/after split, rounded shape callouts.
+Pushes: color (bright accents), graphics (rounded playful shapes), rhythm (lively but
+clear), story (people and use).
+Levers: light backgrounds, colorful accent shapes popping in (enter pop); slides for
+transitions; 2-3 s shots; clean look; bright music; hands or people when available.
+Branch off: "a day with" story, before/after, sticker-style callouts.
 
 ### explainer
 Feels like: clear teaching. Each step obvious.
-Levers: board_film with the pointer and clicks; arrows and underline shapes that point;
-numbered kickers ("1 / 3"); text that names the action; steady pace; voice-over or
-subtitles; calm music low.
-Branch off: tutorial (longer holds, every click visible), FAQ cuts.
+Pushes: story (one step per shot), graphics (callouts that point), type (numbered kickers),
+time (holds long enough to follow).
+Levers: board_film with pointer + click; arrow and underline shapes with wipe; kickers
+"1 / 3"; subtitles; calm music low; voice-over if available.
+Branch off: tutorial (every click visible), FAQ cuts, side-by-side comparison.
 
 ### podcast
-Feels like: a conversation you are sitting in.
-Levers: long shots of the speaker(s); waveform or audio plate visible; lower thirds with
-names; subtitles for every line; gentle zoom changes between speakers instead of cuts;
-quote cards (big text layer) for highlights; no music under speech.
-Branch off: audiogram (one still, animated waveform, captions), clip reels.
+Feels like: a conversation you sit in.
+Pushes: time (long shots), type (names, quotes), sound (voice first).
+Levers: long holds with gentle zoom changes instead of cuts; lower thirds with names;
+subtitles for every line; quote cards (big text layers); audio plate waveform shots; no
+music under speech.
+Branch off: audiogram (one still, animated waveform graphic, captions), highlight clips.
 
 ### vlog
-Feels like: personal, alive, slightly messy on purpose.
-Levers: jump cuts; shake effect; handheld drift; quick b-roll inserts; casual text
-(lowercase, sticker-like shapes); music with a beat; speed ramps.
+Feels like: personal, alive, a little messy on purpose.
+Pushes: camera (handheld), rhythm (jump cuts), graphics (casual stickers).
+Levers: shake and drift effects; jump cuts (same clip, small gaps); speed ramps; casual
+lowercase text, rotated shape stickers; music with a beat.
 Branch off: day-in-the-life, behind the scenes (board_record of IRIS working).
 
 ### music-video
 Feels like: the picture dances to the track.
-Levers: video_beats first - cut on beats and bars, big moments on drops; punch, flash,
-glitch on beats; color shifts between sections; motion matched to energy (slow in
-quiet parts, fast in full parts); text as rhythm (kinetic words on beats).
-Branch off: lyric video (kinetic type), visualizer (video_graphic driven by beats).
+Pushes: rhythm (everything on the grid), light (color shifts by section), graphics (type as
+rhythm).
+Levers: video_beats first; beats lengths; punch, flash, glitch on beats; grade changes
+between sections; kinetic words on beats; motion speed matched to energy.
+Branch off: lyric video, visualizer (video_graphic driven by beat times).
 
 ### gaming-hype
 Feels like: adrenaline.
-Levers: energetic look; glitch and chroma; zoom punch every beat; fast cuts (0.5-1 s);
-HUD-style overlays (html layers, mono fonts, corner brackets); impact and riser sounds;
-big countdown or score counter text.
+Pushes: rhythm (fast), effects (glitch, chroma, punch), graphics (HUD), sound (impacts).
+Levers: energetic look; 0.5-1 s cuts; HUD html layers (mono type, corner brackets, live
+counters); risers and impacts; countdown text.
 Branch off: highlight reel, patch-notes trailer.
 
 ### cinematic-trailer
 Feels like: a story is coming.
-Levers: cinematic look, letterbox (shape layers or bars), slow motion (speed < 1),
-fade-to-black between beats, riser into impact, title cards spaced out, the final
-title on the last hit then silence.
-Branch off: teaser (shorter, more mystery), anthology (three short chapters).
+Pushes: story (mystery then reveal), time (slow motion, held breaths), light (film look),
+sound (risers and silence).
+Levers: cinematic look; letterbox bars (shape layers); speed < 1; fadeblack between
+chapters; riser into impact; spaced title cards; the final title on the last hit, then
+silence.
+Branch off: teaser, three-chapter anthology.
 
 ### social-short
 Feels like: made for a phone, thumb-stopping.
-Levers: size vertical; hook text in the first second; captions on everything (sound
-off); fast pace; centered subjects; big readable type; 15-30 s.
+Pushes: platform (vertical, sound off), story (hook in 1 s), type (big, captioned).
+Levers: size vertical; a bold first frame with text; subtitles on everything; centered
+subjects; fast pace; 15-30 s.
 Branch off: loop (end matches start), trend formats.
 
 ## Critique
-Before calling it done, look at the frames and ask: Does the first second hook? Is any
-frame empty or confusing? Can every text be read in its time? Do cuts land with the
-music? Is there one clear peak? Is it the right length for its purpose (a promo is
-usually 30-60 s; the track never sets the length)? Would the viewer know what to do next?
+Run video_review, look at its contact sheet, and ask: Does the first second hook? Does
+every shot earn its time? Is any frame empty or confusing? Can every word be read? Do the
+cuts land with the music? Is there one clear peak? Does it look made from several
+workshops (footage, designed parts, graphics, sound) - or captured in one pass? What is
+the weakest shot - push it, then review again.

@@ -360,9 +360,9 @@ def test_a_page_plate_is_edited_by_its_dom_and_checked_at_three_sizes(svc):
 
 
 def test_every_craft_notebook_has_grammar_levers_lenses_critique_and_stays_small():
-    """D29: the craft notebooks are seeds the agent reads on demand - each medium has all
-    four parts, every lens says what it feels like, which levers make it and where it can
-    branch, and one call stays under the bound (anti-bloat)."""
+    """D29 (owner: "the levers should complement the grammar"): each medium has grammar
+    TOPICS in which every topic pairs its principles with levers, a toolbox, lenses (feels
+    like / pushes / levers / branch off) and a critique; every answer stays under the bound."""
     import json as _j
 
     from backend.workspace import craft
@@ -370,12 +370,17 @@ def test_every_craft_notebook_has_grammar_levers_lenses_critique_and_stays_small
     assert {"video", "audio", "image", "page", "board"} <= set(craft.media())
     for m in craft.media():
         g = craft.guide(m)
-        assert g["ok"] and g["grammar"] and g["levers"] and g["critique"] and g["lenses"], m
+        assert g["ok"] and g["grammar"] and g["toolbox"] and g["critique"] and g["lenses"], m
         assert "seeds" in g["seeds"].lower() or "starting point" in g["seeds"].lower(), m
         assert len(_j.dumps(g)) <= craft.OUT_MAX + 1500, m
+        for topic in g["grammar"]:
+            body = craft.guide(m, topic=topic)["text"]
+            assert body.count("Levers:") >= 1, (m, topic)
+            assert len(body) <= craft.OUT_MAX
         for name in g["lenses"]:
             body = craft.guide(m, name, turn_id="t-craft")["text"]
-            assert "Feels like" in body and "Levers" in body and "Branch off" in body, (m, name)
+            assert all(k in body for k in ("Feels like", "Pushes", "Levers", "Branch off")), (m, name)
+    assert len(craft.guide("video")["grammar"]) >= 8          # depth: the edit has many dimensions
     assert "video/product-minimal" in craft.lenses_used("t-craft")
 
 

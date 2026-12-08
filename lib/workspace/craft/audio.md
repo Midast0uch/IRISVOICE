@@ -1,51 +1,133 @@
 # Audio
 
-Seeds, not rules. Start from a lens, then follow your ear: if a choice serves the
-feeling you want, it is right even when no lens names it.
+Seeds, not rules. Sound is felt before it is noticed: each dimension below is something a
+listener feels, with the levers that shape it. Follow your ear past the lenses whenever a
+choice serves the feeling you want.
 
 ## Grammar
-- **Voice is king.** When someone speaks, everything else gets out of the way (ducking,
-  lower music, fewer hits).
-- **Space.** Dry = close and intimate; reverb/echo = big, distant, dreamy. Choose one
-  space per scene.
-- **Dynamics.** Contrast makes impact: a quiet moment before a hit, a drop after a build.
-  Constant loudness tires the ear.
-- **Tone.** Low end = weight and power; highs = air and detail; cutting lows from music
-  clears room for a voice.
-- **Edges.** Every sound needs an entrance and an exit: fade in, fade out, crossfade at
-  joins. A hard cut is a choice, not an accident.
-- **Timing.** Hits land on picture changes; risers end on the reveal; music changes on
-  section boundaries (video_beats sections and drops).
-- **Loudness.** Finished mixes sit near -14 LUFS for online video; peaks below -1 dB.
 
-## Levers
-- Beds: video_music (ambient, pulse, cinematic, bright; bpm), or the user's track via
-  video_import; start it inside the track with music in= (video_beats promo_windows).
-- Hits: video_sound (whoosh, riser, impact, tick, chime, swipe), placed with audio_add at.
-- Voice: video_voice lines on shots (voice, voice_at); music ducks under it.
-- Per clip: audio_add in/out, gain_db, fade_in, fade_out.
-- Mix: settings lufs; looks add cut sounds.
-- Not yet in the tools: reverb, pitch, EQ, compression on a clip (the audio plate effect
-  chain is the next layer of depth).
+### intent
+What the listener should feel, moment by moment.
+- Sound tells the body what to feel before the eyes decide: tension, calm, joy, weight.
+  Levers: choose the music mood first (video_music ambient, pulse, cinematic, bright) or
+  the user's track; pick the section of the track that carries that feeling
+  (video_beats sections: quiet / build / full).
+- Every piece has an emotional curve: where it rises, where it rests, where it peaks.
+  Levers: start the bed at a promo window (music in=); place the peak shot on a drop.
+- Less is more: one strong sound beats three competing ones.
+  Levers: remove an audio clip (audio_remove) before adding another.
+
+### voice
+The human in the mix.
+- Intelligibility comes first: every word must be understood without effort.
+  Levers: video_voice lines; music duck under voice; keep music low (gain_db -20 to -26)
+  when voice plays.
+- Pace and breath: short sentences, small gaps between lines, a pause before the key line.
+  Levers: voice_at on each shot; shot length >= voice seconds + 0.5 s.
+- Placement in time: the voice starts slightly after the picture changes (0.2-0.5 s).
+  Levers: voice_at 0.35 default; shift it for emphasis.
+
+### music
+The pulse and the mood.
+- Tempo sets energy: 70-90 bpm calm, 100-120 confident, 125-140 energetic.
+  Levers: video_music bpm (pulse, bright); video_beats bpm for a user track.
+- Structure guides the edit: cut on bars, change scenes on sections, peak on drops.
+  Levers: video_beats bars, sections, drops, promo_windows; shots in beats.
+- Endings matter: end on a resolve (the last bar, a hit, or a tail), never a cut-off.
+  Levers: settings fade out; a final impact or chime on the end card; the bed's out point
+  on a bar.
+
+### sound-design
+Hits, swells and textures that sell the picture.
+- A hit marks a moment: the reveal, the logo, the change of scene.
+  Levers: video_sound impact, chime, tick; audio_add at the exact frame.
+- A riser builds expectation; the payoff must land right after it ends.
+  Levers: video_sound riser (seconds) ending at the drop or the reveal.
+- Movement has a sound: whooshes on camera moves and slides, swipes on fast cuts.
+  Levers: video_sound whoosh, swipe at transition times; looks add cut sounds.
+- Restraint: if every cut has a sound, none matters.
+  Levers: hits on the 2-4 most important moments only.
+
+### space
+Where the sound seems to be.
+- Dry = close and intimate; reverberant = big, distant, dreamy; one space per scene.
+  Levers: not yet in the tools (the audio plate effect chain: reverb). Today: choose
+  beds that carry space (cinematic, ambient) and keep voice dry.
+- Width: wide stereo feels immersive, centered feels direct.
+  Levers: not yet in the tools (stereo width). Voice and key hits stay centered.
+
+### tone
+The color of sound.
+- Low end = weight and power; mids = presence; highs = air and detail.
+  Levers: not yet in the tools (EQ). Today: choose moods by tone (cinematic = low weight,
+  bright = air).
+- Make room: music that fights a voice in the mids should step back.
+  Levers: duck, lower gain_db; choose sparser beds under speech.
+
+### dynamics
+Loud and soft, and the space between.
+- Contrast creates impact: a quiet moment before a hit makes it land.
+  Levers: a gap in the bed (two music clips with a pause), fade_out before a hit.
+- Steady loudness for voice, freedom for music.
+  Levers: settings lufs -14 for online video; export checks loudness.
+- Compression glues and tames peaks.
+  Levers: not yet in the tools (compression); loudness normalization at export handles
+  the whole mix today.
+
+### pitch-and-time
+Bending sound for effect.
+- Pitch up = light, playful; pitch down = heavy, dramatic; a falling pitch = power down.
+  Levers: not yet in the tools (pitch shift).
+- Slowing a sound stretches tension; reversing it creates a pull into the next moment.
+  Levers: not yet in the tools (audio speed/reverse on clips); a riser does the pull today.
+
+### edges-and-transitions
+How sounds start, stop and meet.
+- Every sound needs an entrance and an exit: fades remove clicks and soften joins.
+  Levers: audio_add fade_in, fade_out; settings fade for the whole film.
+- Crossfades join beds smoothly; hard cuts in sound are a deliberate effect.
+  Levers: two beds overlapping with fade_out/fade_in.
+- Sound can lead picture: let the next scene's sound start a moment early (J-cut).
+  Levers: audio_add at slightly before the next shot's start.
+
+## Toolbox
+Beds: video_music (mood, bpm, seconds), video_import of a user track, op=music (gain_db,
+duck, in). Hits: video_sound (whoosh, riser, impact, tick, chime, swipe), audio_add (at,
+in, out, gain_db, fade_in, fade_out). Voice: video_voice + shot voice/voice_at. Map:
+video_beats (bpm, beats, bars, sections, drops, promo_windows). Mix: settings lufs, fade.
+Next layer of depth (not yet in the tools): reverb, EQ, compression, pitch, stereo width,
+per-clip effect chains on an audio plate.
 
 ## Lenses
 
 ### voice-forward
-Feels like: a person talking to you. Levers: voice loud and dry; music -24 dB or none;
-fades on every clip; no hits under speech. Branch off: interview, narration-led promo.
+Feels like: a person talking to you.
+Pushes: voice (clarity, pace), dynamics (steady), restraint in sound design.
+Levers: voice loud and dry; music -24 dB or none; fades on every clip; no hits under speech.
+Branch off: interview, narration-led promo, audiogram.
 
 ### cinematic-bed
-Feels like: weight and anticipation. Levers: cinematic mood; riser into impact at the
-reveal; fade to silence before the last title. Branch off: trailer, dramatic intro.
+Feels like: weight and anticipation.
+Pushes: intent (tension curve), sound design (riser -> impact), dynamics (silence before
+the reveal).
+Levers: cinematic mood; riser ending on the reveal; impact; fade to silence before the
+last title.
+Branch off: trailer, dramatic intro, product reveal.
 
 ### beat-driven
-Feels like: energy you can dance to. Levers: pulse or the user's track at a drop window;
-cuts and hits on bars; swipes on transitions. Branch off: music video, gaming hype.
+Feels like: energy you can dance to.
+Pushes: music (tempo, structure), sound design (swipes on cuts).
+Levers: pulse or the user's track at a drop window; cuts and hits on bars; swipes on
+transitions; peak on the drop.
+Branch off: music video, gaming hype, sports.
 
 ### calm-ambient
-Feels like: focus and polish. Levers: ambient mood low; one chime on the key moment;
-long fades (1-2 s). Branch off: product-minimal, meditation, tutorial background.
+Feels like: focus and polish.
+Pushes: intent (calm), edges (long fades), restraint.
+Levers: ambient mood low; one chime on the key moment; 1-2 s fades.
+Branch off: product-minimal, meditation, tutorial background.
 
 ## Critique
-Listen through: Can every word be understood? Does anything start or stop with a click?
-Do hits match the picture? Is there one moment of contrast? Is the loudness near target?
+Listen through, eyes closed: Can every word be understood? Does anything click at a start
+or stop? Do the hits match the picture? Is there one moment of real contrast? Does it end
+on a resolve? Is the loudness near the target?

@@ -891,8 +891,10 @@ def _wb_tool_lines(tools: list, allowed) -> str:
     for n in order[:_WB_TOOLS_MAX]:
         schema = by_name[n].get("parameters") or {}
         req = list(schema.get("required") or [])
-        opt = [k for k in (schema.get("properties") or {}) if k not in req][:3]
-        lines.append(f"tools.{n}({', '.join(req + [o + '=' for o in opt])})"[:100])
+        # A12 (2026-12-07): with 3 optional names a script never saw board_view's save_as and
+        # the agent reported "board_view has no save_as". Show up to 8, within 200 chars.
+        opt = [k for k in (schema.get("properties") or {}) if k not in req][:8]
+        lines.append(f"tools.{n}({', '.join(req + [o + '=' for o in opt])})"[:200])
     return "; ".join(lines)
 
 

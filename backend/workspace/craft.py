@@ -54,10 +54,15 @@ def _parse(medium: str) -> Dict[str, Any]:
     sections: Dict[str, str] = {}
     for m in re.finditer(r"^## (.+?)\n(.*?)(?=^## |\Z)", text, re.S | re.M):
         sections[m.group(1).strip().lower()] = m.group(2).strip()
-    lenses: Dict[str, str] = {}
-    for m in re.finditer(r"^### (.+?)\n(.*?)(?=^### |^## |\Z)", sections.get("lenses", ""), re.S | re.M):
-        lenses[m.group(1).strip().lower()] = m.group(2).strip()
-    parsed = {"mtime": mtime, "intro": intro, "sections": sections, "lenses": lenses}
+    def subs(block: str) -> Dict[str, str]:
+        out: Dict[str, str] = {}
+        for m in re.finditer(r"^### (.+?)\n(.*?)(?=^### |^## |\Z)", block, re.S | re.M):
+            out[m.group(1).strip().lower()] = m.group(2).strip()
+        return out
+
+    lenses = subs(sections.get("lenses", ""))
+    dims = subs(sections.get("grammar", ""))
+    parsed = {"mtime": mtime, "intro": intro, "sections": sections, "lenses": lenses, "dims": dims}
     with _lock:
         _cache[medium] = parsed
     return parsed
@@ -86,11 +91,20 @@ def lenses_used(turn_id: Optional[str]) -> List[str]:
         return list(_turn_lenses.get(turn_id or "", []))
 
 
-def guide(medium: str, lens: Optional[str] = None, turn_id: Optional[str] = None) -> Dict[str, Any]:
+def guide(medium: str, lens: Optional[str] = None, turn_id: Optional[str] = None,
+          topic: Optional[str] = None) -> Dict[str, Any]:
+    """The medium's map (grammar dimensions + lenses), one grammar dimension in full
+    (`topic`), or one lens in full (`lens`)."""
     medium = (medium or "").strip().lower()
     if medium not in media():
         return {"ok": False, "error": f"medium is one of {media()}"}
     d = _parse(medium)
+    if topic:
+        key = topic.strip().lower()
+        if key not in d["dims"]:
+            return {"ok": False, "error": f"no grammar topic {topic!r} for {medium}; topics: {list(d['dims'])}"}
+        return {"ok": True, "medium": medium, "topic": key, "text": d["dims"][key][:OUT_MAX],
+                "next": "each principle carries its levers; lenses combine topics into a style"}
     if lens:
         key = lens.strip().lower()
         if key not in d["lenses"]:
@@ -99,15 +113,18 @@ def guide(medium: str, lens: Optional[str] = None, turn_id: Optional[str] = None
         note_lens(turn_id, medium, key)
         return {"ok": True, "medium": medium, "lens": key, "spirit": spirit(), "text": d["lenses"][key][:OUT_MAX],
                 "remember": d["intro"][:400],
-                "levers": d["sections"].get("levers", "")[:1800],
-                "critique": d["sections"].get("critique", "")[:800]}
+                "topics": list(d["dims"]),
+                "toolbox": d["sections"].get("toolbox", "")[:1400],
+                "critique": d["sections"].get("critique", "")[:800],
+                "next": "craft_guide topic=<name> for the principles behind a pushed dimension"}
     out = {"ok": True, "medium": medium, "spirit": spirit(), "seeds": d["intro"],
-           "grammar": d["sections"].get("grammar", ""),
-           "levers": d["sections"].get("levers", ""),
+           "grammar": {k: v.split("\n", 1)[0] for k, v in d["dims"].items()},
            "lenses": {k: _feels(v) for k, v in d["lenses"].items()},
+           "toolbox": d["sections"].get("toolbox", ""),
            "critique": d["sections"].get("critique", ""),
-           "next": "craft_guide with lens=<name> for one lens in full; blend or invent as the work needs"}
+           "next": ("craft_guide topic=<grammar topic> for its principles and levers; lens=<name> for a "
+                    "style in full; blend, invert or invent as the work needs")}
     total = sum(len(str(v)) for v in out.values())
     if total > OUT_MAX:
-        out["levers"] = out["levers"][: max(400, len(out["levers"]) - (total - OUT_MAX))]
+        out["toolbox"] = out["toolbox"][: max(400, len(out["toolbox"]) - (total - OUT_MAX))]
     return out

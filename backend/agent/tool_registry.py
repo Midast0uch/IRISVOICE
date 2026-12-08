@@ -666,13 +666,15 @@ def _board_tool_specs() -> List[ToolSpec]:
             required=["action"], **ro),
         # ── media on the board (video_tools.py): small steps the agent combines ──
         ToolSpec(name="craft_guide", description=(
-            "The craft notebook for a medium - video, audio, image, page, board: its grammar (what makes it "
-            "work), its levers (which tools create which effect), named lenses (styles like product-minimal, "
+            "The craft notebook for a medium - video, audio, image, page, board: its grammar as topics (story, "
+            "rhythm, framing, camera, light, type, graphics, transitions, sound ... - each principle paired with the "
+            "levers that realize it), a toolbox, named lenses (styles like product-minimal, "
             "launch-friendly, vlog, podcast, music-video, gaming-hype, cinematic-trailer, social-short ...: what "
             "each feels like and which levers make that feeling) and a critique to judge the result. Lenses are "
             "SEEDS: blend them, invert them, or invent your own when the work asks. Read it before you make "
             "anything with a style; give lens=<name> for one lens in full."),
             parameters={"medium": {"type": "string", "description": "video, audio, image, page or board"},
+                        "topic": {"type": "string", "description": "One grammar topic in full (its principles, each with levers)", **o},
                         "lens": {"type": "string", "description": "One lens in full (from the medium's list)", **o}},
             required=["medium"], parallel_safe=True, **ro),
         ToolSpec(name="video_review", description=(

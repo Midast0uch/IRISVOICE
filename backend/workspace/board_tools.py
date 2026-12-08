@@ -521,7 +521,7 @@ def craft_guide(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]
     """The craft notebook for a medium: grammar, levers, lenses (seeds), critique."""
     from backend.workspace import craft
 
-    return craft.guide(str(params.get("medium") or ""), params.get("lens"), ctx.turn_id)
+    return craft.guide(str(params.get("medium") or ""), params.get("lens"), ctx.turn_id, params.get("topic"))
 
 
 def board_verdict(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
