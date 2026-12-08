@@ -1228,6 +1228,20 @@ _DESKTOP_RE = re.compile(r"\b(desktop|my screen|the user'?s screen|on (?:the|my)
                          r"(?:desktop|screen)|taskbar|window on the screen)\b", re.I)
 
 
+_BIG_STEP_CALLS = int(os.environ.get("IRIS_DER_BIG_STEP_CALLS", "24"))
+_BIG_STEP_BUDGET_S = float(os.environ.get("IRIS_DER_BIG_STEP_BUDGET_S", "600"))
+
+
+def _der_node_budget(item) -> dict:
+    """The call and time budget of a node. A blueprint part or the direction step is a whole
+    department's job (stage the board, film four takes, cut eleven shots): with the general 12
+    calls it ran 3-6 continuations per part (promo gates B5-B12, 2026-12-08), each re-reading
+    its context. They get 24 calls / 600 s; every other step keeps the defaults."""
+    if getattr(item, "_origin_kind", "") in ("blueprint", "direction"):
+        return {"max_calls": _BIG_STEP_CALLS, "budget_s": _BIG_STEP_BUDGET_S}
+    return {}
+
+
 def _der_step_brief(item, turn_id) -> str:
     """The step's brief: the plan's approach and, for a blueprint part, what is on the board
     now (blueprint.inventory - read at node START, so each part sees what earlier parts made)."""
@@ -2744,6 +2758,7 @@ class DerNodeMixin:
                 self._turn_mem_prompts = int(
                     getattr(self, "_turn_mem_prompts", 0)) + 1
             _node_ctx = NodeContext(
+            **_der_node_budget(item),
             generate=_generate, execute=_execute,
             format_result=lambda name, raw: self._format_tool_result_for_step(raw, name),
             tools=tools, prior_results=_prior_results, task=task, workdir=workdir,

@@ -104,6 +104,17 @@ _RESULT_REF_RES = (
 )
 
 
+def _step_label(item) -> str:
+    """A step as one short line for the user. The direction step's goal and a blueprint part's
+    goal are paragraphs of instructions; a failed turn's reply quoted them verbatim
+    (promo gate B6/B12, 2026-12-08). The first line, bounded."""
+    if getattr(item, "_origin_kind", "") == "direction":
+        return "Planned the piece (direction and blueprint)"
+    text = str(getattr(item, "description", "") or getattr(item, "step_id", "") or item)
+    first = text.strip().split("\n", 1)[0].strip()
+    return first if len(first) <= 160 else first[:157].rstrip() + "..."
+
+
 def _strip_result_refs(text: str) -> str:
     out = text or ""
     for rx in _RESULT_REF_RES:
@@ -597,7 +608,7 @@ class DerReportMixin:
                 _desc = _fi
                 for _it in queue.items:
                     if _it.step_id == _fi:
-                        _desc = _it.description or _fi
+                        _desc = _step_label(_it) or _fi
                         break
                 _failed_lines.append(f"- {_desc}")
             _failed = "\n".join(_failed_lines) or "(none)"
@@ -943,7 +954,7 @@ class DerReportMixin:
                 _reason = ""
                 for _it in queue.items:
                     if _it.step_id == _fi:
-                        _desc = _it.description or _fi
+                        _desc = _step_label(_it) or _fi
                         # T8/fix 7 (AC2.3): envelope line, never raw gather.
                         _reason = AgentKernel._der_user_facing_evidence(_it)
                         break
@@ -979,7 +990,7 @@ class DerReportMixin:
                 # the raw gather window.
                 _res = AgentKernel._der_user_facing_evidence(_ci)
                 _done_lines.append(
-                    f"- {getattr(_ci, 'description', '') or _ci}"
+                    f"- {_step_label(_ci)}"
                     + (f": {_res}" if _res else "")
                 )
             _done_txt = "\n".join(_done_lines) or "(no step output)"
@@ -1020,7 +1031,7 @@ class DerReportMixin:
             _done_ids = set(getattr(queue, "completed_ids", []) or [])
             _failed_ids = set(getattr(queue, "failed_ids", []) or [])
             _open = [
-                (getattr(_it, "description", "") or getattr(_it, "step_id", ""))
+                _step_label(_it)
                 for _it in (getattr(queue, "items", []) or [])
                 if getattr(_it, "step_id", None) not in _done_ids
             ]

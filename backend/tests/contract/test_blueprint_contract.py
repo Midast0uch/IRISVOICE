@@ -594,3 +594,33 @@ def test_a_rewrite_with_new_part_ids_replaces_the_parts():
     fixed_one = [dict(_bp()["parts"][1], check="board_film shows 3 plates")]
     merged2 = bpm._merge_attempt({"parts": fixed_one}, prev)
     assert [p["id"] for p in merged2["parts"]] == ["open", "tour", "cut"]
+
+
+def test_a_failed_turns_reply_names_steps_in_short_lines():
+    """B6/B12 (2026-12-08): a failed turn's reply quoted the direction goal and the blueprint
+    part goals verbatim - paragraphs of instructions instead of what was done."""
+    from backend.agent.agent_kernel import AgentKernel
+    from backend.agent.kernel.der.report import _step_label
+    from backend.agent.kernel.der.run import DIRECTION_GOAL
+
+    d = QueueItem(step_id="direction", step_number=0, description=DIRECTION_GOAL)
+    d._origin_kind = "direction"
+    part = QueueItem(step_id="x9", step_number=9,
+                     description="Make blueprint part 'open' on the board (video): the hook\nEvery detail, exactly:\n- a\n- b")
+    q = DirectorQueue(objective="promo", items=[d, part])
+    reply = AgentKernel._der_deterministic_success_summary(SimpleNamespace(original_task="promo"), [], q)
+    assert "You run a whole studio" not in reply and "Every detail, exactly" not in reply
+    assert "Planned the piece" in reply and "Make blueprint part 'open'" in reply
+    assert len(_step_label(QueueItem(step_id="s", step_number=1, description="x" * 400))) <= 160
+
+
+def test_a_blueprint_part_gets_a_departments_budget():
+    """B5-B12: parts ran 3-6 continuations under the general 12-call cap."""
+    from backend.agent.kernel.der.node import _der_node_budget
+    from backend.tests._kernel_source import kernel_source
+
+    part = QueueItem(step_id="x1", step_number=1, description="cut the film")
+    part._origin_kind = "blueprint"
+    assert _der_node_budget(part)["max_calls"] >= 24 and _der_node_budget(part)["budget_s"] >= 600
+    assert _der_node_budget(QueueItem(step_id="s1", step_number=1, description="read a file")) == {}
+    assert "**_der_node_budget(item)" in kernel_source()
