@@ -127,6 +127,26 @@ Workspace tools (`backend/workspace/`):
   clothing as separate parts, blending two clips, retargeting a Mixamo clip onto our rig.
 - B14 started on all of it (the first run with 3D characters, audio fx, accents/features).
 
+## 4d. Fourth round (owner: progress not a timed budget; 3D creatures of every kind)
+
+- Progress window for EVERY DAG node (a08977ee): a node runs while its calls produce; stops
+  after 8 calls without a producing call (not a productive stop - no continuation loop);
+  folds into a fresh continuation when its context reaches 60 % of the window; 80 calls /
+  1800 s only as a backstop; a producing call inside a node notes turn progress.
+  `node_executor.NodeContext.stall_calls / fold_at`, `kernel/der/node._der_node_budget`;
+  IRIS_DER_NODE_PROGRESS=0 restores the old caps. Guard: tests/unit/test_node_progress_window.py.
+- Blueprint: a feature may name its part loosely (0e12ed83).
+- Creatures (4154ffc1): scene3d `creature` - rig presets humanoid / quadruped / bird / serpent
+  / tentacle / custom bones; ONE SkinnedMesh per body and per garment on one Skeleton (joint
+  weights blended); procedural textures (skin, fabric, denim, knit, plaid, stripes, dots,
+  leather, fur, scales, wood, marble, metal, camo, checker) for any material; faces with
+  expressions and face_keys; clothing parts; clips per rig, layered with masks and
+  blend_keys; Mixamo retargeting via SkeletonUtils.retargetClip.
+  Open in 3D: joints show as segment seams (a sculpted continuous mesh / subdivision would
+  hide them); small facial parts at a distance; blend shapes on a sculpted face; GLB of a
+  retargeted clip from a real Mixamo file not yet tested (no file offline - the guard uses
+  our own exported rig as the source).
+
 ## 5. What needs more work (priority order)
 
 1. **3D to Blender level (owner 2026-12-08, "I want it all")**: file import/export of every
