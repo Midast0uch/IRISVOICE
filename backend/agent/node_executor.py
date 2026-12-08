@@ -296,6 +296,13 @@ class NodeContext:
     # its whole 300 s (~22 calls). At this many calls the node closes and
     # reports whether its step is met; the DER decides what comes next.
     max_calls: int = 12
+    # The progress window (owner 2026-12-08: "why a timed budget - progress towards the goal").
+    # stall_calls: the node stops after this many calls without a successful PRODUCING call
+    # (not a productive stop: no continuation). fold_at: when the node's context fills to this
+    # share of ctx.window it hands over to a fresh continuation (a productive stop). With these
+    # set, max_calls / budget_s are only the runaway backstop. 0 = off (the old fixed caps).
+    stall_calls: int = 0
+    fold_at: float = 0.0
     max_tokens: int = 8192
     result_chars: int = 8000
     conv_id: str = ""
@@ -1303,6 +1310,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     ctx.last_result_text = ""
     last_command_failed: Optional[bool] = None
     deadline = time.monotonic() + ctx.budget_s
+    progress = {"last": 0, "stop": ""}     # the progress window (stall_calls / fold_at)
     text = ""
     # REQ-10/REQ-14 (Wave 5): the closing-claim measurement hook. The loop
     # RECORDS claims and REPORTS its exits; it never reads anything back -
@@ -1569,6 +1577,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                               "out": _output_excerpt(raw),
                               "args": {k: params[k] for k in _ID_KEYS
                                        if isinstance(params, dict) and params.get(k)}})
+                if not failed and name in NODE_PRODUCING_TOOLS:
+                    progress["last"] = len(calls)          # the progress window restarts
                 logger.info("[run_node] conv=%s %s %s -> %s", ctx.conv_id, name,
                             _target(params or {}),
                             ("FAILED: " + str(raw.get("error") if isinstance(raw, dict) else raw)[:160])
@@ -1792,6 +1802,17 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                       calls, last_command_failed=bool(last_command_failed),
                                       helped=helped)
                 _resolve_claims("premature")
+            if ctx.stall_calls and len(calls) - progress["last"] >= ctx.stall_calls:
+                progress["stop"] = "stall"     # no producing call in the window: not progress
+                break
+            if ctx.fold_at and ctx.window and calls:
+                try:
+                    _now = _estimate_tokens(_outgoing(), ctx.tools) / float(ctx.window)
+                except Exception:  # noqa: BLE001 - no estimate: no fold
+                    _now = 0.0
+                if _now >= ctx.fold_at:
+                    progress["stop"] = "fold"  # a natural break: a fresh continuation goes on
+                    break
             if len(calls) >= call_cap:
                 # E2: an escalation is never the last call - its repaired attempt gets ONE more.
                 if _escalated_now and not extra_call_used:
@@ -1802,8 +1823,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         # Calls or time spent with work still requested: the node closes and
         # says honestly whether its step is met - only an explicit
         # `STATUS: done` counts; the DER verifies and decides what is next.
-        why = (f"step call limit reached ({len(calls)} calls)" if len(calls) >= call_cap
-               else "node time budget used up")
+        why = ((f"no progress in the last {ctx.stall_calls} calls" if progress["stop"] == "stall" else
+                "the step's context is full - handing on to a fresh continuation"
+                if progress["stop"] == "fold" else
+                f"step call limit reached ({len(calls)} calls)" if len(calls) >= call_cap
+                else "node time budget used up"))
         _add(HARNESS_NOTE, {"role": "user", "content": (
             f"Stop here: {why}. Say in a few lines what you did and what you found. End "
             "with `STATUS: done` if this step's goal is met, or `STATUS: failed: <what is "
@@ -1834,7 +1858,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         return NodeResult(ok, body, calls,
                           "" if ok else (reason or why),
                           last_command_failed=bool(last_command_failed), helped=helped,
-                          bound_stop=not ok)
+                          # a stall is not a productive stop: no continuation of a node that
+                          # stopped making things (it would loop); a fold or a backstop is
+                          bound_stop=(not ok) and progress["stop"] != "stall")
     except Exception as exc:  # noqa: BLE001 — a broken node is a failed step, not a crashed turn
         # AC14.2: an exception never adjudicated a claim - UNTESTED.
         _resolve_claims("untested")

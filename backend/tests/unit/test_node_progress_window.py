@@ -1,0 +1,53 @@
+"""The node progress window (owner 2026-12-08: "why a timed budget - progress towards the goal
+... seems limiting to the DAG").
+
+A node runs while its calls PRODUCE; it stops after `stall_calls` calls with no producing call
+(not a productive stop - no continuation loop), and hands over to a fresh continuation when
+its context fills to `fold_at` of the window (a productive stop). max_calls / budget_s remain
+only as the runaway backstop. Before: every node stopped at 12 calls / 300 s, and a part that
+was producing well ran 3-6 continuations (promo gates B5-B12), each re-reading its context.
+"""
+from __future__ import annotations
+
+from backend.agent.node_executor import run_node
+from backend.tests.unit.test_node_executor import _call, _ctx
+
+
+def test_a_producing_node_runs_past_the_old_twelve_call_cap():
+    edits = [("", [_call("edit_file", {"path": f"m{i}.py", "old": f"a{i}", "new": f"b{i}"})]) for i in range(20)]
+    ctx, _seen, executed = _ctx(edits + [("All twenty edits made.\nSTATUS: done", [])],
+                                {"edit_file": {"success": True}}, max_calls=80, stall_calls=8)
+    r = run_node("Rename the twenty symbols", ctx)
+    assert len(executed) == 20 and r.success
+
+
+def test_a_node_that_stops_producing_stalls_and_does_not_continue():
+    reads = [("", [_call("read_file", {"path": f"f{i}.py"})]) for i in range(30)]
+    ctx, _seen, executed = _ctx(reads + [("STATUS: failed: still looking", [])],
+                                {"read_file": {"success": True, "content": "x"}}, max_calls=80, stall_calls=8)
+    r = run_node("Find where the bug is", ctx)
+    assert len(executed) == 8 and not r.success
+    assert r.bound_stop is False, "a stall must not count as a productive stop (it would loop)"
+    assert "no progress" in r.error
+
+
+def test_a_full_context_folds_into_a_continuation():
+    edits = [("", [_call("edit_file", {"path": "m.py", "old": "a", "new": "b" * 50})]) for _ in range(10)]
+    ctx, _seen, executed = _ctx(edits + [("STATUS: failed: more to do", [])],
+                                {"edit_file": {"success": True, "diff": "x" * 4000}},
+                                max_calls=80, stall_calls=8, fold_at=0.6)
+    ctx.window = 3000
+    r = run_node("Rewrite the module", ctx)
+    assert 1 <= len(executed) < 10 and r.bound_stop is True and "context is full" in r.error
+
+
+def test_every_dag_node_runs_on_the_progress_window():
+    from types import SimpleNamespace
+
+    from backend.agent.kernel.der.node import _der_node_budget
+    from backend.tests._kernel_source import kernel_source
+
+    b = _der_node_budget(SimpleNamespace(_origin_kind=""))
+    assert b["stall_calls"] > 0 and 0 < b["fold_at"] < 1 and b["max_calls"] >= 60
+    src = kernel_source()
+    assert "der_note_progress(self)" in src and "NODE_PRODUCING_TOOLS" in src

@@ -1232,11 +1232,24 @@ _BIG_STEP_CALLS = int(os.environ.get("IRIS_DER_BIG_STEP_CALLS", "24"))
 _BIG_STEP_BUDGET_S = float(os.environ.get("IRIS_DER_BIG_STEP_BUDGET_S", "600"))
 
 
+_NODE_PROGRESS = os.environ.get("IRIS_DER_NODE_PROGRESS", "1") != "0"
+_NODE_STALL_CALLS = int(os.environ.get("IRIS_DER_NODE_STALL_CALLS", "8"))
+_NODE_FOLD_AT = float(os.environ.get("IRIS_DER_NODE_FOLD_AT", "0.6"))
+_NODE_BACKSTOP_CALLS = int(os.environ.get("IRIS_DER_NODE_BACKSTOP_CALLS", "80"))
+_NODE_BACKSTOP_S = float(os.environ.get("IRIS_DER_NODE_BACKSTOP_S", "1800"))
+
+
 def _der_node_budget(item) -> dict:
-    """The call and time budget of a node. A blueprint part or the direction step is a whole
-    department's job (stage the board, film four takes, cut eleven shots): with the general 12
-    calls it ran 3-6 continuations per part (promo gates B5-B12, 2026-12-08), each re-reading
-    its context. They get 24 calls / 600 s; every other step keeps the defaults."""
+    """How long a node runs. Owner 2026-12-08: "why a timed budget - progress towards the
+    goal". Every node runs on a PROGRESS WINDOW: it goes on while its calls produce (a board
+    add, an edit, a render that worked), stops after _NODE_STALL_CALLS calls with no producing
+    call (not a productive stop), and hands over to a fresh continuation when its context fills
+    to _NODE_FOLD_AT of the window (a natural break, not an arbitrary count). The call / time
+    numbers remain only as a runaway backstop. IRIS_DER_NODE_PROGRESS=0 returns the old fixed
+    caps (a blueprint part / the direction step then get 24 calls / 600 s)."""
+    if _NODE_PROGRESS:
+        return {"max_calls": _NODE_BACKSTOP_CALLS, "budget_s": _NODE_BACKSTOP_S,
+                "stall_calls": _NODE_STALL_CALLS, "fold_at": _NODE_FOLD_AT}
     if getattr(item, "_origin_kind", "") in ("blueprint", "direction"):
         return {"max_calls": _BIG_STEP_CALLS, "budget_s": _BIG_STEP_BUDGET_S}
     return {}
@@ -2398,6 +2411,17 @@ class DerNodeMixin:
             self._der_after_call(item, name, params, dr, _session, _turn_id,
                                  capture=name in self._WEB_CONTENT_TOOLS)
             raw = getattr(dr, "result", None)
+            # progress inside a long node is progress for the turn (the progress window lets a
+            # node run while it produces; the turn's stagnation clock must see that too)
+            try:
+                from backend.agent.node_executor import NODE_PRODUCING_TOOLS, _failed
+
+                if name in NODE_PRODUCING_TOOLS and raw is not None and not _failed(raw):
+                    from backend.agent.kernel.der.run import der_note_progress
+
+                    der_note_progress(self)
+            except Exception:  # noqa: BLE001 - bookkeeping never fails a call
+                pass
             return raw if raw is not None else {"success": False, "error": getattr(dr, "error", "") or "no result"}
 
         goal = item.description or item.objective_anchor or ""

@@ -249,7 +249,7 @@ def test_a_bound_stop_is_a_fact_not_words():
     assert _der_productive_stop(it, "verify_failed", "STATUS: failed: two cards still missing")
     it.bound_stop = False
     assert not _der_productive_stop(it, "verify_failed", "STATUS: failed: two cards still missing")
-    assert "bound_stop=not ok" in inspect.getsource(ne.run_node)
+    assert 'bound_stop=(not ok) and progress["stop"] != "stall"' in inspect.getsource(ne.run_node)
     assert 'item.bound_stop = bool(getattr(result, "bound_stop", False))' in kernel_source()
 
 
@@ -622,7 +622,8 @@ def test_a_blueprint_part_gets_a_departments_budget():
     part = QueueItem(step_id="x1", step_number=1, description="cut the film")
     part._origin_kind = "blueprint"
     assert _der_node_budget(part)["max_calls"] >= 24 and _der_node_budget(part)["budget_s"] >= 600
-    assert _der_node_budget(QueueItem(step_id="s1", step_number=1, description="read a file")) == {}
+    # owner 2026-12-08: every node runs on the progress window, not only blueprint parts
+    assert _der_node_budget(QueueItem(step_id="s1", step_number=1, description="read a file"))["stall_calls"] > 0
     assert "**_der_node_budget(item)" in kernel_source()
 
 
