@@ -352,3 +352,13 @@ def test_a_failed_desktop_screenshot_is_a_failure():
 
     src = inspect.getsource(AgentToolBridge._execute_tool_dispatch)
     assert '"Vision unavailable" in _head' in src and '"success": False' in src
+
+
+def test_parts_are_told_to_batch_and_keep_one_plate(svc):
+    """B6: the assembly part added one clip per video_edit call (19 calls, six continuations)
+    and another part made a second video plate with the same title."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-batch")
+    bt.run("board_blueprint", {"op": "write", "blueprint": _bp()}, ctx)
+    inv = bpm.inventory("t-batch")
+    assert inv.endswith(bpm.BATCH_NOTE) and "items=[...]" in inv and "never create a second one" in inv
+    assert bpm.catalog_text().startswith("WORK IN BATCHES")

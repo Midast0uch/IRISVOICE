@@ -123,6 +123,12 @@ def seed(params: Dict[str, Any], turn_id: Optional[str]) -> Dict[str, Any]:
 
 # ── the tool catalog ───────────────────────────────────────────────────────────
 
+BATCH_NOTE = ("WORK IN BATCHES: video_edit takes items=[...] (shots), layers=[...], sounds=[...], "
+              "subtitles=[...], overlays=[...] - many in ONE call, each shaped like its single op. "
+              "Keep ONE plate per thing: open and edit the plate you (or an earlier part) made - the "
+              "board list in your brief has its address; never create a second one with the same title.")
+
+
 def catalog_text(names: Optional[List[str]] = None) -> str:
     """Every media tool with its purpose and parameters, compact - read before planning, so
     no step discovers its tools while producing."""
@@ -143,7 +149,10 @@ def catalog_text(names: Optional[List[str]] = None) -> str:
         if opt:
             line += f" | also {', '.join(opt[:7])}"
         lines.append(line)
-    text = "\n".join(lines)
+    # B6 (2026-12-07): the assembly part added ONE clip per video_edit call (11 clips + 8
+    # layers = 19 calls, six continuations) - the batch parameters sat past the 7 listed
+    # here; another part made a second video plate with the same title.
+    text = BATCH_NOTE + "\n" + "\n".join(lines)
     return text[:CATALOG_MAX]
 
 
@@ -384,7 +393,7 @@ def inventory(turn_id: Optional[str]) -> str:
         text = "ON THE BOARD NOW (use these addresses; do not search for them):\n" + "\n".join(lines[:40])
         if media:
             text += "\nMEDIA MADE SO FAR (pass these names to the media tools):\n" + "\n".join(media)
-        return text[:INVENTORY_MAX]
+        return text[:INVENTORY_MAX - len(BATCH_NOTE) - 1] + "\n" + BATCH_NOTE
     except Exception:  # noqa: BLE001
         return ""
 
