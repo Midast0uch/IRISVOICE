@@ -252,6 +252,22 @@ The old hub is replaced, not fixed. Its former tasks move:
 - [ ] T8.5 (REQ-25 AC4): IRIS Scene - our own 3D engine on three.js in the headless browser (scene
   program, materials, lights, cameras, rigs + IK, animation, frame-exact renders, GLB export; no
   Blender) + the turntable gate; renders feed video layers.
+  BUILT 2026-12-08 (e23cab5f): media/scene3d.py (scene program: shapes, text + image panels,
+  materials, lights + shadows, ground, fog, camera keys or orbit, object keys / spin / float,
+  parents, rigs posed by angle keys or solved by IK each frame) + scene_tools.py (scene_edit,
+  scene_render -> mp4, transparent mov or a still, a media name the video tools use); WebGL
+  through SwiftShader in the headless shell. The turntable gate passes as
+  backend/tests/contract/test_scene_plate_contract.py. Open: GLB export, a board viewer, the
+  live gate (the agent using a 3D part in a promo run).
+- [ ] T8.6 (owner's step 5, 2026-12-08): the audio effect chain - BUILT (4f5c4029): reel
+  audio_fx_chain on every audio clip and the bed (reverb, echo, eq, high/low pass, compress,
+  pitch with the length kept, telephone, chorus, reverse, width), LGPL filters (CT-13), a
+  real-render guard (test_audio_fx_contract.py). Open: the live gate in a promo run.
+- [ ] T8.7 (owner feedback 2026-12-08): accents not wallpaper, one moment per key feature, a
+  whole studio, variety before choice - BUILT (a6e8bb39): the critic's style score pays for
+  accents (a shake on every beat is wallpaper), a "features" score from what board_film
+  shows up close, blueprint `features` (required for a product piece) and `alternatives`,
+  craft + spirit + direction goal. Open: the live promo run that shows it.
 
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
