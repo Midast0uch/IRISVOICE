@@ -301,7 +301,7 @@ def test_parts_in_any_shape_and_a_check_must_be_measurable():
     assert bpm.validate(_bp(parts=_json.dumps(_bp()["parts"])))[0] == []
     vague = _bp()
     vague["parts"][1]["check"] = "the field reads as clean and readable"
-    assert any("part tour: check - measurable" in f for f in bpm.validate(vague)[0])
+    assert any(f.startswith("part tour: check - ") for f in bpm.validate(vague)[0])
 
 
 def test_a_producing_stop_is_progress_for_the_turn_clock(monkeypatch):
@@ -315,3 +315,40 @@ def test_a_producing_stop_is_progress_for_the_turn_clock(monkeypatch):
     k._der_handle_step_failure(it, _queue_with(it), SimpleNamespace(original_task="promo"), "t", "turn", None,
                                step_result="STATUS: failed: two regions still overlap")
     assert seen.get("continuation") is True and k._der_last_progress > 0.0
+
+
+
+# ── B6 (2026-12-07) ────────────────────────────────────────────────────────────
+
+def test_a_check_names_a_look_tool_not_a_script():
+    """B6: parts wrote their own checker scripts (cardcheck.py, check_shape.py) and probed for
+    OCR to satisfy "measurable" checks; the look tools already show the step its result."""
+    scripted = _bp()
+    scripted["parts"][0]["check"] = "python tools/cardcheck.py prints 3 cards at 1920x1080"
+    assert any("part open: check - name the look tool" in f for f in bpm.validate(scripted)[0])
+    assert bpm.validate(_bp())[0] == []          # "... with video_inspect" passes
+
+
+def test_a_size_as_text_is_a_size():
+    from backend.workspace.video_tools import _size_of, parse_wh
+
+    assert parse_wh("1920x1080") == [1920, 1080] and parse_wh("1080 x 1920") == [1080, 1920]
+    assert parse_wh("banana") is None and _size_of("vertical") == [1080, 1920]
+
+
+def test_board_steps_keep_the_desktop_tools_out_unless_the_goal_names_the_desktop():
+    from backend.agent.kernel.der.node import _DESKTOP_RE
+    from backend.tests._kernel_source import kernel_source
+
+    assert "_menu -= set(NODE_SCREEN_TOOLS)" in kernel_source()
+    assert not _DESKTOP_RE.search("Make the two cards and look at their frames")
+    assert _DESKTOP_RE.search("take a screenshot of my desktop and film it")
+
+
+def test_a_failed_desktop_screenshot_is_a_failure():
+    import inspect
+
+    from backend.agent.tool_bridge import AgentToolBridge
+
+    src = inspect.getsource(AgentToolBridge._execute_tool_dispatch)
+    assert '"Vision unavailable" in _head' in src and '"success": False' in src

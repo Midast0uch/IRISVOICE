@@ -1224,6 +1224,10 @@ _NODE_CORE_TOOLS = frozenset({
 })
 
 
+_DESKTOP_RE = re.compile(r"\b(desktop|my screen|the user'?s screen|on (?:the|my) screen|screen ?shot of (?:the|my) "
+                         r"(?:desktop|screen)|taskbar|window on the screen)\b", re.I)
+
+
 def _der_step_brief(item, turn_id) -> str:
     """The step's brief: the plan's approach and, for a blueprint part, what is on the board
     now (blueprint.inventory - read at node START, so each part sees what earlier parts made)."""
@@ -2402,6 +2406,13 @@ class DerNodeMixin:
         # the board or a video (a promo turn's "load the background track" step needs it too)
         if board_relevant(goal) or board_relevant(task):
             _menu |= set(NODE_BOARD_TOOLS)
+            # A board / media step looks with board_view, video_inspect, image_export and
+            # page_check - their pictures reach the step. The desktop-screen family joined on
+            # any "look" in the goal (B6 2026-12-07: vision_analyze_screen x3 on a video-card
+            # step, each a failed desktop screenshot); it stays only when the goal names the
+            # user's desktop or screen.
+            if not _DESKTOP_RE.search(goal or ""):
+                _menu -= set(NODE_SCREEN_TOOLS)
         tools = [t for t in self._get_openai_tools() if t.get("function", {}).get("name") in _menu]
         # Advisory narrowing (2026-11-06): core coding tools + the Oracle's top
         # picks, so a call does not carry the whole 17-tool menu. Full menu on

@@ -48,6 +48,26 @@ VOICE_MAX_CHARS = 600
 PROGRAM_ITEMS_MAX = 80
 OVERLAYS_MAX = 80
 SIZES = {"landscape": [1920, 1080], "vertical": [1080, 1920], "square": [1080, 1080], "4k": [3840, 2160]}
+_WH_RE = re.compile(r"^\s*(\d{3,4})\s*[x×*, ]\s*(\d{3,4})\s*$", re.I)
+
+
+def parse_wh(value) -> Optional[List[int]]:
+    """A size written as text - "1920x1080", "1080 x 1920", "1920*1080" - as [w, h] (even,
+    256..4096), else None. B6 (2026-12-07): a blueprint said 1920x1080, image_edit refused
+    the text, and the step repeated the same refused call until the loop guard closed it."""
+    m = _WH_RE.match(str(value or ""))
+    if not m:
+        return None
+    w, h = int(m.group(1)), int(m.group(2))
+    if not (256 <= w <= 4096 and 256 <= h <= 4096):
+        return None
+    return [w - w % 2, h - h % 2]
+
+
+def _size_of(value) -> Optional[List[int]]:
+    """A named size (landscape, vertical, square, 4k) or a WxH text."""
+    got = SIZES.get(str(value or "landscape"))
+    return list(got) if got else parse_wh(value)
 ITEM_KEYS = ("in", "out", "still", "speed", "reverse", "motion", "color", "transition", "caption",
              "voice", "voice_at", "effects")
 OVERLAY_KEYS = ("clip", "at", "in", "out", "still", "x", "y", "w", "h", "keys", "opacity", "fade_in", "fade_out")
@@ -770,9 +790,9 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         title = str(params.get("title") or "").strip()
         if not title:
             return _err("create needs a title")
-        size = SIZES.get(str(params.get("size") or "landscape"))
+        size = _size_of(params.get("size") or "landscape")
         if size is None:
-            return _err(f"size is one of {list(SIZES)}")
+            return _err(f"size is one of {list(SIZES)} or WxH like 1920x1080")
         prog = _new_program(list(size), int(params.get("fps") or 30))
         lay = placement.place_new(svc.read(ctx.project_id)["objects"], "video")
         res = svc.upsert(ctx.project_id, kind="video", title=title, body=json.dumps(prog, indent=1),
@@ -910,9 +930,9 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 prog["music"] = None
         elif op == "settings":
             if params.get("size"):
-                size = SIZES.get(str(params["size"]))
+                size = _size_of(params["size"])
                 if size is None:
-                    return _err(f"size is one of {list(SIZES)}")
+                    return _err(f"size is one of {list(SIZES)} or WxH like 1920x1080")
                 prog["size"] = list(size)
             if params.get("fps"):
                 prog["fps"] = int(params["fps"])

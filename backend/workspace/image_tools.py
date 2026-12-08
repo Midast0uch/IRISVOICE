@@ -76,6 +76,10 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         if not title:
             return _err("create needs a title")
         size = params.get("size") or "landscape"
+        if isinstance(size, str) and size not in SIZES:
+            from backend.workspace.video_tools import parse_wh
+
+            size = parse_wh(size) or size     # "1920x1080" (B6 2026-12-07: refused, looped)
         if isinstance(size, str):
             if size not in SIZES:
                 return _err(f"size is one of {list(SIZES)} or [w, h]")

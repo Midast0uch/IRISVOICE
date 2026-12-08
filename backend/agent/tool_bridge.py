@@ -3303,6 +3303,21 @@ class AgentToolBridge:
 
             if tool_name in vision_tools:
                     result = await self.execute_vision_tool(tool_name, params, session_id)
+                    # A vision tool whose desktop screenshot failed answered "Vision unavailable:
+                    # screenshot capture failed" as a SUCCESS (promo gate B6 2026-12-07: a step
+                    # called vision_analyze_screen three times, "No module named 'mss'", each
+                    # "ok"). It is a failure, with the way a board or media step looks instead.
+                    try:
+                        import json as _json
+
+                        _head = _json.dumps(result, default=str)[:600]
+                    except Exception:  # noqa: BLE001
+                        _head = str(result)[:600]
+                    if "Vision unavailable" in _head:
+                        result = {"success": False, "error_type": "unavailable", "error": (
+                            "the desktop screenshot failed (this tool sees the user's SCREEN). To look at a "
+                            "board, a plate or a media file use board_view, video_inspect, image_export or "
+                            "page_check - their pictures reach you directly.")}
                     screenshot_blob = self._capture_screenshot_blob()
                     self._record_tool_event(
                         session_id, tool_name,

@@ -52,6 +52,7 @@ _pending: "OrderedDict[str, List[Dict[str, Any]]]" = OrderedDict()   # turn -> g
 _turns: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()          # turn -> {plate, seed, brief, compiled}
 
 _REVIEW_TOOLS = {"video_review", "video_inspect", "page_check", "image_export", "board_view"}
+_LOOK_TOOLS = _REVIEW_TOOLS | {"video_beats", "board_read", "board_open", "board_blueprint"}
 _CONCRETE_RE = re.compile(r"\d|#[0-9a-fA-F]{3}|[\"'“‘]|\b[a-z]+_[a-z_]+\b")
 
 
@@ -208,7 +209,13 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                        "parameters")
         p["details"] = details
         check = str(p.get("check") or "")
-        if len(check.split()) < 3 or not _CONCRETE_RE.search(check):
+        # B6 (2026-12-07): with "measurable" alone, parts wrote their own checker scripts
+        # (cardcheck.py, check_shape.py) and probed for OCR, spending their calls. The look
+        # tools already return the frames / pictures the step sees: a check names one.
+        if not any(t in check for t in _LOOK_TOOLS):
+            fix.append(f"part {pid}: check - name the look tool that shows it ({', '.join(sorted(_LOOK_TOOLS))}) "
+                       "and what you will see; no checker scripts")
+        elif len(check.split()) < 3 or not _CONCRETE_RE.search(check):
             # B5 (2026-12-07): "arrange every staged plate into clean readable regions" had no
             # measurable end - the step looped for four attempts. A check names a count, a
             # tool that shows it, or exact words.
