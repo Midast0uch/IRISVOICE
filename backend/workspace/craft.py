@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Optional
 
 CRAFT_DIR = Path(__file__).resolve().parents[2] / "lib" / "workspace" / "craft"
 OUT_MAX = 6000                 # chars returned by one craft_guide call
+SPIRIT_MAX = 2400              # the shared stance (_spirit.md); studio + variety joined 2026-12-08
 _TURNS_MAX = 200               # turns whose lens reads are remembered (bounded)
 
 _cache: Dict[str, Any] = {}
@@ -38,7 +39,7 @@ def spirit() -> str:
     """The shared stance every notebook carries (_spirit.md): aim past done, combine plates."""
     p = CRAFT_DIR / "_spirit.md"
     try:
-        return p.read_text(encoding="utf-8").split("\n", 1)[-1].strip()[:1400]
+        return p.read_text(encoding="utf-8").split("\n", 1)[-1].strip()[:SPIRIT_MAX]
     except OSError:
         return ""
 

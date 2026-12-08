@@ -290,6 +290,31 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                       "board_view): make, look, push - two passes beat one")
     if not bp.get("taste"):
         advice.append("no taste: board_blueprint op=seed draws one (and records it for the lineage)")
+    # Variety before choice (owner 2026-12-08: "more variety and creativity with the
+    # blueprints"): the concepts the director weighed; the chosen one is `concept`.
+    alts = [str(a) for a in (bp.get("alternatives") or []) if len(str(a).split()) >= 4]
+    if len(alts) < 2:
+        advice.append("alternatives: sketch 2-3 different concepts (structure, tone, look) before you "
+                      "choose - list them; the chosen one is your concept")
+    # Each key feature gets its own moment (owner 2026-12-08: "actually showing the individual
+    # key features"). For a piece about a product, a blueprint names them and the part that
+    # shows each one.
+    if _PRODUCT_RE.search(str(bp.get("goal") or "")):
+        feats = bp.get("features")
+        if isinstance(feats, dict):
+            feats = [dict(v, feature=k) if isinstance(v, dict) else {"feature": k, "how": str(v)}
+                     for k, v in feats.items()]
+        feats = [f for f in (feats or []) if isinstance(f, dict) and str(f.get("feature") or "").strip()]
+        bp["features"] = feats
+        if len(feats) < FEATURES_MIN:
+            fix.append(f"features: at least {FEATURES_MIN} key features, each with its own moment - "
+                       "[{feature, part: the part id that shows it, how: what the viewer sees it DO}]")
+        for f in feats:
+            name = str(f.get("feature"))[:40]
+            if str(f.get("part") or "") not in ids:
+                fix.append(f"features '{name}': part - the id of the part that shows it ({sorted(ids)})")
+            if len(str(f.get("how") or "").split()) < 4:
+                fix.append(f"features '{name}': how - what the viewer sees this feature do, in a sentence")
     return fix, advice, order
 
 
@@ -299,7 +324,12 @@ def _render(bp: Dict[str, Any], order: List[Dict[str, Any]]) -> str:
         lines.append(f"**Audience:** {bp['audience']}")
     if bp.get("taste"):
         lines.append(f"**Taste:** {json.dumps(bp['taste'], ensure_ascii=False)}")
+    if bp.get("alternatives"):
+        lines += ["", "## Concepts weighed"] + [f"- {a}" for a in bp["alternatives"]]
     lines += ["", "## Design system"] + [f"- **{k}:** {v}" for k, v in (bp.get("design") or {}).items()]
+    if bp.get("features"):
+        lines += ["", "## Key features (one moment each)"] + [
+            f"- **{f.get('feature')}** - part {f.get('part')}: {f.get('how')}" for f in bp["features"]]
     lines += ["", "## Parts"]
     for p in order:
         dl = "".join(f"\n  - {d}" for d in p["details"])
@@ -319,10 +349,13 @@ def _brief(bp: Dict[str, Any], address: str) -> str:
     return text[:BRIEF_MAX]
 
 
-def _goal_text(p: Dict[str, Any], address: str, delivers: bool) -> str:
+def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=()) -> str:
     det = "\n".join(f"- {d}" for d in p["details"])
+    mine = [f for f in features or () if str(f.get("part")) == p["id"]]
+    show = ("\nKey features this part SHOWS, each with its own moment:\n"
+            + "\n".join(f"- {f.get('feature')}: {f.get('how')}" for f in mine)) if mine else ""
     return (f"Make blueprint part '{p['id']}' on the board ({p.get('media') or 'media'}): {p['make']}\n"
-            f"Every detail, exactly:\n{det}\nTools: {', '.join(p['tools'])}\nDone when: {p['check']}"
+            f"Every detail, exactly:\n{det}{show}\nTools: {', '.join(p['tools'])}\nDone when: {p['check']}"
             + ("\nThis part DELIVERS the result: export it and hand it to the user." if delivers else "")
             + f"\n(Blueprint {address}; read it with board_blueprint op=read if you need the whole plan.)")
 
@@ -340,7 +373,10 @@ def _look_tool_for(media: str, tools) -> str:
 
 
 _SCRIPT_RE = re.compile(r"\.py\b|\bpython\b|\bscripts?\b|run_command|\bbash\b|\bnode\s|\.js\b|\bocr\b", re.I)
-_FIELDS = ("goal", "audience", "concept", "design", "taste", "parts", "deliver")
+_FIELDS = ("goal", "audience", "concept", "design", "taste", "parts", "deliver", "features", "alternatives")
+_PRODUCT_RE = re.compile(r"\b(promo|product|launch|demo|explainer|showcase|walkthrough|tour|features?|"
+                         r"advert|commercial|trailer)\b", re.I)
+FEATURES_MIN = 3
 _PART_ALIASES = ("steps", "shots", "scenes", "sections", "components", "elements", "plan")
 
 
@@ -364,7 +400,7 @@ def _merge_attempt(bp: Dict[str, Any], prev: Optional[Dict[str, Any]]) -> Dict[s
     if not prev:
         return bp
     out = dict(bp)
-    for k in ("goal", "audience", "concept", "design", "taste", "deliver"):
+    for k in ("goal", "audience", "concept", "design", "taste", "deliver", "features", "alternatives"):
         if k not in out and prev.get(k):          # left out keeps its value; sent empty stays empty
             out[k] = prev[k]
     given = _parts_list(bp.get("parts"))
@@ -427,7 +463,7 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         cur = _turns.setdefault(ctx.turn_id or "-", {"compiled": set()})
         done = cur["compiled"]
         new = [p for p in order if p["id"] not in done]
-        goals = [{"id": p["id"], "goal": _goal_text(p, address, p["id"] == bp.get("deliver")),
+        goals = [{"id": p["id"], "goal": _goal_text(p, address, p["id"] == bp.get("deliver"), bp.get("features")),
                   "after": [a for a in p["after"]], "why": f"blueprint part {p['id']}", "origin": "blueprint"}
                  for p in new]
         done.update(p["id"] for p in new)

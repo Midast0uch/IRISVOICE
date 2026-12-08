@@ -29,6 +29,10 @@ FOOTAGE_TOOLS = {"board_film", "board_record", "video_import"}
 DESIGN_TOOLS = {"image_export", "video_graphic"}
 
 
+ACCENT_SHARE = 0.35     # effects on more than this share of shots read as wallpaper
+FEATURES_TARGET = 5     # distinct features shown up close in a promo
+
+
 def _shot_len(it: Dict[str, Any]) -> float:
     return max(0.1, (float(it["out"]) - float(it.get("in", 0))) / max(0.05, float(it.get("speed", 1) or 1)))
 
@@ -162,13 +166,39 @@ def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total
         push("sound", "no sound design", "hits on reveals, whooshes on moves, a riser into the peak (video_sound)")
     if not prog.get("music"):
         push("sound", "no music bed", "music sets the pace - video_music or the user's track at a promo window")
-    effects = sum(1 for it in items if it.get("effects")) + (n if look else 0)
-    scores["style"] = min(1.0, (effects / n) * .7 + (.3 if (look or any(it.get("color") for it in items)) else 0))
-    if scores["style"] < .5:
-        push("style", "no look, grade or effects", "commit to a style - a look, a grade, punch on beats (craft_guide video)")
+    # Effects are ACCENTS (owner 2026-12-08, B12: a shake on every beat-matched clip for the
+    # whole video). The old score rose with the share of shots carrying an effect - it paid
+    # for wallpaper. A look or grade is the style; effects earn on a few chosen hits.
+    fx_shots = sum(1 for it in items if it.get("effects"))
+    fx_share = fx_shots / n
+    graded = bool(look or any(it.get("color") for it in items))
+    accent = 1.0 if 0 < fx_shots and fx_share <= ACCENT_SHARE else (0.5 if not fx_shots else
+                                                                    max(0.0, 1 - (fx_share - ACCENT_SHARE) * 2))
+    scores["style"] = min(1.0, (.5 if graded else 0) + .5 * accent)
+    if not graded and not fx_shots:
+        push("style", "no look, grade or accents",
+             "commit to a style - a look or grade for the whole film, and an accent on the 2-4 biggest hits")
+    elif fx_share > ACCENT_SHARE and n > 3:
+        push("style", f"effects on {fx_shots} of {n} shots - wallpaper, not accent",
+             "keep shake / flash / glitch for the 2-4 biggest moments (hook, drop, reveal, end); let the rest "
+             "move with camera motion and cut on meaning, not on every beat")
 
-    weights = {"hook": 1.2, "motion": 1.2, "content": 1.5, "layers": 1.0, "sources": 1.0, "rhythm": .8,
-               "transitions": .5, "sound": .8, "style": .7, "length": .8}
+    # Features: what the footage shows UP CLOSE (board_film records the plates its moves
+    # stepped into or framed). A promo that never shows one feature at a time sells nothing.
+    shown = set()
+    for it in items:
+        rec = index.get(it.get("clip", ""), {})
+        for k in (rec.get("shows") or []):
+            shown.add(str(k))
+    if purpose in ("promo", "explainer", "trailer", "social"):
+        scores["features"] = min(1.0, len(shown) / FEATURES_TARGET)
+        if len(shown) < FEATURES_TARGET:
+            push("features", f"{len(shown)} feature(s) shown up close ({sorted(shown) or 'none'})",
+                 "give each key feature its own moment: board_film inside / frame on that plate, let it act, "
+                 "name it with one callout - one take per feature")
+
+    weights = {"hook": 1.2, "motion": 1.2, "content": 1.5, "features": 1.3, "layers": 1.0, "sources": 1.0,
+               "rhythm": .8, "transitions": .5, "sound": .8, "style": .7, "length": .8}
     used = {k: w for k, w in weights.items() if k in scores}
     amb = sum(scores[k] * w for k, w in used.items()) / sum(used.values())
     level = "rich" if amb >= .75 else "solid" if amb >= .5 else "generic"

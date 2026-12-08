@@ -40,7 +40,11 @@ def _bp(**over):
                      "motion": "ease-out 600 ms, springs on reveals"},
           "parts": [_part("open"), _part("tour", after=["open"], tools=("board_film",)),
                     _part("cut", after=["open", "tour"], tools=("video_edit", "video_review", "video_export"))],
-          "deliver": "cut"}
+          "deliver": "cut",
+          # owner 2026-12-08: a product piece names its key features and the part that shows each
+          "features": [{"feature": "one field", "part": "tour", "how": "the camera flies across every plate at once"},
+                       {"feature": "live code", "part": "tour", "how": "we step inside the code plate as it runs"},
+                       {"feature": "the review cut", "part": "cut", "how": "the edit plays with captions on the beat"}]}
     bp.update(over)
     return bp
 
@@ -514,3 +518,67 @@ def test_a_tool_that_fails_without_an_error_field_reports_why(monkeypatch):
     r = asyncio.run(b._execute_board_tool("video_export", {}, "s"))
     assert r["success"] is False and "loudness" in r["error"]
     assert '"exported, but the checks found problems: "' in inspect.getsource(vt.video_export)
+
+
+# ── owner feedback 2026-12-08: accents, features, studio, variety ──────────────
+
+def _prog(n, fx_on, shows=()):
+    items = [{"id": f"s{i}", "clip": f"media:c{i}", "out": 3.0 + (i % 3), "motion": {"zoom": [1, 1.1]},
+              **({"effects": {"shake": 0.4}} if i in fx_on else {})} for i in range(n)]
+    index = {f"media:c{i}": {"tool": "board_film", "content_plates": 9,
+                              **({"shows": [shows[i]]} if i < len(shows) else {})} for i in range(n)}
+    return {"items": items, "look": "punch", "music": {"src": "m"}}, index
+
+
+def test_effects_on_every_beat_are_wallpaper_not_style():
+    """B12: a screen shake on every beat-matched clip for the whole video; the critic's style
+    score rose with the share of shots carrying an effect - it paid for wallpaper."""
+    from backend.workspace.media.review import review_program
+
+    every, idx = _prog(8, set(range(8)))
+    accents, idx2 = _prog(8, {0, 5})
+    r_every = review_program(every, idx, 30.0)
+    r_acc = review_program(accents, idx2, 30.0)
+    assert r_acc["scores"]["style"] > r_every["scores"]["style"]
+    assert any("wallpaper" in n["finding"] for n in r_every["notes"])
+    assert not any("wallpaper" in n["finding"] for n in r_acc["notes"])
+
+
+def test_the_critic_counts_features_shown_up_close():
+    from backend.workspace.media.review import FEATURES_TARGET, review_program
+
+    one, idx = _prog(8, {0}, shows=["code"] * 8)
+    many, idx2 = _prog(8, {0}, shows=["code", "diff", "page", "task", "diagram", "image", "comment", "code"])
+    r1, r2 = review_program(one, idx, 30.0), review_program(many, idx2, 30.0)
+    assert r1["scores"]["features"] == round(1 / FEATURES_TARGET, 2) and r2["scores"]["features"] == 1.0
+    assert any(n["area"] == "features" for n in r1["notes"])
+
+
+def test_a_film_take_records_the_plates_it_shows(svc):
+    from backend.workspace import video_tools as vt
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-show")
+    code = bt.run("board_add", {"kind": "code", "title": "sync.ts", "body": "x"}, ctx)
+    page = bt.run("board_add", {"kind": "page", "title": "dash", "body": "<p>hi</p>"}, ctx)
+    steps = [{"at": 0, "do": "inside", "arg": vt._stage_arg(code["address"], ctx)},
+             {"at": 2, "do": "region", "arg": "build"},
+             {"at": 3, "do": "frame", "arg": [vt._stage_arg(page["address"], ctx)]}]
+    got = vt._shown(steps, ctx)
+    assert got["shows"] == ["code", "page"] and len(got["shows_plates"]) == 2
+
+
+def test_a_product_blueprint_names_its_features_and_weighs_concepts():
+    from backend.agent.kernel.der.run import DIRECTION_GOAL
+
+    no_feats = _bp()
+    no_feats.pop("features")
+    assert any(f.startswith("features: at least") for f in bpm.validate(no_feats)[0])
+    _fix, advice, _o = bpm.validate(_bp())
+    assert any(a.startswith("alternatives:") for a in advice)
+    with_alts = _bp(alternatives=["a fast tour across one living field of plates",
+                                  "a day in the life of one developer using it"])
+    assert not any(a.startswith("alternatives:") for a in bpm.validate(with_alts)[1])
+    poster = _bp(goal="a calm poster for the office wall about focus", deliver="cut")
+    poster.pop("features")
+    assert not any(f.startswith("features") for f in bpm.validate(poster)[0])   # not a product piece
+    assert "alternatives" in DIRECTION_GOAL and "key features" in DIRECTION_GOAL and "studio" in DIRECTION_GOAL

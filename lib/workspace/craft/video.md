@@ -18,6 +18,11 @@ What the viewer should feel and know, in what order.
 - Show, then say. The picture proves; the words name. Text never repeats what is seen.
   Levers: text layers that add the benefit ("ships in minutes"), not the label ("code").
 - Specific beats generic. A real task done on screen beats a list of features.
+- Show each key feature on its own: step inside its plate, let it act (type, run, render,
+  answer), name it with one callout - then the next. A montage of everything at once shows
+  nothing; a sequence of features, each with its moment, sells the product.
+  Levers: board_film inside/frame per plate (one take per feature); a text or shape layer
+  naming the feature; the blueprint's features list (one part or shot per feature).
   Levers: board_record while building a real thing; board_film inside a real plate.
 - Contrast creates meaning: before/after, chaos/calm, many/one.
   Levers: two shots back to back with opposite looks (color, speed, framing); a split
@@ -30,8 +35,13 @@ How long each moment lives, and the pulse under the cut.
 - Rhythm is music: a steady pulse (every 2 or 4 beats) feels confident; acceleration
   builds; one long hold after fast cuts lands weight.
   Levers: beats = shot length in beats (needs op=music first); vary 2-4-8 beats.
-- Cut on action or on the beat, rarely on nothing.
-  Levers: video_beats beats/bars; shots whose in-point starts mid-motion.
+- Cut on action or on the beat, rarely on nothing - but not on EVERY beat: a hero shot that
+  holds across the beat, or a cut against it in a calm part, is what makes the beat cuts hit.
+  Levers: video_beats beats/bars; shots whose in-point starts mid-motion; beats 4-8 on a hold.
+- Accents, not wallpaper: an effect is a word in the sentence. Shake, flash, glitch or punch
+  on the two to four biggest moments (the hook, the drop, the reveal, the end card) reads as
+  energy; the same effect on every beat numbs the eye and reads as a template.
+  Levers: effects on a few chosen shots only; most shots carry motion, not effects.
 - Breath: give the viewer one still moment before the peak.
   Levers: a 2-bar hold with drift; a fade to black of 0.3-0.5 s; music that dips (gain).
 - Time remapping tells the eye what matters: slow-motion = importance; time-lapse = scale.
@@ -240,7 +250,8 @@ Branch off: loop (end matches start), trend formats.
 
 ## Critique
 Run video_review, look at its contact sheet, and ask: Does the first second hook? Does
-every shot earn its time? Is any frame empty or confusing? Can every word be read? Do the
+every shot earn its time? Does each key feature get its own moment on screen? Is every
+effect an accent with a reason - or is the same effect on every beat? Is any frame empty or confusing? Can every word be read? Do the
 cuts land with the music? Is there one clear peak? Does it look made from several
 workshops (footage, designed parts, graphics, sound) - or captured in one pass? What is
 the weakest shot - push it, then review again.

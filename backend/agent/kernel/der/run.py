@@ -172,18 +172,25 @@ _CREATIVE_RE = re.compile(
     r"scene|3d|graphic|music|story|ad|campaign|brand|film|vlog|podcast|mockup|illustration|website|page)\b",
     re.I)
 DIRECTION_GOAL = (
-    "Direction and blueprint for this piece, before anything is made. 1) Know the material and the "
-    "craft: the media tools are listed in your brief; read the craft notebooks for the media this goal "
-    "needs (craft_guide - grammar topics, lenses, the spirit) and the real material (board_read, "
+    "Direction and blueprint for this piece, before anything is made. You run a whole studio: "
+    "director, writer, cinematographer, motion designer, illustrator, web designer, 3D artist, sound "
+    "designer, composer, voice, editor, colorist - each plate is a department. 1) Know the material and "
+    "the craft: the media tools are listed in your brief; read the craft notebooks for the media this "
+    "goal needs (craft_guide - grammar topics, lenses, the spirit) and the real material (board_read, "
     "board_view - is there enough true content to show?). 2) Draw a taste: board_blueprint op=seed with "
-    "the media involved. 3) Write the blueprint: board_blueprint op=write with the concept, the audience, "
-    "the design system every part shares, and the parts - each part one thing to make (live UI, a custom "
-    "motion graphic, board footage, a 3D render, a sound, an image, staging real content, assembly, a "
-    "review pass, the delivery), with the tools that make it, at least three concrete details down to "
-    "the smallest thing that serves the goal (exact words, seconds, hex colours, sizes, positions, "
-    "easing, transitions in and out, sync points, tool parameters), how to check it, and which parts it "
-    "comes after. If the tool returns a fix list, fix and write again. The parts become the plan's "
-    "steps. Your result: the concept and design system in a few lines."
+    "the media involved. 3) Sketch two or three DIFFERENT concepts (structure, tone, look) and choose "
+    "the one that fits best; list them as alternatives. 4) Write the blueprint: board_blueprint op=write "
+    "with the concept, the audience, the alternatives, the design system every part shares, the key "
+    "features (for a piece about a product: each feature, the part that shows it and what the viewer "
+    "sees it do - one moment per feature), and the parts - each part one thing to make by one "
+    "department (staging real content, live UI, a custom motion graphic, board footage, a 3D render, a "
+    "sound or voice line, an image, assembly, a review pass, the delivery), with the tools that make "
+    "it, at least three concrete details down to the smallest thing that serves the goal (exact words, "
+    "seconds, hex colours, sizes, positions, easing, transitions in and out, sync points, tool "
+    "parameters), how to check it, and which parts it comes after. Effects are accents for the biggest "
+    "moments, not on every beat. If the tool returns a fix list, fix and write again (send only what "
+    "changes). The parts become the plan's steps. Your result: the concept and design system in a few "
+    "lines."
 )
 
 

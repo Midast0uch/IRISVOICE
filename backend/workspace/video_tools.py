@@ -255,6 +255,30 @@ def _stage_arg(arg: Any, ctx: bt.BoardToolContext) -> Any:
     return [one(a) for a in arg] if isinstance(arg, list) else one(arg)
 
 
+_CLOSE_MOVES = ("inside", "fill", "frame", "reveal", "select", "zoom", "click")
+
+
+def _shown(steps: List[Dict[str, Any]], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    """What a take shows UP CLOSE: the plates its moves step into, fill, frame, reveal,
+    select, zoom to or click (owner 2026-12-08: show each key feature on its own). The
+    critic counts distinct features across the cut from this."""
+    ids: List[str] = []
+    for st in steps:
+        if st.get("do") not in _CLOSE_MOVES:
+            continue
+        args = st.get("arg") if isinstance(st.get("arg"), list) else [st.get("arg")]
+        ids += [a for a in args if isinstance(a, str) and a]
+    if not ids:
+        return {}
+    try:
+        objs = {o["id"]: o for o in get_board_service().read(ctx.project_id)["objects"]}
+    except Exception as exc:  # noqa: BLE001 - the index is a hint, never a failure
+        logger.debug("[video] shown plates read failed: %s", exc)
+        return {}
+    kinds = sorted({str(objs[i]["kind"]) for i in ids if i in objs})
+    return {"shows": kinds, "shows_plates": [bt._addr(i) for i in dict.fromkeys(ids) if i in objs][:12]}
+
+
 _DO_KEYS = ("do", "move", "action", "type", "name", "op", "verb")
 # the words a model reaches for -> the stage's own moves (run A5, 2026-12-07: reset,
 # focus, open, hover were refused one by one while the agent guessed)
@@ -437,7 +461,7 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     info = capture.run_stage(ctx.project_id, film, size=tuple(size))
     black = ff.black_spans(str(out), 0.8)
     board_now = _board_content(ctx)
-    stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_film", board_now)
+    stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_film", {**board_now, **_shown(steps, ctx)})
     res = _board_says({"ok": True, **stored, "seconds": round(seconds, 2), "paint_fps": info["paint_fps"]}, board_now)
     if black:
         res["warning"] = f"black picture at {black}: the board may not have painted; film again"
