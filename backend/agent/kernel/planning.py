@@ -73,6 +73,31 @@ def _planner_brief_on() -> bool:
     return os.environ.get("IRIS_WORKBENCH") == "1"
 
 
+def _planner_craft(request: str) -> str:
+    """Workspace hub D29: a creative turn plans with the craft notebooks in view.
+
+    Measured 2026-12-07 (promo gate A12): with craft_guide and video_review on the menu, the
+    agent never opened either - creative direction is set at PLAN time and the planner did not
+    know the notebooks existed. Only for turns about the board or a medium (board_relevant);
+    every other turn pays nothing."""
+    try:
+        from backend.agent.node_executor import board_relevant
+
+        if not board_relevant(request):
+            return ""
+        from backend.workspace import craft
+
+        idx = "; ".join(f"{m}: {', '.join(list(craft.guide(m).get('lenses', {}))[:9])}" for m in craft.media())
+        return ("\n\nCRAFT (for creative work on the board): aim past done - the first idea that works is "
+                "the floor. Craft notebooks (craft_guide medium, lens): " + idx + ". Lenses are seeds to blend, "
+                "invert or leave. Plan a creative direction from them, build the parts on several plates "
+                "(board footage, image plate designs, graphics, sound), and leave room to review "
+                "(video_review / page_check / image_export) and push the weakest part.\n")
+    except Exception as exc:  # noqa: BLE001 - the plan never waits on the notebooks
+        logger.debug("[planner] craft block skipped: %r", exc)
+        return ""
+
+
 def _planner_rules(kernel, session_id: str, request: str) -> str:
     """The flag-on planner rules. D3: with a bound project folder, its PROJECT FILES text goes
     in BEFORE the brief example (the example stays last: a test parses it to the end of the
@@ -1122,6 +1147,9 @@ class PlanningMixin:
         "function returns, what a script prints), plan a step that RUNS it "
         "and reads the output; do not work the value out by reading.\n"
     )
+        # the craft block goes BEFORE the planner rules: their brief example stays last (a test
+        # parses it to the end of the prompt)
+        full_prompt += _planner_craft(text)
         if _planner_brief_on():
             full_prompt += _planner_rules(self, session_id, text)
 
