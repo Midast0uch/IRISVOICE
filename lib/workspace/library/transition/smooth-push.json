@@ -1,0 +1,38 @@
+{
+ "id": "smooth-push",
+ "kind": "transition",
+ "name": "Smooth push between shots",
+ "description": "The outgoing shot is pushed out sideways by the incoming one, a calm directional transition.",
+ "tags": [
+  "push",
+  "slide",
+  "direction",
+  "calm",
+  "continuity"
+ ],
+ "styles": [
+  "clean",
+  "product"
+ ],
+ "lenses": [
+  "product-minimal"
+ ],
+ "media": [
+  "video"
+ ],
+ "tool": "video_edit",
+ "slots": {
+  "index": "the item the transition leads INTO"
+ },
+ "params": {
+  "op": "update",
+  "index": "{{index}}",
+  "transition": {
+   "kind": "smoothleft",
+   "dur": 0.45
+  }
+ },
+ "version": 1,
+ "notes": "",
+ "made_by": "base"
+}

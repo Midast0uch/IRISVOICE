@@ -44,7 +44,20 @@ def _bp(**over):
           # owner 2026-12-08: a product piece names its key features and the part that shows each
           "features": [{"feature": "one field", "part": "tour", "how": "the camera flies across every plate at once"},
                        {"feature": "live code", "part": "tour", "how": "we step inside the code plate as it runs"},
-                       {"feature": "the review cut", "part": "cut", "how": "the edit plays with captions on the beat"}]}
+                       {"feature": "the review cut", "part": "cut", "how": "the edit plays with captions on the beat"}],
+          # owner 2026-12-08: a blueprint weighs every style dimension (exploration) and names its lenses
+          "exploration": {
+              "motion_design": "kinetic headline split by letters with a 0.035 s stagger",
+              "effects": "one light leak on the reveal, nothing on the other shots",
+              "transitions": "a match cut from the plate edge into the next plate",
+              "camera": "slow push inside the code plate, orbit on the 3D mark",
+              "elements": "a drawn highlight box around the running test",
+              "three_d": "the IRIS mark as a glossy turntable for the end card",
+              "images_2d": "not here: the board itself is the image, no posters needed",
+              "type": "Inter 760 for headlines, mono 28 px for code labels",
+              "sound": "the owner's track, one riser into the reveal, a voice line at 12 s",
+              "library": "start from kinetic-title-split and hero-object-turntable, save the end card"},
+          "lenses": ["product-minimal", "cinematic-trailer"]}
     bp.update(over)
     return bp
 
@@ -638,3 +651,21 @@ def test_a_feature_may_name_its_part_loosely():
     bad = _bp()
     bad["features"][0]["part"] = "nothing like any part"
     assert any("features 'one field': part" in f for f in bpm.validate(bad)[0])
+
+
+def test_a_blueprint_weighs_every_style_dimension_without_forcing_one():
+    """Owner 2026-12-08: no medium is hard-coded (a 3D-required rule was rejected); the blueprint
+    instead shows every style dimension was CONSIDERED - motion design, effects, transitions,
+    camera, elements, 3D, 2D images, type, sound, library - and "not here: why" is an answer."""
+    bp = _bp()
+    del bp["exploration"]
+    fix, _a, _o = bpm.validate(bp)
+    assert any(f.startswith("exploration:") and "three_d" in f and "motion_design" in f for f in fix)
+    thin = _bp()
+    thin["exploration"]["camera"] = "yes"
+    assert any("camera" in f for f in bpm.validate(thin)[0] if f.startswith("exploration:"))
+    ok = _bp()
+    ok["exploration"]["three_d"] = "not here: the piece is a voice memo with no picture"
+    assert not [f for f in bpm.validate(ok)[0] if f.startswith("exploration:")]
+    as_list = _bp(exploration=[{"dimension": k, "idea": v} for k, v in _bp()["exploration"].items()])
+    assert not [f for f in bpm.validate(as_list)[0] if f.startswith("exploration:")]

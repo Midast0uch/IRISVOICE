@@ -1,0 +1,39 @@
+{
+ "id": "kinetic-title-split",
+ "kind": "motion",
+ "name": "Kinetic title, letters rise in a stagger",
+ "description": "A headline whose letters rise and un-blur one after another, then settle with a soft overshoot.",
+ "tags": [
+  "kinetic",
+  "title",
+  "headline",
+  "stagger",
+  "typography"
+ ],
+ "styles": [
+  "product-minimal",
+  "launch"
+ ],
+ "lenses": [
+  "product-minimal",
+  "launch-friendly",
+  "cinematic-trailer"
+ ],
+ "media": [
+  "video"
+ ],
+ "tool": "video_graphic",
+ "slots": {
+  "text": "the headline",
+  "color": "text colour (#hex)",
+  "size": "font size in px (e.g. 120)"
+ },
+ "params": {
+  "seconds": 3,
+  "transparent": true,
+  "html": "<!doctype html><html><head><meta charset='utf-8'><style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden;font-family:Inter,Segoe UI Variable Display,Segoe UI,system-ui,sans-serif;color:#f2f5ff}#t{position:absolute;left:0;right:0;top:42%;text-align:center;font-weight:760;letter-spacing:-.02em}</style></head><body><div id='t' style='font-size:{{size}}px;color:{{color}}'>{{text}}</div><script>const cs = M.splitText('#t', 'chars'); const tl = M.timeline();tl.fromTo(cs, {y: 60, opacity: 0, blur: 12}, {y: 0, opacity: 1, blur: 0}, 0.2, 0.7, 'outBack', {stagger: 0.035});M.play(tl);</script></body></html>"
+ },
+ "notes": "Change the stagger origin (center, edges, random) or the ease for a different voice.",
+ "version": 1,
+ "made_by": "base"
+}

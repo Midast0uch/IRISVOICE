@@ -359,28 +359,30 @@ def test_a_page_plate_is_edited_by_its_dom_and_checked_at_three_sizes(svc):
     assert any("image without alt" in i for i in chk["accessibility"])
 
 
-def test_every_craft_notebook_has_grammar_levers_lenses_critique_and_stays_small():
-    """D29 (owner: "the levers should complement the grammar"): each medium has grammar
-    TOPICS in which every topic pairs its principles with levers, a toolbox, lenses (feels
-    like / pushes / levers / branch off) and a critique; every answer stays under the bound."""
+def test_every_craft_notebook_has_a_glossary_lenses_critique_and_stays_small():
+    """D29, changed by the owner 2026-12-08: the instructional GRAMMAR (rules like "cut on the
+    beat" made every promo the same) became a GLOSSARY - every artist's terms in families, each
+    term pointing at the tool or library kind that realizes it; lenses (Feels like) and a critique
+    stay; every answer stays under the bound. (Was: grammar topics with "Levers:" and lens keys
+    Pushes / Levers / Branch off.)"""
     import json as _j
 
     from backend.workspace import craft
 
-    assert {"video", "audio", "image", "page", "board"} <= set(craft.media())
+    assert {"video", "audio", "image", "page", "board", "scene"} <= set(craft.media())
     for m in craft.media():
         g = craft.guide(m)
-        assert g["ok"] and g["grammar"] and g["toolbox"] and g["critique"] and g["lenses"], m
-        assert "seeds" in g["seeds"].lower() or "starting point" in g["seeds"].lower(), m
+        assert g["ok"] and g["glossary"] and g["toolbox"] and g["critique"] and g["lenses"], m
+        assert "ingredient" in g["seeds"].lower(), m
         assert len(_j.dumps(g)) <= craft.OUT_MAX + 1500, m
-        for topic in g["grammar"]:
-            body = craft.guide(m, topic=topic)["text"]
-            assert body.count("Levers:") >= 1, (m, topic)
+        assert len(g["glossary"]) >= 8, (m, len(g["glossary"]))
+        for fam in g["glossary"]:
+            body = craft.guide(m, topic=fam)["text"]
+            assert body.count("- **") >= 5 and "->" in body, (m, fam)
             assert len(body) <= craft.OUT_MAX
         for name in g["lenses"]:
             body = craft.guide(m, name, turn_id="t-craft")["text"]
-            assert all(k in body for k in ("Feels like", "Pushes", "Levers", "Branch off")), (m, name)
-    assert len(craft.guide("video")["grammar"]) >= 8          # depth: the edit has many dimensions
+            assert "Feels like" in body, (m, name)
     assert "video/product-minimal" in craft.lenses_used("t-craft")
 
 

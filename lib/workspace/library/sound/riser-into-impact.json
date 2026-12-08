@@ -1,0 +1,33 @@
+{
+ "id": "riser-into-impact",
+ "kind": "sound",
+ "name": "Riser into an impact",
+ "description": "A rising swell that lands on an impact exactly at the reveal, the classic build and hit.",
+ "tags": [
+  "riser",
+  "impact",
+  "build",
+  "reveal",
+  "sfx"
+ ],
+ "styles": [
+  "cinematic",
+  "energetic"
+ ],
+ "lenses": [
+  "cinematic-trailer",
+  "launch-friendly"
+ ],
+ "media": [
+  "audio"
+ ],
+ "tool": "video_sound",
+ "slots": {},
+ "params": {
+  "kind": "riser",
+  "seconds": 2
+ },
+ "notes": "Then video_sound kind=impact; place the riser to END on the reveal (audio_add at).",
+ "version": 1,
+ "made_by": "base"
+}

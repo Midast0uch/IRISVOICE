@@ -1,129 +1,304 @@
 # Image
 
-Seeds, not rules. A design is a set of decisions the eye can feel. Each dimension below is
-one kind of decision, with the levers that make it. A lens is a way in; the design is done
-when every element earns its place, whichever lens got you there.
+Terms are ingredients, not rules. Each one is a word some artist uses; draw inspiration from it,
+or ignore it. Lenses combine, and so do glossary terms: invent styles nobody has named. Text,
+2D images, 3D renders (scene_render stills) and elements each carry style and can combine in one
+design. Save a reusable look, text style, effect or layout to the library (board_library op=save).
 
-## Grammar
+## Glossary
 
-### purpose
-What the picture must do, and for whom.
-- One message: if the viewer remembers one thing, what is it? Design around that.
-  Levers: the biggest, highest-contrast layer carries the message; everything else is
-  smaller (style size) or lower contrast (opacity).
-- Context decides form: a thumbnail is read at 120 px, a poster from across a room, a
-  slide from a seat.
-  Levers: image_edit sizes (thumbnail, og, square, portrait, story, poster, banner, [w, h]);
-  export scale for print.
+### composition-and-layout
+How things sit in the frame - the grammar of placement, used by every art director and poster artist.
+- **rule of thirds** - frame split in 3x3; subjects sit on the crossings. -> layer x/y at .33 / .67
+- **golden ratio** - 1:1.618 proportion that feels natural. -> w/h or x/y split at .382 / .618
+- **grid** - invisible columns and rows all edges snap to. -> consistent x/y/w steps across layers
+- **modular grid** - a grid of equal cells, as in Swiss posters. -> shape rect layers in equal w/h cells
+- **column grid** - vertical bands for text and images. -> text layers with w .28 / .44 / .92
+- **margin** - empty border keeping content off the edge. -> layers inside .06-.92 frame
+- **gutter** - gap between columns or cells. -> .02-.04 gap between layer x extents
+- **symmetry** - mirror balance; formal, calm, authoritative. -> centered x .5, mirrored pairs
+- **asymmetry** - uneven balance held by weight; dynamic. -> big layer x .3, small ones x .75
+- **focal point** - the place the eye lands first. -> biggest, brightest, sharpest layer
+- **negative space** - empty area that shapes the subject. -> remove a layer, enlarge margins
+- **bleed** - art running past the trim edge. -> image layer w/h > 1, x/y at edge
+- **overlap** - items covering each other for depth. -> layer_move z-order, opacity .8-.95
+- **layering** - stacked planes: background, middle, front. -> layer order; layer_move to
+- **framing** - a shape inside the frame that frames the subject. -> shape rect stroke, mask rounded
+- **broken grid** - one element ignores the grid on purpose. -> one layer rotated or off-margin
 
-### hierarchy
-The order the eye reads in.
-- First, second, last: size, contrast, color and position set the order.
-  Levers: style size (headline 2-4x the sub), weight; layer z-order (layer_move); the
-  accent color on the first thing only.
-- Group what belongs together; separate what does not.
-  Levers: shared x alignment; shape panels (rect, low opacity fill) behind a group;
-  spacing between groups larger than inside them.
+### hierarchy-and-emphasis
+The order the eye reads in; the art director's main tool.
+- **scale contrast** - big next to small. -> style size 2-4x ratio between headline and sub
+- **weight contrast** - bold next to light. -> style weight 800 vs 300
+- **color contrast** - one hue stands out. -> accent color on one layer only
+- **proximity** - near things read as a group. -> small gaps in group, large between groups
+- **alignment** - shared edge or axis. -> same x on text layers, style align
+- **repetition** - the same form again builds rhythm. -> layer_duplicate with step in x/y
+- **rhythm** - repeating beats with variation. -> duplicate shapes, vary size / opacity
+- **contrast** - difference that creates attention. -> any pair: size, hue, value, texture
+- **kicker** - small label above a headline. -> text layer field kicker
+- **figure / ground** - subject against its field. -> mask + blend, bg gradient behind subject
 
-### composition
-Where things sit.
-- Grids create calm; breaking the grid once creates focus.
-  Levers: layer x/y on a consistent grid (e.g. .1 margins, thirds); one element rotated or
-  overlapping on purpose (rotation, scale).
-- Balance: a big element on one side, several small on the other; or perfect symmetry for
-  authority.
-  Levers: x positions; centered layout (x .5) vs offset (x .3/.7).
-- Negative space is a material: margins of 6-10% feel deliberate, crowding feels cheap.
-  Levers: keep layers inside a .08-.92 frame; remove a layer before shrinking everything.
-- Depth: overlap, shadow, blur and scale make layers feel physical.
-  Levers: effects shadow, glow, blur; masks (fade-bottom to melt into the background).
-
-### type
-Words as shapes.
-- One family, two or three sizes, clear weight steps.
-  Levers: style font, size, weight; reuse one style object across text layers.
-- Short lines (under ~12 words for display), tight leading for headlines.
-  Levers: w of the text layer sets the line width; split long text into headline + sub.
-- Contrast for legibility: on busy images use a panel, a shadow or a fade mask.
-  Levers: style bg + radius + pad; effects shadow; an image layer mask fade-bottom.
-- Type as image: huge words can be the composition itself.
-  Levers: text layers at size 200+, blend overlay or difference over an image.
+### typography
+Words as shapes: the typographer's vocabulary.
+- **typeface** - a family of letter designs. -> text style font
+- **serif** - strokes with small feet; editorial, trusted. -> style font Georgia / Playfair / similar
+- **sans-serif** - clean strokes, no feet; modern. -> style font Inter / Helvetica / Arial
+- **display face** - made for big sizes with character. -> style size 120+, weight 800-900
+- **text face** - made for small sizes, readable. -> style size 14-20, weight 400
+- **x-height** - height of lowercase letters; sets perceived size. -> pick faces with big x-height
+- **baseline** - the line letters sit on. -> align text layers on a shared y
+- **kerning** - spacing of one letter pair. -> html layer with span margin-left per pair
+- **tracking** - even spacing over a whole word. -> html layer letter-spacing .04em..-.04em
+- **leading** - space between lines. -> html layer line-height .95-1.6; text sub for 2nd line
+- **measure** - line length; 45-75 characters for reading. -> text layer w .4-.6
+- **ragged-right** - uneven right edge, natural. -> style align left
+- **optical size** - letter shapes tuned for the size. -> display weights big, text faces small
+- **type scale** - a ratio ladder of sizes (1.25, 1.5). -> sizes 16 / 24 / 36 / 54 / 80
+- **type pairing** - two faces that contrast well. -> serif display + sans text, or the reverse
+- **pull quote** - a lifted quote in large type. -> text layer size 60+, kicker as source
+- **kinetic type** - words as moving shapes. -> video_graphic (M.splitText / M.stagger)
+- **type as image** - letters so big they become the picture. -> text size 200+, blend difference
 
 ### color
-Mood and meaning.
-- Base, main, accent: the accent marks the one thing to read or touch.
-  Levers: canvas bg (color or gradient), text style color/accent, shape fill/stroke.
-- Temperature sets mood: warm = human, cool = tech/calm; saturation = energy.
-  Levers: image layer effects (saturate, hue, brightness, contrast, sepia, grayscale).
-- Harmony: analogous (calm) or complementary (vivid); gradients between two of them.
-  Levers: bg gradient [c1, c2] with angle or radial.
+The color theorist's and colorist's vocabulary.
+- **hue** - the color family. -> effects hue (degrees), fill values
+- **saturation** - color intensity. -> effects saturate .3-1.8
+- **value** - lightness or darkness. -> effects brightness; tonal layers
+- **temperature** - warm (red/orange) or cool (blue). -> bg gradient; sepia vs hue 200
+- **analogous** - neighbor hues; calm. -> gradient of two close hues
+- **complementary** - opposite hues; vivid. -> accent opposite on the wheel from the base
+- **triadic** - three evenly spaced hues. -> three shape fills 120 degrees apart
+- **monochrome** - one hue, many values. -> one hue for all fills, vary brightness
+- **duotone** - image mapped to two colors. -> grayscale image + overlay shape blend multiply/screen
+- **palette** - the chosen set of colors. -> reuse the same hex values in every layer
+- **accent** - the one color that marks action. -> style accent on one element only
+- **color blocking** - big flat fields side by side. -> shape rect layers, full bleed
+- **gradient** - smooth change between colors. -> bg {gradient: [c1, c2], angle}
+- **radial gradient** - color spreading from a point. -> bg {gradient, radial: true}
+- **gradient mesh** - many-point smooth gradient. -> several blurred circle shapes, effects blur 80+
+- **color grading** - set tone across the picture. -> effects contrast/saturate/hue; tint shape overlay
+- **cast** - an overall tint. -> shape rect, blend overlay or soft-light, opacity .2
+- **color psychology** - meaning of hues: red urgency, blue trust. -> choose bg / accent by mood
 
-### image-treatment
-How pictures are shaped and finished.
-- Crop for story: tight crops feel intense, wide crops feel calm.
-  Levers: crop [l, t, r, b]; fit cover; scale.
-- Shape the frame: rounded corners, circles, fades soften and modernize.
-  Levers: mask (rounded, circle, fade-*), radius.
-- Treat for unity: the same grade on every picture makes a set.
-  Levers: effects brightness/contrast/saturate/hue on each image layer; overlay tint
-  shapes with blend overlay/multiply.
-- Blend for atmosphere: light leaks, glows, textures over the picture.
-  Levers: shape or image layers with blend screen/add/soft-light; big blurred circles.
+### light-and-shadow
+What the painter, photographer and retoucher shape.
+- **key light** - main source. -> brightest side; gradient overlay layer
+- **fill light** - soft light for shadows. -> low opacity screen shape
+- **rim light** - bright edge outlining a subject. -> glow effect behind subject, or thin stroke
+- **chiaroscuro** - strong light-dark contrast. -> dark bg, one bright layer, contrast 1.3
+- **drop shadow** - offset shadow under an item. -> effects shadow 0.3-0.8
+- **long shadow** - flat shadow stretching away. -> html layer repeated text-shadow or CSS skew shape
+- **glow** - light bleeding out of an item. -> effects glow 0.3-1
+- **bloom** - bright areas flood into neighbors. -> blurred copy layer, blend screen / add
+- **lens flare** - streaks from a bright source. -> html layer radial / linear gradients, blend add
+- **light leak** - warm wash at the edge. -> shape circle orange, blur 100, blend screen
+- **vignette** - darkened corners. -> html layer radial-gradient transparent to black, opacity .4
+- **reflection** - mirrored surface. -> layer_duplicate, rotation 180, mask fade-bottom
+- **3D lighting** - render with real lights. -> scene_render still_at, then image layer (src)
 
-### finish
-The difference between made and crafted.
-- Alignment you can feel: edges and centers line up.
-- Consistent spacing, radius and shadows.
-- One detail that rewards a second look (a subtle glow, a tiny label, an echo shape).
-  Levers: layer_duplicate for consistent elements; export at 2x for crisp edges; look at
-  image_path before calling it done.
+### texture-and-materials
+Surface qualities, used by illustrators and set designers.
+- **grain** - film-like speckle. -> html layer SVG feTurbulence noise, blend overlay, opacity .1
+- **noise** - random pixel variance. -> same, higher baseFrequency
+- **paper texture** - fiber and tooth. -> html layer noise + warm bg, multiply
+- **halftone** - dots whose size shows tone. -> html layer radial-gradient dot pattern, blend multiply
+- **scanlines** - horizontal screen lines. -> html layer repeating-linear-gradient, opacity .15
+- **hatching** - tone from parallel lines. -> html layer repeating-linear-gradient 45deg
+- **glass** - clear, refractive. -> shape rect light fill .08-.15, blur behind, stroke white .2
+- **frosted glass** - blurred translucent panel. -> html layer backdrop-filter blur(24px)
+- **foil / metallic** - shiny gradient. -> html layer linear-gradient gold stops, background-clip text
+- **texture overlay** - texture laid over a flat area. -> image layer blend overlay / soft-light
+- **material study** - one surface rendered in detail. -> scene_render still_at (3D scene plate)
+
+### illustration-and-style
+Named looks an illustrator or poster artist can reach for.
+- **flat design** - shapes without depth. -> shape layers, solid fills, no shadow
+- **material design** - flat plus soft layered shadows. -> shape rect radius, effects shadow .3
+- **isometric** - 30-degree 3D look in 2D. -> html layer CSS transform rotateX(60deg) rotateZ(45deg)
+- **line art** - pictures from strokes. -> shape line / html SVG, stroke only
+- **geometric** - built from circles, squares, triangles. -> shape circle / rect, html polygon
+- **memphis** - 80s shapes, squiggles, bright pairs. -> scattered shapes, html SVG squiggles
+- **bauhaus** - primary colors, basic shapes, grids. -> red/blue/yellow fills on a grid
+- **swiss / international** - grid, sans type, asymmetry. -> column grid, one sans face, left align
+- **brutalist / neubrutalism** - hard edges, thick outline, flat color. -> stroke_w 6, offset hard shadow
+- **risograph** - 2-3 ink layers, misregistration, grain. -> duotone shapes, offset 4px, blend multiply
+- **screen print** - flat inks, few colors. -> 3-4 fills, blend multiply, rough edges
+- **collage** - cut pieces layered. -> image layers with crop, rotation, white stroke edge
+- **gradient mesh** - smooth multi-color gradients. -> blurred circles (see color family)
+- **glassmorphism** - frosted glass cards on color. -> frosted glass panels over blurred orbs
+- **neumorphism** - soft extruded UI. -> html layer dual box-shadow light and dark
+- **vaporwave** - pink / cyan gradients, grids, statues. -> gradient bg, html grid lines, scanlines
+- **retro / vintage** - faded colors, grain, old type. -> sepia, grain, serif display
+- **sticker** - cut-out with white outline. -> image layer stroke white, shadow
+- **3D render look** - lit solid objects. -> scene_render still_at -> image layer
+
+### photo-and-retouch
+What a photographer and retoucher say.
+- **depth of field** - the sharp zone; the rest is soft. -> effects blur on background layer only
+- **shallow focus** - thin sharp zone; subject isolated. -> bg blur 8-20, subject sharp
+- **bokeh** - soft discs of out-of-focus light. -> several circle shapes, blur 6-14, blend screen
+- **crop** - choose the frame from a picture. -> crop [l, t, r, b]
+- **exposure** - overall brightness. -> effects brightness
+- **contrast curve** - how lights and darks separate. -> effects contrast 1.1-1.4
+- **dodge / burn** - lighten or darken an area. -> soft shape blend color-dodge / multiply, blur 60
+- **retouch** - clean and polish. -> mask rounded, remove a layer, cover with a patch
+- **cutout / extraction** - subject isolated from its bg. -> image layer src (cut media) + mask
+- **composite** - parts merged into one scene. -> image layers + masks + blend + grade
+- **matching grade** - same grade on every part. -> same effects on all image layers
+- **film look** - grain, faded blacks, warm tone. -> sepia .2, grain overlay, contrast 1.1
+- **double exposure** - two pictures blended. -> two image layers, blend screen / lighten
+- **glitch** - broken signal. -> effects glitch on a layer; offset copies, blend difference
+- **screenshot / mockup** - UI shown in a device. -> board_view picture + mask rounded + shadow
+
+### masks-and-blend-modes
+Compositing: how layers combine.
+- **mask** - hides parts of a layer. -> mask {shape: circle | rounded | fade-*}
+- **normal** - top layer covers. -> blend normal
+- **multiply** - darkens; shadows, ink. -> blend multiply
+- **screen** - lightens; glows, light. -> blend screen
+- **overlay** - contrast boost by the layer below. -> blend overlay
+- **soft light** - gentle overlay. -> blend soft-light
+- **add / linear dodge** - brightness adds. -> blend add
+- **lighten / darken** - keep the lighter / darker pixel. -> blend lighten / darken
+- **difference** - absolute difference; inverts. -> blend difference
+- **knockout** - text cut out of a shape. -> html layer mix-blend-mode / background-clip text
+
+### effects
+Filters and treatments the compositor applies.
+- **gaussian blur** - smooth soft focus. -> effects blur 4-120
+- **background blur** - blur what is behind a panel. -> html layer backdrop-filter
+- **drop shadow** - see light family. -> effects shadow 0..1
+- **outer glow** - light halo. -> effects glow 0..1
+- **stroke** - outline on a shape. -> shape stroke, stroke_w
+- **noise / grain overlay** - texture lift. -> html SVG feTurbulence, blend overlay
+- **duotone map** - two-tone color mapping. -> grayscale image + two overlay shapes
+- **entrance animation** - video layers enter in: fade, rise, pop, wipe... -> video layer enter
+- **effect preset** - saved filter stack. -> library kind effect
+
+### iconography-and-marks
+What an icon designer and brand designer draw.
+- **glyph** - single-color icon. -> html SVG path, fill current color
+- **corner radius** - rounding of corners. -> radius on shapes, one value
+- **wordmark** - brand name as the mark. -> text layer, tuned tracking
+- **logomark / symbol** - the picture part of a logo. -> html SVG, shape combos
+- **lockup** - mark and name arranged together. -> grouped layers, fixed spacing
+- **app icon** - rounded-square mark. -> size square, mask rounded radius 220
+- **arrow / connector** - shows direction. -> shape arrow, line
+- **underline / highlight** - marks a word. -> shape underline, rect blend multiply
+
+### brand-systems
+The brand designer's kit; reuse it across a set.
+- **brand kit** - colors, type, logo, rules. -> a note or image plate; library kind look
+- **type system** - roles for faces and sizes. -> one text style object reused
+- **template** - fixed layout with swappable content. -> image_edit + layer_duplicate; kind layout
+- **pattern** - a repeating tile. -> html layer repeating gradients / SVG pattern
+- **motif** - one recurring graphic idea. -> echo shape in every piece
+- **consistency** - same treatment across a set. -> same effects, radius, shadow
+- **mood board** - pictures that set direction. -> board_add image plates, board_layout arrange
+- **look** - a saved visual style. -> library kind look
+
+### formats-and-print
+Sizes and production words; art directors and print designers.
+- **aspect ratio** - width over height (1:1, 4:5, 16:9, 9:16). -> size square / portrait / landscape / story
+- **square** - 1080x1080. -> size square
+- **portrait** - 1080x1350. -> size portrait
+- **story / vertical** - 1080x1920. -> size story
+- **landscape / video frame** - 1920x1080. -> size landscape
+- **thumbnail** - 1280x720. -> size thumbnail
+- **poster** - 2480x3508 (A4 at 300 dpi). -> size poster
+- **banner / og** - wide strip 1500x500; link preview 1200x630. -> size banner / og; or size [w, h]
+- **resolution / dpi** - pixels per inch; 300 for print. -> image_export scale 0.25-4
+- **bleed (print)** - extra area past the trim. -> design larger, keep text inside safe area
+- **CMYK / RGB** - print vs screen color. -> choose less neon values for print
+- **PNG / JPG / WebP** - file formats. -> image_export format png | jpg | webp
+- **carousel** - a set of swipe slides. -> one plate per slide, same layout
+- **cover / key art** - the front image of a work. -> poster or landscape, one hero
+- **mockup** - the design shown in context. -> image layer of board_view / scene_render
+
+### 3d-and-element-styles
+Where 3D, 2D, text and elements meet; all four carry style.
+- **3D still** - a lit render used as a picture. -> scene_render still_at -> image layer src
+- **transparent render** - an object with alpha. -> scene_render transparent=true
+- **turntable look** - object seen from one clean angle. -> scene_render still_at, then grade
+- **scene style** - material, light and camera of a 3D scene. -> library kind scene3d
+- **text style** - a saved type look. -> library kind text
+- **element** - a board object with its own look. -> board_view picture as image layer
+- **board capture** - a picture of the live board. -> board_view moves [{do, arg}] -> media: name
+- **page capture** - a picture of a web page plate. -> page_check image_path
+- **motion style** - how things move in a set. -> library kind motion
+- **transition style** - how shots join. -> library kind transition
+- **hybrid** - 3D object + flat type + grain. -> scene_render still + text layers + overlay noise
+- **cross-medium unity** - one grade across 3D, 2D and text. -> same palette and effects on all layers
 
 ## Toolbox
-image_edit (create with size + bg; layer_add text / image / shape / html with x, y, w, h,
-scale, rotation, opacity, blend, effects, mask, crop; layer_update / remove / move /
-duplicate; settings; layers=[...] batches) and image_export (png / jpg / webp, scale).
-Sources: board_view pictures of the real board, user images (video_import), html layers
-for anything you can draw in HTML/CSS/SVG, renders from the 3D plate when present.
+image_edit (op create with size + bg; layer_add text / image / shape / html with x, y, w, h,
+scale, rotation, opacity, blend, effects, mask, crop; layer_update / layer_remove / layer_move /
+layer_duplicate; settings; layers=[...] batches) and image_export (format png / jpg / webp, scale
+0.25-4). Sources: board_view pictures of the real board, user images (video_import), page_check
+pictures, scene_render stills, html layers for anything drawn in HTML/CSS/SVG. Motion for
+graphics: video_graphic. Reusable looks: board_library (op list / get / save).
 
 ## Lenses
 
 ### minimal-product
 Feels like: premium and quiet.
-Pushes: purpose (one hero), composition (big margins), finish.
-Levers: one hero image centered (fit contain, shadow); dark or white field; one short
-headline; no more than three elements.
+Pushes: negative space, dominance, soft shadow, one display face.
+Levers: one hero image centered (fit contain, contact shadow); dark or white field; one short
+headline in a text face; no more than three elements.
 Branch off: detail crop series, spec sheet.
 
 ### bold-editorial
 Feels like: a magazine cover.
-Pushes: type as image, composition (asymmetric), color blocks.
-Levers: huge type overlapping the image (blend, masks); a strong color block (shape rect);
-asymmetric grid.
+Pushes: type as image, asymmetry, color blocking, overlap, blend difference.
+Levers: huge type overlapping the image; a strong color block; broken grid.
 Branch off: quote card, campaign poster.
 
 ### tech-gradient
 Feels like: modern software.
-Pushes: color (dark gradient + glow), depth, image treatment (rounded UI shots).
-Levers: dark gradient field; blurred glow orbs (circle shapes, blur 60-120, low opacity);
-glass panels (rounded rect, light fill .08); UI pictures with rounded masks and shadows;
-one glowing headline.
+Pushes: gradient mesh, glassmorphism, glow, rounded masks, dark value.
+Levers: dark gradient field; blurred orbs (circle shapes, blur 60-120); frosted panels; UI
+pictures with rounded masks and shadows; one glowing headline.
 Branch off: feature card, launch banner.
 
 ### social-post
 Feels like: stops the scroll.
-Pushes: purpose (one statement), hierarchy (huge), contrast.
-Levers: square or portrait; one big statement; high contrast; brand color; a face or
-product close-up.
+Pushes: scale contrast, one statement, saturated accent, close crop.
+Levers: square or portrait; one huge statement; high contrast; brand color; face or product.
 Branch off: carousel (one idea per slide), announcement.
 
 ### thumbnail
 Feels like: readable at 120 px wide.
-Pushes: hierarchy (3-4 words), contrast, scale.
-Levers: 3-4 words max, huge, on a panel or with a heavy shadow; a face or object large;
-one bright accent; nothing small.
+Pushes: scale contrast, heavy shadow, cutout, bright accent.
+Levers: 3-4 words, huge, on a panel or heavy shadow; a face or object large; nothing small.
 Branch off: a series look (same layout, new words).
 
+### risograph-poster
+Feels like: hand-printed zine.
+Pushes: duotone, misregistration, halftone, grain, flat inks.
+Levers: two ink colors, offset copies with blend multiply, halftone dots, paper bg.
+Branch off: a series of tour posters.
+
+### neubrutalist-card
+Feels like: loud, honest UI.
+Pushes: thick stroke, hard offset shadow, flat saturated fills, mono or grotesque type.
+Levers: shape rect stroke_w 6 + offset duplicate as shadow; bright fills; tight grid.
+Branch off: sticker pack, button set.
+
+### film-still
+Feels like: a frame from a movie.
+Pushes: shallow focus, film look, vignette, teal-orange grade, scene_render stills.
+Levers: wide size, rim-lit subject, grain overlay, letterbox rect bars, small title.
+Branch off: key art, title card.
+
+### swiss-grid
+Feels like: calm order.
+Pushes: modular grid, one sans face, asymmetry, left alignment, one accent.
+Levers: column grid, big numerals, thin rules (shape line), generous margin.
+Branch off: info poster, program sheet.
+
 ## Critique
-Look at the export small and large: What is seen first - is it the right thing? Can the
-text be read at thumbnail size? Is anything touching an edge without meaning to? Is there
-one accent, or many? Does every element earn its place?
+Look at the export small and large. What is seen first - is it the right thing? Which term would
+a poster artist use for what feels off? Can the text be read at thumbnail size? Is anything
+touching an edge by accident? Is there one accent, or many? Do the parts share a grade? Does
+every element earn its place?

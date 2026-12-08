@@ -182,6 +182,36 @@ _STEP_JS = """(t) => {
 }"""
 
 
+MOTION_KIT = Path(__file__).resolve().parents[3] / "lib" / "workspace" / "motion" / "iris-motion.js"
+_kit_cache: Dict[str, Any] = {}
+
+
+def with_motion_kit(html_text: str) -> str:
+    """Put the IRIS motion kit (window.M: ease, stagger, splitText, drawPath, spring, counter,
+    timeline + seek, play) into a graphic page before its own scripts, so the model composes
+    motion instead of hand-writing every tween. A page without <head> gets it first."""
+    try:
+        mt = MOTION_KIT.stat().st_mtime
+        if _kit_cache.get("mtime") != mt:
+            js = MOTION_KIT.read_text(encoding="utf-8")
+            if "</script" in js.lower():      # would close the inline tag early
+                raise OSError("the motion kit contains </script")
+            _kit_cache.update(mtime=mt, js=js)
+    except OSError as exc:
+        logger.warning("[media] motion kit missing: %s", exc)
+        return html_text
+    tag = "<script>" + _kit_cache["js"] + "</script>"
+    low = html_text.lower()
+    i = low.find("<head>")
+    if i >= 0:
+        return html_text[:i + 6] + tag + html_text[i + 6:]
+    i = low.find("<html")
+    if i >= 0:
+        j = low.find(">", i)
+        return html_text[:j + 1] + tag + html_text[j + 1:]
+    return tag + html_text
+
+
 async def _shot(page, **kw) -> bytes:
     """One screenshot; one retry. Run A5 (2026-12-07): the headless shell answered
     'Unable to capture screenshot' once mid-render and the whole clip was lost."""
@@ -255,7 +285,8 @@ async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1
                 await page.route("**/*", _scene_route)
             else:
                 await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
-            await _render_graphic(page, html_text, seconds, out, fps, size, transparent)
+            await _render_graphic(page, html_text if gl else with_motion_kit(html_text), seconds, out, fps, size,
+                                  transparent)
         finally:
             await browser.close()
 

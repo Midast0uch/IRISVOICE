@@ -321,6 +321,7 @@ ORACLE_HINTS: Dict[str, str] = {
     "scene_render": "Film a 3D scene plate into a clip or one still, for a video shot or layer",
     "scene_export": "Export a 3D scene plate as a GLB, glTF, OBJ, STL, PLY or USDZ file",
     "board_blueprint": "Plan the whole piece as a detailed blueprint before making it: tools, taste, design system, parts",
+    "board_library": "The studio library: tagged motion graphics, transitions, effects, looks, text, 3D, sound, layouts",
     "plan_expand": "Add goals the plan is missing, found while working - the plan grows, not only on failure",
     "tool_help": "Read one tool's full description and parameters before calling it",
     "board_verdict": "Record the user's verdict (good, mixed, bad) on an output they judged",
@@ -696,6 +697,23 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "snapshot_id": {"type": "string", "description": "restore: the snapshot id", **o}},
             required=["action"], **ro),
         # ── media on the board (video_tools.py): small steps the agent combines ──
+        ToolSpec(name="board_library", description=(
+            "The studio library - a shelf of tagged, reusable items: motion graphics (kinetic titles, line draws, "
+            "counters, callouts, lower thirds - JS on the motion kit), transitions, effects, looks, text styles, "
+            "3D scenes, sounds and layouts. Each item has kind, tags, styles, lenses, the tool it feeds and a "
+            "ready call (params) with {{slots}}. op=list (kind, tag, lens, q) to browse; op=get id fill={slot: "
+            "value} for the ready call; op=save item={id, kind, name, description, tags, styles, lenses, media, "
+            "tool, params, slots, notes, parent} to keep what you made so any later piece can build on it. "
+            "Items are starting points: change them, combine them, make your own style and save it."),
+            parameters={"op": {"type": "string", "enum": ["list", "get", "save"], "description": "list, get or save"},
+                        "kind": {"type": "string", "description": "motion, transition, effect, look, text, scene3d, sound, layout", **o},
+                        "tag": {"type": "string", "description": "one tag to filter by", **o},
+                        "lens": {"type": "string", "description": "a craft lens to filter by", **o},
+                        "q": {"type": "string", "description": "free text search", **o},
+                        "id": {"type": "string", "description": "the item (op=get)", **o},
+                        "fill": {"type": "object", "description": "slot values for op=get", **o},
+                        "item": {"type": "object", "description": "the item to keep (op=save)", **o}},
+            required=["op"], parallel_safe=True, **ro),
         ToolSpec(name="board_blueprint", description=(
             "Plan the whole piece before any production tool runs - for any medium the goal needs: a live "
             "UI, a custom motion graphic, board footage, a 3D render, a sound, an image, a page, or a mix. "
@@ -785,15 +803,16 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "save_as": {"type": "string", "description": "Also save as this file in the project", **o}},
             required=["object_id"], long_running=True, **ro),
         ToolSpec(name="craft_guide", description=(
-            "The craft notebook for a medium - video, audio, image, page, board: its grammar as topics (story, "
-            "rhythm, framing, camera, light, type, graphics, transitions, sound ... - each principle paired with the "
-            "levers that realize it), a toolbox, named lenses (styles like product-minimal, "
+            "The craft notebook for a medium - video, audio, image, page, scene (3D), board: a GLOSSARY of every "
+            "artist's terms in families (editing, camera moves, motion design, kinetic type, effects, colour, "
+            "story, sound design, lighting, rigging ... - each term with the tool or library item that realizes "
+            "it; terms are ingredients, not rules), a toolbox, named lenses (styles like product-minimal, "
             "launch-friendly, vlog, podcast, music-video, gaming-hype, cinematic-trailer, social-short ...: what "
             "each feels like and which levers make that feeling) and a critique to judge the result. Lenses are "
             "SEEDS: blend them, invert them, or invent your own when the work asks. Read it before you make "
             "anything with a style; give lens=<name> for one lens in full."),
             parameters={"medium": {"type": "string", "description": "video, audio, image, page, scene (3D) or board"},
-                        "topic": {"type": "string", "description": "One grammar topic in full (its principles, each with levers)", **o},
+                        "topic": {"type": "string", "description": "One glossary family in full (its terms, each with how to realize it)", **o},
                         "lens": {"type": "string", "description": "One lens in full (from the medium's list)", **o}},
             required=["medium"], parallel_safe=True, **ro),
         ToolSpec(name="video_review", description=(

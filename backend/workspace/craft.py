@@ -9,7 +9,7 @@ when the work asks for it.
 
 The notebook is editable markdown in lib/workspace/craft/<medium>.md (the owner may
 change it any time; it is read fresh when it changes). `craft_guide` returns one
-medium's grammar + lens index, or one lens - bounded, so a step never loads more than
+medium's glossary + lens index, or one lens - bounded, so a step never loads more than
 it needs (the node-chains anti-bloat rule). Which lenses a turn read is remembered for
 the lineage of what that turn exports (the hook for node chains, Stage C).
 """
@@ -62,7 +62,10 @@ def _parse(medium: str) -> Dict[str, Any]:
         return out
 
     lenses = subs(sections.get("lenses", ""))
-    dims = subs(sections.get("grammar", ""))
+    # owner 2026-12-08: the instructional "grammar" became a GLOSSARY - the terms of every artist
+    # of the medium, each pointing at the tool or library kind that realizes it (ingredients,
+    # not rules: a rule like "cut on the beat" made every promo the same)
+    dims = subs(sections.get("glossary") or sections.get("grammar", ""))
     parsed = {"mtime": mtime, "intro": intro, "sections": sections, "lenses": lenses, "dims": dims}
     with _lock:
         _cache[medium] = parsed
@@ -94,7 +97,7 @@ def lenses_used(turn_id: Optional[str]) -> List[str]:
 
 def guide(medium: str, lens: Optional[str] = None, turn_id: Optional[str] = None,
           topic: Optional[str] = None) -> Dict[str, Any]:
-    """The medium's map (grammar dimensions + lenses), one grammar dimension in full
+    """The medium's map (glossary families + lenses), one glossary family in full
     (`topic`), or one lens in full (`lens`)."""
     medium = (medium or "").strip().lower()
     if medium not in media():
@@ -103,28 +106,30 @@ def guide(medium: str, lens: Optional[str] = None, turn_id: Optional[str] = None
     if topic:
         key = topic.strip().lower()
         if key not in d["dims"]:
-            return {"ok": False, "error": f"no grammar topic {topic!r} for {medium}; topics: {list(d['dims'])}"}
+            return {"ok": False, "error": f"no glossary family {topic!r} for {medium}; families: {list(d['dims'])}"}
         return {"ok": True, "medium": medium, "topic": key, "text": d["dims"][key][:OUT_MAX],
-                "next": "each principle carries its levers; lenses combine topics into a style"}
+                "next": ("terms are ingredients: pick what this piece needs, combine them across families "
+                         "and lenses, and save what you build to the library (board_library op=save)")}
     if lens:
         key = lens.strip().lower()
         if key not in d["lenses"]:
             return {"ok": False, "error": f"no lens {lens!r} for {medium}; lenses: {list(d['lenses'])}",
-                    "hint": "or invent your own from the grammar - the lenses are seeds"}
+                    "hint": "or invent your own from the glossary - the lenses are seeds"}
         note_lens(turn_id, medium, key)
         return {"ok": True, "medium": medium, "lens": key, "spirit": spirit(), "text": d["lenses"][key][:OUT_MAX],
                 "remember": d["intro"][:400],
                 "topics": list(d["dims"]),
                 "toolbox": d["sections"].get("toolbox", "")[:1400],
                 "critique": d["sections"].get("critique", "")[:800],
-                "next": "craft_guide topic=<name> for the principles behind a pushed dimension"}
+                "next": "craft_guide topic=<family> for that family's terms in full"}
     out = {"ok": True, "medium": medium, "spirit": spirit(), "seeds": d["intro"],
-           "grammar": {k: v.split("\n", 1)[0] for k, v in d["dims"].items()},
+           "glossary": {k: v.split("\n", 1)[0] for k, v in d["dims"].items()},
            "lenses": {k: _feels(v) for k, v in d["lenses"].items()},
            "toolbox": d["sections"].get("toolbox", ""),
            "critique": d["sections"].get("critique", ""),
-           "next": ("craft_guide topic=<grammar topic> for its principles and levers; lens=<name> for a "
-                    "style in full; blend, invert or invent as the work needs")}
+           "library": "board_library op=list kind=<motion|transition|effect|look|text|scene3d|sound|layout>",
+           "next": ("craft_guide topic=<glossary family> for its terms in full; lens=<name> for a style in "
+                    "full; several lenses can work together; blend, invert or invent as the work needs")}
     total = sum(len(str(v)) for v in out.values())
     if total > OUT_MAX:
         out["toolbox"] = out["toolbox"][: max(400, len(out["toolbox"]) - (total - OUT_MAX))]

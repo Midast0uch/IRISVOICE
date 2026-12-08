@@ -1295,6 +1295,24 @@ def video_review(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
             ff.run(["-i", str(src), "-vf", f"fps=12/{dur:.2f},scale=480:-2,tile=4x3", "-frames:v", "1", str(sheet)],
                    timeout=120, label="contact sheet")
             out["contact_sheet"] = str(sheet)
+            # pixel lints (owner 2026-12-08): countable facts on the real frames and program
+            from backend.workspace.media import lints
+
+            def _src_frame(clip: str, t: float):
+                import numpy as np
+
+                try:
+                    src_path = str(_media_path(ctx, clip))
+                except BoardError:
+                    return None
+                cp = subprocess.run([ff.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-ss", f"{max(0.0, t):.2f}",
+                                     "-i", src_path, "-frames:v", "1", "-vf",
+                                     "scale=320:180,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60)
+                return (np.frombuffer(cp.stdout, dtype=np.uint8).reshape(180, 320).astype(np.float32) / 255
+                        if len(cp.stdout) == 320 * 180 else None)
+
+            out["lints"] = lints.lint(ff.ffmpeg_bin(), str(src), prog, _src_frame,
+                                      str(params.get("purpose") or "promo"), float(prog.get("fps") or 30))
             if params.get("vision"):
                 v = review.vision_critique(str(sheet))
                 out["vision"] = v or "no vision model was free; look at contact_sheet yourself"

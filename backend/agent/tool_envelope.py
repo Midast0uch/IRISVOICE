@@ -82,6 +82,7 @@ _ACTION_TOOLS = frozenset({
     "image_edit", "image_export", "page_edit", "board_verdict",
     "board_blueprint",   # writes the blueprint plate (its read/catalog/seed ops answer too)
     "scene_edit", "scene_render", "scene_export",   # the 3D scene plate (T8.5)
+    "board_library",     # op=save writes a library item (list/get answer too)
 })
 _READ_TOOLS = frozenset({
     "read_file", "get_document", "read_document", "get_rendered_document",

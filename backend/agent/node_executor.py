@@ -112,7 +112,7 @@ NODE_BOARD_TOOLS = (
     "video_graphic", "video_text", "video_card", "video_voice", "video_music", "video_sound",
     "video_import", "video_beats", "video_edit", "video_export", "video_inspect",
     "image_edit", "image_export", "page_edit", "page_check", "craft_guide", "board_verdict", "video_review",
-    "board_blueprint", "scene_edit", "scene_render", "scene_export",
+    "board_blueprint", "scene_edit", "scene_render", "scene_export", "board_library",
 )
 # What counts as a step making progress (the sub-loop continuation, der/physics.py
 # _split_step): calls that leave something behind - files, board changes, media. Not
@@ -123,6 +123,7 @@ NODE_PRODUCING_TOOLS = frozenset({
     "board_film", "board_record", "board_view", "video_graphic", "video_text", "video_card", "video_voice",
     "video_music", "video_sound", "video_import", "video_edit", "video_export",
     "image_edit", "image_export", "page_edit", "board_blueprint", "scene_edit", "scene_render", "scene_export",
+    "board_library",   # op=save adds a studio item (list/get only read - the stall window counts calls)
 })
 _BOARD_PREFIXES = (
     "board", "whiteboard", "plate", "video", "promo", "film", "footage", "clip", "storyboard",

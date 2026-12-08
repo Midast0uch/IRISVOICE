@@ -1,0 +1,41 @@
+{
+ "id": "ui-highlight-box",
+ "kind": "motion",
+ "name": "UI highlight: a box draws around a region",
+ "description": "A rounded rectangle draws itself around one part of the frame, a dot pulses, and a short label appears.",
+ "tags": [
+  "callout",
+  "highlight",
+  "ui",
+  "annotation",
+  "feature"
+ ],
+ "styles": [
+  "technical",
+  "product"
+ ],
+ "lenses": [
+  "product-minimal",
+  "explainer"
+ ],
+ "media": [
+  "video"
+ ],
+ "tool": "video_graphic",
+ "slots": {
+  "x": "box left in px",
+  "y": "box top in px",
+  "w": "box width px",
+  "h": "box height px",
+  "label": "the label",
+  "color": "accent colour"
+ },
+ "params": {
+  "seconds": 3,
+  "transparent": true,
+  "html": "<!doctype html><html><head><meta charset='utf-8'><style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden;font-family:Inter,Segoe UI Variable Display,Segoe UI,system-ui,sans-serif;color:#f2f5ff}#lab{position:absolute;font-size:30px;font-weight:650;padding:8px 16px;border-radius:12px;background:rgba(6,8,18,.82)}svg{position:absolute;inset:0;width:100%;height:100%}</style></head><body><svg><rect id='r' x='{{x}}' y='{{y}}' width='{{w}}' height='{{h}}' rx='18' fill='none' stroke='{{color}}' stroke-width='5'/></svg><div id='lab' style='left:{{x}}px;top:calc({{y}}px - 64px)'>{{label}}</div><script>const tl = M.timeline(); tl.fromTo('#lab', {y: 16, opacity: 0}, {y: 0, opacity: 1}, 0.9, 0.5, 'outBack');M.play(tl, (t) => M.drawPath(document.getElementById('r'), M.progress(t, 0.1, 0.9, 'inOutCubic')));</script></body></html>"
+ },
+ "version": 1,
+ "notes": "",
+ "made_by": "base"
+}

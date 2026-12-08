@@ -1,0 +1,37 @@
+{
+ "id": "accent-punch-drop",
+ "kind": "effect",
+ "name": "One punch on the drop",
+ "description": "A single zoom punch on the one shot that lands the drop - an accent, not a beat-by-beat effect.",
+ "tags": [
+  "punch",
+  "accent",
+  "drop",
+  "impact",
+  "zoom"
+ ],
+ "styles": [
+  "energetic"
+ ],
+ "lenses": [
+  "launch-friendly",
+  "gaming-hype"
+ ],
+ "media": [
+  "video"
+ ],
+ "tool": "video_edit",
+ "slots": {
+  "index": "the shot that lands the drop"
+ },
+ "params": {
+  "op": "update",
+  "index": "{{index}}",
+  "effects": [
+   "punch"
+  ]
+ },
+ "version": 1,
+ "notes": "",
+ "made_by": "base"
+}

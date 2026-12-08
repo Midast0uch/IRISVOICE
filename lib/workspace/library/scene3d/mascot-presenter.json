@@ -1,0 +1,75 @@
+{
+ "id": "mascot-presenter",
+ "kind": "scene3d",
+ "name": "Mascot presents a feature",
+ "description": "A friendly creature waves, then points to the side where a feature appears, with a readable face.",
+ "tags": [
+  "character",
+  "mascot",
+  "presenter",
+  "creature",
+  "friendly"
+ ],
+ "styles": [
+  "playful",
+  "character"
+ ],
+ "lenses": [
+  "explainer",
+  "social-short"
+ ],
+ "media": [
+  "scene",
+  "video"
+ ],
+ "tool": "scene_edit",
+ "slots": {
+  "title": "plate title",
+  "rig": "humanoid, quadruped, bird, tentacle ...",
+  "skin": "skin colour"
+ },
+ "params": {
+  "op": "create",
+  "title": "{{title}}",
+  "size": "1920x1080",
+  "seconds": 4,
+  "objects": [
+   {
+    "id": "guide",
+    "shape": "creature",
+    "rig": "{{rig}}",
+    "skin": {
+     "color": "{{skin}}"
+    },
+    "expression": "smile",
+    "face_scale": 1.5,
+    "position": [
+     -1.2,
+     0,
+     0
+    ],
+    "clips": [
+     {
+      "clip": "idle",
+      "weight": 1
+     }
+    ]
+   }
+  ],
+  "camera": {
+   "position": [
+    0,
+    1.4,
+    5
+   ],
+   "target": [
+    -0.6,
+    1,
+    0
+   ]
+  }
+ },
+ "notes": "Humanoid clips: wave, point, talk, cheer; blend with clips + blend_keys.",
+ "version": 1,
+ "made_by": "base"
+}

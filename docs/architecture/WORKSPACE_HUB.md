@@ -188,25 +188,57 @@ for `plan_expand` and `tool_help`, `ORACLE_HINTS`). Dispatch: `backend/agent/too
   replace rather than append; parts given as a JSON string, a dict or under an alias
   (`steps, shots, scenes, ...`) are accepted (`_parts_list`). Refusals return a `fix` list the
   model can apply in one go.
+- **Exploration** (owner 2026-12-08): every blueprint weighs every style dimension for THIS
+  piece - `exploration {motion_design, effects, transitions, camera, elements, three_d, images_2d,
+  type, sound, library}`, a sentence each ("not here: why" is an answer) - and names its `lenses`.
+  Nothing is forced: a rule that required a 3D part was rejected by the owner; the rule is to
+  consider, not to use. `EXPLORE` in blueprint.py; the direction goal asks for it.
 - **Taste.** `seed` draws random taste axes from `lib/workspace/craft/_taste.md` so two runs do
   not converge on one look.
 - **Bounds.** `PARTS_MAX` 16, `BRIEF_MAX` 1500, `CATALOG_MAX` 5000, `INVENTORY_MAX` 1800, per-turn
   memory bounded at 200 turns.
 
-## 5. Craft guidance (taste without a workflow)
+## 5. Craft guidance, the library and the motion kit (taste without a workflow)
 
-`backend/workspace/craft.py`, tool `craft_guide(medium, lens?)`; texts in `lib/workspace/craft/`:
+**Glossaries, not grammar** (owner 2026-12-08). `backend/workspace/craft.py`, tool
+`craft_guide(medium, topic?, lens?)`; texts in `lib/workspace/craft/`. The old "## Grammar" was
+instructional ("cut on the beat") and every promo came out the same. Each medium now has a
+`## Glossary` of `### <family>` blocks: the words of every artist of that medium (editor,
+cinematographer, motion designer, typographer, colorist, VFX, sound designer, composer, modeler,
+rigger, animator, lighter ...), each `- **term** - definition. -> the tool + params or the library
+kind that realizes it`. Terms are ingredients, not rules. Sizes: video 19 families / 242 terms,
+audio 11/162, image 14/~170, page 9/~170, board 9/~130, scene 14/271. Lenses (`Feels like:`) are
+styles made of glossary terms; several lenses can work together. `## Toolbox`, `## Critique`
+(questions) stay. Terms the engines cannot realize yet are marked "-> library kind ..." - they are
+the engine backlog (e.g. 3D: booleans, DOF, toon outline, particles; video: datamosh, luma mattes).
 
-- `_spirit.md` - the shared stance: overachieve, combine plates, **you run a whole studio**
-  (every artist department maps to a tool), variety before choice, make-look-push.
+- `_spirit.md` - wear the hat the plate needs; weigh every dimension, then choose; take your time
+  at the plate like a painter (block, refine, look with the critic); build your own library;
+  combine plates; variety before choice; make, look, push.
 - `_taste.md` - taste axes the blueprint seed samples.
-- One file per medium: `video.md` (effects are accents, one moment per key feature), `audio.md`
-  (fx chain), `image.md`, `page.md`, `board.md`, `scene.md` (3D: topics, lenses, creature levers).
-- Each medium has topics and *lenses* (creative stances); `note_lens`/`lenses_used` steer away
-  from a lens already used this turn.
+- Guard: `test_board_tools_contract.py::test_every_craft_notebook_has_a_glossary_lenses_critique_and_stays_small`.
 
-Rule: guidance gives levers and taste, never a fixed recipe. The owner's test is that ANY model
-reaches the same quality from one short prompt (D26).
+**The studio library** (`backend/workspace/library.py`, tool `board_library`). Tagged JSON items,
+kinds `motion, transition, effect, look, text, scene3d, sound, layout`: `{id, kind, name,
+description, tags, styles, lenses, media, tool, params (a ready call), slots ({{slot}} values to
+fill), notes, version, made_by, parent}`. 16 base items ship in `lib/workspace/library/<kind>/`
+(kinetic title, line-draw mark, counter stat, UI highlight box, lower third, diagonal shape wipe,
+circle iris, smooth push, light leak, one punch on the drop, filmic look, typewriter caption, hero
+object turntable, mascot presenter, riser into impact, split screen). The agent's own items go to
+`<app store dir>/library/<id>.json` (op=save; versioned; 500 max) and override a base id. Ops:
+`list` (kind, tag, lens, q), `get` (id, fill -> the call with slots filled), `save`. Guard:
+`test_studio_library_contract.py`.
+
+**The motion kit** (`lib/workspace/motion/iris-motion.js`, injected by
+`media/scenes.with_motion_kit` into every `video_graphic` and layer page as `window.M`): ease (30
+curves + cubicBezier + steps), progress / tween, stagger (start, end, center, edges, random), spring
+(closed form), splitText (chars, words, lines), drawPath, counter, a seekable `timeline()` (to,
+from, fromTo, set, call, stagger; seek(t) is a pure function of t) and `play(...)` which drives
+`window.render(t)`. It is ours: GSAP's "no charge" licence is proprietary and restricts tools that
+build animations without code, so it is not vendored.
+
+Rule: guidance gives terms, styles and starting points - never a fixed recipe. The owner's test is
+that ANY model reaches the same quality from one short prompt (D26).
 
 ## 6. The media engines (plates are programs)
 
@@ -232,6 +264,16 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
   `reel.tone()` (lutyuv + hue). Effects: punch, shake, glitch, flash, chroma, drift; beat-locked
   effects are bounded (`_BEAT_FX_MAX`). Audio fx: echo, eq bands, high/low pass, compressor,
   pitch, chorus, reverse, stereo width (`AUDIO_FX`).
+- **Open - deterministic board capture (T8.13, not started).** `board_film` films the board in real
+  time (CDP screencast), so moves stutter with paint load. Design: an init script on the stage page
+  installs a dormant virtual clock (`__vt`): after `start()` it owns `performance.now`, `Date.now`,
+  `requestAnimationFrame` (queued, run on `advance(dt)`), timers with a delay, and the page's Web
+  Animations (paused, `currentTime` set from the clock - plate glides and the pointer are CSS
+  transitions). The recorder then loops: run the steps whose `at` has come, `advance(1000/60)`,
+  wait two real rAFs, `Page.captureScreenshot` -> 60 fps frames; motion blur = render N sub-frames
+  and `tmix=frames=N` (LGPL) before `fps=60`. `stop()` hands queued callbacks back to the real
+  clock. The camera follow (`Field.tsx` loop) is per frame, so a steady virtual 60 fps makes it
+  deterministic. board_record stays real-time (it films IRIS at work).
 - Safety: `layers.normalize_layer` at render (effects stored as JSON text once crashed every
   export while the log said ok - B8); `validate_layer` rejects non-object fields.
 - `video_edit` takes batches (`items=[...]`, `layers=[...]`, `sounds=[...]`). Sizes accept
@@ -310,6 +352,15 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
   features filmed up close vs `FEATURES_TARGET` 5); an `ambition` number and `notes` that push
   (a provocation, not a fix). `vision_critique` adds a contact-sheet critique when a vision
   model is available.
+- **Pixel lints** (`media/lints.py`, in `video_review` once there is an export): `hard_cuts` (a
+  drop in the correlation of normalized 48x27 thumbnails at 10 fps below 0.25 - on the dark board a
+  real cut moves the mean grey by only 0.01-0.04, so brightness misses it), `soft_changes`
+  (0.25-0.6: transitions, fast moves), `unique_looks` (shot fingerprints clustered),
+  `uniform_pct` (flat 12x12 blocks), `min_text_px` (from the program's text layers),
+  `caption_overlaps` (unbacked text over busy SOURCE picture), `dup_rate` and `longest_freeze_s`;
+  each crossing becomes a finding with a fix. A fade through black counts as a cut. Measured on
+  old runs: B6 15 shots / 1 look / 67 % flat / a 3.7 s freeze; B7 76 % flat. Guard:
+  `test_pixel_lints_contract.py`.
 - `page_check`, `image_export`, `board_view`, `video_inspect` are the other look tools. A
   blueprint check must name one of them.
 - The board content warning (`video_tools._board_says`, `THIN_BOARD` 4): filming an empty board
@@ -348,3 +399,29 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
 | Change planning | `blueprint.py` (guard `backend/tests/contract/test_blueprint_contract.py`) + `kernel/der/run.py` + `DER_DAG.md` section 10 |
 | Change a node's limits | `kernel/der/node.py _der_node_budget` + `backend/tests/unit/test_node_progress_window.py` |
 | What is open | handoff section 5; `docs/specs/workspace-hub/tasks.md` |
+
+## 11. Wave 7 (the beta installer) - what the whiteboard adds to it
+
+Wave 7 (tasks.md T7.1-T7.5) is LAST and its steps stand; the board adds these to the bundle and
+the clean-profile test. Method: one change at a time in `scripts/build/build_backend.py` /
+`build_share.py`, each with a check that FAILS when the piece is missing, then the clean-profile run.
+
+1. **Bundle what the board needs at run time:** `lib/workspace/` (craft, library, motion kit,
+   elements.json), `node_modules/three/build` + `examples/jsm` (the scene page imports them through
+   `scene3d.route`), the LGPL FFmpeg + ffprobe (`resources/ffmpeg/`, notice + source link; fail the
+   build on `--enable-gpl`, C8/CT-13), and a Playwright **chromium headless shell** (media renders
+   and the stage recorder need it; `media/chromium.py` finds it via `PLAYWRIGHT_BROWSERS_PATH`).
+   Never bundle the owner's store, boards, library shelf or models.
+2. **Paths resolve, never hard-code:** boards/blobs/library live under
+   `resolve_memory_store_path().parent` (`%LOCALAPPDATA%\IRIS\data` in an installed build); exports
+   go to `~/Videos/IRIS` and `~/Pictures/IRIS` (`IRIS_EXPORT_DIR`, `IRIS_IMAGE_EXPORT_DIR`). The
+   owner's machine uses D: (store, venv) - nothing in the build may point there.
+3. **The frontend is required for filming:** `board_film` / `board_view` open
+   `IRIS_FRONTEND_URL/workspace/stage` - the installed app must serve that route.
+4. **WebGL in the headless shell** needs the SwiftShader args (`scene3d.GL_ARGS`); test a
+   `scene_render` still on the clean profile.
+5. **Clean-profile test (T7.3) for the board:** connect a project, add a note, `video_graphic` with
+   a library item, `scene_render` a still, `video_export` a 5 s cut, `board_library op=save`;
+   the store starts empty and no owner path appears in logs or UI.
+6. **d1** (the Oracle) runs its own llama-server on :8094 (`backend/agent/d1_server.py`); the
+   installer either bundles its model or the app must run without it (it is shadow-only).

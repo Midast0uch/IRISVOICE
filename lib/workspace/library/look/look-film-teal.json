@@ -1,0 +1,32 @@
+{
+ "id": "look-film-teal",
+ "kind": "look",
+ "name": "Filmic teal-orange with grain",
+ "description": "A cinematic grade: cool shadows, warm highlights, soft vignette and fine grain over the whole cut.",
+ "tags": [
+  "grade",
+  "teal-orange",
+  "film",
+  "cinematic",
+  "colour"
+ ],
+ "styles": [
+  "cinematic"
+ ],
+ "lenses": [
+  "cinematic-trailer",
+  "product-minimal"
+ ],
+ "media": [
+  "video"
+ ],
+ "tool": "video_edit",
+ "slots": {},
+ "params": {
+  "op": "settings",
+  "look": "cinematic"
+ },
+ "notes": "Per shot: color {grade: teal_orange, vignette: .35, grain: 4}.",
+ "version": 1,
+ "made_by": "base"
+}

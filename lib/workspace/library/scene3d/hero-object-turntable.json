@@ -1,0 +1,120 @@
+{
+ "id": "hero-object-turntable",
+ "kind": "scene3d",
+ "name": "Hero object on a turntable",
+ "description": "A glossy hero object turns on a dark plinth under a key, rim and fill light while the camera orbits.",
+ "tags": [
+  "turntable",
+  "hero",
+  "product-shot",
+  "orbit",
+  "studio-light"
+ ],
+ "styles": [
+  "product",
+  "premium"
+ ],
+ "lenses": [
+  "product-minimal",
+  "cinematic-trailer"
+ ],
+ "media": [
+  "scene",
+  "video"
+ ],
+ "tool": "scene_edit",
+ "slots": {
+  "title": "plate title",
+  "shape": "torusknot, icosahedron, capsule, box ... or a model",
+  "color": "object colour"
+ },
+ "params": {
+  "op": "create",
+  "title": "{{title}}",
+  "size": "1920x1080",
+  "seconds": 6,
+  "objects": [
+   {
+    "id": "hero",
+    "shape": "{{shape}}",
+    "size": [
+     1.2,
+     1.2,
+     1.2
+    ],
+    "position": [
+     0,
+     1.1,
+     0
+    ],
+    "material": {
+     "color": "{{color}}",
+     "metalness": 0.6,
+     "roughness": 0.25
+    },
+    "spin": {
+     "axis": "y",
+     "turns": 1
+    }
+   },
+   {
+    "id": "plinth",
+    "shape": "cylinder",
+    "size": [
+     1.6,
+     0.25,
+     1.6
+    ],
+    "position": [
+     0,
+     0.12,
+     0
+    ],
+    "material": {
+     "color": "#16181f",
+     "roughness": 0.6
+    }
+   }
+  ],
+  "lights": [
+   {
+    "type": "directional",
+    "intensity": 2.4,
+    "position": [
+     3,
+     5,
+     4
+    ]
+   },
+   {
+    "type": "point",
+    "intensity": 30,
+    "color": "#7aa2ff",
+    "position": [
+     -3,
+     2,
+     -3
+    ]
+   },
+   {
+    "type": "ambient",
+    "intensity": 0.25
+   }
+  ],
+  "camera": {
+   "orbit": {
+    "radius": 5,
+    "height": 1.8,
+    "turns": 0.25
+   },
+   "target": [
+    0,
+    1,
+    0
+   ]
+  }
+ },
+ "notes": "Render with scene_render (seconds, or still_at for a poster frame). Swap shape for a model.",
+ "version": 1,
+ "made_by": "base"
+}

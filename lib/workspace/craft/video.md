@@ -1,257 +1,408 @@
 # Video
 
-Seeds, not rules. Each dimension below is a way of seeing the edit; each principle comes
-with the levers that realize it. Lenses are styles built from the same dimensions - take
-one, blend two, invert one, or leave them all when the work asks for something new. Every
-choice should have a reason you could say out loud.
+This is a glossary, not a rulebook. The terms are what editors, cinematographers, motion designers,
+colorists, VFX artists, title designers and sound people say to each other - ingredients to draw
+inspiration from. Combine lenses from different trades; any style can be invented, and you can save
+your own motion, transition, effect, look, text, scene3d, sound and layout items to the library
+(board_library op=list/get/save). 3D scenes, 2D images, text, the camera moves and angles inside clips,
+and graphic elements all carry style, and several styles can work together in one piece.
 
-## Grammar
+## Glossary
 
-### story
-What the viewer should feel and know, in what order.
-- Promise -> proof -> peak -> resolve. Even 20 s has a shape: a hook that promises, shots
-  that prove, one peak, a clear ending (the name, the call to act).
-  Levers: order shots with video_edit move; mark the peak on a drop (video_beats drops);
-  end on a video_card end or a held hero shot with the final text layer.
-- One idea per shot. If a shot carries two ideas, split it; if two shots carry one, merge.
-  Levers: blade by adding the same clip twice with different in/out; remove the weaker.
-- Show, then say. The picture proves; the words name. Text never repeats what is seen.
-  Levers: text layers that add the benefit ("ships in minutes"), not the label ("code").
-- Specific beats generic. A real task done on screen beats a list of features.
-- Show each key feature on its own: step inside its plate, let it act (type, run, render,
-  answer), name it with one callout - then the next. A montage of everything at once shows
-  nothing; a sequence of features, each with its moment, sells the product.
-  Levers: board_film inside/frame per plate (one take per feature); a text or shape layer
-  naming the feature; the blueprint's features list (one part or shot per feature).
-  Levers: board_record while building a real thing; board_film inside a real plate.
-- Contrast creates meaning: before/after, chaos/calm, many/one.
-  Levers: two shots back to back with opposite looks (color, speed, framing); a split
-  composition with shape layers or two overlay clips side by side.
+### editing-and-cuts
+How picture is joined, trimmed and ordered - the editor's vocabulary.
+- **hard cut** - an instant change from one shot to the next. -> video_edit transition {kind:"cut"}
+- **jump cut** - a cut inside one take that skips time. -> video_edit add the same clip twice, in/out
+- **match cut** - a cut joined by shape, motion or idea. -> end on a zoom the next shot continues
+- **cutting on action** - the cut hides inside a movement. -> in-point mid-motion on the next shot (in)
+- **L-cut** - next picture arrives while old sound continues. -> audio_add at after the shot start
+- **J-cut** - next sound arrives before its picture. -> audio_add at slightly before the next shot's start
+- **cutaway** - a shot of something that supports the main action. -> video_edit overlay_add
+- **cross-cutting** - alternating two lines of action. -> interleave shots with video_edit move
+- **smash cut** - a violent cut from calm to loud. -> cut transition + video_sound impact
+- **montage** - many short shots build one idea. -> video_edit items=[...] with short seconds
+- **b-roll** - supporting footage over the main line. -> overlay_add; board_record of IRIS working
 
-### time-and-rhythm
-How long each moment lives, and the pulse under the cut.
-- Cut length follows information: a dense frame needs time, a simple one can flash.
-  Levers: shot out/in; speed < 1 to stretch a detail, > 1 to compress a process.
-- Rhythm is music: a steady pulse (every 2 or 4 beats) feels confident; acceleration
-  builds; one long hold after fast cuts lands weight.
-  Levers: beats = shot length in beats (needs op=music first); vary 2-4-8 beats.
-- Cut on action or on the beat, rarely on nothing - but not on EVERY beat: a hero shot that
-  holds across the beat, or a cut against it in a calm part, is what makes the beat cuts hit.
-  Levers: video_beats beats/bars; shots whose in-point starts mid-motion; beats 4-8 on a hold.
-- Accents, not wallpaper: an effect is a word in the sentence. Shake, flash, glitch or punch
-  on the two to four biggest moments (the hook, the drop, the reveal, the end card) reads as
-  energy; the same effect on every beat numbs the eye and reads as a template.
-  Levers: effects on a few chosen shots only; most shots carry motion, not effects.
-- Breath: give the viewer one still moment before the peak.
-  Levers: a 2-bar hold with drift; a fade to black of 0.3-0.5 s; music that dips (gain).
-- Time remapping tells the eye what matters: slow-motion = importance; time-lapse = scale.
-  Levers: speed (0.1-8), reverse for a playful rewind, speed ramps by splitting one clip
-  into shots of different speed.
+### transitions
+How one shot hands over to the next - the cut, the dissolve, the designed move.
+- **cut** - no transition. -> transition {kind:"cut"}
+- **dissolve / cross-fade** - one image melts into another. -> kind dissolve or fade, dur 0.3-1.0
+- **dip to black / white** - fade out then in through a color. -> kind fadeblack or fadewhite
+- **wipe** - an edge sweeps the old shot away. -> wipeleft/right/up/down, diagtl/tr/bl/br
+- **push / slide** - the new shot pushes the old out of frame. -> slideleft/right/up/down
+- **smooth slide** - a slide with soft eased edges. -> smoothleft/right/up/down
+- **iris** - a circle opens or closes on the new picture. -> circleopen, circleclose, circlecrop
+- **barn door** - the frame opens from the centre line. -> vertopen, vertclose, horzopen, horzclose
+- **cover / reveal** - new shot slides over, or the old slides off. -> coverleft/right, revealleft/right
+- **zoom transition** - punch into the old shot and out of the new. -> zoomin
+- **whip pan** - a fast blurred pan hides the cut. -> hblur; or a shot motion x sweep with ease in
+- **pixelize / mosaic** - the picture breaks into blocks. -> pixelize
+- **matte / shape transition** - a graphic shape reveals the next shot. -> library kind transition
 
-### framing-and-composition
+### camera-moves
+What a real camera does, and what it says. Realized inside a clip, on the board or in a 3D scene.
+- **push-in / dolly in** - toward the subject; attention. -> motion {from:{zoom:1},to:{zoom:1.15}}
+- **pull-out / dolly out** - move away; reveal, context, isolation. -> motion zoom 1.3 -> 1.0
+- **pan** - rotate left or right on a fixed point. -> motion x 0.4 -> 0.6; board_film pan [dx, dy]
+- **tilt** - rotate up or down. -> motion y 0.6 -> 0.4
+- **truck / track** - sideways with the subject. -> motion x change at zoom > 1; scene camera keys
+- **handheld** - small human shake, urgency, realism. -> effects ["shake"]
+- **orbit / arc** - circle the subject. -> scene_edit op=camera orbit {turns, radius, height}
+- **dolly zoom (vertigo)** - dolly and zoom opposed; the room warps. -> scene_edit camera keys position + fov
+- **rack focus** - focus shifts between planes. -> layer effects blur on one layer, keys to swap
+- **whip pan** - very fast pan with blur. -> video_edit transition hblur
+- **crash zoom** - a sudden fast zoom in. -> motion zoom 1 -> 2 ease out, 0.3 s; or effects ["punch"]
+- **establishing shot** - a wide opening that places the viewer. -> board_film fit or region, pace 0.03
+- **ease** - acceleration of the move. -> motion ease linear / in / out / inout
+
+### shot-size-and-angle
+How much of the subject is in frame and from where we look.
+- **extreme wide / establishing** - the world, the subject tiny. -> board_film zoom 0.22-0.3, fit
+- **wide / long shot** - the full subject in its space. -> board_film zoom 0.4, region
+- **medium shot** - the subject from the waist, or a plate whole. -> board_film frame [obj:..]
+- **close-up** - the face or the key detail. -> board_film fill obj; zoom 1.2
+- **extreme close-up / macro** - a tiny detail or texture. -> motion zoom 2-3 on a still; board_film inside
+- **over-the-shoulder** - the view past one subject to another. -> scene_edit camera position behind an object
+- **POV** - the viewer sees through the character's eyes. -> scene_edit camera at a character's head
+- **eye level** - neutral, honest. -> scene camera at subject height
+- **low angle / hero angle** - looking up; power, scale. -> scene camera below target
+- **high angle** - looking down; smallness, overview. -> scene camera above target
+- **dutch angle** - a tilted horizon; unease. -> layer rotation keys 4-8 degrees; scene camera roll via keys
+
+### tracking-and-parallax
+Making flat layers feel locked to a space. Sticking things to motion.
+- **parallax** - near layers move more than far ones. -> layer keys x with different amounts per layer
+- **2.5D** - flat images placed at depths and moved by a camera. -> scene_edit image panels, camera keys
+- **match-move / camera solve** - recreate a real camera move. -> video_graphic M.timeline of the same push
+- **point track** - a point follows a feature. -> layer keys x/y by hand against the shot's motion
+- **planar track** - a flat surface is tracked and replaced. -> layer shape/image with keys x,y,scale,rotation
+- **screen replacement** - new content on a screen. -> layer image with keys matching the move
+- **depth of field** - sharp plane, blurred planes. -> layer effects blur on the back layers
+- **layer depth stack** - foreground, middle, background. -> layer_add z-order with layer_move
+
+### lens-and-optics
+What glass does to the picture.
+- **focal length** - wide distorts and exaggerates depth, long compresses it. -> scene_edit camera fov
+- **wide-angle** - stretched edges, big space. -> scene fov 70-90; board_film zoom 0.3
+- **telephoto / compression** - flattened planes, close backgrounds. -> scene fov 15-30
+- **anamorphic** - horizontal flares, oval bokeh, wide ratio. -> image layer blend screen (kind effect)
+- **bokeh** - out-of-focus highlights as soft discs. -> video_graphic blurred circles; layer blur + blend add
+- **depth of field** - how thin the sharp zone is. -> layer effects blur on the non-focus layers
+- **lens flare** - light scatter inside the lens. -> image layer, blend screen/add; video_graphic radial glow
+- **vignette** - darker corners. -> color vignette 0-1
+- **chromatic aberration** - colour fringes at edges. -> effects ["chroma"]; layer effects chroma
+- **film grain** - texture of emulsion. -> color grain; look cinematic
+- **letterbox** - bars for a wide ratio. -> two layers shape rect black top and bottom
+
+### composition
 Where things sit in the frame.
-- One focal point per frame; everything else supports or gets out of the way.
-  Levers: motion to zoom on the subject (from/to x, y, zoom); blur effect on background
-  layers; vignette in color.
-- Rule of thirds for life, center for authority and symmetry.
-  Levers: layer x/y at .33/.66 vs .5; motion centers (x, y) placed on thirds.
-- Scale tells importance: wide = context, close = detail, extreme close = emotion.
-  Levers: board_film zoom (0.3 wide ... 1.4 close), fill on one plate, inside for detail;
-  zoom 1.0 -> 2.5 punch-ins on stills.
-- Depth: foreground, subject, background make a flat screen feel like a place.
-  Levers: an overlay layer slightly blurred in front; a gradient image-plate background
-  behind a cut-out; shadow and glow effects on layers.
-- Negative space is a choice: room for text, room for the eye to rest.
-  Levers: frame the subject off-center and put the headline layer in the empty side.
+- **rule of thirds** - subjects on the thirds lines. -> layer x/y .33/.66; motion centers
+- **centre / symmetry** - authority, calm. -> layer x .5 y .5
+- **leading lines** - lines guide the eye. -> shape line / arrow layers
+- **negative space** - empty room around the subject. -> layer off-centre; headline in the empty side
+- **framing within a frame** - a window or door round the subject. -> shape rect stroke layer over the shot
+- **foreground / midground / background** - layered depth. -> overlay layer slightly blurred in front
+- **focal point** - the one place the eye lands. -> glow on the focal layer; blur the rest
+- **hierarchy** - the order of what is read. -> sizes, weights and color of layers
+- **safe area** - the zone that survives cropping. -> keep text inside 0.08 .. 0.92 of the frame
+- **aspect ratio** - the frame shape. -> video_edit create/settings size landscape/vertical/square/4k
+- **split screen** - two or more pictures side by side. -> overlay_add x/y/w/h 0..1
+- **picture-in-picture** - a small frame over a large one. -> overlay_add w .3 h .3
 
-### camera-and-motion
-How the frame moves and what that means.
-- Push in = importance, attention. Pull out = reveal, context. Pan = journey, connection.
-  Levers: motion from/to zoom and x/y with ease inout; board_film zoom/region/frame moves
-  with pace (0.03 slow and cinematic ... 0.4 snappy).
-- Motion has weight: ease in and out like a real camera; linear only for mechanical feel.
-  Levers: motion ease (linear, in, out, inout); keys with "back" for a springy overshoot.
-- Move with purpose and match energy: slow in calm parts, fast in the build.
-  Levers: pace per take; effects shake for presence, drift for a quiet float.
-- Motivated movement: follow something (the pointer, the light, a new plate appearing).
-  Levers: board_film pointer + click; xur moves IRIS's light; board_record catches plates
-  arriving while you build.
-- Parallax sells depth: layers moving at different speeds.
-  Levers: keys x on a foreground layer moving faster than the background motion.
+### motion-design
+The twelve principles of animation and the words of the motion designer.
+- **timing** - how many frames an action takes. -> layer enter dur; video_graphic M.timeline
+- **ease in / ease out** - slow start, slow end. -> motion ease inout; key ease in/out
+- **overshoot** - go past the target, then settle. -> key ease "back"; M.spring
+- **anticipation** - a small move opposite to the main one. -> keys: a small negative step before the move
+- **follow-through** - parts keep going after the body stops. -> M.spring; keys with a late settle
+- **overlapping action** - parts move at different times. -> M.stagger on children
+- **squash and stretch** - a body deforms to show weight. -> layer keys scale x/y in opposite directions
+- **staging** - make the idea unmistakable. -> one focal layer; dim the rest
+- **exaggeration** - push the move further for clarity. -> scale keys 0 -> 1.15 -> 1
+- **stagger** - children start one after another. -> M.stagger; layers with enter at stepped times
+- **spring** - physics-based settle. -> M.spring
+- **motion path** - the route a layer takes. -> keys x/y; M.drawPath
+- **loop** - motion that ends where it began. -> video_graphic render(t) with a periodic function
+- **reveal** - an element appears with a motive. -> enter wipe, drop, pop, blur
+- **mask reveal** - a shape uncovers a layer. -> enter wipe; video_graphic clip-path
+- **morph** - one shape becomes another. -> video_graphic M.timeline with SVG path interpolation
 
-### light-and-color
-The mood before anyone reads a word.
-- A look unifies: one grade across shots makes many sources feel like one film.
-  Levers: settings look (tech, energetic, cinematic, clean) or color.grade per shot
-  (teal_orange, warm, cool, mono, vintage, punch, film, neon, soft).
-- Color carries meaning: warm = human, cool = tech/calm, saturated = energy, mono = serious.
-  Levers: color temperature, saturation, grade; hue effect on layers.
-- Contrast directs the eye: the brightest point is looked at first.
-  Levers: color brightness/contrast; vignette; a glow effect on the focal layer.
-- One accent color, used for the one thing that matters (the button, the headline word).
-  Levers: text style color/accent; shape layer stroke; image plate accents.
-- Texture adds craft: a little grain, a soft glow, chromatic edges for tech energy.
-  Levers: color grain, effects chroma, glow on layers, look film.
+### kinetic-type-and-titles
+Words as performers; the title designer's craft.
+- **kicker / eyebrow** - a tiny label above a headline. -> video_text kicker; layer_add text kicker
+- **headline** - the big line. -> video_text style headline
+- **subhead / deck** - a supporting line. -> video_text sub
+- **kinetic typography** - words animate with meaning. -> video_text style kinetic; M.splitText
+- **typewriter** - letters appear one by one. -> video_text style typewriter
+- **word-by-word / line reveal** - one unit at a time. -> M.splitText + M.stagger
+- **text on a path** - letters follow a curve. -> video_graphic SVG textPath + M.drawPath
+- **counter / ticker** - a number counts up. -> video_text style counter; M.counter
+- **lower third** - name or label in the bottom third. -> video_text style lower; position bottom-left
+- **title card** - a full-frame title. -> video_card style title
+- **end card / outro** - closing frame with the name and call to act. -> video_card style end
+- **weight contrast** - light next to black. -> two text layers: weight 200 and 800
+- **text mask / knockout** - video shows through letters. -> video_graphic background-clip text; layer blend
+- **subtitle / caption** - words of speech for sound-off viewing. -> subtitle_add; video_text style subtitle
+- **type pairing** - two families that work together. -> style font on kicker vs headline
+- **legibility** - contrast, size, dwell time. -> style bg, radius, pad; shadow effect; length >= words / 3
 
-### type-and-text
-Words as performers.
-- Hierarchy: kicker (tiny label) -> headline (few words, big) -> sub (one line).
-  Levers: text layer kicker / text / sub; style size, weight.
-- Text moves with intent: it enters when the idea starts and leaves before the cut.
-  Levers: layer enter/exit (rise, drop, slide, scale, blur, pop, wipe), length, on a shot.
-- Kinetic type turns words into rhythm: word by word on the beat.
-  Levers: video_text style kinetic or typewriter; several text layers at beat times.
-- Legibility always: contrast panel, shadow, enough time (about 3 words per second).
-  Levers: style bg + radius + pad; effects shadow; length >= words/3 s.
-- Type is a brand: one family, consistent sizes and positions across the film.
-  Levers: reuse the same style object; layer_duplicate for consistency.
+### graphic-elements
+Shapes, lines and UI pieces that make it feel designed.
+- **shape layer** - vector shape. -> layer_add type shape; shape rect|circle|line|arrow|underline
+- **stroke / fill** - outline and inside color. -> layer shape fill, stroke, stroke_w
+- **trim path / draw-on** - a line draws itself. -> enter wipe on a line/arrow; video_graphic M.drawPath
+- **mask** - a shape hides part of a layer. -> enter wipe; video_graphic clip-path
+- **matte / track matte** - one layer cuts another. -> video_graphic mask-image or clip-path
+- **callout** - a pointer that names a thing. -> arrow/circle/underline layer + text layer on the same shot
+- **highlight / spotlight** - dim all, light one. -> dark rect layer opacity .6 with a hole in video_graphic
+- **UI highlight / cursor / click ripple** - show an action on screen. -> board_film pointer + click
+- **glass card / panel** - frosted rounded rectangle. -> shape rect fill low opacity, radius; blur effect
+- **badge / sticker** - a small mark with attitude. -> text layer style bg radius, rotation keys
+- **chart / data viz** - bars, lines, rings that grow. -> video_graphic M.counter + M.timeline
+- **HUD / corner brackets** - sci-fi interface frame. -> html layer; video_graphic mono type + lines
+- **logo build / reveal** - a mark assembles. -> video_graphic M.timeline; scene_edit text/image panel
+- **gradient field** - smooth color background. -> image_edit gradient plate; layer image fit
+- **blend mode** - how a layer mixes with those below. -> layer blend screen|add|multiply|overlay
+- **designed still** - a poster or UI frame used as a shot. -> image_edit + image_export; add with motion
 
-### graphics-and-elements
-Designed parts that make it feel made, not captured.
-- Callouts point at what matters: arrows, circles, underlines that draw themselves.
-  Levers: shape layers (arrow, circle, underline, rect) with enter wipe; keys to follow.
-- Frames and panels organize: glass cards, outlined boxes, split screens.
-  Levers: shape rect with fill at low opacity and radius; two overlay clips side by side.
-- Custom motion graphics add a signature: counters, charts, particles, logo builds.
-  Levers: video_graphic (any HTML/CSS/JS, transparent), video_text counter.
-- Designed stills become shots: posters, title frames, UI mockups.
-  Levers: image_edit + image_export, then add the render as a still shot with motion.
-- Blend modes merge graphics into footage: light leaks (screen), shadows (multiply).
-  Levers: layer blend screen/add/multiply/overlay; a gradient image-plate layer.
+### effects-and-vfx
+Looks made after the shot: light, glitch, particles, lens, texture.
+- **glow / bloom** - bright areas bleed light. -> layer effects glow; library kind effect
+- **chromatic aberration** - RGB split at edges. -> effects ["chroma"]; layer effects chroma
+- **RGB split / glitch** - channels offset on hits. -> effects ["glitch"]; layer effects glitch
+- **datamosh** - compression artefacts smear motion. -> library kind effect; video_graphic canvas smear
+- **motion blur** - smear along the move. -> color blur; transition hblur
+- **film grain / noise** - texture. -> color grain; grade film
+- **light leak** - orange wash at an edge. -> image layer blend screen/add
+- **flash / strobe** - a white hit. -> effects ["flash"]
+- **punch / hit** - a quick zoom on a beat. -> effects ["punch"]
+- **shake / shudder** - camera tremble. -> effects ["shake"]
+- **drift / float** - slow camera sway. -> effects ["drift"]
+- **displacement / ripple** - warp by a map. -> video_graphic SVG feDisplacementMap; library kind effect
+- **particles** - many small moving elements. -> video_graphic canvas render(t); scene_edit small spheres
+- **lens flare** - streak and ghost of light. -> image layer blend screen/add
+- **scanlines / CRT** - old-screen lines. -> video_graphic repeating-gradient overlay, blend multiply
+- **VHS / analog** - tape wobble and color bleed. -> grade vintage + glitch + grain; library kind look
+- **shadow / drop shadow** - lift an element. -> layer effects shadow
+- **compositing** - assembling many layers into one picture. -> layer_add stack with blends
 
-### transitions-and-continuity
-How one shot hands over to the next.
-- The cut is the default; a transition must mean something.
-  Levers: transition cut; then reserve fades and slides for turns in the story.
-- Match cuts connect: shape to shape, motion to motion, color to color.
-  Levers: end one shot on a zoom the next shot continues; same color grade across.
-- Transitions carry energy: slides and wipes push forward, fades rest, zoom-in dives in.
-  Levers: transition kind (smoothleft, slideleft, wipeleft, circleopen, zoomin, fadeblack,
-  dissolve, pixelize, hblur ...), dur 0.2-0.8.
-- Sound bridges join: let a hit or a whoosh cross the cut.
-  Levers: video_sound at the transition time; looks add cut sounds.
+### color-and-grade
+The colorist's words: balance, contrast, look.
+- **grade** - the final color treatment. -> color grade teal_orange|warm|cool|mono|vintage|punch|film|neon
+- **look** - one grade plus effects for the whole film. -> settings look tech|energetic|cinematic|clean
+- **LUT** - a color lookup table. -> grade presets; library kind look
+- **teal and orange** - cool shadows, warm skin and highlights. -> grade teal_orange
+- **bleach bypass** - desaturated, high contrast, gritty. -> color saturation .6 contrast 1.2; grade film
+- **split-tone** - one hue in shadows, another in highlights. -> grade teal_orange; library kind look
+- **monochrome / duotone** - one or two hues. -> grade mono; a tinted layer blend multiply
+- **contrast curve / S-curve** - dark darker, bright brighter. -> color contrast 1.1, gamma
+- **lift / gamma / gain** - shadows, mids, highlights. -> color brightness, gamma, contrast
+- **saturation / vibrance** - strength of color. -> color saturation 0..2
+- **color temperature** - warm or cool white balance. -> color temperature (warm ~5200, cool ~8200)
+- **fade / matte look** - milky blacks. -> color contrast .92 brightness .03; grade soft
+- **color palette / harmony** - complementary, analogous, triadic. -> text accent, shape fill, scene color
+- **accent color** - one hue for the one thing that matters. -> text style color; shape stroke
+- **neon** - saturated glows on dark. -> grade neon; layer glow
+- **vintage / film stock** - warm, grainy, soft. -> grade vintage, film; color grain
 
-### sound-and-music
-Half of the picture.
-- Music sets pace and emotion; choose it before the cut, then cut to it.
-  Levers: video_music mood/bpm or the user's track; video_beats promo_windows for where
-  to start; op=music in= to start there.
-- Hits sell moments: an impact on the reveal, a riser into the peak, whooshes on moves.
-  Levers: video_sound (impact, riser, whoosh, swipe, tick, chime) + audio_add at.
-- Silence is a sound: drop the music for a beat before the payoff.
-  Levers: two music clips with a gap (audio_add with in/out), or a fade (fade_out/in).
-- Voice leads when present; everything ducks under it.
-  Levers: video_voice per shot (voice, voice_at); music duck.
-- Loudness finishes it: around -14 LUFS online, no clipping.
-  Levers: settings lufs; export checks it.
+### light
+How light shapes mood. Realized in 3D scenes, images and grade.
+- **key / fill / rim (three-point)** - main, softener, edge. -> scene_edit lights directional + point
+- **high key** - bright, low contrast, optimistic. -> bright background; grade soft; brightness up
+- **low key** - dark, high contrast, mystery. -> dark field; contrast up; vignette
+- **chiaroscuro** - strong light against deep dark. -> scene spot with shadow on dark ground
+- **rim / back light** - an edge glow separating subject. -> scene point light behind the object
+- **practical** - a light source visible in frame. -> scene emissive material, emissive_intensity
+- **volumetric / god rays** - visible beams. -> video_graphic gradients; layer blend screen
+- **soft light vs hard light** - diffuse or sharp shadows. -> scene light shadow on/off; ambient
+- **silhouette** - subject as a dark shape against light. -> scene object flat black; bright background
+- **specular / sheen** - highlight shine. -> scene material metalness, roughness
+- **shadow** - cast and contact shadows. -> scene ground {shadow}; layer effects shadow
+- **IRIS light (xur)** - the board's moving light. -> board_film xur obj:..
 
-### platform-and-length
+### time
+Time as material: speed, stillness, loops.
+- **slow motion** - time stretched for weight. -> video_edit speed 0.1-0.5
+- **fast motion / time-lapse** - time compressed to show a process. -> speed 2-8
+- **speed ramp** - speed changes inside a move. -> split the clip into shots of different speed
+- **freeze frame** - one frame held. -> add the same clip with a tiny in/out and seconds
+- **reverse / rewind** - play backwards. -> reverse true
+- **hyperlapse** - a moving time-lapse. -> speed 6-8 with motion from/to
+- **bullet time** - a frozen moment with a moving camera. -> scene_edit orbit around a frozen object
+- **loop / seamless loop** - end meets start. -> video_graphic periodic render(t)
+- **hold** - a still pause before or after action. -> wait move in board_film; fade
+- **breath** - a quiet gap before a peak. -> fadeblack 0.3-0.5 s; music dip
+- **time jump / ellipsis** - skip over time. -> jump cut; kicker text "2 hours later"
+
+### story-and-hooks
+Shape of the whole piece, the editor and writer's words.
+- **hook** - what makes a viewer stay. -> a strong first shot with motion and text
+- **cold open** - start mid-action, before titles. -> first shot is the payoff; title later
+- **teaser** - a hint of what is coming. -> short shots, a riser, a final title
+- **problem - solution** - a pain then the answer. -> two looks: chaos then clean; before/after
+- **before / after** - contrast of states. -> adjacent shots with opposite grade and speed
+- **reveal** - the hidden thing shown. -> push + impact + enter pop or wipe
+- **payoff** - the promise paid. -> the peak shot with its sound and title
+- **setup / punchline** - build then release. -> riser then impact; silence before
+- **three-act structure** - setup, confrontation, resolution. -> sections by chapter cards
+- **montage (sequence / parallel)** - compressed progress. -> items=[...] short shots
+- **feature walkthrough** - each feature in its own beat. -> board_film inside per plate + one callout
+- **show, don't tell** - the picture proves. -> board_record of a real task; text adds the benefit
+- **specificity** - a real example beats a list. -> a real task on screen
+- **chapter / act cards** - mark the turns. -> video_card style feature
+- **call to action** - the last ask. -> video_card style end
+- **explainer arc** - problem, idea, steps, recap. -> numbered kickers per shot
+
+### pacing-words
+Words editors use for tempo. They name a feel; they do not set one.
+- **tempo** - speed of events. -> shot beats; music bpm
+- **cadence** - repeating pattern of lengths. -> beats per shot 2-2-4
+- **staccato** - short, clipped. -> 0.3-0.8 s shots
+- **legato** - long, flowing. -> long dissolves, slow motion
+- **acceleration / deceleration** - tempo rising or falling. -> shot lengths shrinking or growing
+- **breath / beat of silence** - a gap that gives weight. -> a hold; music gap
+- **swing / syncopation** - off-grid timing. -> cut between the beats
+- **tension / release** - the tightening and let-go. -> riser then impact; fast then hold
+- **steady pulse** - regular cuts. -> beats 4 every shot
+- **dwell time** - how long a frame stays. -> seconds >= content / reading time
+
+### 3d-in-video
+Using the 3D scene plate (scene_edit / scene_render) as a shot or a layer.
+- **hero object** - one object that carries the film. -> scene_edit add one model or shape, metal material
+- **turntable** - the object rotates on a stand. -> scene_edit spin {axis, turns}; or camera orbit
+- **product shot** - clean, lit, glossy. -> scene ground {shadow}; three lights; material roughness .2
+- **orbit** - camera circles the subject. -> scene_edit op=camera orbit
+- **dolly zoom** - the vertigo effect. -> scene_edit camera keys position + fov
+- **exploded view** - parts separate to show structure. -> scene objects keys position outward
+- **environment / set** - the world around. -> scene ground, fog {color, near, far}, background
+- **material / PBR** - metal, rough, emissive, texture. -> material {metalness, roughness, emissive}, texture
+- **text in 3D** - extruded or floating words. -> scene object shape text
+- **image panel in 3D** - a flat picture in space. -> scene object shape image
+- **model import** - glb, fbx, obj and more. -> scene_edit model {src, fit, clip}
+- **character / creature** - a rigged figure with clips. -> scene_edit character/creature {clip, expression}
+- **rig / IK** - bones that follow a target. -> scene_edit rigs {ik}
+- **transparent render** - 3D over footage. -> scene_render transparent true; layer_add type clip
+
+### platform-and-formats
 Where it will be watched decides its shape.
-- A promo is 30-60 s; a social short 10-30 s; a trailer 45-120 s; a tutorial as long as it
-  needs and no longer. The music never sets the length.
-  Levers: video_review purpose; cut to the strongest beats first.
-- Vertical for phones, square for feeds, landscape for screens.
-  Levers: create size (vertical, square, landscape, 4k); board_film size.
-- Sound-off viewing: captions or text carry the story without audio.
-  Levers: subtitle_add; text layers for every key line.
-- The first second is the thumbnail; the last frame is the memory.
-  Levers: a strong first shot with motion and text; a designed end card.
+- **landscape 16:9** - screens, trailers, YouTube. -> size landscape
+- **vertical 9:16** - phones, reels, shorts. -> size vertical
+- **square 1:1** - feeds. -> size square
+- **4k / UHD** - big screens. -> size 4k
+- **sound-off viewing** - captions carry the story. -> subtitle_add; text layers
+- **hook window (first 1-2 s)** - thumbnail moment. -> a bold first frame with text
+- **loop format** - end matches start. -> same first and last frame
+- **duration norms** - social 10-30 s, promo 30-60 s, trailer 45-120 s. -> video_review purpose
+- **frame rate** - 24 cinematic, 30 video, 60 smooth. -> video_edit create fps / settings fps
 
-### finish-and-polish
+### finishing
 What separates made from crafted.
-- Consistency: the same margins, type, colors and motion language everywhere.
-- Details: a soft vignette, grain, a slight glow, matched shadows, aligned elements.
-- Review with fresh eyes: watch the contact sheet; fix the weakest shot first.
-  Levers: video_export draft, video_review (with vision), video_inspect frames; push, then
-  review again.
+- **safe area / title safe** - text away from the edge. -> layer x/y between 0.08 and 0.92
+- **loudness (LUFS)** - integrated level; about -14 online. -> settings lufs
+- **true peak / clipping** - never over 0 dB. -> audio_add gain_db; video_export checks
+- **legibility** - contrast and time to read. -> style bg + shadow; length
+- **consistency** - margins, type, colors, motion language. -> reuse the same style objects
+- **fade in / out** - soft start and end. -> settings fade {in, out}
+- **QC / contact sheet** - review frames. -> video_review (vision true); video_inspect
+- **export / deliver** - H.264 MP4 plus audio. -> video_export
+- **polish details** - vignette, grain, glow, aligned elements. -> color vignette/grain; layer effects
 
 ## Toolbox
-Footage: board_film, board_record, board_view, video_import. Shots: video_edit add/update
-(motion, speed, reverse, color, effects, beats, transition). Layers: layer_add (text,
-image, shape, html; keys, enter/exit, effects, blend). Parts from other plates:
-image_edit/image_export, video_graphic, video_text, video_card, the 3D plate when present.
-Sound: video_music, video_sound, video_voice, video_beats, audio_add. Whole film: settings
-(look, size, lufs, fade, background). Check: video_export, video_review, video_inspect.
+Footage: board_film, board_record, board_view, video_import. Shots: video_edit add/update (motion,
+speed, reverse, color, effects, beats, transition). Layers: layer_add (text, image, shape, html; keys,
+enter/exit, effects, blend). Parts from other plates: image_edit/image_export, video_graphic,
+video_text, video_card, scene_edit + scene_render (the 3D plate). Sound: video_music, video_sound,
+video_voice, video_beats, audio_add (with fx). Whole film: settings (look, size, lufs, fade, background).
+Check: video_export, video_review, video_inspect. Your own parts: board_library list/get/save.
 
 ## Lenses
 
 ### product-minimal
-Feels like: a premium product film (Apple-like). Calm, precise, expensive.
-Pushes: framing (one object, lots of space), camera (slow, weighted moves), light (deep
-blacks or pure white), type (few words, perfect spacing), sound (restraint).
-Levers: dark or white field (image-plate gradient backgrounds); macro detail (zoom 1.6-2.5
-on stills, fill/inside on the board); slow push 1.0 -> 1.08 inout over 3-4 s; one centered
-headline per shot, blur enter; cuts or fadeblack only; cinematic or clean look; calm
-music, one impact on the reveal.
-Branch off: hero-object turntable (3D plate), silent open then music drop, "one feature,
-one shot" series.
+Feels like: a premium product film. Calm, precise, expensive.
+Glossary terms: negative space, centre symmetry, slow push, macro / extreme close-up, low key or high
+key, product shot, hero object, turntable, soft focus, crushed blacks, dip to black, headline with
+blur reveal, restraint in sound, long dwell time.
+Realized with: dark or white image-plate field, motion zoom 1.0 -> 1.08 inout, one centered text layer,
+cinematic or clean look, one impact on the reveal.
 
 ### launch-friendly
-Feels like: a friendly tech launch (Google-like). Bright, human, optimistic.
-Pushes: color (bright accents), graphics (rounded playful shapes), rhythm (lively but
-clear), story (people and use).
-Levers: light backgrounds, colorful accent shapes popping in (enter pop); slides for
-transitions; 2-3 s shots; clean look; bright music; hands or people when available.
-Branch off: "a day with" story, before/after, sticker-style callouts.
+Feels like: a friendly tech launch. Bright, human, optimistic.
+Glossary terms: high key, saturation, accent color, sticker / badge, pop reveal, slide and push
+transitions, overshoot, stagger, rounded shapes, day-in-the-life, callback.
+Realized with: light backgrounds, enter pop, slideleft, clean look, bright music mood.
 
 ### explainer
 Feels like: clear teaching. Each step obvious.
-Pushes: story (one step per shot), graphics (callouts that point), type (numbered kickers),
-time (holds long enough to follow).
-Levers: board_film with pointer + click; arrow and underline shapes with wipe; kickers
-"1 / 3"; subtitles; calm music low; voice-over if available.
-Branch off: tutorial (every click visible), FAQ cuts, side-by-side comparison.
+Glossary terms: feature walkthrough, callout, highlight, UI highlight, draw-on, numbered kicker,
+dwell time, cursor, click ripple, explainer arc, lower third, subtitle.
+Realized with: board_film pointer + click, arrow/underline shapes with wipe, subtitle_add.
 
 ### podcast
 Feels like: a conversation you sit in.
-Pushes: time (long shots), type (names, quotes), sound (voice first).
-Levers: long holds with gentle zoom changes instead of cuts; lower thirds with names;
-subtitles for every line; quote cards (big text layers); audio plate waveform shots; no
-music under speech.
-Branch off: audiogram (one still, animated waveform graphic, captions), highlight clips.
+Glossary terms: dwell time, legato, lower third, quote card, audiogram, reaction shot, slow push,
+subtitle, waveform.
+Realized with: long holds, name lower thirds, caption layers, no music under speech.
 
 ### vlog
 Feels like: personal, alive, a little messy on purpose.
-Pushes: camera (handheld), rhythm (jump cuts), graphics (casual stickers).
-Levers: shake and drift effects; jump cuts (same clip, small gaps); speed ramps; casual
-lowercase text, rotated shape stickers; music with a beat.
-Branch off: day-in-the-life, behind the scenes (board_record of IRIS working).
+Glossary terms: handheld, jump cut, speed ramp, b-roll, casual type, sticker, found-footage warmth,
+vintage, day-in-the-life.
+Realized with: effects shake and drift, same clip with small gaps, lowercase text.
 
 ### music-video
 Feels like: the picture dances to the track.
-Pushes: rhythm (everything on the grid), light (color shifts by section), graphics (type as
-rhythm).
-Levers: video_beats first; beats lengths; punch, flash, glitch on beats; grade changes
-between sections; kinetic words on beats; motion speed matched to energy.
-Branch off: lyric video, visualizer (video_graphic driven by beat times).
+Glossary terms: syncopation, strobe, color script, kinetic typography, glitch, RGB split, light leak,
+datamosh, visualizer, lyric video, bullet time, stinger.
+Realized with: video_beats, effects on chosen shots, grade changes by section, video_graphic visualizers.
 
 ### gaming-hype
 Feels like: adrenaline.
-Pushes: rhythm (fast), effects (glitch, chroma, punch), graphics (HUD), sound (impacts).
-Levers: energetic look; 0.5-1 s cuts; HUD html layers (mono type, corner brackets, live
-counters); risers and impacts; countdown text.
-Branch off: highlight reel, patch-notes trailer.
+Glossary terms: staccato, crash zoom, glitch, chromatic aberration, HUD, corner brackets, countdown,
+neon, speed lines, screen shake on impact, riser, stinger.
+Realized with: energetic look, html HUD layers, risers and impacts.
 
 ### cinematic-trailer
 Feels like: a story is coming.
-Pushes: story (mystery then reveal), time (slow motion, held breaths), light (film look),
-sound (risers and silence).
-Levers: cinematic look; letterbox bars (shape layers); speed < 1; fadeblack between
-chapters; riser into impact; spaced title cards; the final title on the last hit, then
-silence.
-Branch off: teaser, three-chapter anthology.
+Glossary terms: cold open, teaser, slow motion, slow push, anamorphic, letterbox, bleach bypass,
+chiaroscuro, chapter cards, smash cut, dip to black, riser, silence, title card, tag.
+Realized with: cinematic look, speed < 1, fadeblack, letterbox shape layers, spaced title cards.
 
 ### social-short
 Feels like: made for a phone, thumb-stopping.
-Pushes: platform (vertical, sound off), story (hook in 1 s), type (big, captioned).
-Levers: size vertical; a bold first frame with text; subtitles on everything; centered
-subjects; fast pace; 15-30 s.
-Branch off: loop (end matches start), trend formats.
+Glossary terms: hook window, vertical, sound-off viewing, caption, big type, centre, loop format,
+crash zoom, density.
+Realized with: size vertical, subtitle_add on everything, a bold first frame.
+
+### documentary-observational
+Feels like: truth caught on the real thing.
+Glossary terms: b-roll, cutaway, handheld, available light, lower third, long take, reaction shot,
+natural grade, room tone, voice-over.
+Realized with: board_record of real work, board_film one-take, video_voice, a restrained look.
+
+### retro-vhs
+Feels like: an old tape found in a drawer.
+Glossary terms: VHS, scanlines, CRT, grain, vintage grade, chromatic aberration, halation, lifted
+blacks, tracking noise, timestamp overlay.
+Realized with: grade vintage, effects glitch + chroma, html scanline layer, video_text label.
+
+### kinetic-poster
+Feels like: a designed poster that moves.
+Glossary terms: weight contrast, type pairing, text mask, stagger, spring, grid, negative space,
+accent color, outline type, loop.
+Realized with: video_text kinetic, video_graphic M.splitText + M.stagger, image_edit poster still.
+
+### 3d-product-spin
+Feels like: a rendered hero object in a studio.
+Glossary terms: turntable, orbit, product shot, three-point light, rim light, specular, bokeh,
+exploded view, transparent render, hero object.
+Realized with: scene_edit shapes/models, lights, camera orbit, scene_render, layer text on top.
 
 ## Critique
-Run video_review, look at its contact sheet, and ask: Does the first second hook? Does
-every shot earn its time? Does each key feature get its own moment on screen? Is every
-effect an accent with a reason - or is the same effect on every beat? Is any frame empty or confusing? Can every word be read? Do the
-cuts land with the music? Is there one clear peak? Does it look made from several
-workshops (footage, designed parts, graphics, sound) - or captured in one pass? What is
-the weakest shot - push it, then review again.
+Run video_review, look at its contact sheet, and ask: Does the first second hook? Does every shot earn
+its time? Does each key feature get its own moment? Is each effect an accent with a reason, or the
+same trick on every shot? Is any frame empty or confusing? Can every word be read? Do the cuts and
+the music agree? Is there one clear peak? Do several workshops (footage, 3D, graphics, text, sound)
+show in the result, or does it look captured in one pass? Which artist's eye is missing - editor,
+cinematographer, motion designer, colorist, sound designer? What is the weakest shot - push it, then
+review again.

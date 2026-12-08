@@ -1,0 +1,207 @@
+"""Pixel lints for an exported cut (owner 2026-12-08): countable facts any model can act on,
+measured on the real frames and the real program - not taste.
+
+  hard_cuts        cuts between frames (a jump in picture), and the cuts per minute
+  unique_looks     how many visually distinct looks the shots have (colour layout + light)
+  uniform_pct      the share of the frame that is near-flat (empty background), on average
+  min_text_px      the smallest text the program puts on screen, in pixels at the export height
+  caption_overlaps text without a backing plate placed over busy picture (UI behind the words)
+  dup_rate         the share of frames identical to the one before; longest_freeze_s
+
+Plain picture: a lab report next to the critic's opinion. The critic says "push the weakest
+part"; the lints say "11 % of the frame is empty", "the smallest words are 19 px". Each finding
+carries what to change. Bounded: two small ffmpeg decodes and at most PROBES_MAX source frames.
+"""
+from __future__ import annotations
+
+import logging
+import subprocess
+from typing import Any, Callable, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
+
+# A cut is a drop in STRUCTURE, not in brightness: on the dark board a real cut moved the mean
+# gray by only 0.01-0.04 (B7, measured 2026-12-08). Correlation of consecutive normalized 48x27
+# thumbnails at 10 fps: hard cuts 0.02-0.12, transitions and fast moves 0.3-0.6, holds ~1.
+CUT_CORR = 0.25          # below: a hard cut
+SOFT_CORR = 0.6          # below (and above CUT_CORR): a transition or a fast move
+LOOK_DIST = 0.12         # distance between shot fingerprints that makes a different look
+FLAT_STD = 0.02          # block std (0..1) under which a block reads as flat
+DUP_EPS = 1.5 / 255      # max |delta| under which two frames are the same frame
+FREEZE_S = 1.5           # a run of identical frames longer than this is a freeze
+TEXT_MIN_FRAC = 0.022    # text smaller than 2.2 % of the frame height is hard to read on a phone
+BUSY_EDGE = 0.06         # mean edge strength behind a caption that reads as busy UI
+PROBES_MAX = 12
+
+
+def _decode(ffmpeg: str, path: str, fps: float, w: int, h: int, fmt: str):
+    import numpy as np
+
+    ch = 3 if fmt == "rgb24" else 1
+    cp = subprocess.run([ffmpeg, "-hide_banner", "-loglevel", "error", "-i", path, "-vf",
+                         f"fps={fps},scale={w}:{h},format={fmt}", "-f", "rawvideo", "-"],
+                        capture_output=True, timeout=300)
+    a = np.frombuffer(cp.stdout, dtype=np.uint8)
+    n = a.size // (w * h * ch)
+    return a[: n * w * h * ch].reshape(n, h, w, ch).astype(np.float32) / 255.0
+
+
+def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0) -> Dict[str, Any]:
+    """Cuts, looks, flat area and duplicate frames from the exported file."""
+    import numpy as np
+
+    f = _decode(ffmpeg, path, 10, 192, 108, "rgb24")
+    if len(f) < 2:
+        return {"error": "too few frames to measure"}
+    gray = f.mean(axis=3)
+    t = gray.reshape(len(gray), 27, 4, 48, 4).mean(axis=(2, 4)).reshape(len(gray), -1)
+    z = (t - t.mean(1, keepdims=True)) / np.maximum(t.std(1, keepdims=True), 1e-3)
+    corr = (z[1:] * z[:-1]).mean(1)
+    # a flat frame has no structure to correlate (its noise would read as cuts): flat->flat is
+    # no change; flat<->detailed is a change of picture, scored by the brightness jump
+    flat = t.std(1) < 0.01
+    both, one = flat[1:] & flat[:-1], flat[1:] ^ flat[:-1]
+    jump = np.abs(t[1:].mean(1) - t[:-1].mean(1))
+    corr = np.where(both, np.where(jump > 0.08, 0.0, 1.0), np.where(one, 0.0, corr))
+
+    def runs(mask) -> List[int]:          # one event per run (a cut can span two sampled frames)
+        out: List[int] = []
+        for i in np.nonzero(mask)[0].tolist():
+            if not out or i + 1 - out[-1] > 2:
+                out.append(i + 1)
+        return out
+
+    merged = runs(corr < CUT_CORR)
+    soft = [s for s in runs((corr >= CUT_CORR) & (corr < SOFT_CORR)) if all(abs(s - c) > 2 for c in merged)]
+    secs = len(f) / 10.0
+    # looks: one fingerprint per shot (3x3 colour layout + overall light), greedy clusters
+    bounds = [0] + sorted(set(merged + soft)) + [len(f)]
+    prints = []
+    for a, b in zip(bounds, bounds[1:]):
+        if b - a < 1:
+            continue
+        mid = f[(a + b) // 2]
+        grid = mid.reshape(3, 36, 3, 64, 3).mean(axis=(1, 3)).ravel()
+        prints.append(np.concatenate([grid, [mid.mean(), mid.std()]]))
+    looks: List[Any] = []
+    for p in prints:
+        if not any(float(np.sqrt(((p - q) ** 2).mean())) < LOOK_DIST for q in looks):
+            looks.append(p)
+    # flat share: 12x12-pixel blocks whose spread is under FLAT_STD
+    blocks = gray[:, :108, :192].reshape(len(gray), 9, 12, 16, 12).std(axis=(2, 4))
+    uniform = float((blocks < FLAT_STD).mean())
+    # duplicates at the native rate (small gray)
+    g = _decode(ffmpeg, path, min(30.0, native_fps or 30.0), 96, 54, "gray")[..., 0]
+    same = (np.abs(np.diff(g, axis=0)).max(axis=(1, 2)) < DUP_EPS) if len(g) > 1 else np.zeros(0, bool)
+    run = best = 0
+    for s in same.tolist():
+        run = run + 1 if s else 0
+        best = max(best, run)
+    fps2 = min(30.0, native_fps or 30.0)
+    return {"hard_cuts": len(merged), "cuts_per_min": round(len(merged) / max(secs, 1e-6) * 60, 1),
+            "cut_times_s": [round(c / 10.0, 1) for c in merged[:40]], "soft_changes": len(soft),
+            "shots_measured": len(prints),
+            "unique_looks": len(looks), "uniform_pct": round(uniform * 100, 1),
+            "dup_rate": round(float(same.mean()) if len(same) else 0.0, 3),
+            "longest_freeze_s": round(best / fps2, 2)}
+
+
+def program_text(prog: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Every text the program puts on screen: (size px at program height, box 0..1, backed)."""
+    out = []
+    for ly in prog.get("layers") or []:
+        if ly.get("type") != "text":
+            continue
+        st = ly.get("style") or {}
+        w, h = float(ly.get("w", .5)), float(ly.get("h", .2))
+        box = (float(ly.get("x", .5)) - w / 2, float(ly.get("y", .5)) - h / 2, w, h)
+        sizes = [int(st.get("size") or 72)] + ([28] if ly.get("sub") else []) + ([20] if ly.get("kicker") else [])
+        out.append({"id": ly.get("id"), "on": ly.get("on"), "at": ly.get("at"), "box": box, "px": min(sizes),
+                    "backed": bool(st.get("bg")), "text": str(ly.get("text") or "")[:40]})
+    return out
+
+
+def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float], Any]] = None) -> Dict[str, Any]:
+    """Smallest text, and unbacked text over busy picture (edge strength of the SOURCE shot
+    behind the text box - measured without the text itself)."""
+    import numpy as np
+
+    from backend.workspace.media import reel
+
+    H = int(prog.get("h") or (prog.get("size") or [1920, 1080])[1] or 1080)
+    texts = program_text(prog)
+    out: Dict[str, Any] = {"texts": len(texts)}
+    if texts:
+        small = min(texts, key=lambda t: t["px"])
+        out.update(min_text_px=small["px"], min_text_pct=round(small["px"] / H * 100, 2), min_text_of=small["text"])
+    overlaps = []
+    if source_frame and prog.get("items"):
+        starts = reel.timeline(prog) if prog.get("items") else []
+        ids = {it.get("id"): i for i, it in enumerate(prog["items"])}
+        for t in [t for t in texts if not t["backed"]][:PROBES_MAX]:
+            i = ids.get(t["on"])
+            if i is None:
+                continue
+            it = prog["items"][i]
+            if not it.get("clip"):
+                continue
+            src_t = float(it.get("in") or 0) + 0.5 * float(reel._len(it)) * float(it.get("speed") or 1)
+            img = source_frame(str(it["clip"]), src_t)
+            if img is None:
+                continue
+            hh, ww = img.shape
+            x, y, w, h = t["box"]
+            x0, y0 = max(0, int(x * ww)), max(0, int(y * hh))
+            crop = img[y0:max(y0 + 1, int((y + h) * hh)), x0:max(x0 + 1, int((x + w) * ww))]
+            if crop.size < 16:
+                continue
+            edge = float((np.abs(np.diff(crop, axis=0)).mean() + np.abs(np.diff(crop, axis=1)).mean()) / 2)
+            if edge > BUSY_EDGE:
+                overlaps.append({"layer": t["id"], "text": t["text"], "at_s": round(starts[i], 1), "edge": round(edge, 3)})
+    out["caption_overlaps"] = overlaps
+    return out
+
+
+def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
+    """Each measured number that crosses its line, with what to change."""
+    notes = []
+
+    def add(area, finding, fix):
+        notes.append({"area": area, "finding": finding, "fix": fix})
+
+    if m.get("unique_looks") is not None and m.get("shots_measured", 0) >= 6 and m["unique_looks"] <= 2:
+        add("looks", f"{m['shots_measured']} shots share {m['unique_looks']} look(s)",
+            "vary the picture: a 3D render, a designed frame, another grade or framing for some shots")
+    if (m.get("uniform_pct") or 0) > 55:
+        add("empty", f"{m['uniform_pct']} % of the frame is flat on average",
+            "fill or frame tighter: step inside plates, add a layer, a texture or a graphic element")
+    if m.get("min_text_pct") is not None and m["min_text_pct"] < TEXT_MIN_FRAC * 100:
+        add("text", f"the smallest text is {m['min_text_px']} px ({m['min_text_pct']} % of the height): "
+            f"'{m.get('min_text_of')}'", "make it at least 24 px at 1080 (or cut the words)")
+    for o in (m.get("caption_overlaps") or [])[:4]:
+        add("caption", f"text '{o['text']}' at {o['at_s']} s sits on busy picture (edge {o['edge']})",
+            "give it a backing plate (style.bg), move it to a calm area, or blur/dim the shot behind it")
+    if (m.get("longest_freeze_s") or 0) > FREEZE_S:
+        add("freeze", f"the picture freezes for {m['longest_freeze_s']} s",
+            "a still needs life: a motion push, a layer that moves, or cut sooner")
+    if m.get("hard_cuts") == 0 and purpose in ("promo", "social", "trailer"):
+        add("cuts", "no hard cuts measured: one long take or only dissolves",
+            "if that is not the idea, cut on the strongest moments")
+    return notes
+
+
+def lint(ffmpeg: str, export_path: str, prog: Dict[str, Any], source_frame=None, purpose: str = "promo",
+         native_fps: float = 30.0) -> Dict[str, Any]:
+    m: Dict[str, Any] = {}
+    try:
+        m.update(frame_lints(ffmpeg, export_path, native_fps))
+    except Exception as exc:  # noqa: BLE001 - a failed measurement is reported, not raised
+        logger.warning("[lints] frame measurement failed path=%s: %r", export_path, exc)
+        m["frame_error"] = str(exc)[:160]
+    try:
+        m.update(text_lints(prog, source_frame))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[lints] text measurement failed: %r", exc)
+        m["text_error"] = str(exc)[:160]
+    m["findings"] = findings(m, purpose)
+    return m

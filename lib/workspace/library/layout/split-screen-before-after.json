@@ -1,0 +1,43 @@
+{
+ "id": "split-screen-before-after",
+ "kind": "layout",
+ "name": "Split screen: before and after",
+ "description": "Two clips side by side, divided by a thin line, so the viewer compares before and after at once.",
+ "tags": [
+  "split-screen",
+  "comparison",
+  "before-after",
+  "layout",
+  "contrast"
+ ],
+ "styles": [
+  "explainer"
+ ],
+ "lenses": [
+  "explainer",
+  "product-minimal"
+ ],
+ "media": [
+  "video"
+ ],
+ "tool": "video_edit",
+ "slots": {
+  "clip": "the clip for the right half",
+  "at": "time on the timeline (s)",
+  "seconds": "how long"
+ },
+ "params": {
+  "op": "overlay_add",
+  "clip": "{{clip}}",
+  "at": "{{at}}",
+  "seconds": "{{seconds}}",
+  "x": 0.75,
+  "y": 0.5,
+  "w": 0.5,
+  "h": 1.0,
+  "fade_in": 0.3
+ },
+ "notes": "The main shot shows the left half; add a shape layer line at x .5 as the divider.",
+ "version": 1,
+ "made_by": "base"
+}

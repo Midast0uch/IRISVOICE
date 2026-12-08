@@ -320,7 +320,41 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                 f["part"] = plist[0] if len(plist) == 1 else plist
             if len(str(f.get("how") or "").split()) < 4:
                 fix.append(f"features '{name}': how - what the viewer sees this feature do, in a sentence")
+    # The exploration (owner 2026-12-08): no medium is forced; instead the blueprint shows that
+    # every style dimension was CONSIDERED for this piece - what it would bring, or why not here -
+    # and which lenses (several may work together) it combines. B13/B14 promos were board footage
+    # + text with the same effects every time; nothing in the plan had weighed the rest.
+    exp = bp.get("exploration")
+    if isinstance(exp, list):
+        exp = {str(e.get("dimension") or e.get("name") or i): e.get("idea") or e.get("choice") or e.get("note")
+               for i, e in enumerate(exp) if isinstance(e, dict)}
+    exp = {str(k).strip().lower().replace(" ", "_").replace("-", "_"): v for k, v in (exp or {}).items()}         if isinstance(exp, dict) else {}
+    bp["exploration"] = exp
+    thin = [d for d in EXPLORE if len(str(exp.get(d) or "").split()) < 4]
+    if thin:
+        fix.append("exploration: for each dimension, what it could bring to THIS piece (or why not here), in a "
+                   "sentence with something concrete - missing or thin: " + ", ".join(thin) + ". Dimensions: "
+                   + "; ".join(f"{d} ({h})" for d, h in EXPLORE.items() if d in thin))
+    lenses = bp.get("lenses")
+    if not (isinstance(lenses, list) and lenses) and not isinstance(lenses, str):
+        advice.append("lenses: name the lens or lenses this piece combines (craft_guide lens=...) - several "
+                      "styles can work together, one per department or blended")
     return fix, advice, order
+
+
+# the style dimensions a blueprint weighs (not a list to use - a list to consider)
+EXPLORE = {
+    "motion_design": "motion graphics: kinetic type, line draws, counters, callouts, shape animation - motion kit",
+    "effects": "which accents, where, and why there (glow, grain, glitch, light leak, punch ...)",
+    "transitions": "how shots hand over: cuts, match cuts, wipes, graphic transitions, sound bridges",
+    "camera": "camera moves and angles, inside clips too: push, orbit, parallax, tracking, framing",
+    "elements": "graphic elements and UI: shapes, lines, highlights, masks, lower thirds",
+    "three_d": "3D: a hero object, a character, a device, a set - scene_edit / scene_render",
+    "images_2d": "2D images and illustration: posters, textures, designed frames - image_edit",
+    "type": "type and fonts: faces, weights, sizes, how words move",
+    "sound": "sound: music, design, voice, silence",
+    "library": "the studio library: which items to start from (board_library) and what to save",
+}
 
 
 def _render(bp: Dict[str, Any], order: List[Dict[str, Any]]) -> str:
@@ -331,6 +365,11 @@ def _render(bp: Dict[str, Any], order: List[Dict[str, Any]]) -> str:
         lines.append(f"**Taste:** {json.dumps(bp['taste'], ensure_ascii=False)}")
     if bp.get("alternatives"):
         lines += ["", "## Concepts weighed"] + [f"- {a}" for a in bp["alternatives"]]
+    if bp.get("lenses"):
+        lines.append(f"**Lenses:** {bp['lenses'] if isinstance(bp['lenses'], str) else ', '.join(map(str, bp['lenses']))}")
+    if bp.get("exploration"):
+        lines += ["", "## Exploration (every dimension weighed)"] + [
+            f"- **{k}:** {v}" for k, v in bp["exploration"].items()]
     lines += ["", "## Design system"] + [f"- **{k}:** {v}" for k, v in (bp.get("design") or {}).items()]
     if bp.get("features"):
         lines += ["", "## Key features (one moment each)"] + [
@@ -379,7 +418,8 @@ def _look_tool_for(media: str, tools) -> str:
 
 
 _SCRIPT_RE = re.compile(r"\.py\b|\bpython\b|\bscripts?\b|run_command|\bbash\b|\bnode\s|\.js\b|\bocr\b", re.I)
-_FIELDS = ("goal", "audience", "concept", "design", "taste", "parts", "deliver", "features", "alternatives")
+_FIELDS = ("goal", "audience", "concept", "design", "taste", "parts", "deliver", "features", "alternatives",
+           "exploration", "lenses")
 _PRODUCT_RE = re.compile(r"\b(promo|product|launch|demo|explainer|showcase|walkthrough|tour|features?|"
                          r"advert|commercial|trailer)\b", re.I)
 FEATURES_MIN = 3
@@ -427,7 +467,8 @@ def _merge_attempt(bp: Dict[str, Any], prev: Optional[Dict[str, Any]]) -> Dict[s
     if not prev:
         return bp
     out = dict(bp)
-    for k in ("goal", "audience", "concept", "design", "taste", "deliver", "features", "alternatives"):
+    for k in ("goal", "audience", "concept", "design", "taste", "deliver", "features", "alternatives",
+              "exploration", "lenses"):
         if k not in out and prev.get(k):          # left out keeps its value; sent empty stays empty
             out[k] = prev[k]
     given = _parts_list(bp.get("parts"))

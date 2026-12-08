@@ -226,7 +226,7 @@ The old hub is replaced, not fixed. Its former tasks move:
   volume = 64,000 - (9 - 9pi/4) x 40 = 63,922.7 mm³ ± 0.5 %); "fully constrain this sketch" (DOF 0);
   "cut 0:05-0:12, add a cross-fade, captions, -14 LUFS" (duration, loudness ± 1 LU, cue count).
 
-- [ ] T5.8 (REQ-23, D26, D27): the promo gate. Built 2026-12-07: board tools (T4.4/T4.6 core:
+- [~] T5.8 (REQ-23, D26, D27): the promo gate (B runs only since 2026-12-08: prompt + B1 hint; best B7). Built 2026-12-07: board tools (T4.4/T4.6 core:
   board_read with the element registry, find, open, add, update, remove, layout, task, comments,
   reply, comment, snapshot), the stage (app/workspace/stage + Field stage handle: reveal, region,
   frame, zoom, inside, fill, out, select, thread, xur, narrate, keel, pace, pointer, click), the
@@ -242,14 +242,17 @@ The old hub is replaced, not fixed. Its former tasks move:
   path is needed. NOT before: assets in memory now would leak into later gate runs and spoil them.
 
 ## Wave 8 — Depth on every plate (D28, REQ-24, REQ-25)
-- [ ] T8.1 (REQ-24): Reel layers - tracks of text/image/graphic/clip/shape layers with transform
+- [x] T8.1 (REQ-24): Reel layers - tracks of text/image/graphic/clip/shape layers with transform
   keyframes (x, y, scale, rotation, opacity), entrance/exit animations, effects and blend modes;
   captions become text layers; `layer:<n>` / `shot:<n>` addresses; batches; CT-13 stays green.
-- [ ] T8.2 (REQ-25 AC1): image plate editor + tools (image_edit program: layers, masks, adjustments,
-  text, export) + the poster gate (A/B).
-- [ ] T8.3 (REQ-25 AC2): page plate DOM tools + responsive checks + the landing-page gate.
+  DONE 2026-12-08: media/layers.py + video_edit layer_add (normalize_layer at render - B8).
+- [~] T8.2 (REQ-25 AC1): image plate editor + tools (image_edit program: layers, masks, adjustments,
+  text, export) + the poster gate (A/B). TOOLS DONE (image_tools.py, media/imagecomp.py); open: the
+  poster gate and the frontend editor.
+- [~] T8.3 (REQ-25 AC2): page plate DOM tools + responsive checks + the landing-page gate. TOOLS
+  DONE (page_tools.py: page_edit, page_check); open: the landing-page gate.
 - [ ] T8.4 (REQ-25 AC3): CAD - T5.2/T5.3/T5.7 to full depth + the bracket gate.
-- [ ] T8.5 (REQ-25 AC4): IRIS Scene - our own 3D engine on three.js in the headless browser (scene
+- [x] T8.5 (REQ-25 AC4): IRIS Scene - our own 3D engine on three.js in the headless browser (scene
   program, materials, lights, cameras, rigs + IK, animation, frame-exact renders, GLB export; no
   Blender) + the turntable gate; renders feed video layers.
   BUILT 2026-12-08 (e23cab5f): media/scene3d.py (scene program: shapes, text + image panels,
@@ -257,17 +260,42 @@ The old hub is replaced, not fixed. Its former tasks move:
   parents, rigs posed by angle keys or solved by IK each frame) + scene_tools.py (scene_edit,
   scene_render -> mp4, transparent mov or a still, a media name the video tools use); WebGL
   through SwiftShader in the headless shell. The turntable gate passes as
-  backend/tests/contract/test_scene_plate_contract.py. Open: GLB export, a board viewer, the
-  live gate (the agent using a 3D part in a promo run).
-- [ ] T8.6 (owner's step 5, 2026-12-08): the audio effect chain - BUILT (4f5c4029): reel
+  backend/tests/contract/test_scene_plate_contract.py. Then (2026-12-08, 4154ffc1, 78a96127):
+  import/export of glb, gltf, obj, stl, ply, usdz (+ fbx, dae, 3mf import), characters, creatures of
+  any rig (sculpted skin per chain, textures, faces, clothes, clip blending, retarget by bone
+  direction). Open: a board viewer for the scene plate; the agent using a 3D part in a promo run;
+  a file downloaded from Mixamo itself; bone twist; face blend shapes.
+- [x] T8.6 (owner's step 5, 2026-12-08): the audio effect chain - BUILT (4f5c4029): reel
   audio_fx_chain on every audio clip and the bed (reverb, echo, eq, high/low pass, compress,
   pitch with the length kept, telephone, chorus, reverse, width), LGPL filters (CT-13), a
   real-render guard (test_audio_fx_contract.py). Open: the live gate in a promo run.
-- [ ] T8.7 (owner feedback 2026-12-08): accents not wallpaper, one moment per key feature, a
+- [x] T8.7 (owner feedback 2026-12-08): accents not wallpaper, one moment per key feature, a
   whole studio, variety before choice - BUILT (a6e8bb39): the critic's style score pays for
   accents (a shake on every beat is wallpaper), a "features" score from what board_film
   shows up close, blueprint `features` (required for a product piece) and `alternatives`,
   craft + spirit + direction goal. Open: the live promo run that shows it.
+- [x] T8.8 (owner 2026-12-08): craft notebooks are GLOSSARIES, not grammar - every artist's terms in
+  families, each term -> the tool or library kind that realizes it; lenses combine; the spirit
+  (any hat, weigh everything, painter at the plate with the critic, build your library).
+  lib/workspace/craft/*.md, craft.py; guard test_board_tools_contract (glossary test).
+- [x] T8.9 (owner 2026-12-08): the studio library - tagged JSON items (motion, transition, effect,
+  look, text, scene3d, sound, layout), 16 base items, the agent's own shelf in <store>/library,
+  tool board_library (list/get fill/save). backend/workspace/library.py, lib/workspace/library/;
+  guard test_studio_library_contract.py.
+- [x] T8.10 (owner 2026-12-08): the motion kit (window.M: easing, stagger, splitText, drawPath,
+  spring, counter, seekable timeline, play) injected into every video_graphic and layer page;
+  ours (GSAP's licence is proprietary and restricts animation-builder tools - not vendored).
+  lib/workspace/motion/iris-motion.js, media/scenes.with_motion_kit.
+- [x] T8.11 (owner 2026-12-08): the blueprint EXPLORATION - every style dimension weighed (motion
+  design, effects, transitions, camera, elements, 3D, 2D images, type, sound, library) plus the
+  lenses combined; nothing forced (a 3D-required rule was rejected by the owner).
+- [x] T8.12 (owner 2026-12-08): pixel lints in video_review (media/lints.py): hard cuts (structure
+  correlation), soft changes, unique looks, flat %, smallest text, unbacked text over busy picture,
+  duplicate-frame rate and longest freeze; guard test_pixel_lints_contract.py.
+- [ ] T8.13 (owner 2026-12-08): deterministic board capture - board_film steps a virtual clock (rAF,
+  performance.now, timers, Web Animations) frame by frame at 60 fps with optional sub-frame motion
+  blur (ffmpeg tmix), instead of the real-time CDP screencast. NOT STARTED: design in
+  docs/architecture/WORKSPACE_HUB.md 6.1 (open work); board_record stays real-time.
 
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,

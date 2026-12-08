@@ -1,0 +1,37 @@
+{
+ "id": "line-draw-mark",
+ "kind": "motion",
+ "name": "Line-drawn mark with a fill reveal",
+ "description": "An SVG mark is drawn stroke by stroke, then its fill fades in and the whole mark breathes once.",
+ "tags": [
+  "line-draw",
+  "logo",
+  "reveal",
+  "svg",
+  "outline"
+ ],
+ "styles": [
+  "minimal",
+  "technical"
+ ],
+ "lenses": [
+  "product-minimal",
+  "explainer"
+ ],
+ "media": [
+  "video"
+ ],
+ "tool": "video_graphic",
+ "slots": {
+  "path": "an SVG path d attribute (in a 200x200 box)",
+  "color": "stroke/fill colour (#hex)"
+ },
+ "params": {
+  "seconds": 3.5,
+  "transparent": true,
+  "html": "<!doctype html><html><head><meta charset='utf-8'><style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden;font-family:Inter,Segoe UI Variable Display,Segoe UI,system-ui,sans-serif;color:#f2f5ff}svg{position:absolute;left:50%;top:50%;width:420px;height:420px;transform:translate(-50%,-50%)}</style></head><body><svg viewBox='0 0 200 200'><path id='p' d='{{path}}' fill='{{color}}' fill-opacity='0' stroke='{{color}}' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/></svg><script>const p = document.getElementById('p');M.play((t) => { M.drawPath(p, M.progress(t, 0.2, 1.8, 'inOutCubic'));p.setAttribute('fill-opacity', M.tween(t, 1.9, 0.6, 0, 1, 'outCubic'));const s = M.spring(t, {from: 0.94, to: 1, at: 1.9, stiffness: 120, damping: 9});p.parentNode.style.transform = `translate(-50%,-50%) scale(${s})`; });</script></body></html>"
+ },
+ "version": 1,
+ "notes": "",
+ "made_by": "base"
+}

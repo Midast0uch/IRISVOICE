@@ -1,0 +1,39 @@
+{
+ "id": "iris-circle-reveal",
+ "kind": "transition",
+ "name": "Circle iris into the next shot",
+ "description": "The next shot opens from a growing circle centred on a point of interest, a classic iris move.",
+ "tags": [
+  "iris",
+  "circle",
+  "reveal",
+  "focus",
+  "classic"
+ ],
+ "styles": [
+  "playful",
+  "focus"
+ ],
+ "lenses": [
+  "explainer",
+  "vlog"
+ ],
+ "media": [
+  "video"
+ ],
+ "tool": "video_edit",
+ "slots": {
+  "index": "the item the transition leads INTO"
+ },
+ "params": {
+  "op": "update",
+  "index": "{{index}}",
+  "transition": {
+   "kind": "circleopen",
+   "dur": 0.6
+  }
+ },
+ "version": 1,
+ "notes": "",
+ "made_by": "base"
+}

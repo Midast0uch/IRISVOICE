@@ -1,0 +1,35 @@
+{
+ "id": "typewriter-caption",
+ "kind": "text",
+ "name": "Typewriter caption with a cursor",
+ "description": "A line types itself out letter by letter with a blinking cursor, for code, prompts and quotes.",
+ "tags": [
+  "typewriter",
+  "caption",
+  "code",
+  "terminal",
+  "prompt"
+ ],
+ "styles": [
+  "technical"
+ ],
+ "lenses": [
+  "explainer",
+  "product-minimal"
+ ],
+ "media": [
+  "video"
+ ],
+ "tool": "video_text",
+ "slots": {
+  "text": "the line"
+ },
+ "params": {
+  "text": "{{text}}",
+  "style": "typewriter",
+  "seconds": 3
+ },
+ "version": 1,
+ "notes": "",
+ "made_by": "base"
+}
