@@ -336,6 +336,18 @@ def der_settle_proposals(kernel, queue, item, step_result: str, step_success: bo
     try:
         props = list(getattr(item, "proposed_goals", None) or [])
         origin = getattr(item, "_origin_kind", "") or "discovery"
+        # A blueprint is the WHOLE plan: when this step also wrote one, the blueprint's parts
+        # stand and the step's loose plan_expand goals give way. B3 (2026-12-07): the
+        # direction step proposed 3 staging goals AND a blueprint with a staging part; the
+        # loose goals built the content first, and the blueprint's part found it done, made
+        # nothing, and was failed and repaired twice.
+        if props and _der_graft_blueprint(kernel, queue, item, inflight, plan):
+            from backend.agent.nodes.telemetry import log_amendment
+
+            log_amendment(task_id=getattr(kernel, "conversation_id", None) or "", kind="refused",
+                          cause="expansion_superseded_by_blueprint", detail=f"proposer={item.step_id} n={len(props)}")
+            props = []
+            item.proposed_goals = []
         if props:
             der_expand_graph(kernel, queue, props, proposer=item.step_id, proposer_ok=bool(step_success),
                              inflight=inflight, plan=plan, origin=origin)
@@ -360,7 +372,7 @@ _DER_BLUEPRINT_PARTS = int(os.environ.get("IRIS_DER_BLUEPRINT_PARTS", "12"))
 _SUPERSEDED = "[SUPERSEDED: the blueprint planned this work in detail]"
 
 
-def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> None:
+def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> bool:
     """A blueprint written during this turn (board_blueprint op=write) becomes steps: each part
     one step in dependency order, its own bound (a blueprint is the plan, not a discovery);
     the design system becomes the brief of every step that has not started; the planner's
@@ -370,14 +382,14 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> None:
     turn = getattr(kernel, "_current_turn_id", None)
     goals, brief = blueprint.pop_pending(turn)
     if not goals:
-        return
+        return False
     new = der_expand_graph(kernel, queue, goals, proposer=item.step_id, proposer_ok=False, inflight=inflight,
                            plan=plan, origin="blueprint", per_step=_DER_BLUEPRINT_PARTS,
                            per_turn=_DER_BLUEPRINT_PARTS, counter="_der_blueprint_count",
                            desc_max=2000, exact_dedupe=True,
                            critical=True)   # the parts ARE the plan: a failed part gets recovery
     if not new:
-        return
+        return False
     started = set(inflight or ()) | set(queue.completed_ids) | set(queue.failed_ids) | set(queue.vetoed_ids)
     if brief:
         kernel._der_blueprint_brief = brief
@@ -411,6 +423,7 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> None:
             log_amendment(task_id=getattr(kernel, "conversation_id", None) or "", kind="expand",
                           cause="blueprint_supersedes", detail=f"sketch={[it.step_id for it in sketch]} parts={new}")
     logger.info("[DER] blueprint compiled: %d part step(s) %s", len(new), new)
+    return True
 
 
 def der_seed_direction(kernel, queue, plan) -> None:

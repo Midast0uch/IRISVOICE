@@ -207,3 +207,23 @@ def test_continuations_do_not_spend_the_repair_bound_and_parts_are_critical():
     new = r.der_expand_graph(k, q, [{"goal": "Make blueprint part one on the board"}], origin="blueprint",
                              critical=True, counter="_der_blueprint_count")
     assert q.items[-1].step_id == new[0] and q.items[-1].critical is True
+
+
+def test_a_blueprint_supersedes_the_same_steps_loose_goals(monkeypatch):
+    """B3 (2026-12-07): the direction step proposed 3 staging goals AND a blueprint with a
+    staging part; the loose goals built the content first and the blueprint part found it
+    done, made nothing, and was failed and repaired twice."""
+    from backend.agent.kernel.der import run as r
+
+    d = QueueItem(step_id="direction", step_number=0, description="direction and blueprint")
+    d._origin_kind = "direction"
+    d.proposed_goals = [{"goal": "Stage a realistic demo project on the board"}]
+    q = DirectorQueue(objective="promo", items=[d])
+    k = SimpleNamespace(conversation_id="t", _current_turn_id="turn-sup", _der_card_terminal_emitted=set(),
+                        _der_expansion_count=0, _der_blueprint_count=0, _der_blueprint_brief="")
+    goals = [{"id": p["id"], "goal": f"Make blueprint part {p['id']} on the board", "after": p["after"],
+              "origin": "blueprint"} for p in _bp()["parts"]]
+    monkeypatch.setattr(bpm, "pop_pending", lambda turn: (goals, "BLUEPRINT obj:x"))
+    r.der_settle_proposals(k, q, d, "concept", True, {"direction"}, None)
+    kinds = [getattr(it, "_origin_kind", "") for it in q.items[1:]]
+    assert kinds == ["blueprint"] * 3 and d.proposed_goals == []
