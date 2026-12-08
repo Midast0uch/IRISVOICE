@@ -1,0 +1,329 @@
+# Workspace Hub - the whiteboard (architecture)
+
+Status 2026-12-08. Read this before touching anything under `backend/workspace/`,
+`components/workspace/`, `lib/workspace/` or the board tools. It is the map; the spec
+(`docs/specs/workspace-hub/{requirements,design,tasks}.md`) is the contract, and the run
+history is `docs/reports/2026-12-08-workspace-hub-promo-handoff.md`.
+
+**One sentence.** The board is a shared whiteboard per project where the user and IRIS both
+place *plates* (code, diffs, tasks, pages, images, videos, 3D scenes, sound); the agent works on
+it through ~40 board tools from inside the DER graph, and every media plate is a small JSON
+*program* that our own engines (Reel, Layers, Scene, page/image renderers) turn into files.
+
+```
+ user  <->  WorkspaceHub (Next.js, own canvas engine)  <-- board:* WS events / REST -->  board_service (store, versions)
+                                                                                          ^
+ voice/chat turn -> AgentKernel -> DER graph -> node (run_node) -> tool_bridge -> board_tools.HANDLERS
+                      |  direction node: board_blueprint (plan)          |-> video_tools  (Reel: ffmpeg)
+                      |  blueprint parts -> graph steps                  |-> image_tools / page_tools (Chromium)
+                      |  plan_expand (grow the graph)                    |-> scene_tools  (Scene: three.js in Chromium)
+                      |  progress window per node                        |-> craft_guide (lib/workspace/craft/*.md)
+                      v                                                  '-> video_review / page_check (critics)
+                   report (spoken + shown)                        exports -> C:\Users\<user>\Videos\IRIS
+```
+
+---
+
+## 1. The board itself (store, objects, events)
+
+**The clerk.** `backend/workspace/board_service.py` is the only owner of board state
+(`get_board_service()`). Every op is applied in memory first, then saved on the board's lane.
+
+- **Data model** (`_empty_board`): one dict per project board - `rev, objects, versions,
+  comments, snapshots, views, history{undo,redo}, blob_bytes`.
+- **Object** (a plate): `id` (`obj:<hex12>`, or `task:<card>:<n>` / `art:<id>` from the feed),
+  `kind`, `module`, `title`, `links`, `source{by,...}`, `head_version`, `status`,
+  `layout{x,y,w,h,folded,parked,window,parent_frame}`, `view_state`, timestamps, `removed_at`
+  (soft remove).
+  - `KINDS` (18): document, code, data, diagram, page, image, diff, file, video, audio, animation,
+    model3d, cad, pdf, note, task, frame, terminal.
+  - `TASK_STATUSES`: backlog, in_progress, review, learned, superseded, missing.
+  - `LINK_KINDS`: produced, depends, comment, user.
+- **Versions**: each edit is a version (`n, parent, by, meta, body` inline up to 200,000 chars,
+  or `blob{sha256,bytes,mime,path}`). An edit against an old `base_version` becomes a branch,
+  never an overwrite. A media plate's version body is its JSON program.
+- **Undo**: one agent turn is one undo group (group = turn id); `HISTORY_MAX` 200,
+  `SNAPSHOTS_MAX` 50.
+- **Storage**: `resolve_board_store_dir()` = `resolve_memory_store_path().parent / "boards"`
+  (on the owner machine `D:/IRIS/store/boards/`). Per board: `<project>/board.json`,
+  `<project>/blobs/<sha256>`, `<project>/blobs/media_index.jsonl`. Blob budget 4 GiB per board.
+  A corrupt file is renamed `board.json.corrupt-<ts>` and the board starts empty; a newer schema
+  makes it read-only.
+- **Concurrency**: an RLock per board; saves go to `durability_queue.lane("board:<project>")`,
+  coalesced (one waiting save per board writes the newest state), written tmp + fsync +
+  `os.replace`, retried with backoff up to 30 s. `hold`/`release` (TTL 5 s) mark a plate the user
+  is holding so the agent does not move it under the hand.
+- **Comments**: `add_comment`, `reply`, `resolve`, `pending_comments`, `mark_delivered` - the
+  user's comments wait for the agent (REQ-5, D20).
+- **Events** (`set_emitter`; `backend/api/board.py install_board_events` broadcasts
+  `{type, payload}` to ALL clients; each hub filters by project): `board:saved`,
+  `board:object_upserted`, `board:object_removed`, `board:layout`, `board:comment_added`,
+  `board:comment_answered`, `board:snapshot_saved`. Known gap: the frontend listens for
+  `board:project_changed`, but no backend code emits it.
+
+**REST** (`backend/api/board.py`, prefix `/api/board`): projects (list, connect, default);
+`GET /{p}` (the board); objects (upsert, versions, restore_version, view_state, restore);
+layout, hold, link, remove, undo, redo; comments (add, reply, resolve, pending); snapshots;
+views and view_report; blobs (upload up to 512 MB, `GET /{p}/blobs/{sha}` with Range);
+ports, run, jobs (stop, logs), `preview/{port}` (only a connected project's port);
+`file?path=` (a project HTML file under CSP sandbox). No route serves the export folder.
+The legacy `/api/workspace/*` (data/workspaces/) stays only for `migrate.py`.
+
+**Around the store:**
+
+| Module | Job |
+|---|---|
+| `projects.py` | Which project a turn works in: `resolve_for_turn` (turn's project, the conversation's last, the default, then `personal`). Projects in `data/iris_config.json`. |
+| `board_feed.py` | An event-bus subscriber (TASK_START, TOOL_CALL/RESULT/ERROR, TASK_DONE/FAIL, DOCUMENT_RENDER) that writes on lane `board-feed`: one **plan card** (task object) per DER plan step, BACKLOG -> IN PROGRESS -> LEARNED / REVIEW, and `art:<id>` objects for artifacts. Zero kernel edits. `board_read` keeps plan cards out of the content regions. |
+| `placement.py` | Regions `build, make, media, run` with fixed rects; `place_new`, `default_size`. Mirrors `components/workspace/field/layout.ts`. |
+| `ports.py` | The local TCP ports a project's own processes listen on (dev servers): listeners, `port_map` (from the project's .env/package.json/compose), run/stop (IRIS stops only jobs it started), `preview_allowed`. |
+| `migrate.py` | One-time move of old `data/workspaces/<conversation>.json` into the personal board (dry run by default). |
+
+**Board tools** (`board_tools.py`, `run()` dispatches and never raises; it falls through to the
+video, image, page and scene `HANDLERS`): `board_read, board_find, board_open, board_add,
+board_update, board_remove, board_layout` (move, resize, fold, park, window, dock, frame, link,
+arrange), `board_task, board_comments, board_reply, board_comment, board_snapshot,
+board_verdict, craft_guide, board_blueprint`, plus the media tools of section 6.
+`tests/contract/test_board_tools_contract.py` asserts `NODE_BOARD_TOOLS` equals the union of
+all `HANDLERS` (37 names). `board_tools.element_registry` reads `lib/workspace/elements.json`.
+
+## 2. The frontend (the field, plates, the Keel)
+
+The frontend is a mirror. It never decides truth; every change goes through `boardApi` and comes
+back as a `board:*` event.
+
+- `components/workspace/WorkspaceHub.tsx` - composes the Keel and the Field, loads the mirror,
+  sends ops. Mounted by `components/dark-glass-dashboard.tsx`.
+- `components/workspace/field/` - our own canvas engine (D25; `@xyflow/react` was approved but
+  the field is our own):
+  - `Field.tsx`: the field; only the visible plates render.
+  - `camera.ts`: the camera runs outside React in a rAF loop.
+  - `input.ts`: the gesture router (wheel, keys, drag; `AgentQueue` so agent moves never fight the
+    user's hand).
+  - `Plate.tsx`: one plate; its body switches on `kind` (code/file/data/terminal -> lines, diff,
+    note, document/pdf, image/diagram -> design program or blob, video -> `<video>` or Reel
+    progress, audio, page -> sandboxed iframe, task).
+  - `layout.ts`: regions and placement (mirror of `placement.py`).
+- `components/workspace/Keel.tsx` - the fixed backbone outside the camera (REQ-18, D17):
+  Waits for you, Plan (the plan cards), Dock, Live (ports, polled every 10 s), Views, Filter.
+- `components/workspace/BoardSync.tsx` - mounted at the app root; applies `board:*` events
+  (via `hooks/useIRISWebSocket.ts`) to `stores/boardStore.ts` (zustand); save state refresh
+  debounced 300 ms.
+- `lib/workspace/boardApi.ts` - REST client; an ordered offline queue in localStorage
+  (`flushBoardQueue`); `blobUrl(p, sha)`.
+- `lib/workspace/addLensItem.ts` - puts a chat artifact or diff on the board as `art:<id>`, so a
+  new version of the artifact is a new version of the plate.
+- `lib/workspace/elements.json` - THE registry of board elements (22 types) and **stage moves**
+  (20: fit, region, frame, reveal, zoom, inside, fill, out, select, thread, xur, narrate, keel,
+  clear, wait, pace, pointer, click, hidePointer, pan). The agent's `board_film` moves and its
+  understanding of the board (REQ-22) both come from this file.
+- `app/workspace/stage/page.tsx` - the board for the recorder (`?project=&clean=1`), opened only
+  by IRIS's headless browser; `window.__irisStage` runs the stage moves.
+  `app/workspace/plate/page.tsx` - one plate in its own window.
+
+**Filming the board** (`media/capture.py`): headless Chromium (`media/chromium.py` finds the
+Playwright build) opens the stage page on `IRIS_FRONTEND_URL` (default `http://127.0.0.1:3000`),
+runs moves through `__irisStage`, and records frames by CDP screencast. One stage at a time
+(`capture._lock`): a recording blocks `board_view` and the reverse. Caps: a shot 60 s, a
+recording 300 s. So the frontend must be running for `board_film` / `board_view`.
+
+Not to confuse: `docs/architecture/WORKBENCH.md` (CLM-11) is a per-conversation Python worker
+for DER nodes, not the whiteboard.
+
+---
+
+## 3. How the agent works on the board (the DER side)
+
+The board is not driven by a fixed workflow. The agent gets ONE prompt; the DER graph plans,
+grows and runs the work. What makes that work on creative tasks (all in `backend/agent/kernel/der/`,
+design in `docs/architecture/DER_DAG.md` section 10):
+
+| Piece | Where | What it does |
+|---|---|---|
+| Direction node | `run.py` `der_seed_direction`, `DIRECTION_GOAL`, `creative_turn` | A creative turn (media/board words) gets a first step that reads the craft catalog and writes a blueprint. Its approach carries `blueprint.catalog_text()` (the tool catalog), so the plan is made **before** tools are discovered. |
+| Blueprint compile | `run.py` `_der_graft_blueprint` | When the blueprint is written, its parts become graph steps (bound `_DER_BLUEPRINT_PARTS` = 16); the sketch steps the planner made first are superseded. Each part step gets the blueprint brief. |
+| Graph growth | `run.py` `der_expand_graph`, node `plan_expand` tool | Any node may add steps (not only on failure): `after` = hard dependency, `before` = soft (`QueueItem.soft_depends_on`, `DirectorQueue._deps_met`). Bounds per step/turn, cycle and duplicate checks. `der_settle_proposals` folds them in. |
+| The brief | `node.py` `_der_step_brief`, `node_executor._user_message` | Every part step sees "THE BRIEF THIS STEP BUILDS TO" (cap 3400 chars): the blueprint + `blueprint.inventory(turn)` (what already exists: media names, plates, exports) + `BATCH_NOTE` (work in batches). |
+| Progress window | `node.py` `_der_node_budget`, `node_executor.run_node` | A node runs while its calls PRODUCE. It stops after `stall_calls` (8) calls with nothing produced (not a productive stop: no continuation), and folds into a continuation when its context reaches `fold_at` (0.6) of the window. 80 calls / 1800 s remain only as a runaway backstop. A producing call also calls `der_note_progress` (the turn's stagnation window). |
+| Continuation | `recovery.py`, `physics.py` `_der_productive_stop`, `NodeResult.bound_stop` | A node that stopped while producing hands over to a fresh continuation step, outside the repair budget (`DER_MAX_GRAFTS`); the terminal-failure reading and the split block are cleared for it. |
+| No re-plan over a live blueprint | `recovery.py` streak gate | The stuck gate does not re-plan away the blueprint while its parts are open (B7 lesson). |
+| Failure reading | `node_executor._failed` | `ok:false` and a bare `error` are failures (board tools return those, not exceptions). |
+| Step labels | `report.py` `_step_label` | The direction step is reported as "Planned the piece (direction and blueprint)"; others by their first line. |
+
+Tool lists for nodes (`backend/agent/node_executor.py`):
+
+- `NODE_BOARD_TOOLS` - every board tool a node may call (board_*, video_*, image_*, page_*,
+  scene_*, craft_guide, board_blueprint, board_verdict, video_review).
+- `NODE_PRODUCING_TOOLS` - the calls that count as progress (they leave something behind).
+- `_BOARD_PREFIXES` - step words that make a step a board step (screen/desktop tools stay off
+  it: `node.py` `_DESKTOP_RE`).
+
+Tool specs the model sees: `backend/agent/tool_registry.py` (board specs, `_plan_tool_specs`
+for `plan_expand` and `tool_help`, `ORACLE_HINTS`). Dispatch: `backend/agent/tool_bridge.py`
+`_execute_board_tool` -> `board_tools.HANDLERS` (errors are built from `error`, `problems` or
+`fix`). Action envelope: `backend/agent/tool_envelope.py`.
+
+## 4. The blueprint (plan with structure, any medium)
+
+`backend/workspace/blueprint.py`, tool `board_blueprint` (ops: `catalog`, `seed`, `write`, `read`).
+
+- **Why.** Before it, the agent discovered tools while making the video and produced thin,
+  repetitive work. The blueprint makes it plan the whole piece first, in detail, then build
+  part by part - and lets it revise the plan (write again) when it sees a better idea.
+- **One blueprint for every medium.** Fields: `goal, audience, concept, design, taste, parts,
+  deliver, features, alternatives`. A part has `id, media, goal, details (>= 3 concrete),
+  tools, check, after`. Works for a video, a page, a poster, a 3D render or a sound.
+- **The detail standard** (`validate`): each part needs `DETAILS_MIN` (3) concrete details
+  (`_CONCRETE_RE`: numbers, colors, quotes, tool names); `design` needs `DESIGN_KEYS_MIN`
+  keys; a `check` must name a look tool (`_LOOK_TOOLS`; added automatically when the check is
+  measurable, refused when it is a script or vague - `_SCRIPT_RE`). A product piece
+  (`_PRODUCT_RE`) needs `features` (>= 3), each mapped to the parts that show it; part ids
+  are matched loosely (`_match_part`). `alternatives` (2-3 concepts) are advised.
+- **Forgiving input.** Partial writes merge into the last one (`_merge_attempt`); renamed parts
+  replace rather than append; parts given as a JSON string, a dict or under an alias
+  (`steps, shots, scenes, ...`) are accepted (`_parts_list`). Refusals return a `fix` list the
+  model can apply in one go.
+- **Taste.** `seed` draws random taste axes from `lib/workspace/craft/_taste.md` so two runs do
+  not converge on one look.
+- **Bounds.** `PARTS_MAX` 16, `BRIEF_MAX` 1500, `CATALOG_MAX` 5000, `INVENTORY_MAX` 1800, per-turn
+  memory bounded at 200 turns.
+
+## 5. Craft guidance (taste without a workflow)
+
+`backend/workspace/craft.py`, tool `craft_guide(medium, lens?)`; texts in `lib/workspace/craft/`:
+
+- `_spirit.md` - the shared stance: overachieve, combine plates, **you run a whole studio**
+  (every artist department maps to a tool), variety before choice, make-look-push.
+- `_taste.md` - taste axes the blueprint seed samples.
+- One file per medium: `video.md` (effects are accents, one moment per key feature), `audio.md`
+  (fx chain), `image.md`, `page.md`, `board.md`, `scene.md` (3D: topics, lenses, creature levers).
+- Each medium has topics and *lenses* (creative stances); `note_lens`/`lenses_used` steer away
+  from a lens already used this turn.
+
+Rule: guidance gives levers and taste, never a fixed recipe. The owner's test is that ANY model
+reaches the same quality from one short prompt (D26).
+
+## 6. The media engines (plates are programs)
+
+Every media plate stores a JSON program in the board object; tools edit the program (each edit
+is a new version); a render turns it into a file. Media made by tools lives in the board blob
+store as `media:<first 16 hex of sha256>` (`video_tools._store`, `_mname`, `media_index`,
+`_lineage`); a project with a folder also gets a copy in `<project>/iris-media/`. Work files
+go to `<temp>/iris_media`. ffmpeg comes from `IRIS_FFMPEG`, then `resources/ffmpeg/`, then
+PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
+
+### 6.1 Video - IRIS Reel (`backend/workspace/video_tools.py`, `media/reel.py`, `media/layers.py`)
+
+- Tools: `board_view`, `board_film` (film the real board while stage moves run - fly, zoom,
+  step inside a plate, pointer; returns `shows`, the features filmed up close), `board_record`,
+  `video_graphic` (any HTML/CSS/JS animation, alpha), `video_text`, `video_card`, `video_voice`
+  (IRIS TTS), `video_music`, `video_sound`, `video_import`, `video_beats`, `video_edit`,
+  `video_export`, `video_inspect`, `video_review`.
+- Program: `items` (shots: in/out, still, speed, reverse, motion, color, transition, effects),
+  `layers` (tracks of text/image/shape/html over shots, with keys, enter/exit, blends),
+  `overlays`, `audio` (music, voice, sounds, each with an `fx` chain), `look` (grade).
+- Engine: `reel.compile_program` builds ONE ffmpeg filter graph. **LGPL filters only** (CT-13,
+  `backend/tests/contract/test_reel_program_contract.py`); `eq` is GPL and was replaced by
+  `reel.tone()` (lutyuv + hue). Effects: punch, shake, glitch, flash, chroma, drift; beat-locked
+  effects are bounded (`_BEAT_FX_MAX`). Audio fx: echo, eq bands, high/low pass, compressor,
+  pitch, chorus, reverse, stereo width (`AUDIO_FX`).
+- Safety: `layers.normalize_layer` at render (effects stored as JSON text once crashed every
+  export while the log said ok - B8); `validate_layer` rejects non-object fields.
+- `video_edit` takes batches (`items=[...]`, `layers=[...]`, `sounds=[...]`). Sizes accept
+  presets or `WxH` (`parse_wh`). `_load` resolves `-draft`/`-export`/`-render` plate names.
+- `video_export` writes the MP4 to `_export_dir()` (= `~/Videos/IRIS`, env `IRIS_EXPORT_DIR`;
+  images go to `~/Pictures/IRIS`, env `IRIS_IMAGE_EXPORT_DIR`), inspects it and lists problems; `save_as` names it in the media index. Renders are bounded by
+  `_RENDER_SLOTS` (`IRIS_MEDIA_RENDERS`, default 2).
+
+### 6.2 Image and page (`image_tools.py`, `page_tools.py`, `media/imagecomp.py`, `media/capture.py`)
+
+- **Image plate** (`image_tools.py`): `image_edit` keeps a layered design program (the same layer
+  kinds as video: text, image, shape, html; transform, effects, masks, crop, real blend modes
+  computed in `media/imagecomp.py`), one edit per call, each a version. `image_export` draws it
+  to PNG/JPG/WebP at any scale (presets: square, portrait, story, landscape, poster, banner,
+  thumbnail, og, or `WxH`), puts it on the board and returns the picture to look at.
+- **Page plate** (`page_tools.py`): `page_edit` makes DOM-aware edits on the page's HTML with
+  BeautifulSoup (CSS selector -> text, attributes, styles, classes, insert/replace/remove, CSS
+  rules), never by string search. `page_check` opens the page at phone, tablet and desktop in
+  headless Chromium: screenshots, script errors, horizontal overflow, basic accessibility.
+  A page plate filmed with `board_film` is "live UI" footage for a video.
+- **Rendering HTML to frames** (`media/scenes.py`, `media/capture.py`, `media/chromium.py`):
+  cards, kinetic text and `video_graphic` animations are HTML pages stepped frame by frame
+  (`_STEP_JS`) in headless Chromium, so any JS animation the agent writes is deterministic.
+- **Beats** (`media/beats.py`): ffmpeg decodes to 11 kHz mono; numpy finds onsets, tempo, bars
+  and loud sections.
+
+### 6.3 3D - IRIS Scene (`scene_tools.py`, `media/scene3d.py`)
+
+- Our own engine: three.js r160 (from `node_modules/three`) run in headless Chromium. The page is
+  an ES-module graph served from the fake origin `https://iris.local` by `scene3d.route` (the
+  route serves three's jsm files and the scene's models). WebGL headless needs SwiftShader
+  (`GL_ARGS`). `media/scenes.render_graphic(..., gl=True)` waits for `__sceneReady`.
+- Tools: `scene_edit` (the program: objects, materials, lights, camera keys, rigs), `scene_render`
+  (still, turntable or animation; keeps a copy of the still), `scene_export` (glb, gltf, obj,
+  stl, ply, usdz). Import: glb, gltf, fbx, obj, stl, ply, dae, usdz, 3mf. `.blend` is not
+  readable without Blender - convert to glb.
+- Objects: primitive shapes, text, image, `model` (imported file; fit, clip, mixer), `character`
+  (rigid humanoid rig), `creature` (any rig: humanoid, quadruped, bird, serpent, tentacle,
+  custom bones) - ONE skinned mesh with two-bone weight blending, procedural textures
+  (`TEXTURES`: skin, fabric, denim, knit, plaid, fur, scales, wood, metal...), faces with
+  expressions and blink (`EXPRESSIONS`, `face_keys`), clothing parts (`CLOTHES`), clips per rig
+  (`RIG_CLIPS`), layered clips with masks and `blend_keys`, and retargeting
+  (`retarget: {src, clip}` via `SkeletonUtils.retargetClip`).
+- Limits: `OBJECTS_MAX` 200, `SECONDS_MAX` 30. Guard: `backend/tests/contract/test_scene_plate_contract.py`.
+- Open: joint seams (no sculpted continuous mesh), small facial parts at distance, no test with a
+  real Mixamo file. CAD solids (REQ-9, IRIS Forge) are not built.
+
+### 6.4 Sound
+
+`video_music` (moods ambient/pulse/cinematic/bright, or the user's file), `video_sound`
+(whoosh, riser, impact, tick, chime, swipe), `video_voice` (IRIS TTS, `VOICE_MAX_CHARS` 600),
+`video_beats` (`media/beats.py`: beat times for cutting). All mixed in the Reel program with
+`fx` (`reel.audio_fx_chain`). Guard: `backend/tests/contract/test_audio_fx_contract.py`.
+
+## 7. Critics (make, look, push)
+
+- `video_review` -> `media/review.py review_program`: scores length (for the purpose), hook,
+  motion, rhythm, layers, sources, content, transitions, sound, style (pays for ACCENTS:
+  effects on more than `ACCENT_SHARE` 0.35 of shots read as wallpaper), features (distinct
+  features filmed up close vs `FEATURES_TARGET` 5); an `ambition` number and `notes` that push
+  (a provocation, not a fix). `vision_critique` adds a contact-sheet critique when a vision
+  model is available.
+- `page_check`, `image_export`, `board_view`, `video_inspect` are the other look tools. A
+  blueprint check must name one of them.
+- The board content warning (`video_tools._board_says`, `THIN_BOARD` 4): filming an empty board
+  is flagged.
+
+## 8. Measuring it - the promo gate
+
+- `scripts/gates/workspace_hub_promo.py`: one prompt (+ the B1 hint), one thread
+  `promo-gate-thread`, a new strand per run, a clean board, the owner's music. B runs only.
+- Watch `logs/iris.log` (blueprint compiled/refused, scene/video tool calls, exports, errors).
+- Before a restart: drop the gate thread's resume ticket (`backend.agent.resume_ticket._path`),
+  or the old turn re-runs.
+- Results: exports in `C:\Users\<user>\Videos\IRIS`; kept runs in `D:\IRIS\scratch\promo_runs\`
+  (best so far B7: 37.2 s, 1080p). Run history and every lesson: the handoff report, sections 3-6.
+- d1 (the Oracle) has its own llama-server on :8094 (`backend/agent/d1_server.py`, GPU), so a
+  vision/tool model in the local slot never evicts it.
+
+## 9. Rules that keep it working
+
+1. A plate is a program, never baked pixels: edits are versions, renders are derived.
+2. Every board tool returns `{ok, ...}` or `{ok:false, error|problems, fix}` - never raises to
+   the node. A fallback logs.
+3. LGPL-only media filters (CT-13). No GPL ffmpeg filters, no Blender dependency.
+4. Bound everything: parts, objects, layers (`LAYERS_MAX` 120), items (`PROGRAM_ITEMS_MAX` 80),
+   seconds, renders in flight, per-turn memory.
+5. Guidance, not workflow: add levers to craft files and tool specs; never script the piece.
+6. The graph may grow at any time (`plan_expand`); failure is not the only reason to add a step.
+7. A change is done when a promo gate run shows it (DONE = a measured run), not when tests pass.
+
+## 10. Where to start
+
+| You want to | Read |
+|---|---|
+| Why a run failed | `logs/iris.log` grep `[DER]`, `[blueprint]`, `[run_node] conv=promo-gate-thread`; the handoff section 6 |
+| Add a media capability | the medium's engine (6.x) + its tool spec in `tool_registry.py` + the craft file + a contract test |
+| Change planning | `blueprint.py` (guard `backend/tests/contract/test_blueprint_contract.py`) + `kernel/der/run.py` + `DER_DAG.md` section 10 |
+| Change a node's limits | `kernel/der/node.py _der_node_budget` + `backend/tests/unit/test_node_progress_window.py` |
+| What is open | handoff section 5; `docs/specs/workspace-hub/tasks.md` |

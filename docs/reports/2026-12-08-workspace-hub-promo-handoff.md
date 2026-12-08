@@ -1,7 +1,9 @@
 # Handoff 2026-12-08 - workspace hub: the promo gate, the graph that grows, the studio plates
 
 For the next agent. Branch `chore/repo-cleanup-2026-12-03` (local only, nothing pushed; never
-push without the owner). Read this, then `docs/architecture/DER_DAG.md` section 10, then
+push without the owner). Read `docs/architecture/WORKSPACE_HUB.md` first (the whole
+whiteboard architecture: store, frontend, DER side, blueprint, media engines, 3D, critics,
+gate), then this, then `docs/architecture/DER_DAG.md` section 10, then
 `docs/specs/workspace-hub/tasks.md` (T5.8, Wave 8 - T8.5/T8.6/T8.7 are the newest).
 
 ## 1. The goal and how it is measured
