@@ -58,8 +58,13 @@ it through ~40 board tools from inside the DER graph, and every media plate is a
 - **Events** (`set_emitter`; `backend/api/board.py install_board_events` broadcasts
   `{type, payload}` to ALL clients; each hub filters by project): `board:saved`,
   `board:object_upserted`, `board:object_removed`, `board:layout`, `board:comment_added`,
-  `board:comment_answered`, `board:snapshot_saved`. Known gap: the frontend listens for
-  `board:project_changed`, but no backend code emits it.
+  `board:comment_answered`, `board:snapshot_saved`, and `board:project_changed`
+  `{project_id, reason: connected|default|turn, conversation_id?}` from `projects.py` (a folder
+  connected, the default changed, a conversation's turn moved to another project; a repeat turn in
+  the same project is silent). `BoardSync.refreshProjects` refetches the project list on it; the
+  view does not jump to the agent's project (REQ-21). Guards:
+  `backend/tests/contract/test_project_changed_event_contract.py`,
+  `tests/frontend/workspace/projectChanged.contract.test.ts`.
 
 **REST** (`backend/api/board.py`, prefix `/api/board`): projects (list, connect, default);
 `GET /{p}` (the board); objects (upsert, versions, restore_version, view_state, restore);
@@ -269,10 +274,26 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
   (`TEXTURES`: skin, fabric, denim, knit, plaid, fur, scales, wood, metal...), faces with
   expressions and blink (`EXPRESSIONS`, `face_keys`), clothing parts (`CLOTHES`), clips per rig
   (`RIG_CLIPS`), layered clips with masks and `blend_keys`, and retargeting
-  (`retarget: {src, clip}` via `SkeletonUtils.retargetClip`).
-- Limits: `OBJECTS_MAX` 200, `SECONDS_MAX` 30. Guard: `backend/tests/contract/test_scene_plate_contract.py`.
-- Open: joint seams (no sculpted continuous mesh), small facial parts at distance, no test with a
-  real Mixamo file. CAD solids (REQ-9, IRIS Forge) are not built.
+  (`retarget: {src, clip}`).
+- **The skin is sculpted** (`surface: sculpt`, default): `boneChains` splits the skeleton into
+  chains (a bone continues its parent's chain when it starts where the parent ends: torso+neck+head,
+  each limb, a tail, each tentacle). Each chain is ONE indexed surface: a smooth distance field
+  over its bones (`boneField`, `fieldAt`, `smin` with a blend width per bone pair), polygonized by
+  marching cubes (three's `edgeTable`/`triTable`, `SCULPT_CELLS` bound), normals from the field
+  gradient, weights blended across each joint by distance. Chains never weld (an arm next to the
+  torso stays free) and meet by insertion at shoulders and hips; garments are cut at the joint.
+  `surface: parts` keeps the old per-bone capsules.
+- **Faces** are bold by default; `face_scale` 0.5-2 enlarges them for wide shots.
+- **Retargeting** matches bone DIRECTIONS between the two rest poses (`retargeted`): per bone,
+  the source's world rotation since its rest, after an alignment that turns our rest bone onto the
+  source's, then the root's motion scaled by hip height. So a Mixamo rig (T-pose, centimetres,
+  Y along each bone) drives our A-pose rig; copying world rotations (SkeletonUtils) did not.
+  `window.__bones(t)` returns every creature bone's world position (used by the guards).
+- Limits: `OBJECTS_MAX` 200, `SECONDS_MAX` 30. Guard: `backend/tests/contract/test_scene_plate_contract.py`
+  (incl. a Mixamo-built skeleton and the sculpted-skin checks).
+- Open: no test with a file downloaded from Mixamo itself (needs the owner's Adobe login; the
+  guard builds a skeleton the Mixamo way); twist around a bone's axis is not retargeted (only its
+  direction); no blend shapes on the face. CAD solids (REQ-9, IRIS Forge) are not built.
 
 ### 6.4 Sound
 

@@ -234,3 +234,158 @@ def test_a_clip_from_another_rig_is_retargeted_onto_ours(svc):
     dst = _scene_with(ctx, "target", [{"id": "bob", "shape": "creature", "rig": "humanoid", "build": "strong",
                                        "height": 2.0, "retarget": {"src": glb["media"], "clip": 0}}])
     assert _moves(ctx, dst, 0.0, 0.2) > 30, "the retargeted run did not move our rig"
+
+
+def _mixamo_like_glb(path) -> None:
+    """A skeleton built the way Mixamo exports one, NOT the way ours is: a T-pose, centimetres
+    under a 0.01 root, `mixamorig:` names, a shoulder bone we do not have, and bone axes that
+    point ALONG each bone (arms: local Y -> +-X; legs: local Y -> -Y). Clip "ArmsDown" lowers both
+    arms from the T-pose to the sides over 1 s."""
+    import json as _json
+    import math
+    import struct
+
+    def rz(deg):
+        h = math.radians(deg) / 2
+        return [0.0, 0.0, math.sin(h), math.cos(h)]
+
+    nodes, kids = [], {}
+
+    def node(name, parent, t, r=None):
+        nodes.append({"name": "mixamorig:" + name if name != "Armature" else name, "translation": t,
+                      **({"rotation": r} if r else {})})
+        i = len(nodes) - 1
+        if parent is not None:
+            kids.setdefault(parent, []).append(i)
+        return i
+
+    arm = node("Armature", None, [0, 0, 0])
+    nodes[arm]["scale"] = [0.01, 0.01, 0.01]
+    hips = node("Hips", arm, [0, 100, 0])
+    s0 = node("Spine", hips, [0, 10, 0]); s1 = node("Spine1", s0, [0, 12, 0]); s2 = node("Spine2", s1, [0, 12, 0])
+    neck = node("Neck", s2, [0, 15, 0]); head = node("Head", neck, [0, 10, 0]); node("HeadTop_End", head, [0, 18, 0])
+    arms = {}
+    for side, x, deg in (("Left", 1, -90), ("Right", -1, 90)):
+        sh = node(side + "Shoulder", s2, [6 * x, 10, 0], rz(deg))
+        a = arms[side] = node(side + "Arm", sh, [0, 12, 0])
+        fa = node(side + "ForeArm", a, [0, 27, 0]); node(side + "Hand", fa, [0, 25, 0])
+        up = node(side + "UpLeg", hips, [9 * x, -6, 0], rz(180))
+        lg = node(side + "Leg", up, [0, 42, 0]); node(side + "Foot", lg, [0, 40, 0])
+    for p, ch in kids.items():
+        nodes[p]["children"] = ch
+    times = struct.pack("<2f", 0.0, 1.0)
+    outs = {"Left": struct.pack("<8f", 0, 0, 0, 1, *rz(-80)), "Right": struct.pack("<8f", 0, 0, 0, 1, *rz(80))}
+    blob = times + outs["Left"] + outs["Right"]
+    doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [arm]}], "nodes": nodes,
+           "buffers": [{"byteLength": len(blob)}],
+           "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 8},
+                           {"buffer": 0, "byteOffset": 8, "byteLength": 32},
+                           {"buffer": 0, "byteOffset": 40, "byteLength": 32}],
+           "accessors": [{"bufferView": 0, "componentType": 5126, "count": 2, "type": "SCALAR", "min": [0], "max": [1]},
+                         {"bufferView": 1, "componentType": 5126, "count": 2, "type": "VEC4"},
+                         {"bufferView": 2, "componentType": 5126, "count": 2, "type": "VEC4"}],
+           "animations": [{"name": "ArmsDown", "samplers": [{"input": 0, "output": 1}, {"input": 0, "output": 2}],
+                           "channels": [{"sampler": 0, "target": {"node": arms["Left"], "path": "rotation"}},
+                                        {"sampler": 1, "target": {"node": arms["Right"], "path": "rotation"}}]}]}
+    js = _json.dumps(doc).encode()
+    js += b" " * (-len(js) % 4)
+    blob += b"\0" * (-len(blob) % 4)
+    body = struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(blob), 0x004E4942) + blob
+    path.write_bytes(struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body)
+
+
+def _bones_at(ctx, addr, times):
+    """World positions of every creature bone at each time, read in the scene page itself."""
+    import asyncio
+
+    from playwright.async_api import async_playwright
+
+    from backend.workspace import scene_tools
+    from backend.workspace.media import chromium
+
+    _obj, prog = scene_tools._load(ctx, bt._oid(addr, ctx))
+    page_html = scene3d.html(prog, scene_tools._models(ctx, prog))
+
+    async def go():
+        async with async_playwright() as pw:
+            br = await pw.chromium.launch(headless=True, args=list(scene3d.GL_ARGS), **chromium.launch_kwargs(pw))
+            try:
+                pg = await br.new_page(viewport={"width": 320, "height": 180})
+                await pg.route("**/*", scene3d.route)
+                await pg.set_content(page_html)
+                await pg.wait_for_function("window.__sceneReady === true", timeout=120000)
+                assert not await pg.evaluate("window.__sceneError || null")
+                return [await pg.evaluate("(t) => window.__bones(t)", t) for t in times]
+            finally:
+                await br.close()
+
+    try:
+        return asyncio.run(go())
+    except Exception as exc:  # noqa: BLE001
+        if "Executable doesn't exist" in str(exc):
+            pytest.skip("no headless browser here")
+        raise
+
+
+def test_a_mixamo_skeleton_drives_our_rig_by_bone_direction(svc, tmp_path):
+    """Owner 2026-12-08 (open item): retarget a real Mixamo-style skeleton. Before: three's
+    SkeletonUtils.retargetClip copied WORLD rotations, which is right only between rigs with the
+    same rest pose and bone axes (it passed on our own export and nothing else). A Mixamo rig rests
+    in a T-pose with Y along each bone, so our arms (resting down) must POINT where the source arms
+    point: out to the sides at t=0, down at t=1; the legs (180 deg rest axes) stay down."""
+    from backend.workspace import video_tools as vt
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-mixamo")
+    glb = tmp_path / "mixamo_like.glb"
+    _mixamo_like_glb(glb)
+    media = vt._store(ctx, glb, "model/gltf-binary", None, "test", {})["media"]
+    addr = _scene_with(ctx, "mixamo", [{"id": "bob", "shape": "creature", "rig": "humanoid",
+                                        "retarget": {"src": media, "clip": "ArmsDown"}}])
+
+    def unit(b, a, c):
+        v = [b[c][i] - b[a][i] for i in range(3)]
+        n = sum(x * x for x in v) ** 0.5
+        return [x / n for x in v]
+
+    # 0.95 s: the clip is 1 s and clips loop, so t = 1.0 IS t = 0 again on our mixer
+    t0, t1 = (f["bob"] for f in _bones_at(ctx, addr, [0.0, 0.95]))
+    assert unit(t0, "upperArmL", "lowerArmL")[0] > 0.9, ("left arm not out to the side in the T-pose", t0)
+    assert unit(t0, "upperArmR", "lowerArmR")[0] < -0.9, "right arm not out to the side in the T-pose"
+    assert unit(t1, "upperArmL", "lowerArmL")[1] < -0.9, "left arm not lowered with the source"
+    assert unit(t1, "upperArmR", "lowerArmR")[1] < -0.9, "right arm not lowered with the source"
+    for t in (t0, t1):
+        assert unit(t, "thighL", "shinL")[1] < -0.95 and unit(t, "thighR", "shinR")[1] < -0.95, "legs left their rest"
+    assert abs(t0["hips"][1] - t1["hips"][1]) < 1e-3, "no root motion in the source, none on ours"
+
+
+def test_a_creature_is_one_smooth_skin_per_limb_with_a_readable_face(svc):
+    """Owner 2026-12-08 (open items): joints showed as segment seams, and the face was too small to
+    read in a full-body shot. Now each bone chain (torso+neck+head, each limb) is ONE indexed surface
+    from a smooth distance field (shared vertices across the elbow - no seam), the parts builder
+    stays on `surface: parts`, and face_scale is validated."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-sculpt")
+    addr = _scene_with(ctx, "sculpt", [{"id": "ada", "shape": "creature", "rig": "humanoid", "clip": "walk",
+                                        "expression": "smile", "face_scale": 1.6}])
+    assert _moves(ctx, addr, 0.0, 0.3) > 30
+    glb = bt.run("scene_export", {"object_id": addr, "format": "glb"}, ctx)
+    assert glb["ok"], glb
+    import json as _json
+    import struct
+
+    data = open(glb["path"], "rb").read()
+    n = struct.unpack("<I", data[12:16])[0]
+    doc = _json.loads(data[20:20 + n])
+    skinned = [m for m in doc["meshes"] if any("JOINTS_0" in p["attributes"] for p in m["primitives"])]
+    body = skinned[0]["primitives"][0]
+    assert "indices" in body, "the sculpted skin is indexed (shared vertices = no seams)"
+    verts, tris = doc["accessors"][body["attributes"]["POSITION"]]["count"], doc["accessors"][body["indices"]]["count"] // 3
+    assert tris > 1.6 * verts, f"a closed shared-vertex surface has ~2 triangles per vertex ({tris} / {verts})"
+    bad = bt.run("scene_edit", {"op": "add", "object_id": addr, "objects": [
+        {"id": "z", "shape": "creature", "rig": "humanoid", "surface": "clay"}]}, ctx)
+    assert bad["ok"] is False and "surface" in bad["error"]
+    bad = bt.run("scene_edit", {"op": "add", "object_id": addr, "objects": [
+        {"id": "z", "shape": "creature", "rig": "humanoid", "face_scale": 5}]}, ctx)
+    assert bad["ok"] is False and "face_scale" in bad["error"]
+    parts = bt.run("scene_edit", {"op": "add", "object_id": addr, "objects": [
+        {"id": "p", "shape": "creature", "rig": "bird", "surface": "parts", "position": [1, 0, 0]}]}, ctx)
+    assert parts["ok"], parts

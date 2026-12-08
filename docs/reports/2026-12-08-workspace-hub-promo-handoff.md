@@ -143,11 +143,17 @@ Workspace tools (`backend/workspace/`):
   weights blended); procedural textures (skin, fabric, denim, knit, plaid, stripes, dots,
   leather, fur, scales, wood, marble, metal, camo, checker) for any material; faces with
   expressions and face_keys; clothing parts; clips per rig, layered with masks and
-  blend_keys; Mixamo retargeting via SkeletonUtils.retargetClip.
-  Open in 3D: joints show as segment seams (a sculpted continuous mesh / subdivision would
-  hide them); small facial parts at a distance; blend shapes on a sculpted face; GLB of a
-  retargeted clip from a real Mixamo file not yet tested (no file offline - the guard uses
-  our own exported rig as the source).
+  blend_keys; Mixamo retargeting.
+  Fifth round (owner: "do the remaining open 3d items and the problems you found"):
+  - Seams gone: each bone chain is one sculpted surface (distance field + marching cubes),
+    garments cut at the joint; `surface: parts` keeps the old build.
+  - Faces bold by default + `face_scale` for wide shots.
+  - Retarget by bone DIRECTION between rest poses; guarded with a skeleton built the Mixamo
+    way (T-pose, cm, Y along bones). The old SkeletonUtils copy failed it (arms stayed down).
+  - `board:project_changed` is now emitted (connect, default, a turn that moves project) and
+    refreshes every window's project list.
+  Still open in 3D: a file downloaded from Mixamo itself (Adobe login); bone twist is not
+  retargeted; no face blend shapes. Details: docs/architecture/WORKSPACE_HUB.md 6.3.
 
 ## 5. What needs more work (priority order)
 

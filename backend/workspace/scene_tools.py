@@ -28,7 +28,7 @@ _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scal
                 "height", "image", "spin", "float", "keys", "ease", "src", "format", "fit", "clip", "anim_speed",
                 "build", "head", "hair", "colors", "rig", "bones", "clips", "clips_def", "blend_keys",
                 "skin", "clothes", "expression", "face_keys", "face", "face_colors", "length", "segments",
-                "arms", "retarget")
+                "arms", "retarget", "surface", "face_scale")
 # a model file's format from its first bytes (a media: blob has no extension)
 _MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
 

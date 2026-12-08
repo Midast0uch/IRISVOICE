@@ -141,6 +141,11 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                     errs.append(f"{path}.clothes[{k}].texture: one of {list(TEXTURES)}")
             if (o.get("skin") or {}).get("texture") and o["skin"]["texture"] not in TEXTURES:
                 errs.append(f"{path}.skin.texture: one of {list(TEXTURES)}")
+            if o.get("surface") and o["surface"] not in ("sculpt", "parts"):
+                errs.append(f"{path}.surface: sculpt (one smooth skin per limb, default) or parts")
+            fsc = o.get("face_scale")
+            if fsc is not None and not (isinstance(fsc, (int, float)) and 0.5 <= fsc <= 2):
+                errs.append(f"{path}.face_scale: 0.5..2 (bigger features for wide shots)")
             if o.get("expression") and o["expression"] not in EXPRESSIONS:
                 errs.append(f"{path}.expression: one of {list(EXPRESSIONS)}")
             if o.get("retarget") and not (o["retarget"] or {}).get("src"):
@@ -349,9 +354,9 @@ function rigSpec(o) {
   }
   // humanoid
   const u = H / 8, hs = o.head || 1;
-  add({name: 'hips', pos: [0, 4 * u, 0], shape: 'sphere', r: .72 * u * bw, at: [0, .05 * u, 0]});
-  add({name: 'spine', parent: 'hips', pos: [0, .1 * u, 0], dir: U, len: 1.2 * u, r: .66 * u * bw});
-  add({name: 'chest', parent: 'spine', pos: [0, 1.2 * u, 0], dir: U, len: 1.1 * u, r: .76 * u * bw});
+  add({name: 'hips', pos: [0, 4 * u, 0], shape: 'sphere', r: .72 * u * bw, at: [0, .05 * u, 0], depth: .7});
+  add({name: 'spine', parent: 'hips', pos: [0, .1 * u, 0], dir: U, len: 1.2 * u, r: .66 * u * bw, depth: .66});
+  add({name: 'chest', parent: 'spine', pos: [0, 1.2 * u, 0], dir: U, len: 1.1 * u, r: .76 * u * bw, depth: .62});
   add({name: 'neck', parent: 'chest', pos: [0, 1.1 * u, 0], dir: U, len: .38 * u, r: .22 * u});
   add({name: 'head', parent: 'neck', pos: [0, .38 * u, 0], shape: 'sphere', r: .55 * u * hs, at: [0, .52 * u * hs, 0]});
   for (const [s, x] of [['L', 1], ['R', -1]]) {
@@ -405,34 +410,175 @@ function skinnedSurface(spec, bones, index, names, inflate, material) {
   return mesh;
 }
 
+// ── sculpted surface (default): each bone CHAIN (torso+neck+head, each limb, tail ...) is ONE
+// continuous skin - a smooth distance field over its bones, polygonized by marching cubes - so
+// elbows, knees and necks have no seams. Chains are kept apart (an arm is never welded to the
+// torso it hangs beside) and meet by insertion at shoulders and hips. Weights blend across a
+// joint by distance, so the skin bends instead of creasing.
+const SCULPT_CELLS = 240000;          // grid points per chain (bounded work per build)
+function boneField(b, bones, inflate, inS, inE) {
+  const M = bones[b.name].matrixWorld, r = (b.r || 0.1) * inflate, len = b.len || 0;
+  if (b.shape === 'sphere' || !len) {
+    const c = new THREE.Vector3(...(b.at || [0, 0, 0])).applyMatrix4(M);
+    return {r, a: c, b: c, r1: r, kind: 'cap', start: c.clone(), end: c.clone(), depth: b.depth || 1};
+  }
+  const dir = new THREE.Vector3(...(b.dir || [0, -1, 0])).normalize();
+  const a = new THREE.Vector3().applyMatrix4(M), e = dir.clone().multiplyScalar(len).applyMatrix4(M);
+  if (b.shape === 'box') {
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    const L = new THREE.Matrix4().multiplyMatrices(M, new THREE.Matrix4().compose(dir.clone().multiplyScalar(len / 2), q, new THREE.Vector3(1, 1, 1)));
+    const half = [(b.w || r * 2) * inflate / 2, len / 2, (b.d || r * 2) * inflate / 2];
+    return {kind: 'box', inv: L.clone().invert(), half, rr: Math.min(...half) * .35, r: Math.min(half[0], half[2]), start: a, end: e};
+  }
+  // ends: at a chain's ends the rounded cap stays INSIDE the bone (as CapsuleGeometry(r, len - 2r));
+  // at an inner joint only the thicker side steps back, by the difference in radius, so a thin
+  // neck still shows above a wide chest and an elbow stays one continuous tube
+  let s0 = b.shape === 'cone' ? 0 : (inS ?? 1) * r, s1 = b.shape === 'cone' ? 0 : (inE ?? 1) * r;
+  if (s0 + s1 > len - 1e-4) { const k = (len - 1e-4) / (s0 + s1); s0 *= k; s1 *= k; }
+  const a2 = a.clone().lerp(e, s0 / len), e2 = e.clone().lerp(a, s1 / len);
+  return {kind: 'cap', a: a2, b: e2, r, r1: b.shape === 'cone' ? r * .12 : r, start: a, end: e, depth: b.depth || 1};
+}
+const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+function fieldAt(f, p) {
+  if (f.kind === 'box') {
+    _v.copy(p).applyMatrix4(f.inv);
+    const qx = Math.abs(_v.x) - f.half[0] + f.rr, qy = Math.abs(_v.y) - f.half[1] + f.rr, qz = Math.abs(_v.z) - f.half[2] + f.rr;
+    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0) - f.rr;
+  }
+  _v.subVectors(f.b, f.a); _w.subVectors(p, f.a);
+  if (f.depth !== 1) { _w.z /= f.depth; _v.z /= f.depth; }        // a flatter body (front to back)
+  const l2 = _v.lengthSq(), t = l2 > 1e-12 ? Math.min(1, Math.max(0, _w.dot(_v) / l2)) : 0;
+  return _w.sub(_v.multiplyScalar(t)).length() - (f.r + (f.r1 - f.r) * t);
+}
+function smin(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; }
+// a bone continues its parent's chain when it starts where the parent ends (closest child wins)
+function boneChains(spec, names) {
+  const inSet = new Set(names), kids = {}, chainOf = {}, chains = [];
+  const by = Object.fromEntries(spec.bones.map(b => [b.name, b]));
+  for (const b of spec.bones) if (inSet.has(b.name) && b.shape !== 'none' && b.parent && inSet.has(b.parent)) (kids[b.parent] = kids[b.parent] || []).push(b);
+  const tip = (b) => { const d = b.len && b.shape !== 'sphere' ? b.dir || [0, -1, 0] : [0, 0, 0], n = Math.hypot(...d) || 1, at = b.at || [0, 0, 0];
+    return b.len && b.shape !== 'sphere' ? d.map(x => x / n * b.len) : at; };
+  const cont = {};
+  for (const [p, ks] of Object.entries(kids)) {
+    const t = tip(by[p]); let best = null, bd = Infinity;
+    for (const k of ks) { const s = k.pos || [0, 0, 0]; const d = Math.hypot(s[0] - t[0], s[1] - t[1], s[2] - t[2]); if (d < bd) { bd = d; best = k.name; } }
+    cont[p] = best;
+  }
+  for (const b of spec.bones) {
+    if (!inSet.has(b.name) || b.shape === 'none') continue;
+    if (b.parent && cont[b.parent] === b.name && chainOf[b.parent] != null) { chainOf[b.name] = chainOf[b.parent]; chains[chainOf[b.name]].push(b); }
+    else { chainOf[b.name] = chains.length; chains.push([b]); }
+  }
+  return {chains, cont};
+}
+const _EDGE = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+const _CORNER = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+function sculptChain(chain, bones, index, inflate, spec) {
+  const MC = window.__MC;
+  const fs = chain.map((b, i) => {
+    const prev = i && chain[i - 1].name === b.parent ? chain[i - 1] : null, next = chain[i + 1] && chain[i + 1].parent === b.name ? chain[i + 1] : null;
+    const r = b.r || .1, step = (o) => o.shape === 'sphere' || !o.len ? 0 : Math.max(0, r - (o.r || .1)) / r;
+    // a garment is cut AT the joint (a hem, a cuff): no rounded inset where the body goes on
+    const cloth = inflate > 1, cutS = cloth && !prev && b.parent, cutE = cloth && !next && spec.bones.some(c => c.parent === b.name);
+    return {b, f: boneField(b, bones, inflate, prev ? (prev.shape === 'sphere' || !prev.len ? 0 : step(prev)) : cutS ? 0 : 1,
+      next ? (next.shape === 'sphere' || !next.len ? 0 : step(next)) : cutE ? 0 : 1)};
+  });
+  const rs = fs.map(x => x.f.r).sort((p, q) => p - q), rmin = Math.max(1e-4, rs[0]);
+  // each bone blends into the chain at the width of the thinner of it and its parent, so a thin
+  // neck between a wide chest and a head stays a neck
+  const rOf = Object.fromEntries(fs.map(x => [x.b.name, x.f.r]));
+  fs.forEach(x => { x.k = Math.max(1e-4, 0.45 * Math.min(x.f.r, rOf[x.b.parent] ?? x.f.r)); });
+  const k = Math.max(...fs.map(x => x.k));
+  const F = (p) => { let d = Infinity; for (const x of fs) d = d === Infinity ? fieldAt(x.f, p) : smin(d, fieldAt(x.f, p), x.k); return d; };
+  const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = lo.clone().negate();
+  for (const {f} of fs) { const pad = (f.kind === 'box' ? Math.max(...f.half) * 1.8 : Math.max(f.r, f.r1)) + k;
+    for (const q of [f.start, f.end]) { lo.min(_v.copy(q).subScalar(pad)); hi.max(_v.copy(q).addScalar(pad)); } }
+  const size = hi.clone().sub(lo);
+  let cell = rmin / 2.2; while ((size.x / cell + 2) * (size.y / cell + 2) * (size.z / cell + 2) > SCULPT_CELLS) cell *= 1.15;
+  const nx = Math.ceil(size.x / cell) + 2, ny = Math.ceil(size.y / cell) + 2, nz = Math.ceil(size.z / cell) + 2;
+  lo.subScalar(cell);
+  const val = new Float32Array(nx * ny * nz), P = new THREE.Vector3();
+  const id = (i, j, l) => i + nx * (j + ny * l);
+  for (let l = 0; l < nz; l++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    P.set(lo.x + i * cell, lo.y + j * cell, lo.z + l * cell); val[id(i, j, l)] = F(P); }
+  const pos = [], idx = [], seen = new Map();
+  const vert = (i, j, l, e) => {
+    const [ca, cb] = _EDGE[e], A = _CORNER[ca], B = _CORNER[cb];
+    const ia = id(i + A[0], j + A[1], l + A[2]), ib = id(i + B[0], j + B[1], l + B[2]);
+    const key = ia < ib ? ia * 8 + (ib - ia === 1 ? 0 : ib - ia === nx ? 1 : 2) : ib * 8 + (ia - ib === 1 ? 0 : ia - ib === nx ? 1 : 2);
+    let v = seen.get(key); if (v !== undefined) return v;
+    const va = val[ia], vb = val[ib], t = Math.abs(va - vb) > 1e-12 ? va / (va - vb) : .5;
+    v = pos.length / 3; seen.set(key, v);
+    pos.push(lo.x + (i + A[0] + (B[0] - A[0]) * t) * cell, lo.y + (j + A[1] + (B[1] - A[1]) * t) * cell, lo.z + (l + A[2] + (B[2] - A[2]) * t) * cell);
+    return v;
+  };
+  for (let l = 0; l < nz - 1; l++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    let ci = 0;
+    for (let c = 0; c < 8; c++) { const C = _CORNER[c]; if (val[id(i + C[0], j + C[1], l + C[2])] > 0) ci |= 1 << c; }  // outside corners, three's winding
+    if (!MC.edgeTable[ci]) continue;
+    for (let t = ci * 16; MC.triTable[t] !== -1; t += 3) idx.push(vert(i, j, l, MC.triTable[t]), vert(i, j, l, MC.triTable[t + 1]), vert(i, j, l, MC.triTable[t + 2]));
+  }
+  if (!idx.length) return null;
+  const n = pos.length / 3, nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  const h = cell * .5, Q = new THREE.Vector3();
+  for (let v = 0; v < n; v++) {
+    P.set(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]);
+    const gx = F(Q.set(P.x + h, P.y, P.z)) - F(Q.set(P.x - h, P.y, P.z)), gy = F(Q.set(P.x, P.y + h, P.z)) - F(Q.set(P.x, P.y - h, P.z)),
+      gz = F(Q.set(P.x, P.y, P.z + h)) - F(Q.set(P.x, P.y, P.z - h)), gl = Math.hypot(gx, gy, gz) || 1;
+    nor[v * 3] = gx / gl; nor[v * 3 + 1] = gy / gl; nor[v * 3 + 2] = gz / gl;
+    uv[v * 2] = Math.atan2(P.x, P.z) / (Math.PI * 2) + .5; uv[v * 2 + 1] = P.y;
+    let b1 = 0, d1 = Infinity, b2 = 0, d2 = Infinity;           // the two nearest bones of the chain
+    for (let q = 0; q < fs.length; q++) { const d = fieldAt(fs[q].f, P); if (d < d1) { b2 = b1; d2 = d1; b1 = q; d1 = d; } else if (d < d2) { b2 = q; d2 = d; } }
+    const kk = 0.6 * (fs[b1].f.r + (fs[b2] ? fs[b2].f.r : fs[b1].f.r)) / 2, e = d2 - d1;
+    const w2 = fs.length > 1 ? 0.5 * (1 - Math.min(1, Math.max(0, e / kk)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, e / kk)))) : 0;
+    si[v * 4] = index[fs[b1].b.name]; si[v * 4 + 1] = index[fs[b2] ? fs[b2].b.name : fs[b1].b.name]; sw[v * 4] = 1 - w2; sw[v * 4 + 1] = w2;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  return g;
+}
+function sculptedSurface(spec, bones, index, names, inflate, material) {
+  const geos = boneChains(spec, names).chains.map(ch => sculptChain(ch, bones, index, inflate, spec)).filter(Boolean);
+  if (!geos.length) return null;
+  const mesh = new THREE.SkinnedMesh(geos.length > 1 ? window.__BGU.mergeGeometries(geos, false) : geos[0], material);
+  mesh.castShadow = true; mesh.receiveShadow = true; return mesh;
+}
+function creatureSurface(o, ...args) { return (o.surface === 'parts' ? skinnedSurface : sculptedSurface)(...args); }
+
 // face: eyes with lids, pupils, brows and a mouth, driven by expression weights
 const EXPRESSIONS = {neutral: {}, smile: {smile: 1}, sad: {smile: -0.8, brow_sad: 1}, surprised: {open: .7, brow_up: 1, wide: 1},
   angry: {smile: -0.4, brow_angry: 1}, talk: {talk: 1}, sleepy: {blink: .7}, wink: {wink: 1}};
 function makeFace(head, R, o) {
   const fc = Object.assign({eye: '#1b1d22', white: '#f4f4f0', brow: '#2b2b33', mouth: '#3a1418'}, o.face_colors || {});
   const F = {lids: [], pupils: [], brows: [], group: new THREE.Group()};
-  const zf = R * 0.92, ys = R * .15;
+  // bold by default (readable in a full-body shot); face_scale up to 2 for wide shots
+  const fsc = Math.min(2, Math.max(.5, o.face_scale || 1));
+  const er = Math.min(.3, .23 * fsc) * R, sx0 = Math.max(.36 * R, er * 1.2), zf = R * 0.92, ys = R * .15;
   for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(R * .2, 16, 12), new THREE.MeshStandardMaterial({color: fc.white, roughness: .3}));
-    eye.position.set(sx * R * .36, ys, zf * .82); F.group.add(eye);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(R * .1, 12, 8), new THREE.MeshStandardMaterial({color: fc.eye, roughness: .2}));
-    pupil.position.set(0, 0, R * .13); eye.add(pupil); F.pupils.push(pupil);
-    const lid = new THREE.Mesh(new THREE.SphereGeometry(R * .215, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({color: o.face_skin || '#e0b18e', roughness: .6}));
+    const ez = Math.sqrt(Math.max(0, 1 - (sx0 / R) ** 2)) * R - er * .55;     // sit on the head's surface
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(er, 16, 12), new THREE.MeshStandardMaterial({color: fc.white, roughness: .3}));
+    eye.position.set(sx * sx0, ys, ez); F.group.add(eye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(er * .56, 12, 8), new THREE.MeshStandardMaterial({color: fc.eye, roughness: .2}));
+    pupil.position.set(0, 0, er * .62); eye.add(pupil); F.pupils.push(pupil);
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(er * 1.08, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({color: o.face_skin || '#e0b18e', roughness: .6}));
     lid.position.copy(eye.position); lid.scale.y = .05; F.group.add(lid); F.lids.push({lid, sx});
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(R * .34, R * .06, R * .06), new THREE.MeshStandardMaterial({color: fc.brow}));
-    brow.position.set(sx * R * .36, ys + R * .3, zf * .86); F.group.add(brow); F.brows.push({brow, sx, y: brow.position.y});
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(er * 1.7, R * .085 * fsc, R * .08), new THREE.MeshStandardMaterial({color: fc.brow}));
+    brow.position.set(sx * sx0, ys + er + R * .14, ez + er * .5); F.group.add(brow); F.brows.push({brow, sx, y: brow.position.y});
   }
   const arcM = new THREE.MeshStandardMaterial({color: fc.mouth, roughness: .5});
-  F.mouth = new THREE.Mesh(new THREE.TorusGeometry(R * .26, R * .035, 8, 24, Math.PI), arcM); F.mouth.position.set(0, -R * .32, zf * .9); F.group.add(F.mouth);
-  F.cavity = new THREE.Mesh(new THREE.CircleGeometry(R * .2, 24), arcM); F.cavity.position.set(0, -R * .36, zf * .93); F.group.add(F.cavity);
+  const mr = Math.min(.42, .27 * fsc) * R, mz = Math.sqrt(Math.max(0, 1 - .1)) * R;
+  F.mouth = new THREE.Mesh(new THREE.TorusGeometry(mr, Math.min(.1, .055 * fsc) * R, 8, 24, Math.PI), arcM); F.mouth.position.set(0, -R * .3, mz); F.group.add(F.mouth);
+  F.cavity = new THREE.Mesh(new THREE.CircleGeometry(mr * .8, 24), arcM); F.cavity.position.set(0, -R * .36, mz + R * .02); F.group.add(F.cavity);
   head.add(F.group); return F;
 }
 function applyFace(F, w, t) {
   const blinkAuto = (t % 3.2) < .14 ? 1 : 0;
   const blink = Math.max(w.blink || 0, w.no_auto_blink ? 0 : blinkAuto);
   F.lids.forEach(({lid, sx}) => { const b = sx < 0 && w.wink ? 1 : blink; lid.scale.y = .05 + b * .95 - (w.wide || 0) * .04; });
-  const look = w.look || [0, 0]; F.pupils.forEach(p => { p.position.x = look[0] * .06; p.position.y = look[1] * .06; });
-  F.brows.forEach(({brow, sx, y}) => { brow.position.y = y + (w.brow_up || 0) * .06 - (w.brow_angry || 0) * .02;
+  const look = w.look || [0, 0]; F.pupils.forEach(p => { const e = p.geometry.parameters.radius; p.position.x = look[0] * e * .7; p.position.y = look[1] * e * .7; });
+  F.brows.forEach(({brow, sx, y}) => { const bh = brow.geometry.parameters.width; brow.position.y = y + (w.brow_up || 0) * bh * .35 - (w.brow_angry || 0) * bh * .12;
     brow.rotation.z = sx * ((w.brow_angry || 0) * -.35 + (w.brow_sad || 0) * .35); });
   const s = w.smile || 0; F.mouth.rotation.z = s >= 0 ? Math.PI : 0; F.mouth.scale.set(1, Math.max(.15, Math.abs(s)), 1);
   const open = Math.max(w.open || 0, (w.talk || 0) * (0.5 + 0.5 * Math.sin(t * 18)));
@@ -501,13 +647,13 @@ function maskClip(clip, names, bones) {
 const MIXAMO = {hips: 'Hips', spine: 'Spine', chest: 'Spine2', neck: 'Neck', head: 'Head',
   upperArmL: 'LeftArm', lowerArmL: 'LeftForeArm', handL: 'LeftHand', upperArmR: 'RightArm', lowerArmR: 'RightForeArm', handR: 'RightHand',
   thighL: 'LeftUpLeg', shinL: 'LeftLeg', footL: 'LeftFoot', thighR: 'RightUpLeg', shinR: 'RightLeg', footR: 'RightFoot'};
-function retargetNames(spec, o, srcBones) {
+function retargetNames(spec, o, srcBones) {   // our bone name -> source node name
   const have = new Set(srcBones.map(b => b.name)); const out = {};
   for (const b of spec.bones) {
-    const mine = `${o.id}_${b.name}`; const want = (o.retarget && o.retarget.map && o.retarget.map[b.name]) || MIXAMO[b.name];
+    const want = (o.retarget && o.retarget.map && o.retarget.map[b.name]) || MIXAMO[b.name];
     const cands = [want, want && 'mixamorig:' + want, want && 'mixamorig' + want, want && 'mixamorig_' + want].filter(Boolean)
       .concat(srcBones.map(s => s.name).filter(n => n.endsWith('_' + b.name)));
-    const hit = cands.find(c => have.has(c)); if (hit) out[mine] = hit;
+    const hit = cands.find(c => have.has(c)); if (hit) out[b.name] = hit;
   }
   return out;
 }
@@ -519,13 +665,13 @@ function buildCreature(o) {
   root.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(list);
   const skin = o.skin || {};
-  const body = skinnedSurface(spec, bones, index, spec.bones.map(b => b.name), 1, surface(skin, skin.color || ({humanoid: '#e0b18e'})[o.rig || 'humanoid'] || '#8a8f99'));
+  const body = creatureSurface(o, spec, bones, index, spec.bones.map(b => b.name), 1, surface(skin, skin.color || ({humanoid: '#e0b18e'})[o.rig || 'humanoid'] || '#8a8f99'));
   const meshes = [];
   if (body) { root.add(body); body.bind(skeleton, new THREE.Matrix4()); meshes.push(body); }
   for (const c of (o.clothes || [])) {
     const type = c.type || 'shirt'; const names = c.bones || spec.wear[type] || [];
     const inflate = ({jacket: 1.22, coat: 1.25, gloves: 1.1, shoes: 1.15})[type] || 1.12;
-    const m = skinnedSurface(spec, bones, index, names, inflate, surface(c, c.color || '#4a5568'));
+    const m = creatureSurface(o, spec, bones, index, names, inflate, surface(c, c.color || '#4a5568'));
     if (m) { m.name = `${o.id}_${type}`; root.add(m); m.bind(skeleton, new THREE.Matrix4()); meshes.push(m); }
     if (type === 'skirt' || type === 'dress') { const hb = spec.bones.find(b => b.name === 'hips'); if (hb) {
       const r = hb.r || .2; const g = new THREE.CylinderGeometry(r * 1.1, r * (type === 'dress' ? 2.2 : 1.8), r * (type === 'dress' ? 3.4 : 2.2), 32, 1, true);
@@ -553,15 +699,62 @@ function buildCreature(o) {
 const mixers = [];
 const creatures = [];
 window.__CLIPS = [];
+// Retargeting a clip from another skeleton (Mixamo: T-pose, centimetres, its own bone axes) onto
+// ours: per bone, the world rotation the source made SINCE ITS REST is applied after aligning our
+// rest bone direction with the source's (Q_align), so the bone POINTS where the source bone
+// points; the root moves by the source's root motion scaled by hip height. Bones without a match
+// keep their rest pose. Copying world rotations instead (SkeletonUtils.retargetClip) only works
+// between rigs with the same rest pose and axes.
 function retargeted(o, cr) {
-  const src = (window.__LOADED || {})[o.id + '__src']; if (!src || !window.__SKU) return null;
-  let sk = null; src.obj.traverse(c => { if (!sk && c.isSkinnedMesh) sk = c; });
-  const target = cr.meshes[0]; if (!sk || !target) return null;
+  const src = (window.__LOADED || {})[o.id + '__src']; if (!src) return null;
   const pick = o.retarget.clip; const clip = typeof pick === 'number' ? src.clips[pick] : (src.clips.find(c => c.name === pick) || src.clips[0]);
   if (!clip) return null;
-  const names = retargetNames(cr.spec, o, sk.skeleton.bones);
-  const out = window.__SKU.retargetClip(target, sk, clip, {names, fps: 30});
-  out.name = `${o.id}_retarget`; return out;
+  const sb = {}; let sk = null;
+  src.obj.traverse(c => { sb[c.name] = sb[c.name] || c; if (!sk && c.isSkinnedMesh) sk = c; });
+  const names = retargetNames(cr.spec, o, Object.values(sb));      // our bone -> source node name
+  if (!Object.keys(names).length) return null;
+  if (sk) sk.skeleton.pose();
+  src.obj.updateMatrixWorld(true); cr.root.updateMatrixWorld(true);
+  const wq = (n) => n.getWorldQuaternion(new THREE.Quaternion()), wp = (n) => n.getWorldPosition(new THREE.Vector3());
+  const rest = {}, spec = cr.spec, cont = boneChains(spec, spec.bones.map(b => b.name)).cont;
+  for (const b of spec.bones) {
+    const tb = cr.bones[b.name], sn = names[b.name];
+    const r = rest[b.name] = {tq: wq(tb), local: tb.quaternion.clone(), align: null};
+    if (!sn) continue;
+    r.sq = wq(sb[sn]);
+    const kid = spec.bones.find(c => c.name === cont[b.name] && names[c.name]) || spec.bones.find(c => c.parent === b.name && names[c.name]);
+    if (kid) {
+      const td = wp(cr.bones[kid.name]).sub(wp(tb)), sd = wp(sb[names[kid.name]]).sub(wp(sb[sn]));
+      if (td.lengthSq() > 1e-12 && sd.lengthSq() > 1e-12) r.align = new THREE.Quaternion().setFromUnitVectors(td.normalize(), sd.normalize());
+    }
+  }
+  for (const b of spec.bones) if (rest[b.name].sq && !rest[b.name].align) rest[b.name].align = (b.parent && rest[b.parent] && rest[b.parent].align) ? rest[b.parent].align.clone() : new THREE.Quaternion();
+  const root = spec.bones[0], rootSrc = names[root.name] && sb[names[root.name]];
+  const sRoot0 = rootSrc ? wp(rootSrc) : null, tRoot0 = cr.bones[root.name].position.clone();
+  const ratio = rootSrc ? Math.abs(tRoot0.y) / Math.max(1e-6, Math.abs(sRoot0.y)) : 1;
+  const mixer = new THREE.AnimationMixer(src.obj); const act = mixer.clipAction(clip); act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; act.play();   // the last frame is the last pose, not a wrap to 0
+  const fps = 30, N = Math.max(2, Math.ceil(clip.duration * fps) + 1), times = [];
+  const qv = Object.fromEntries(spec.bones.map(b => [b.name, []])), pv = [], prev = {};
+  for (let f = 0; f < N; f++) {
+    const t = Math.min(clip.duration, f / fps); times.push(t); mixer.setTime(t); src.obj.updateMatrixWorld(true);
+    const world = {};
+    for (const b of spec.bones) {
+      const r = rest[b.name], pw = b.parent && world[b.parent] ? world[b.parent] : new THREE.Quaternion();
+      let w;
+      if (r.sq) { const delta = wq(sb[names[b.name]]).multiply(r.sq.clone().invert()); w = delta.multiply(r.align).multiply(r.tq); }
+      else w = pw.clone().multiply(r.local);
+      world[b.name] = w;
+      const l = pw.clone().invert().multiply(w).normalize();
+      if (prev[b.name] && prev[b.name].dot(l) < 0) l.set(-l.x, -l.y, -l.z, -l.w);       // no sign flips between frames
+      prev[b.name] = l; qv[b.name].push(l.x, l.y, l.z, l.w);
+    }
+    if (rootSrc) { const d = wp(rootSrc).sub(sRoot0).multiplyScalar(ratio); pv.push(tRoot0.x + d.x, tRoot0.y + d.y, tRoot0.z + d.z); }
+  }
+  mixer.stopAllAction();
+  const tracks = spec.bones.map(b =>
+    new THREE.QuaternionKeyframeTrack(cr.bones[b.name].name + '.quaternion', times, qv[b.name]));
+  if (rootSrc) tracks.push(new THREE.VectorKeyframeTrack(cr.bones[root.name].name + '.position', times, pv));
+  return new THREE.AnimationClip(`${o.id}_retarget`, clip.duration, tracks);
 }
 // ── characters: a bone skeleton (THREE.Bone) with parts on the bones, and clips ──
 function makeCharacter(o) {
@@ -787,6 +980,9 @@ window.__exportScene = async (fmt) => {
   let bin = ''; for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
   return btoa(bin);
 };
+window.__bones = (t) => { window.render(t); const out = {};
+  for (const {o, cr} of creatures) { out[o.id] = {}; for (const [n, b] of Object.entries(cr.bones)) out[o.id][n] = b.getWorldPosition(new THREE.Vector3()).toArray(); }
+  return out; };
 window.__sceneReady = true;
 window.render(0);
 """
@@ -882,7 +1078,7 @@ window.__LOADED = {{}};
 try {{
   const objs = (window.__PROG.objects || []);
   if (objs.some(o => o.shape === 'creature')) window.__BGU = await import('three/addons/utils/BufferGeometryUtils.js');
-  if (objs.some(o => o.shape === 'creature' && o.retarget)) window.__SKU = await import('three/addons/utils/SkeletonUtils.js');
+  if (objs.some(o => o.shape === 'creature' && o.surface !== 'parts')) window.__MC = await import('three/addons/objects/MarchingCubes.js');
   for (const [id, url] of Object.entries(window.__MODELS || {{}})) {{
     const ext = '.' + url.split('?')[0].split('.').pop().toLowerCase();
     const [name, path] = LOADERS[ext];

@@ -83,7 +83,9 @@ A figure that acts sells an idea faster than a label.
   Levers: shape creature rig humanoid / quadruped / bird / serpent / tentacle / custom (your
   own bones and clips_def); skin {color, texture fur / scales / skin}; clothes; expression and
   face_keys (smile, open, blink, brows); clips layered with masks (walk on the lower body,
-  wave on the upper) and blend_keys; retarget a Mixamo clip onto the rig.
+  wave on the upper) and blend_keys; retarget a Mixamo clip onto the rig. The skin is one
+  smooth surface per limb by default; face_scale 1.5-2 keeps the face readable in a wide or
+  full-body shot (a face nobody can read is not acting).
 - Eyeline: what the figure looks at, the viewer looks at.
   Levers: the head (top bone) and the ik target aimed at the hero; camera target the same.
 
