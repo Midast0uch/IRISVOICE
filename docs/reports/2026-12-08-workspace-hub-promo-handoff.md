@@ -113,6 +113,20 @@ Workspace tools (`backend/workspace/`):
 - Blueprint from B13 live: PARTS_MAX 16; a feature may name several parts; a rewrite with
   renamed parts replaces instead of appending (13 -> 24 -> 32 bug).
 
+## 4c. Third round (owner approved the relabel; "finish the open items")
+
+- Memory relabel APPLIED: 58 rows -> assistant_turn, 0 left (41 real user_turn rows).
+- CT-13 `eq` (GPL) removed (fb5e00c3): reel.tone() = lutyuv (eq's luma formula, quoted) +
+  hue=s; every grade, the colour chain and the beat flash; allow-list drops eq.
+- Short step labels in the user's reply (report._step_label) and a department's budget for
+  blueprint parts / direction - 24 calls, 600 s (node._der_node_budget) (46d37194).
+- Character creation (99cbbc28): scene3d `character` - a THREE.Bone skeleton with parts on
+  the bones (height, build, head, hair, colors) and AnimationClips idle / walk / run / wave /
+  point / talk / cheer / sit that play frame-exact and export with the bones in the glb.
+  Not yet: a SKINNED mesh (one deforming surface with skin weights), facial expression,
+  clothing as separate parts, blending two clips, retargeting a Mixamo clip onto our rig.
+- B14 started on all of it (the first run with 3D characters, audio fx, accents/features).
+
 ## 5. What needs more work (priority order)
 
 1. **3D to Blender level (owner 2026-12-08, "I want it all")**: file import/export of every
