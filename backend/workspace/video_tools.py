@@ -629,6 +629,14 @@ def _new_program(size: List[int], fps: int) -> Dict[str, Any]:
 
 def _load(ctx: bt.BoardToolContext, oid: str):
     data = get_board_service().read(ctx.project_id)
+    oid = bt._oid(oid, ctx)
+    # An export / draft / render plate is the FILE an edit program made; the program is the
+    # plate without the suffix. B6 (2026-12-08): video_review was given "obj:<id>-draft" and
+    # refused it ("is a video file, not an edit program") - the review loop stalled.
+    for suffix in ("-draft", "-export", "-render"):
+        if oid.endswith(suffix) and any(o["id"] == oid[: -len(suffix)] for o in data["objects"]):
+            oid = oid[: -len(suffix)]
+            break
     obj = next((o for o in data["objects"] if o["id"] == oid), None)
     if obj is None or obj["kind"] != "video":
         raise BoardError(f"no video plate obj:{oid} on this board (video_edit op=create makes one)")

@@ -362,3 +362,18 @@ def test_parts_are_told_to_batch_and_keep_one_plate(svc):
     inv = bpm.inventory("t-batch")
     assert inv.endswith(bpm.BATCH_NOTE) and "items=[...]" in inv and "never create a second one" in inv
     assert bpm.catalog_text().startswith("WORK IN BATCHES")
+
+
+def test_a_review_of_a_draft_reviews_its_program(svc):
+    """B6 (2026-12-08): video_review got "obj:<id>-draft" (the exported FILE) and refused it -
+    "is a video file, not an edit program" - so the review-and-push loop stalled."""
+    from backend.workspace import video_tools as vt
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-rev")
+    made = bt.run("video_edit", {"op": "create", "title": "promo cut", "size": "1920x1080"}, ctx)
+    assert made["ok"], made
+    pid = bt._oid(made["address"], ctx)
+    svc.upsert("shop", kind="video", title="promo cut (draft)", object_id=f"{pid}-draft", body="not json",
+               by="agent")
+    _obj, prog, *_ = vt._load(ctx, f"obj:{pid}-draft")
+    assert prog.get("reel") == 1 and prog["size"] == [1920, 1080]
