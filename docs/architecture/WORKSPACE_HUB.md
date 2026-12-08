@@ -84,7 +84,7 @@ video, image, page and scene `HANDLERS`): `board_read, board_find, board_open, b
 board_update, board_remove, board_layout` (move, resize, fold, park, window, dock, frame, link,
 arrange), `board_task, board_comments, board_reply, board_comment, board_snapshot,
 board_verdict, craft_guide, board_blueprint`, plus the media tools of section 6.
-`tests/contract/test_board_tools_contract.py` asserts `NODE_BOARD_TOOLS` equals the union of
+`backend/tests/contract/test_board_tools_contract.py` asserts `NODE_BOARD_TOOLS` equals the union of
 all `HANDLERS` (37 names). `board_tools.element_registry` reads `lib/workspace/elements.json`.
 
 ## 2. The frontend (the field, plates, the Keel)
