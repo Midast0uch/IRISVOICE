@@ -8,8 +8,8 @@ fail-closed. Pinned here:
   - the d1 backend scores on the d1 server's own port (IRIS_D1_SIDECAR=0 returns to the
     shared server);
   - a chat-model load's orphan sweep spares the d1 server, and boot starts it;
-  - the server is CPU only (owner rule: the Oracle stays on CPU) with the batch the native
-    Decision Index API needs;
+  - the server is on the GPU (owner 2026-12-07) with the batch the native Decision Index API
+    needs;
   - deepseek-v4 on OpenCode Go is a vision model (a step on it sees its images itself).
 """
 from __future__ import annotations
@@ -38,12 +38,16 @@ def test_a_chat_model_load_spares_it_and_boot_starts_it():
     assert "_d1_server_boot" in main and "ensure_running()" in main
 
 
-def test_the_server_is_cpu_only_with_the_full_physical_batch():
+def test_the_server_is_on_the_gpu_with_the_full_physical_batch(monkeypatch):
+    """Owner 2026-12-07 "Move to GPU" (CPU measured p50 589 ms vs GPU p95 198 ms)."""
+    import importlib
+
     from backend.agent import d1_server
 
+    monkeypatch.delenv("IRIS_D1_GPU_LAYERS", raising=False)
+    assert importlib.reload(d1_server)._NGL == "99"
     src = inspect.getsource(d1_server._spawn)
-    for flag in ('"-ngl", "0"', '"--device", "none"', '"--batch-size", str(_CTX)', '"--ubatch-size", str(_CTX)',
-                 '"--cache-ram", "0"'):
+    for flag in ('"-ngl", _NGL', '"--batch-size", str(_CTX)', '"--ubatch-size", str(_CTX)', '"--cache-ram", "0"'):
         assert flag in src, flag
 
 

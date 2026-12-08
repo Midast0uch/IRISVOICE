@@ -12,8 +12,8 @@ more than one local model." So d1 gets its own server, like the embedding sideca
 restarts, spared by LocalModelManager's orphan sweep, never replaced by a chat-model load.
 
 Serving contract (the flags the shared server used for a d1 build, local_model_manager):
-  * CPU only (-ngl 0, --device none - the projector too): owner rule "the Oracle stays on CPU" (concurrency comes from the
-    phase domain decision.oracle_cpu, not from the GPU).
+  * GPU (-ngl 99; owner 2026-12-07 "Move to GPU", replacing the earlier "Oracle stays on
+    CPU" rule after measuring CPU p50 589 ms vs GPU p95 198 ms). IRIS_D1_GPU_LAYERS=0 = CPU.
   * --ctx-size 8192 and the PHYSICAL batch equal to it: the native Decision Index API
     builds one graph per prompt; a 1631-token menu failed at the default 512.
   * --cache-ram 0: Oracle prompts share ~4 tokens, the host prompt cache never paid.
@@ -36,6 +36,10 @@ logger = logging.getLogger("d1_server")
 D1_PORT = int(os.environ.get("IRIS_D1_PORT", "8094"))
 _DEFAULT_MODEL_NAME = "d1-2B-Q4_K_M.gguf"
 _CTX = int(os.environ.get("IRIS_D1_CTX", "8192"))
+# GPU by default (owner 2026-12-07, "Move to GPU"): measured on this machine, CPU scoring p50
+# 589 ms / p95 697 ms vs the GPU baseline p95 198 ms (scripts/bench_decision_engine.py), with
+# 1.3 of 8 GB VRAM in use. IRIS_D1_GPU_LAYERS=0 puts it back on the CPU.
+_NGL = os.environ.get("IRIS_D1_GPU_LAYERS", "99")
 
 _proc = None
 _lock = threading.Lock()
@@ -109,7 +113,7 @@ def _spawn() -> bool:
         return False
     import subprocess
 
-    cmd = [binary, "-m", model, "--port", str(D1_PORT), "-ngl", "0", "--device", "none",
+    cmd = [binary, "-m", model, "--port", str(D1_PORT), "-ngl", _NGL,
            "--ctx-size", str(_CTX), "--batch-size", str(_CTX), "--ubatch-size", str(_CTX),
            "--cache-ram", "0", "--parallel", "1"]
     mmproj = _mmproj_for(model)
@@ -129,8 +133,8 @@ def _spawn() -> bool:
             _proc = None
             return False
         if _health_ok() and serves_d1():
-            logger.info("[d1Server] up on port %d serving %s (pid %s, cpu%s)", D1_PORT, Path(model).name,
-                        _proc.pid, ", mmproj" if mmproj else "")
+            logger.info("[d1Server] up on port %d serving %s (pid %s, %s%s)", D1_PORT, Path(model).name,
+                        _proc.pid, "cpu" if _NGL == "0" else "gpu", ", mmproj" if mmproj else "")
             return True
         time.sleep(1.0)
     logger.warning("[d1Server] did not become healthy in 180 s")
