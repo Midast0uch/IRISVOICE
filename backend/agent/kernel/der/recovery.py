@@ -1711,6 +1711,15 @@ class DerRecoveryMixin:
         if _productive:
             _terminal_failure = False
             _split_ok = True
+            # B5 (2026-12-07): the turn ended at 20 min ("ran out of time") while a part was
+            # producing through continuations - only a COMPLETED step reset the stagnation
+            # window. Work that made something is progress.
+            try:
+                from backend.agent.kernel.der.run import der_note_progress
+
+                der_note_progress(self)
+            except Exception:  # noqa: BLE001 - the window keeps its last mark
+                pass
         if _terminal_failure:
             logger.info(
                 "[DER] critical step %s failed with an unrecoverable cause â€” "

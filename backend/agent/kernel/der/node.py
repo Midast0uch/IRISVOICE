@@ -1224,6 +1224,22 @@ _NODE_CORE_TOOLS = frozenset({
 })
 
 
+def _der_step_brief(item, turn_id) -> str:
+    """The step's brief: the plan's approach and, for a blueprint part, what is on the board
+    now (blueprint.inventory - read at node START, so each part sees what earlier parts made)."""
+    brief = str(getattr(item, "approach", "") or "")
+    if getattr(item, "_origin_kind", "") == "blueprint":
+        try:
+            from backend.workspace.blueprint import inventory
+
+            inv = inventory(turn_id)
+            if inv:
+                brief = (brief + "\n\n" + inv).strip()
+        except Exception as exc:  # noqa: BLE001 - the approach alone still stands
+            logger.debug("[DER] board inventory skipped: %r", exc)
+    return brief
+
+
 _PROPOSAL_KEYS = ("goal", "after", "before", "why")
 
 
@@ -2729,7 +2745,7 @@ class DerNodeMixin:
             expected=str(getattr(item, "expected_output", "") or ""),
             parent_goal=str(getattr(item, "parent_description", "") or ""),
             review_note=str(getattr(item, "review_feedback", "") or ""),
-            brief=str(getattr(item, "approach", "") or ""),
+            brief=_der_step_brief(item, _turn_id),
             parallel_ok=_node_call_parallel_ok if _DER_PARALLEL else None,  # one off switch
             close_probe=_close_probe,
             **(_clm_node_hooks(self, item, _turn_id, session=_session, goal=goal)

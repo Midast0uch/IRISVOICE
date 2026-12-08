@@ -943,7 +943,7 @@ def _user_message(goal: str, task: str, prior: List[Dict[str, Any]], limit: int,
     if parent_goal.strip():
         parts.append(f"THE STEP THIS PART BELONGS TO: {parent_goal.strip()}")
     if brief.strip():
-        parts.append("THE BRIEF THIS STEP BUILDS TO:\n" + brief.strip()[:1600])
+        parts.append("THE BRIEF THIS STEP BUILDS TO:\n" + brief.strip()[:3400])   # design brief 1500 + board inventory 1800
     parts.append(f"STEP: {goal}")
     if expected.strip() and expected.strip() != goal.strip():
         parts.append(f"DONE WHEN (this step's result is checked against this): {expected.strip()}")

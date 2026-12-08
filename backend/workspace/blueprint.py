@@ -173,6 +173,16 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                    "needs (e.g. palette with hex values, type with sizes, motion with easing and timing, "
                    "sound, camera, materials, voice)")
     parts = bp.get("parts")
+    # B5 (2026-12-07): 8 detailed parts were refused as "not 2 to 12 parts" - they came as a
+    # JSON string / an object keyed by part id, not a list. The shape is not the standard.
+    if isinstance(parts, str):
+        try:
+            parts = json.loads(parts)
+        except ValueError:
+            pass
+    if isinstance(parts, dict):
+        parts = [dict(v, id=v.get("id") or k) if isinstance(v, dict) else v for k, v in parts.items()]
+    bp["parts"] = parts
     if not isinstance(parts, list) or not 2 <= len(parts) <= PARTS_MAX:
         fix.append(f"parts: 2 to {PARTS_MAX} parts (group small items into one part's details)")
         return fix, advice, []
@@ -197,8 +207,13 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                        "sizes and positions, easing, the transition in and out, sync points, the tool "
                        "parameters")
         p["details"] = details
-        if len(str(p.get("check") or "").split()) < 3:
-            fix.append(f"part {pid}: check - how you will know this part is right (look at it how?)")
+        check = str(p.get("check") or "")
+        if len(check.split()) < 3 or not _CONCRETE_RE.search(check):
+            # B5 (2026-12-07): "arrange every staged plate into clean readable regions" had no
+            # measurable end - the step looped for four attempts. A check names a count, a
+            # tool that shows it, or exact words.
+            fix.append(f"part {pid}: check - measurable: a count, the tool that shows it, or exact words "
+                       "(e.g. 'board_view shows 6 content plates in 3 named regions, none overlapping')")
         tools = [str(t).strip() for t in (p.get("tools") or []) if str(t).strip()]
         if not tools:
             fix.append(f"part {pid}: tools - which tools make it")
@@ -315,13 +330,56 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
             _pending.move_to_end(ctx.turn_id or "-")
             while len(_pending) > _TURNS_MAX:
                 _pending.popitem(last=False)
-    _remember(ctx.turn_id, plate=address, brief=brief)
+    _remember(ctx.turn_id, plate=address, brief=brief, project=ctx.project_id)
     return {"ok": True, "address": address, "version": res.get("version"),
             "order": [p["id"] for p in order], "new_steps": [g["id"] for g in goals], "advice": advice,
             "note": ("the new parts join the plan as steps when this step settles (in dependency order; "
                      "the plan's sketch steps that have not started give way to them). Every step sees the "
                      "design system as its brief. Revise: write again (same plate, a new version) - new "
                      "part ids become new steps.")}
+
+
+INVENTORY_MAX = 1800
+
+
+def inventory(turn_id: Optional[str]) -> str:
+    """What is on the board now - the content plates (address, kind, title) and the media this
+    board's tools made (media:<name>) - for a blueprint step's brief. B5 (2026-12-07): part
+    steps spent their calls finding what earlier parts made (board_find x10 in one attempt,
+    recall_memory for "p2-beatmap"); the board itself is the record. Never raises."""
+    project = turn_record(turn_id).get("project")
+    if not project:
+        return ""
+    try:
+        from backend.workspace import board_tools as bt
+        from backend.workspace.board_service import get_board_service
+
+        data = get_board_service().read(project)
+        lines = []
+        for o in data["objects"]:
+            if o.get("kind") == "task" and (o.get("source") or {}).get("card_id"):
+                continue                                   # plan cards are the plan, not content
+            if (o.get("layout") or {}).get("parked"):
+                continue
+            lines.append(f"- {bt._addr(o['id'])} {o.get('kind')}: {str(o.get('title') or '')[:70]}")
+        media: List[str] = []
+        try:
+            from backend.workspace.video_tools import media_index
+
+            ctx = bt.BoardToolContext(project_id=project, turn_id=turn_id)
+            media = []
+            for name, info in list(media_index(ctx).items())[-14:]:
+                info = info or {}
+                label = info.get("save_as") or (f"from {info['design']}" if info.get("design") else "")
+                media.append(f"- {name} ({info.get('tool', '?')}{': ' + str(label)[:50] if label else ''})")
+        except Exception:  # noqa: BLE001 - the plates alone still help
+            media = []
+        text = "ON THE BOARD NOW (use these addresses; do not search for them):\n" + "\n".join(lines[:40])
+        if media:
+            text += "\nMEDIA MADE SO FAR (pass these names to the media tools):\n" + "\n".join(media)
+        return text[:INVENTORY_MAX]
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def read(params: Dict[str, Any], ctx) -> Dict[str, Any]:

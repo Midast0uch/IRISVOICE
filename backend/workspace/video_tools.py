@@ -154,7 +154,7 @@ def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None,
     data = path.read_bytes()
     blob = get_board_service().put_blob(ctx.project_id, data, mime)
     out: Dict[str, Any] = {"media": _mname(blob['sha256']), "bytes": blob["bytes"]}
-    _index(ctx, out["media"], origin, extra)
+    _index(ctx, out["media"], origin, {**(extra or {}), **({"save_as": str(save_as)[:80]} if save_as else {})})
     if ctx.project_root and Path(ctx.project_root).is_dir():
         try:
             dest = _save_path(ctx, save_as) if save_as else Path(ctx.project_root) / "iris-media" / path.name

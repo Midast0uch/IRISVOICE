@@ -147,12 +147,22 @@ def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     svc = get_board_service()
     data = svc.read(ctx.project_id)
     query = str(params.get("query") or "").strip()
-    objs = [o for o in data["objects"] if _matches(o, data["heads"].get(o["id"]), query)]
+    # Plan cards (the plan feed's task beads, source.card_id) are the plan, not content: they
+    # are listed under keel:plan, never in the region map. B5 (2026-12-07): 18 of 23 plates
+    # in the build region were plan cards (9 superseded), the content was ~5 plates, and a
+    # step asked to "arrange every staged plate" searched for its content with board_find
+    # for three attempts.
+    def _plan_card(o: Dict[str, Any]) -> bool:
+        return o.get("kind") == "task" and bool((o.get("source") or {}).get("card_id"))
+
+    objs = [o for o in data["objects"]
+            if not _plan_card(o) and _matches(o, data["heads"].get(o["id"]), query)]
     regions: Dict[str, List[Dict[str, Any]]] = {}
     for o in objs[:MAP_PLATES_MAX]:
         p = _plate(o, data["heads"].get(o["id"]))
         regions.setdefault(f"region:{p['region']}", []).append(p)
-    tasks = [o for o in data["objects"] if o.get("kind") == "task"]
+    tasks = [o for o in data["objects"] if o.get("kind") == "task" and o.get("status") != "superseded"]
+    superseded = sum(1 for o in data["objects"] if _plan_card(o) and o.get("status") == "superseded")
     waits = [_addr(o["id"]) + f" ({o.get('title')}: {o.get('status')})"
              for o in data["objects"]
              if o.get("status") == "review" or (o.get("kind") == "diff" and o.get("status") != "learned")]
@@ -168,11 +178,13 @@ def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         "ok": True,
         "project": ctx.project_id,
         "plates": len(data["objects"]),
+        "content_plates": len(objs) if not query else None,
         "shown": min(len(objs), MAP_PLATES_MAX),
         "regions": regions,
         "keel": {
             "keel:waits": waits,
             "keel:plan": plan,
+            "keel:plan_superseded": superseded,
             "keel:dock": dock,
             "keel:views": [v.get("name") for v in data.get("views") or [] if isinstance(v, dict)],
             "keel:snapshots": [f"{s['id']} {s['name']}" for s in data["snapshots"][-10:]],

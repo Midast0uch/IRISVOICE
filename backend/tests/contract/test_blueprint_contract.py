@@ -123,7 +123,7 @@ def test_the_brief_reaches_a_tool_calling_steps_prompt():
 
     msg = _user_message("make part open", "the task", [], 4000, brief="BLUEPRINT obj:x - palette #0B0B0F")
     assert "THE BRIEF THIS STEP BUILDS TO" in msg and "#0B0B0F" in msg
-    assert 'brief=str(getattr(item, "approach", "") or "")' in kernel_source()
+    assert "brief=_der_step_brief(item, _turn_id)" in kernel_source()   # B5: approach + board inventory
 
 
 def test_the_direction_step_starts_with_the_tool_catalog():
@@ -264,3 +264,54 @@ def test_a_producing_stop_is_never_read_as_an_unrecoverable_cause(monkeypatch):
     k._der_handle_step_failure(it, q, SimpleNamespace(original_task="promo"), "t-cont", "turn", None,
                                step_result=text)
     assert seen.get("continuation") is True and "x13" not in q.failed_ids
+
+
+
+# ── B5 (2026-12-07): the board is the record ───────────────────────────────────
+
+def test_plan_cards_are_not_content_and_a_part_sees_the_board(svc):
+    """B5: 18 of 23 plates in the build region were plan cards (9 superseded); a part asked to
+    arrange "every staged plate" searched for its content with board_find for four attempts."""
+    from backend.agent.kernel.der.node import _der_step_brief
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-inv")
+    svc.upsert("shop", kind="task", title="old sketch step", object_id="task:card_x:1", status="superseded",
+               by="agent", source={"card_id": "card_x", "plan_title": "p"})
+    svc.upsert("shop", kind="task", title="live plan step", object_id="task:card_x:2", status="backlog",
+               by="agent", source={"card_id": "card_x", "plan_title": "p"})
+    bt.run("board_add", {"kind": "code", "title": "sync.ts", "body": "export const x = 1"}, ctx)
+    r = bt.run("board_read", {}, ctx)
+    kinds = [p["kind"] for ps in r["regions"].values() for p in ps]
+    assert kinds == ["code"] and r["keel"]["keel:plan_superseded"] == 1
+    plan_lines = [x for v in r["keel"]["keel:plan"].values() for x in v]
+    assert any("live plan step" in x for x in plan_lines) and not any("old sketch step" in x for x in plan_lines)
+    bt.run("board_blueprint", {"op": "write", "blueprint": _bp()}, ctx)
+    it = QueueItem(step_id="x1", step_number=1, description="make a part", approach="BLUEPRINT obj:y")
+    it._origin_kind = "blueprint"
+    brief = _der_step_brief(it, "t-inv")
+    assert brief.startswith("BLUEPRINT obj:y") and "ON THE BOARD NOW" in brief and "code: sync.ts" in brief
+    assert "old sketch step" not in brief and "live plan step" not in brief
+
+
+def test_parts_in_any_shape_and_a_check_must_be_measurable():
+    as_dict = _bp(parts={p["id"]: {k: v for k, v in p.items() if k != "id"} for p in _bp()["parts"]})
+    assert bpm.validate(as_dict)[0] == []
+    import json as _json
+
+    assert bpm.validate(_bp(parts=_json.dumps(_bp()["parts"])))[0] == []
+    vague = _bp()
+    vague["parts"][1]["check"] = "the field reads as clean and readable"
+    assert any("part tour: check - measurable" in f for f in bpm.validate(vague)[0])
+
+
+def test_a_producing_stop_is_progress_for_the_turn_clock(monkeypatch):
+    """B5: the turn ended at 20 min ("ran out of time") while a part was producing through
+    continuations - only a completed step reset the stagnation window."""
+    k, seen, _child = _failing_kernel(monkeypatch)
+    k._der_last_progress = 0.0
+    it = QueueItem(step_id="x15", step_number=15, description="compose the field", critical=True)
+    it.node_calls = [("board_layout", True)] * 12
+    it.bound_stop = True
+    k._der_handle_step_failure(it, _queue_with(it), SimpleNamespace(original_task="promo"), "t", "turn", None,
+                               step_result="STATUS: failed: two regions still overlap")
+    assert seen.get("continuation") is True and k._der_last_progress > 0.0
