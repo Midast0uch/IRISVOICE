@@ -95,6 +95,68 @@ def _tmp(prefix: str, ext: str) -> Path:
     return _work_dir() / f"{prefix}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}{ext}"
 
 
+_GRAPHIC_CACHE_DIR: Optional[Path] = None
+
+
+def _graphic_cache() -> Path:
+    global _GRAPHIC_CACHE_DIR
+    if _GRAPHIC_CACHE_DIR is None:
+        _GRAPHIC_CACHE_DIR = _work_dir() / "graphics_cache"
+        _GRAPHIC_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    return _GRAPHIC_CACHE_DIR
+
+
+def _graphic_key(html: str, seconds: float, fps: int) -> str:
+    import hashlib
+
+    return hashlib.sha1(f"{fps}|{seconds:.3f}|{html}".encode("utf-8", "replace")).hexdigest()[:24]
+
+
+def _cached_graphic(html: str, seconds: float, fps: int) -> Optional[str]:
+    """A rendered graphic from an earlier call (same html, length and fps), or None.
+    2026-12-09: a preview resolves the same captions and layers on every call."""
+    p = _graphic_cache() / f"{_graphic_key(html, seconds, fps)}.mov"
+    return str(p) if p.is_file() and p.stat().st_size > 0 else None
+
+
+def _keep_graphics(graphics: list, fps: int) -> None:
+    import shutil
+
+    added = False
+    for g in graphics:
+        try:
+            src = Path(str(g.get("out") or ""))
+            if not src.is_file():
+                continue
+            dest = _graphic_cache() / f"{_graphic_key(str(g.get('html') or ''), float(g.get('seconds') or 1), fps)}.mov"
+            if not dest.exists():
+                shutil.copyfile(str(src), str(dest))
+                added = True
+        except (OSError, ValueError) as exc:      # a cache miss is never a failure
+            logger.debug("[video] graphic cache write failed: %s", exc)
+    if added:
+        _prune_graphics_cache()
+
+
+def _prune_graphics_cache(max_files: int = 500) -> None:
+    """Keep the cache bounded (a cache is never unbounded): the newest max_files stay."""
+    try:
+        files = sorted(_graphic_cache().iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
+        for p in files[max_files:]:
+            p.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.debug("[video] graphic cache prune failed: %s", exc)
+
+
+def _render_graphics(graphics: list, size, fps: int) -> None:
+    if not graphics:
+        return
+    from backend.workspace.media import scenes
+
+    _run_async(scenes.render_graphics(graphics, size=size, fps=fps))
+    _keep_graphics(graphics, fps)
+
+
 _INDEX_LOCK = threading.Lock()
 
 
@@ -1151,6 +1213,7 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
                             if any(float(s.get("t0", 0)) <= t <= float(s.get("t1", 0)) for t in only_at)]
 
     look = reel.LOOKS.get(run.get("look") or "") or {}
+    fps = int(prog.get("fps") or 30)
     if look and look.get("transition"):
         run["transition"] = dict(look["transition"])
     for i, it in enumerate(run["items"]):
@@ -1171,12 +1234,15 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
             L = reel._len(it)
             # captions MOVE (owner 2026-12-07: A10's captions were static pictures that faded)
             anim = cap.get("animation") or look.get("caption_anim") or "rise"
-            clip = tmp / f"cap{i}.mov"
-            graphics.append({"html": scenes.text_html(cap.get("headline", ""), cap.get("style") or "lower",
-                                                       sub=cap.get("sub", ""), kicker=cap.get("kicker", ""),
-                                                       anim=anim if anim in scenes.TEXT_ANIMS else "rise",
-                                                       position=cap.get("position") or "bottom-left",
-                                                       brand=brand, seconds=L), "seconds": L, "out": str(clip)})
+            html = scenes.text_html(cap.get("headline", ""), cap.get("style") or "lower",
+                                    sub=cap.get("sub", ""), kicker=cap.get("kicker", ""),
+                                    anim=anim if anim in scenes.TEXT_ANIMS else "rise",
+                                    position=cap.get("position") or "bottom-left",
+                                    brand=brand, seconds=L)
+            cached = _cached_graphic(html, L, fps)
+            clip = Path(cached) if cached else tmp / f"cap{i}.mov"
+            if not cached:
+                graphics.append({"html": html, "seconds": L, "out": str(clip)})
             it["caption"] = str(clip)
     for ov in run["overlays"]:
         ov["clip"] = path(ov["clip"])
@@ -1224,8 +1290,11 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
                 continue
             if ly.get("type") == "image":
                 ly = dict(ly, src=str(_media_path(ctx, str(ly["src"]))))
-            clip = tmp / f"layer_{ly.get('id', len(graphics))}.mov"
-            graphics.append({"html": lay.layer_html(ly, ln, W, H, brand), "seconds": ln, "out": str(clip)})
+            html = lay.layer_html(ly, ln, W, H, brand)
+            cached = _cached_graphic(html, ln, fps)
+            clip = Path(cached) if cached else tmp / f"layer_{ly.get('id', len(graphics))}.mov"
+            if not cached:
+                graphics.append({"html": html, "seconds": ln, "out": str(clip)})
             fx = ly.get("effects") if isinstance(ly.get("effects"), dict) else {}
             run["layers_rendered"].append({"clip": str(clip), "at": at, "length": ln,
                                            "blend": ly.get("blend") or "normal",
@@ -1335,7 +1404,7 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     if stills:
         _run_async(scenes.render_stills(stills, size=tuple(prog["size"])))
     if graphics:
-        _run_async(scenes.render_graphics(graphics, size=tuple(prog["size"]), fps=int(prog.get("fps") or 30)))
+        _render_graphics(graphics, tuple(prog["size"]), int(prog.get("fps") or 30))
     # "IRIS — Product Promo" lost its dash and became "IRIS  Product Promo" (A10): one space
     name = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 _.-]+", " ", str(params.get("name") or obj["title"]))).strip() or "IRIS video"
     # B20 (2026-12-08): a name that already ends in .mp4 became "....mp4.mp4"
@@ -1469,7 +1538,7 @@ def _composed_frames(ctx, prog: Dict[str, Any], times: List[float]):
     if stills:
         _run_async(scenes.render_stills(stills, size=tuple(prog["size"])))
     if graphics:
-        _run_async(scenes.render_graphics(graphics, size=tuple(prog["size"]), fps=int(prog.get("fps") or 30)))
+        _render_graphics(graphics, tuple(prog["size"]), int(prog.get("fps") or 30))
     setup_s = round(time.perf_counter() - t0, 1)
     args = reel.compile_program(run, str(tmp / "one.mp4"), "draft")
     out = []

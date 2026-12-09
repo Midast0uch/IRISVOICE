@@ -26,6 +26,18 @@ def test_an_unchanged_export_is_reused():
                               path_of=lambda p: True) is None      # old export: no preset recorded
 
 
+def test_a_graphic_is_cached_by_its_content(tmp_path, monkeypatch):
+    """2026-12-09: a preview resolved the same captions and layers on every call; the
+    rendered clip is reused when the html, length and fps are the same."""
+    from backend.workspace import video_tools as vt
+
+    monkeypatch.setattr(vt, "_GRAPHIC_CACHE_DIR", tmp_path)
+    assert vt._cached_graphic("<div>x</div>", 2.0, 24) is None
+    (tmp_path / f"{vt._graphic_key('<div>x</div>', 2.0, 24)}.mov").write_bytes(b"x")
+    assert vt._cached_graphic("<div>x</div>", 2.0, 24)
+    assert vt._cached_graphic("<div>x</div>", 3.0, 24) is None
+
+
 def test_a_contact_sheet_and_a_frame_count(tmp_path):
     try:
         exe = ff.ffmpeg_bin()
