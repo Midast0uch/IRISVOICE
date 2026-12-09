@@ -48,6 +48,23 @@ def test_tone_and_cut_energy_are_measured(cut):
     assert m["luma_floor_share"] == 0.0 and m["luma_median"] > 16
     assert m["tonal_range"] > 40
     assert m["cut_energy_min"] is not None and m["cut_energy_min"] > 0
+    assert 0 <= m["subject_area"] <= 1 and 1 <= m["depth_planes"] <= 3
+    assert m["end_card_delta"] >= 0 and (m["actor_frames"] is None or m["actor_frames"] >= 0)
+
+
+def test_overlay_continuity_and_occlusion_are_found():
+    """2026-12-09: an overlay that spans shots but lands on no cut, over busy picture."""
+    prog = {"size": [1920, 1080],
+            "items": [{"id": "s1", "clip": "media:a", "in": 0, "out": 1.5},
+                      {"id": "s2", "clip": "media:a", "in": 1.5, "out": 3.0}],
+            "overlays": [{"id": "o1", "clip": "media:x", "at": 0.5, "in": 0, "out": 2.0,
+                          "x": .5, "y": .5, "w": .9, "h": .9}]}
+    rng = np.random.default_rng(2)
+    busy = lambda clip, t: rng.random((180, 320)).astype(np.float32)  # noqa: E731
+    m = lints.text_lints(prog, busy)
+    assert m["overlay_continuity"] and m["overlay_continuity"][0]["shots"] == 2
+    assert m["overlay_occludes_subject"]
+    assert "overlay" in {n["area"] for n in lints.findings(m)}
 
 
 def test_edge_bleed_empty_overlay_and_text_collision_are_found():

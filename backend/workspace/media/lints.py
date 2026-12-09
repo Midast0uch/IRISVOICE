@@ -105,6 +105,44 @@ def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0) -> Dict[str, A
     p50 = np.percentile(gray, 50, axis=(1, 2)) * 255
     p99 = np.percentile(gray, 99, axis=(1, 2)) * 255
     cut_energy = [round(float(np.abs(f[i] - f[i - 1]).mean() * 255), 1) for i in merged if 0 < i < len(f)]
+    # ── the reference-study facts (2026-12-09) ────────────────────────────────
+    # subject_area: the largest connected busy region, as a share of the frame
+    try:
+        import cv2
+
+        shares = []
+        for b in blocks < FLAT_STD:                    # True = flat block
+            n, _lab, stats, _c = cv2.connectedComponentsWithStats((~b).astype("uint8"), connectivity=8)
+            areas = stats[1:, cv2.CC_STAT_AREA] if n > 1 else []
+            shares.append(float(max(areas)) / 144.0 if len(areas) else 0.0)
+        subject_area = round(float(np.median(shares)), 3)
+    except Exception:  # noqa: BLE001 - a missing detector is reported, never fatal
+        subject_area = None
+    # depth_plane_count: how many sharpness levels a frame separates into (1..3, an estimate:
+    # a real out-of-focus area is what makes a second plane, not noise)
+    try:
+        edge = (np.abs(np.diff(gray, axis=1, prepend=gray[:, :1]))
+                + np.abs(np.diff(gray, axis=2, prepend=gray[:, :, :1])))
+        sharp = edge.reshape(len(gray), 9, 12, 16, 12).mean(axis=(2, 4))
+        busy = ~(blocks < FLAT_STD)          # a flat block says nothing about focus
+        vals = np.concatenate([s[b] for s, b in zip(sharp, busy) if b.any()]) if busy.any() else np.zeros(1)
+        spread = float(np.percentile(vals, 95) / max(np.percentile(vals, 20), 1e-6))
+        depth_planes = 1 + int(spread > 3) + int(spread > 8)
+    except Exception:  # noqa: BLE001
+        depth_planes = None
+    # end_card_delta: how much the last 1.5 s changes - a dead tail is a bug, a hold is not
+    end_card_delta = (round(float(np.abs(f[-1] - f[max(0, len(f) - 15)]).mean() * 255), 1)
+                      if len(f) > 2 else None)
+    # actor_presence: frames with a skin-tone area (a face or a hand) - a heuristic with no
+    # model file. Cursors are NOT detected.
+    actor_frames = None
+    try:
+        rgb = f[::10] * 255
+        r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+        skin = (r > 95) & (g > 40) & (b > 20) & (r > g) & (r > b) & (np.abs(r - g) > 15)
+        actor_frames = int(sum(1 for s in skin if s.mean() > 0.01))
+    except Exception:  # noqa: BLE001
+        actor_frames = None
     return {"hard_cuts": len(merged), "cuts_per_min": round(len(merged) / max(secs, 1e-6) * 60, 1),
             "cut_times_s": [round(c / 10.0, 1) for c in merged[:40]], "soft_changes": len(soft),
             "shots_measured": len(prints),
@@ -114,7 +152,9 @@ def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0) -> Dict[str, A
             "luma_floor_share": round(float((med < 16).mean()), 2),
             "luma_median": round(float(np.median(med)), 1),
             "tonal_range": round(float(np.median(p99 - p50)), 1),
-            "cut_energy_min": min(cut_energy) if cut_energy else None}
+            "cut_energy_min": min(cut_energy) if cut_energy else None,
+            "subject_area": subject_area, "depth_planes": depth_planes,
+            "end_card_delta": end_card_delta, "actor_frames": actor_frames}
 
 
 def program_text(prog: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -214,10 +254,58 @@ def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float
     for i, ov in enumerate(prog.get("overlays") or []):
         if not isinstance(ov, dict):
             continue
-        ink = any(ov.get(k) for k in ("text", "sub", "kicker", "html", "src", "fill", "stroke", "shape"))
+        ink = any(ov.get(k) for k in ("text", "sub", "kicker", "html", "src", "fill", "stroke", "shape", "clip"))
         if not ink:
             empty.append({"overlay": ov.get("id") or i, "at_s": ov.get("at")})
     out["overlay_empty"] = empty[:8]
+    # overlay_continuity: an overlay that spans shots but lands on no cut is a sticker; one
+    # that starts and ends on cuts is designed. overlay_occludes_subject: busy picture under
+    # a wide overlay (the reference study, 2026-12-09).
+    spans, occl = [], []
+    try:
+        from backend.workspace.media import reel
+
+        starts = reel.timeline(prog) if prog.get("items") else []
+        bounds = starts + [round(reel.total_length(prog), 3)] if starts else []
+        for i, ov in enumerate(prog.get("overlays") or []):
+            if not isinstance(ov, dict):
+                continue
+            at = float(ov.get("at", 0) or 0)
+            ln = max(0.0, float(ov.get("out", 0) or 0) - float(ov.get("in", 0) or 0))
+            if ln <= 0:
+                continue
+            span = sum(1 for a, b in zip(bounds, bounds[1:]) if a < at + ln and b > at)
+            near_in = min((abs(at - t) for t in bounds), default=99)
+            near_out = min((abs(at + ln - t) for t in bounds), default=99)
+            if span > 1 and min(near_in, near_out) > 0.3:
+                spans.append({"overlay": ov.get("id") or i, "shots": span, "at_s": at,
+                              "off_cut_s": round(min(near_in, near_out), 2)})
+            if source_frame and ov.get("clip"):
+                idx = next((k for k, (a, b) in enumerate(zip(bounds, bounds[1:])) if a <= at < b), None)
+                if idx is None:
+                    continue
+                it = prog["items"][idx]
+                if not it.get("clip"):
+                    continue
+                src_t = float(it.get("in") or 0) + 0.5 * float(reel._len(it)) * float(it.get("speed") or 1)
+                img = source_frame(str(it["clip"]), src_t)
+                if img is None:
+                    continue
+                hh, ww = img.shape
+                x, y = float(ov.get("x", .5)), float(ov.get("y", .5))
+                w, h = float(ov.get("w") or 1), float(ov.get("h") or 1)
+                x0, y0 = max(0, int((x - w / 2) * ww)), max(0, int((y - h / 2) * hh))
+                crop = img[y0:max(y0 + 1, int((y + h / 2) * hh)), x0:max(x0 + 1, int((x + w / 2) * ww))]
+                if crop.size < 16:
+                    continue
+                edge = float((np.abs(np.diff(crop, axis=0)).mean() + np.abs(np.diff(crop, axis=1)).mean()) / 2)
+                if edge > BUSY_EDGE:
+                    occl.append({"overlay": ov.get("id") or i, "at_s": at, "edge": round(edge, 3),
+                                 "cover": round(w * h, 2)})
+    except Exception as exc:  # noqa: BLE001 - a failed measurement is reported
+        out["overlay_error"] = str(exc)[:160]
+    out["overlay_continuity"] = spans[:8]
+    out["overlay_occludes_subject"] = occl[:8]
     return out
 
 
@@ -265,6 +353,20 @@ def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
     for e in (m.get("overlay_empty") or [])[:4]:
         add("overlay", f"overlay {e['overlay']} at {e.get('at_s')} has no ink",
             "fill it with words or a shape, or remove it")
+    if m.get("subject_area") is not None and m["subject_area"] < 0.03:
+        add("subject", f"the largest busy region is {m['subject_area']} of the frame",
+            "give the frame one subject: a hero plate, a crop, a light")
+    if m.get("end_card_delta") is not None and m["end_card_delta"] < 3:
+        add("end", f"the last 1.5 s change by only {m['end_card_delta']}",
+            "make the end card arrive (a reveal, a line, a mark) or cut sooner")
+    for s in (m.get("overlay_continuity") or [])[:4]:
+        add("overlay", f"overlay {s['overlay']} spans {s['shots']} shots but lands on no cut "
+            f"({s['off_cut_s']} s off)",
+            "start and end it on cuts, or give it a job that justifies crossing them")
+    for o in (m.get("overlay_occludes_subject") or [])[:4]:
+        add("overlay", f"overlay {o['overlay']} at {o['at_s']} s covers busy picture "
+            f"(edge {o['edge']}, {int(o['cover'] * 100)}% of frame)",
+            "shrink it, move it off the subject, or back it opaquely")
     return notes
 
 
