@@ -305,6 +305,9 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                                "temperature, vignette, grain}} so the render can apply it")
                 elif [k for k, v in gr.items() if k != "preset" and not isinstance(v, (int, float))]:
                     fix.append(f"look {lname}: grade numbers - every value except preset must be a number")
+            for tkey in ("type", "elements"):
+                if tok.get(tkey) is not None and not isinstance(tok.get(tkey), dict):
+                    fix.append(f"look {lname}: {tkey} - an object so the layers can use it")
             bg = tok.get("background")
             if bg is not None and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(bg)):
                 fix.append(f"look {lname}: background - a colour #rrggbb")

@@ -1171,6 +1171,26 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     return {"ok": True, "address": bt._addr(oid), "version": res["version"], "program": _summary(ctx, prog)}
 
 
+_TYPE_KEYS = ("size", "weight", "color", "align", "font", "tracking", "bg", "radius", "pad")
+_ELEMENT_KEYS = ("fill", "stroke", "stroke_w", "radius", "blend")
+
+
+def _layer_with_look(ly: Dict[str, Any], lk: Dict[str, Any]) -> Dict[str, Any]:
+    """A named look's type and element tokens, applied to a layer.
+    2026-12-08: the look's grade reached the shot colour, but its type and elements were
+    never used. The layer's own values win; the look fills what it left open."""
+    if not isinstance(lk, dict) or not lk:
+        return ly
+    typ = {k: v for k, v in (lk.get("type") or {}).items() if k in _TYPE_KEYS} if ly.get("type") == "text" else {}
+    if typ:
+        ly = dict(ly, style={**typ, **(ly.get("style") or {})})
+    if ly.get("type") in ("shape", "html", "image"):
+        el = {k: v for k, v in (lk.get("elements") or {}).items() if k in _ELEMENT_KEYS and not ly.get(k)}
+        if el:
+            ly = dict(ly, **el)
+    return ly
+
+
 def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path] = None,
               stills: Optional[list] = None, graphics: Optional[list] = None,
               only_at: Optional[List[float]] = None) -> Dict[str, Any]:
@@ -1271,6 +1291,7 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
         W, H = (int(v) for v in run.get("size") or [1920, 1080])
         from backend.workspace.media import layers as _lay
 
+        item_look = {it.get("id"): str(it.get("look") or "") for it in run["items"]}
         for ly in run.pop("layers"):
             ly = _lay.normalize_layer(ly)        # a layer stored before normalize_layer (B8)
             if ly.get("on"):
@@ -1290,6 +1311,7 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
                 continue
             if ly.get("type") == "image":
                 ly = dict(ly, src=str(_media_path(ctx, str(ly["src"]))))
+            ly = _layer_with_look(ly, (run.get("looks") or {}).get(item_look.get(ly.get("on")) or ""))
             html = lay.layer_html(ly, ln, W, H, brand)
             cached = _cached_graphic(html, ln, fps)
             clip = Path(cached) if cached else tmp / f"layer_{ly.get('id', len(graphics))}.mov"

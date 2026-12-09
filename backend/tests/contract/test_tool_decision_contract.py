@@ -59,6 +59,24 @@ class TestDecisionShape:
         assert d.error is None
 
 
+def test_the_failure_budget_is_per_call_not_per_tool():
+    """B17 image_edit and B20 video_export (2026-12-08): three failures of DIFFERENT
+    corrected calls banned the tool for the turn, so the agent could not repair what it
+    had just been told to fix. The same call three times still stops."""
+    from backend.agent import tool_decision as td
+
+    class Bridge:
+        async def execute_tool(self, name, params, session_id="", decision_meta=None):
+            return {"success": False, "error": "bad input"}
+
+    box = td.ToolDecisionBox(router=None, tool_bridge=Bridge(), get_available_tools=lambda: [],
+                             validate_tool_call=lambda n, p: (True, None))
+    for i in range(3):
+        box.dispatch(td.Decision(kind=td.DecisionKind.TOOL, tool="t", params={"n": i}, source="llm"))
+    r = box.dispatch(td.Decision(kind=td.DecisionKind.TOOL, tool="t", params={"n": 99}, source="llm"))
+    assert "budget" not in str(r.error or "").lower()
+
+
 class TestDispatchResultShape:
     """DispatchResult dataclass must have the expected fields and types."""
 

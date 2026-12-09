@@ -26,6 +26,18 @@ def test_an_unchanged_export_is_reused():
                               path_of=lambda p: True) is None      # old export: no preset recorded
 
 
+def test_a_look_fills_a_layer_type_and_elements():
+    """2026-12-08: the look's grade reached the shot colour, but its type and element
+    tokens were never used."""
+    from backend.workspace import video_tools as vt
+
+    lk = {"type": {"size": 64, "color": "#FF6A2B"}, "elements": {"stroke": "#FF6A2B"}}
+    t = vt._layer_with_look({"id": "l1", "type": "text", "style": {"color": "#FFFFFF"}}, lk)
+    assert t["style"] == {"size": 64, "color": "#FFFFFF"}     # the layer's own colour wins
+    s = vt._layer_with_look({"id": "l2", "type": "shape", "fill": "#000000"}, lk)
+    assert s["stroke"] == "#FF6A2B" and s["fill"] == "#000000"
+
+
 def test_a_graphic_is_cached_by_its_content(tmp_path, monkeypatch):
     """2026-12-09: a preview resolved the same captions and layers on every call; the
     rendered clip is reused when the html, length and fps are the same."""

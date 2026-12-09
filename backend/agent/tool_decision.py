@@ -2586,8 +2586,14 @@ class ToolDecisionBox:
                         return dr
 
                 # ── Per-tool failure budget (REQ-12 AC1) — before execute ──
+                # Keyed by (tool, args) since 2026-12-09: three failures of DIFFERENT corrected
+                # calls banned the tool for the turn (B17 image_edit, B20 video_export), so the
+                # agent could not repair what it had just been told to fix. The same call three
+                # times still stops (the replay guard backs it across splits), and a node's
+                # progress window bounds a loop that keeps changing its mind.
                 _budget = 3
-                if decision.tool and self._tool_fails.get(decision.tool, 0) >= _budget:
+                _fail_key = (decision.tool, _args_hash)
+                if decision.tool and self._tool_fails.get(_fail_key, 0) >= _budget:
                     logger.warning(
                         "[TOOL_DISPATCH] BUDGET EXCEEDED tool=%s fails=%d conv=%s",
                         decision.tool, _budget, conversation_id,
@@ -2681,7 +2687,7 @@ class ToolDecisionBox:
                 if decision.tool:
                     _et = result.get("error_type") if isinstance(result, dict) else None
                     if success:
-                        self._tool_fails.pop(decision.tool, None)
+                        self._tool_fails.pop(_fail_key, None)
                         # This exact call demonstrably CAN succeed — drop any
                         # permanent-failure tally against it.
                         if _args_hash:
@@ -2704,7 +2710,7 @@ class ToolDecisionBox:
                         # it through this path either.)
                         pass
                     else:
-                        self._tool_fails[decision.tool] = self._tool_fails.get(decision.tool, 0) + 1
+                        self._tool_fails[_fail_key] = self._tool_fails.get(_fail_key, 0) + 1
 
                 # REQ-10 AC1: prefer an explicit error_type from the tool's
                 # structured envelope; fall back to heuristic classification only
