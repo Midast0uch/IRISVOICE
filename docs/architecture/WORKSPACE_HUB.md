@@ -288,6 +288,10 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
   `video_inspect` on a cut program (no export yet) builds a STORYBOARD - one frame per shot from
   its source, tiled - at about a second per shot, so the whole cut is visible without a ~200 s
   export. `video_export` reuses an existing export when the cut version and the preset match.
+  `video_edit op=preview at=[seconds]` renders the COMPOSITE at those times (overlays, layers,
+  text) - one resolve for all times, only the picture work live at them. Measured 2026-12-08 on
+  B20: 145 s for 2 frames, of which 113.6 s setup (mostly the headless graphic render); a
+  warm graphic cache is the next win.
 - Engine: `reel.compile_program` builds ONE ffmpeg filter graph. **LGPL filters only** (CT-13,
   `backend/tests/contract/test_reel_program_contract.py`); `eq` is GPL and was replaced by
   `reel.tone()` (lutyuv + hue). Effects: punch, shake, glitch, flash, chroma, drift; beat-locked

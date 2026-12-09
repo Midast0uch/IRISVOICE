@@ -952,7 +952,9 @@ def _board_tool_specs() -> List[ToolSpec]:
             "op=create (title, size landscape/vertical/square/4k, fps). op=read: the program as structure - "
             "settings, the shot list with start and length, layers, overlays, audio, subtitles, music, beat "
             "grid (video_inspect reads the rendered file). op=storyboard: one labelled frame per shot, tiled, "
-            "from the sources - a cheap look at the whole cut before any render. Main track: add (clip; in/out or "
+            "from the sources - a cheap look at the whole cut before any render. op=preview: render the "
+            "COMPOSITE at chosen times (at=[seconds], up to 4) - overlays, layers and text included - one "
+            "frame each, without a full export. Main track: add (clip; in/out or "
             "seconds for a still; index), update (index + fields), remove, move (index, to). Item fields: "
             "speed (0.1-8), reverse, motion {from:{zoom,x,y}, to:{zoom,x,y}, ease: linear/in/out/inout} "
             "(a camera push/pan inside the shot; zoom 1-4, x/y the center 0..1), color {brightness, contrast, "
@@ -994,7 +996,7 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "in": {"type": "number", "description": "Start inside the media, seconds", **o},
                         "out": {"type": "number", "description": "End inside the media, seconds", **o},
                         "seconds": {"type": "number", "description": "A still's length", **o},
-                        "at": {"type": "number", "description": "Overlay/audio start on the video timeline", **o},
+                        "at": {"description": "Overlay/audio start on the video timeline; preview: a second or a list of seconds", **o},
                         "speed": {"type": "number", "description": "Playback speed", **o},
                         "reverse": {"type": "boolean", "description": "Play backwards", **o},
                         "motion": {"type": "object", "description": "{from:{zoom,x,y}, to:{zoom,x,y}, ease}", **o},

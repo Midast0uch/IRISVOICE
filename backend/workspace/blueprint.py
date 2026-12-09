@@ -522,7 +522,8 @@ def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=()) -> 
             + ("\nThis part DELIVERS the result: export it and hand it to the user. Before you hand it "
                "over, run board_blueprint op=diff on the video plate: no row may be missing, and every "
                "changed row needs a reason (repair the artifact, or write the blueprint again with the "
-               "change)." if delivers else "")
+               "change). If the blueprint has acts, run each act's check as you finish that act."
+               if delivers else "")
             + f"\n(Blueprint {address}; read it with board_blueprint op=read if you need the whole plan.)")
 
 

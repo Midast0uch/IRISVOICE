@@ -853,16 +853,34 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     obj, prog = _load(ctx, oid)
     items: List[Dict[str, Any]] = prog["items"]
 
-    if op in ("read", "storyboard"):
+    if op in ("read", "storyboard", "preview"):
         # 2026-12-08 (B19/B20 study): the agent could only read the plate's raw body, cut at a
         # size limit, so it never saw the shot list as structure. This is the program's
         # shape; video_inspect reads the rendered file. op=storyboard is the cheap look:
-        # one labelled frame per shot from the sources, no render.
+        # one labelled frame per shot from the sources, no render. op=preview renders the
+        # COMPOSITE at chosen times (all overlays, layers and text), one frame each.
         if op == "storyboard":
             sheets = _program_sheet(ctx, prog)
             return ({"ok": True, "address": bt._addr(obj["id"]), "storyboard": sheets[0],
                      "storyboards": sheets, "shots": len(items)}
                     if sheets else _err("no shot could be sampled into a storyboard"))
+        if op == "preview":
+            times = params.get("at")
+            if isinstance(times, (int, float)):
+                times = [times]
+            try:
+                times = [float(x) for x in (times or [])][:4]
+            except (TypeError, ValueError):
+                return _err("at: a second, or a list of seconds")
+            if not times:
+                from backend.workspace.media import reel as _reel
+
+                times = [round(_reel.total_length(prog) / 2, 2)]
+            frames, setup_s = _composed_frames(ctx, prog, times)
+            if not frames:
+                return _err("no frame could be rendered")
+            return {"ok": True, "address": bt._addr(obj["id"]), "frames": frames, "setup_seconds": setup_s,
+                    "note": "the composite at each time (shots, overlays, layers, text)"}
         from backend.workspace.media import reel
 
         shots, starts = [], []
@@ -1047,7 +1065,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 prog.setdefault("looks", {}).update(
                     {str(k): v for k, v in params["looks"].items() if isinstance(v, dict)})
         else:
-            return _err("op is create, read, storyboard, add, update, remove, move, overlay_add, overlay_update, overlay_remove, "
+            return _err("op is create, read, storyboard, preview, add, update, remove, move, overlay_add, overlay_update, overlay_remove, "
                         "audio_add, audio_update, audio_remove, subtitle_add, subtitle_remove, transition, music or settings")
         return None
 
@@ -1092,15 +1110,45 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
 
 
 def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path] = None,
-              stills: Optional[list] = None, graphics: Optional[list] = None) -> Dict[str, Any]:
+              stills: Optional[list] = None, graphics: Optional[list] = None,
+              only_at: Optional[List[float]] = None) -> Dict[str, Any]:
     """The stored program -> the renderer's program (media names -> files, captions and
-    subtitles -> PNG layers to make). With render=False, files are not looked up."""
+    subtitles -> PNG layers to make). With render=False, files are not looked up.
+    only_at keeps the picture-making work of the times given (a frame preview) - the items
+    stay, so the timeline is unchanged; captions, layers and subtitles off those times drop."""
     from backend.workspace.media import scenes
 
     run = copy.deepcopy(prog)
     path = (lambda r: str(_media_path(ctx, r))) if render else (lambda r: r)
     brand = scenes.brand_color()
     from backend.workspace.media import reel
+
+    if only_at:
+        starts = reel.timeline(prog) if prog.get("items") else []
+        active: set = set()
+        for t in only_at:
+            for i, it in enumerate(run["items"]):
+                a = starts[i] if i < len(starts) else 0.0
+                ln = max(0.1, (float(it.get("out", 0)) - float(it.get("in", 0)))
+                         / max(0.05, float(it.get("speed", 1) or 1)))
+                if a <= t < a + ln:
+                    active.add(it.get("id"))
+                    break
+        for it in run["items"]:
+            if it.get("id") not in active:
+                it.pop("caption", None)
+
+        def _layer_live(ly):
+            if ly.get("on"):
+                return ly.get("on") in active
+            if ly.get("at") is None:
+                return True
+            at, ln = float(ly.get("at") or 0), float(ly.get("length") or 1)
+            return any(at <= t <= at + ln for t in only_at)
+
+        run["layers"] = [ly for ly in (run.get("layers") or []) if _layer_live(ly)]
+        run["subtitles"] = [s for s in (run.get("subtitles") or [])
+                            if any(float(s.get("t0", 0)) <= t <= float(s.get("t1", 0)) for t in only_at)]
 
     look = reel.LOOKS.get(run.get("look") or "") or {}
     if look and look.get("transition"):
@@ -1405,6 +1453,35 @@ def _program_sheet(ctx, prog: Dict[str, Any], cols: int = 4, width: int = 320,
         out.append(str(path))
     logger.info("[video] storyboard project=%s shots=%d sheets=%d", ctx.project_id, len(tiles), len(out))
     return out
+
+
+def _composed_frames(ctx, prog: Dict[str, Any], times: List[float]):
+    """The COMPOSITE at each time - shots, overlays, layers and text - through the real
+    program, resolved ONCE. 2026-12-08: the storyboard shows only the base shots, and a full
+    export takes ~200 s; here only the picture work at these times is rendered."""
+    from backend.workspace.media import reel, scenes
+
+    tmp = Path(tempfile.mkdtemp(prefix="iris_frame_", dir=_work_dir()))
+    stills: list = []
+    graphics: list = []
+    t0 = time.perf_counter()
+    run = _resolved(ctx, prog, render=True, tmp=tmp, stills=stills, graphics=graphics, only_at=times)
+    if stills:
+        _run_async(scenes.render_stills(stills, size=tuple(prog["size"])))
+    if graphics:
+        _run_async(scenes.render_graphics(graphics, size=tuple(prog["size"]), fps=int(prog.get("fps") or 30)))
+    setup_s = round(time.perf_counter() - t0, 1)
+    args = reel.compile_program(run, str(tmp / "one.mp4"), "draft")
+    out = []
+    for t in times:
+        seg = tmp / f"one_{t:.2f}.mp4"
+        t1 = time.perf_counter()
+        ff.run([*args[:-1], "-ss", f"{max(0.0, t):.3f}", "-frames:v", "1", str(seg)],
+               timeout=900, label="frame preview")
+        png = tmp / f"frame_{t:.2f}.png"
+        ff.frame_png(str(seg), 0.0, str(png), width=960)
+        out.append({"t": t, "image_path": str(png), "seconds": round(time.perf_counter() - t1, 1)})
+    return out, setup_s
 
 
 def video_inspect(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:

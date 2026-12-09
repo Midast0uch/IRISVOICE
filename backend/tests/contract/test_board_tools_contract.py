@@ -377,6 +377,9 @@ def test_a_moving_picture_is_never_a_still(svc, tmp_path):
     assert sb["ok"] and sb["shots"] == 1 and Path(sb["storyboard"]).is_file()
     sb2 = bt.run("video_edit", {"object_id": plate, "op": "storyboard"}, ctx)
     assert sb2["ok"] and sb2["shots"] == 1 and Path(sb2["storyboards"][0]).is_file()
+    # the COMPOSITE at a time: one real frame, not a full export
+    pv = bt.run("video_edit", {"object_id": plate, "op": "preview", "at": 0.5}, ctx)
+    assert pv["ok"] and Path(pv["frames"][0]["image_path"]).is_file()
 
 
 def test_a_shot_can_name_a_look_and_it_reaches_the_render(svc, tmp_path):
