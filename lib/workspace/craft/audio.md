@@ -259,3 +259,21 @@ the hits match the picture, and is each one an accent rather than a habit? Is th
 contrast? Does the sound have a space (dry, room, hall) that fits the scene? Does it end on a resolve?
 Is the loudness near the target? Which artist is missing - sound designer, composer, mixer, foley,
 voice director?
+
+## Depth floor - the audio lens
+
+Before a sound enters the plan:
+
+- **Intent**: the emotion and the energy curve (calm, build, drop, release), and where
+  silence matters more than a sound.
+- **Timing**: each cue's in and out, the picture event it locks to, and the beat or bar it
+  lands on. A riser starts before its impact; a whoosh covers the cut.
+- **Parameter**: dB per cue, the master target (LUFS), fades, duck amount and threshold,
+  EQ and compression, the reverb space.
+- **Relationship**: what sits under what - voice over music, music over foley - and what
+  the viewer looks at while it plays.
+- **Check**: video_inspect loudness and clipping, the drop visible on the picture, the
+  voice line clear against the bed.
+- **Failure mode**: wallpaper music, a buried voice, a drop with no picture change, an
+  accent on every beat.
+- **Dependency**: the beat map and the voice lines exist before the mix.

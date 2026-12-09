@@ -212,3 +212,19 @@ Branch off: a trailer for the board.
 board_read: any empty region you will show? board_view: would a stranger understand the project in
 five seconds? Which exhibit is the hero, and does the camera give it time? Do the narration lines
 add something the picture does not show? Are the parts of the result linked so the chain can be reused?
+
+## Depth floor - the board lens
+
+Before a board staging part enters the plan:
+
+- **Intent**: what the field must prove at a glance (this is a real project; these tools work
+  together; this is one workspace).
+- **Timing**: the camera order and the seconds of each look - what the viewer reads first.
+- **Parameter**: the region layout, gutters, each plate's size and address, the labels, the
+  zoom levels, the pointer path.
+- **Relationship**: links between plates, and which plate the story leads to next.
+- **Check**: board_view at fit and at zoom, no empty region in frame, no plate overlapping or
+  clipped, every plate's content readable at the zoom used.
+- **Failure mode**: an empty or loading plate, placeholder text, a field that is a wall of
+  plates with no hierarchy.
+- **Dependency**: the staged content exists and every plate is filled before it is filmed.

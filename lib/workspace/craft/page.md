@@ -270,3 +270,19 @@ Branch off: shop page, event page.
 Open page_check. Is the first screen clear on a phone? Any overflow or errors? Which words would
 a designer use for what feels flat - motion, hierarchy, rhythm, contrast? Does every section earn
 its place? Would a first-time visitor know the next step? Is the accessibility list empty?
+
+## Depth floor - the page lens
+
+Before a page plate enters the plan:
+
+- **Intent**: the one action the viewer must see the product do, and the one idea it must
+  prove.
+- **Timing**: the click path, the scroll, the moment the UI changes - in seconds.
+- **Parameter**: the states, the selectors or coordinates, the viewport sizes, the data
+  shown.
+- **Relationship**: the page's story against the film's beat - which shot steps inside it.
+- **Check**: page_check at phone, tablet and desktop, no horizontal overflow, no script
+  error, every interaction used in the film works.
+- **Failure mode**: fake data, a dead button, text that overflows, a loading state filmed
+  as content.
+- **Dependency**: the page's real content exists before it is filmed.

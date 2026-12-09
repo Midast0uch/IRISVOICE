@@ -302,3 +302,19 @@ Look at the export small and large. What is seen first - is it the right thing? 
 a poster artist use for what feels off? Can the text be read at thumbnail size? Is anything
 touching an edge by accident? Is there one accent, or many? Do the parts share a grade? Does
 every element earn its place?
+
+## Depth floor - the image lens
+
+Before an image plate enters the plan:
+
+- **Intent**: what the picture must make the viewer feel or understand, and where it
+  lives (a poster on the board, a hero still, a texture, an end card).
+- **Timing**: when it is on screen and for how long - or, for a still, the second it
+  appears in the film.
+- **Parameter**: canvas size, crop, scale, type sizes, hex values, effects, the layer order.
+- **Relationship**: what it sits beside or behind, and which plate it decorates.
+- **Check**: image_export at 1:1, the headline and the smallest label legible at phone
+  size, nothing outside the safe area.
+- **Failure mode**: lorem text, a design that only reads at full size, a poster that says
+  nothing.
+- **Dependency**: the source assets (the mark, the palette, the type) exist first.
