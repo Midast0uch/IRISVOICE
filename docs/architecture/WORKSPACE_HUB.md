@@ -200,6 +200,15 @@ for `plan_expand` and `tool_help`, `ORACLE_HINTS`). Dispatch: `backend/agent/too
   is the seven field groups in `craft/_spirit.md` - intent, timing, parameter, relationship,
   check, failure mode, dependency - not a fixed count: the intent (emotion, pace, genre)
   decides the timing.
+- **Looks** (2026-12-08): `design.looks` names the piece's looks (each a set of choices:
+  palette, grade, type, field, elements) and every visual part names one (`look`). A visual
+  blueprint needs at least 2 looks, and at least 2 in use. `_spirit.md` holds the ladder
+  (framing, hero, field, grade, palette) and the asset-role question: as the background, in
+  the background, or the subject.
+- **Acts** (2026-12-08): the piece's own critic gate per act - `acts: [{id, seconds: [start, end],
+  look, parts, check}]`. Advice when absent (an old plan stays valid), refused when present and
+  incomplete: bad seconds, an unknown look or part, a vague check, or a part in no act. The deliver
+  part runs each act's check as it finishes it.
 - **Blueprint against reality** (`op=diff`, 2026-12-08): reads the video plate and its export
   head and returns claim-to-evidence rows: export version against the cut's current version,
   duration, size/fps, loudness against the program target, sound cues, palette hex values,
@@ -275,6 +284,10 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
 - Program: `items` (shots: in/out, still, speed, reverse, motion, color, transition, effects),
   `layers` (tracks of text/image/shape/html over shots, with keys, enter/exit, blends),
   `overlays`, `audio` (music, voice, sounds, each with an `fx` chain), `look` (grade).
+- **Look before you render** (2026-12-08): `video_edit op=read` returns the program as structure.
+  `video_inspect` on a cut program (no export yet) builds a STORYBOARD - one frame per shot from
+  its source, tiled - at about a second per shot, so the whole cut is visible without a ~200 s
+  export. `video_export` reuses an existing export when the cut version and the preset match.
 - Engine: `reel.compile_program` builds ONE ffmpeg filter graph. **LGPL filters only** (CT-13,
   `backend/tests/contract/test_reel_program_contract.py`); `eq` is GPL and was replaced by
   `reel.tone()` (lutyuv + hue). Effects: punch, shake, glitch, flash, chroma, drift; beat-locked

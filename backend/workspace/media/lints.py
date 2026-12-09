@@ -98,12 +98,23 @@ def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0) -> Dict[str, A
         run = run + 1 if s else 0
         best = max(best, run)
     fps2 = min(30.0, native_fps or 30.0)
+    # B19 reference study (2026-12-08): the references carry a real tonal range and a
+    # bright field; B19 was near-black in every frame. A cut that changes almost nothing
+    # is not a cut. Both are measured here, from the same decode.
+    med = np.median(gray, axis=(1, 2)) * 255
+    p50 = np.percentile(gray, 50, axis=(1, 2)) * 255
+    p99 = np.percentile(gray, 99, axis=(1, 2)) * 255
+    cut_energy = [round(float(np.abs(f[i] - f[i - 1]).mean() * 255), 1) for i in merged if 0 < i < len(f)]
     return {"hard_cuts": len(merged), "cuts_per_min": round(len(merged) / max(secs, 1e-6) * 60, 1),
             "cut_times_s": [round(c / 10.0, 1) for c in merged[:40]], "soft_changes": len(soft),
             "shots_measured": len(prints),
             "unique_looks": len(looks), "uniform_pct": round(uniform * 100, 1),
             "dup_rate": round(float(same.mean()) if len(same) else 0.0, 3),
-            "longest_freeze_s": round(best / fps2, 2)}
+            "longest_freeze_s": round(best / fps2, 2),
+            "luma_floor_share": round(float((med < 16).mean()), 2),
+            "luma_median": round(float(np.median(med)), 1),
+            "tonal_range": round(float(np.median(p99 - p50)), 1),
+            "cut_energy_min": min(cut_energy) if cut_energy else None}
 
 
 def program_text(prog: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -119,6 +130,16 @@ def program_text(prog: Dict[str, Any]) -> List[Dict[str, Any]]:
         out.append({"id": ly.get("id"), "on": ly.get("on"), "at": ly.get("at"), "box": box, "px": min(sizes),
                     "backed": bool(st.get("bg")), "text": str(ly.get("text") or "")[:40]})
     return out
+
+
+def _iou(a, b) -> float:
+    ax, ay, aw, ah = a
+    bx, by, bw, bh = b
+    x0, y0 = max(ax, bx), max(ay, by)
+    x1, y1 = min(ax + aw, bx + bw), min(ay + ah, by + bh)
+    inter = max(0.0, x1 - x0) * max(0.0, y1 - y0)
+    union = aw * ah + bw * bh - inter
+    return inter / union if union > 0 else 0.0
 
 
 def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float], Any]] = None) -> Dict[str, Any]:
@@ -159,6 +180,44 @@ def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float
             if edge > BUSY_EDGE:
                 overlaps.append({"layer": t["id"], "text": t["text"], "at_s": round(starts[i], 1), "edge": round(edge, 3)})
     out["caption_overlaps"] = overlaps
+    # 2026-12-08 (B19): text bled past the frame edge, an overlay band carried no ink, and
+    # one label printed on top of body copy. All three are in the program, so they are exact.
+    bleed = []
+    for t in texts:
+        x, y, w, h = t["box"]
+        sides = [s for s, bad in (("left", x < 0.08), ("top", y < 0.08),
+                                 ("right", x + w > 0.92), ("bottom", y + h > 0.92)) if bad]
+        if sides:
+            bleed.append({"layer": t["id"], "text": t["text"], "sides": sides,
+                          "box": [round(v, 3) for v in (x, y, w, h)]})
+    for i, ov in enumerate(prog.get("overlays") or []):
+        if not isinstance(ov, dict) or not ov.get("w"):
+            continue
+        x, y = float(ov.get("x", .5)), float(ov.get("y", .5))
+        w, h = float(ov["w"]), float(ov.get("h") or 0)
+        sides = [s for s, bad in (("left", x - w / 2 < 0.08), ("top", y - h / 2 < 0.08),
+                                 ("right", x + w / 2 > 0.92), ("bottom", y + h / 2 > 0.92)) if bad]
+        if sides:
+            bleed.append({"overlay": ov.get("id") or i, "sides": sides})
+    out["ink_clipped_at_edge"] = bleed[:8]
+    collisions = []
+    for i, a in enumerate(texts):
+        for b in texts[i + 1:]:
+            if a.get("on") and b.get("on") and a["on"] != b["on"]:
+                continue
+            iou = _iou(a["box"], b["box"])
+            if iou > 0.05:
+                collisions.append({"a": a["text"], "b": b["text"], "iou": round(iou, 2),
+                                   "at_s": a.get("at") or b.get("at")})
+    out["text_collisions"] = collisions[:8]
+    empty = []
+    for i, ov in enumerate(prog.get("overlays") or []):
+        if not isinstance(ov, dict):
+            continue
+        ink = any(ov.get(k) for k in ("text", "sub", "kicker", "html", "src", "fill", "stroke", "shape"))
+        if not ink:
+            empty.append({"overlay": ov.get("id") or i, "at_s": ov.get("at")})
+    out["overlay_empty"] = empty[:8]
     return out
 
 
@@ -187,6 +246,25 @@ def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
     if m.get("hard_cuts") == 0 and purpose in ("promo", "social", "trailer"):
         add("cuts", "no hard cuts measured: one long take or only dissolves",
             "if that is not the idea, cut on the strongest moments")
+    if (m.get("luma_floor_share") or 0) >= 0.5:
+        add("tone", f"{int(m['luma_floor_share'] * 100)} % of the frames are almost black "
+            f"(median luma {m.get('luma_median')})",
+            "lift the grade, add a bright field or a light source - the picture has no range")
+    if m.get("tonal_range") is not None and m["tonal_range"] < 90:
+        add("tone", f"the median tonal range is {m['tonal_range']} (p99 - p50)",
+            "one bright element per shot: a light, warm paper, a highlight")
+    if m.get("cut_energy_min") is not None and m["cut_energy_min"] < 25:
+        add("cuts", f"a cut changes almost nothing (L1 {m['cut_energy_min']})",
+            "cut to a different composition, not to the same frame")
+    for b in (m.get("ink_clipped_at_edge") or [])[:4]:
+        add("safe", f"{(b.get('text') or b.get('overlay'))!r} touches the {', '.join(b['sides'])} frame edge",
+            "keep text and banners inside 0.08..0.92, or make the bleed deliberate")
+    for c in (m.get("text_collisions") or [])[:4]:
+        add("text", f"'{c['a']}' covers '{c['b']}' (IoU {c['iou']}) at {c.get('at_s')}",
+            "move one, shorten it, or back the top one")
+    for e in (m.get("overlay_empty") or [])[:4]:
+        add("overlay", f"overlay {e['overlay']} at {e.get('at_s')} has no ink",
+            "fill it with words or a shape, or remove it")
     return notes
 
 

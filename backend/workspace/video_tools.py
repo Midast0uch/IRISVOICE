@@ -72,7 +72,7 @@ def _size_of(value) -> Optional[List[int]]:
     got = SIZES.get(str(value or "landscape"))
     return list(got) if got else parse_wh(value)
 ITEM_KEYS = ("in", "out", "still", "speed", "reverse", "motion", "color", "transition", "caption",
-             "voice", "voice_at", "effects")
+             "voice", "voice_at", "effects", "look")
 OVERLAY_KEYS = ("clip", "at", "in", "out", "still", "x", "y", "w", "h", "keys", "opacity", "fade_in", "fade_out")
 AUDIO_KEYS = ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out", "fx")
 
@@ -651,7 +651,7 @@ def _caption_layer(prog: Dict[str, Any], cap: Dict[str, Any], shot_id: str) -> D
 def _new_program(size: List[int], fps: int) -> Dict[str, Any]:
     return {"reel": 1, "fps": fps, "size": size, "items": [], "overlays": [], "audio": [],
             "subtitles": [], "transition": {"kind": "fade", "dur": 0.5}, "music": None,
-            "mix": {"loudness": -14}, "fade": {"in": 0.5, "out": 0.7}}
+            "mix": {"loudness": -14}, "fade": {"in": 0.5, "out": 0.7}, "looks": {}}
 
 
 def _load(ctx: bt.BoardToolContext, oid: str):
@@ -675,6 +675,7 @@ def _load(ctx: bt.BoardToolContext, oid: str):
         raise BoardError(f"obj:{oid} is a video file, not an edit program") from exc
     for k in ("overlays", "audio", "subtitles", "layers"):
         prog.setdefault(k, [])
+    prog.setdefault("looks", {})
     # every shot and layer has an id (shot:s3, layer:l2) - one edit changes one element (REQ-24 AC3)
     for it in prog["items"]:
         if not it.get("id"):
@@ -724,9 +725,17 @@ def _media_len(ctx, ref: str) -> float:
     return float(ff.probe(str(_media_path(ctx, ref)))["duration"])
 
 
+_MOVING_CODECS = frozenset({"h264", "hevc", "vp8", "vp9", "av1", "mpeg4", "mpeg2video", "prores", "theora"})
+
+
 def _is_still(ctx, ref: str) -> bool:
     p = ff.probe(str(_media_path(ctx, ref)))
     v = p.get("video") or {}
+    # A moving picture is never a still, even when its probe duration reads 0: reel loops a
+    # still with -loop 1, which the video demuxer does not have (B20 2026-12-08: "Option loop
+    # not found" on an 18 s h264 blob the caller had marked still).
+    if v.get("codec") in _MOVING_CODECS:
+        return False
     return p["duration"] <= 0.05 or (v.get("codec") in ("png", "mjpeg", "webp", "gif") and p["duration"] < 0.2)
 
 
@@ -742,7 +751,7 @@ def _summary(ctx: bt.BoardToolContext, prog: Dict[str, Any]) -> Dict[str, Any]:
     for i, it in enumerate(prog["items"]):
         L = reel._len(it)
         row = {"index": i, "id": it.get("id"), "at": round(starts[i], 2), "seconds": round(L, 2), "clip": it["clip"]}
-        for k in ("motion", "color", "transition", "speed", "still"):
+        for k in ("motion", "color", "transition", "speed", "still", "look"):
             if it.get(k):
                 row[k] = it[k] if k != "color" else ",".join(f"{a}={b}" for a, b in it[k].items())
         if it.get("caption"):
@@ -802,6 +811,11 @@ def _apply_item_fields(ctx, it: Dict[str, Any], params: Dict[str, Any]) -> None:
                 it[k] = v
             else:
                 it.pop(k, None)
+    if "look" in params:                 # a named look from the program's `looks`
+        if params["look"]:
+            it["look"] = str(params["look"])
+        else:
+            it.pop("look", None)
     if "caption" in params:
         cap = _clean_caption(params["caption"])
         if cap:
@@ -839,6 +853,44 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     obj, prog = _load(ctx, oid)
     items: List[Dict[str, Any]] = prog["items"]
 
+    if op in ("read", "storyboard"):
+        # 2026-12-08 (B19/B20 study): the agent could only read the plate's raw body, cut at a
+        # size limit, so it never saw the shot list as structure. This is the program's
+        # shape; video_inspect reads the rendered file. op=storyboard is the cheap look:
+        # one labelled frame per shot from the sources, no render.
+        if op == "storyboard":
+            sheets = _program_sheet(ctx, prog)
+            return ({"ok": True, "address": bt._addr(obj["id"]), "storyboard": sheets[0],
+                     "storyboards": sheets, "shots": len(items)}
+                    if sheets else _err("no shot could be sampled into a storyboard"))
+        from backend.workspace.media import reel
+
+        shots, starts = [], []
+        try:
+            starts = [round(t, 3) for t in reel.timeline(prog)]
+        except (KeyError, TypeError, ValueError):
+            starts = []
+        for i, it in enumerate(items):
+            length = max(0.1, (float(it.get("out", 0)) - float(it.get("in", 0)))
+                         / max(0.05, float(it.get("speed", 1) or 1)))
+            shots.append({"index": i, "id": it.get("id"), "start_s": starts[i] if i < len(starts) else None,
+                          "seconds": round(length, 2), "clip": it.get("clip"),
+                          "in": it.get("in"), "out": it.get("out"),
+                          "look": it.get("look"),
+                          "transition": (it.get("transition") or {}).get("kind")})
+        keep = ("fps", "size", "background", "look", "looks", "transition", "fade", "mix", "music", "bpm", "beat_s")
+        return {"ok": True, "address": bt._addr(obj["id"]), "version": obj.get("head_version"),
+                "total_seconds": round(reel.total_length(prog), 2),
+                "settings": {k: prog.get(k) for k in keep if prog.get(k) is not None},
+                "shots": shots,
+                "layers": [{k: ly.get(k) for k in ("id", "type", "on", "at", "length", "text", "x", "y", "w", "h")
+                            if ly.get(k) is not None} for ly in prog.get("layers") or []],
+                "overlays": [{k: ov.get(k) for k in ("id", "clip", "at", "in", "out", "x", "y", "w", "h")
+                              if ov.get(k) is not None} for ov in prog.get("overlays") or []],
+                "audio": [{k: a.get(k) for k in ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out", "fx")
+                           if a.get(k) is not None} for a in prog.get("audio") or []],
+                "subtitles": prog.get("subtitles") or []}
+
     def apply(op: str, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """One edit on `prog` in memory; an error result, or None when it applied."""
         def idx(seq: list, key: str = "index") -> int:
@@ -850,7 +902,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         if op == "add":
             clip = str(params.get("clip") or "")
             _media_path(ctx, clip)                      # the clip must exist (a still too)
-            still = bool(params.get("still")) or _is_still(ctx, clip)
+            still = _is_still(ctx, clip)   # the file decides: a moving picture never loops as a still
             length = 3600.0 if still else _media_len(ctx, clip)
             it: Dict[str, Any] = {"clip": clip, "in": 0.0, "out": float(params.get("seconds") or 4.0) if still else length}
             if still:
@@ -859,7 +911,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 it["alpha"] = True
             if len(items) >= PROGRAM_ITEMS_MAX:
                 return _err(f"a program holds at most {PROGRAM_ITEMS_MAX} items")
-            _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
+            _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params and k != "still"})
             if params.get("beats"):
                 if not prog.get("beat_s"):
                     return _err("beats needs the music first (op=music) - it carries the beat grid")
@@ -877,6 +929,9 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         elif op == "update":
             it = items[idx(items)]
             _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
+            # the file decides: a moving picture is never a still (B20, 2026-12-08)
+            if it.get("still") and not _is_still(ctx, str(it.get("clip") or "")):
+                it.pop("still", None)
             if params.get("clip"):
                 it["clip"] = str(params["clip"])
                 it["alpha"] = _has_alpha(ctx, it["clip"])
@@ -915,7 +970,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 return _err(f"at most {OVERLAYS_MAX} overlays")
             clip = str(params.get("clip") or "")
             _media_path(ctx, clip)
-            still = bool(params.get("still")) or _is_still(ctx, clip)
+            still = _is_still(ctx, clip)   # the file decides: a moving picture never loops as a still
             ln = float(params.get("seconds") or 4.0) if still else _media_len(ctx, clip)
             ov = {"clip": clip, "at": float(params.get("at", 0)), "in": 0.0, "out": ln}
             if still:
@@ -986,8 +1041,13 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 prog["look"] = params["look"] or None
             if "fade" in params:
                 prog["fade"] = params["fade"] or {}
+            if isinstance(params.get("looks"), dict):
+                # a named look is a set of render tokens (the same keys as an item's color):
+                # {ink-macro: {grade: teal_orange, contrast: 8, vignette: .45}}; a shot names it.
+                prog.setdefault("looks", {}).update(
+                    {str(k): v for k, v in params["looks"].items() if isinstance(v, dict)})
         else:
-            return _err("op is create, add, update, remove, move, overlay_add, overlay_update, overlay_remove, "
+            return _err("op is create, read, storyboard, add, update, remove, move, overlay_add, overlay_update, overlay_remove, "
                         "audio_add, audio_update, audio_remove, subtitle_add, subtitle_remove, transition, music or settings")
         return None
 
@@ -1015,6 +1075,11 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         e = apply(op, params)
         if e:
             return e
+    _missing = sorted({str(it.get("look")) for it in prog["items"]
+                       if it.get("look") and it["look"] not in (prog.get("looks") or {})})
+    if _missing:
+        return _err(f"no look {_missing}; define it with settings looks={{<name>: {{grade, contrast, ...}}}} "
+                    f"or use one of {list(prog.get('looks') or {})}")
     from backend.workspace.media import reel
     # an empty program is fine while it is being built (music and look first): export needs shots
     bad = [e for e in reel.validate(_resolved(ctx, prog, render=False), check_files=False)
@@ -1045,6 +1110,9 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
         if it.get("voice"):
             it["vo"] = path(it.pop("voice"))
             it["vo_at"] = float(it.get("voice_at", 0.35))
+        own = (run.get("looks") or {}).get(str(it.get("look") or "")) or {}
+        if own:                             # the shot's named look wins over the global one
+            it["color"] = {**own, **(it.get("color") or {})}
         if look:                                   # a look fills only what the shot left open
             if not it.get("color") and (look.get("grade") or look.get("vignette")):
                 it["color"] = {k: v for k, v in (("grade", look.get("grade")), ("vignette", look.get("vignette"))) if v}
@@ -1147,10 +1215,30 @@ def _export_dir() -> Path:
     return d
 
 
+def _contact_sheet(path: Path, dur: float, n: int = 24, cols: int = 4) -> Optional[str]:
+    """Many frames in ONE picture (a 4x6 grid): one call shows the whole cut's look and
+    pacing. 2026-12-08 (B19 study): 10 single frames per call was too few to read a cut, and
+    each call re-decoded the file."""
+    rows = max(1, (n + cols - 1) // cols)
+    out = _work_dir() / f"sheet_{path.stem}_{int(time.time())}.png"
+    try:
+        ff.run(["-i", str(path), "-vf",
+                f"fps={n / max(dur, 0.1):.4f},scale=320:-2,tile={cols}x{rows}",
+                "-frames:v", "1", str(out)], timeout=120, label="contact sheet")
+    except ff.MediaError as exc:
+        logger.warning("[video] contact sheet failed path=%s: %s", path, exc)
+        return None
+    return str(out)
+
+
 def _inspect_file(path: Path, frames: Optional[List[float]] = None) -> Dict[str, Any]:
     p = ff.probe(str(path))
     dur = p["duration"]
-    ts = frames or [round(dur * f, 2) for f in (0.08, 0.3, 0.5, 0.7, 0.92)]
+    if isinstance(frames, (int, float)) and not isinstance(frames, bool):
+        n = max(1, min(int(frames), 24))                 # frames=12: twelve even stills
+        ts = [round(dur * (i + 0.5) / n, 2) for i in range(n)]
+    else:
+        ts = frames or [round(dur * f, 2) for f in (0.08, 0.3, 0.5, 0.7, 0.92)]
     shots = []
     for t in ts[:10]:
         png = _work_dir() / f"frame_{path.stem}_{float(t):.2f}.png"
@@ -1158,9 +1246,24 @@ def _inspect_file(path: Path, frames: Optional[List[float]] = None) -> Dict[str,
             shots.append({"t": t, "image_path": ff.frame_png(str(path), float(t), str(png))})
         except ff.MediaError as exc:
             shots.append({"t": t, "error": str(exc)[:160]})
+    sheet = _contact_sheet(path, dur)
     return {"duration": round(dur, 2), "video": p["video"], "audio": p["audio"], "bytes": p["bytes"],
             "loudness_lufs": ff.loudness(str(path)) if p["audio"] else None,
-            "black_spans": ff.black_spans(str(path)), "frames": shots}
+            "black_spans": ff.black_spans(str(path)),
+            **({"contact_sheet": sheet} if sheet else {}),
+            "frames": shots, "note": "contact_sheet: 24 frames in one picture; frames: up to 10 single stills"}
+
+
+def _export_current(obj: Dict[str, Any], head: Optional[Dict[str, Any]], preset: str,
+                    path_of=lambda p: Path(p).is_file()) -> Optional[str]:
+    """The export file when it was made from the CURRENT program version with the same
+    preset. 2026-12-08 (B20): one export takes ~200 s and the same cut was exported again
+    and again. An old export has no preset recorded, so it is never reused."""
+    meta = (head or {}).get("meta") or {}
+    if meta.get("from_version") != obj.get("head_version") or meta.get("preset") != preset:
+        return None
+    p = str(meta.get("path") or "")
+    return p if p and path_of(p) else None
 
 
 def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -1172,6 +1275,11 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     if not prog["items"]:
         return _err("the program is empty: add items first")
     preset = "draft" if params.get("draft") else "final"
+    exp_id = f"{oid}-export" if preset == "final" else f"{oid}-draft"
+    kept = _export_current(obj, svc.read(ctx.project_id)["heads"].get(exp_id), preset)
+    if kept:
+        return {"ok": True, "path": kept, "plate": bt._addr(exp_id), "reused": True,
+                "note": "the program has not changed since this export - the file is current"}
     tmp = Path(tempfile.mkdtemp(prefix="iris_export_", dir=_work_dir()))
     stills: list = []
     graphics: list = []
@@ -1182,6 +1290,8 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         _run_async(scenes.render_graphics(graphics, size=tuple(prog["size"]), fps=int(prog.get("fps") or 30)))
     # "IRIS — Product Promo" lost its dash and became "IRIS  Product Promo" (A10): one space
     name = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 _.-]+", " ", str(params.get("name") or obj["title"]))).strip() or "IRIS video"
+    # B20 (2026-12-08): a name that already ends in .mp4 became "....mp4.mp4"
+    name = re.sub(r"\.(mp4|mov|webm)$", "", name, flags=re.I).strip() or "IRIS video"
     if preset == "draft":
         name += " (draft)"
     out = _export_dir() / f"{name}.mp4"
@@ -1204,12 +1314,12 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     long_black = [s for s in check["black_spans"] if s[1] - s[0] > 1.2]
     if long_black:
         problems.append(f"black picture at {long_black}")
-    exp_id = f"{oid}-export" if preset == "final" else f"{oid}-draft"
     blob = svc.put_blob(ctx.project_id, out.read_bytes(), "video/mp4")
     lay = next((o["layout"] for o in svc.read(ctx.project_id)["objects"] if o["id"] == exp_id), None)
     res = svc.upsert(ctx.project_id, object_id=exp_id, kind="video",
                      title=f"{obj['title']} ({'export' if preset == 'final' else 'draft'})",
                      blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"],
+                                                           "preset": preset,
                                                            "duration": check["duration"],
                                                            "lineage": _lineage(ctx, oid, obj, prog)},
                      by="agent", source={"turn_id": ctx.turn_id},
@@ -1233,24 +1343,100 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         logger.debug("[video] critic skipped plate=%s: %s", oid, exc)
     return {"ok": not problems, "path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
             **({"error": "exported, but the checks found problems: " + "; ".join(str(p) for p in problems)[:600]
-                + " - fix them and export again"} if problems else {}),
+                + " - fix them and export again",
+                # input feedback, not tool failure: the export worked and named what to change,
+                # so a repair does not spend the failure budget and ban the tool (B20, 2026-12-08)
+                "fix": problems} if problems else {}),
             "render_seconds": round(took, 1), "check": check, **({"critic": critic} if critic else {}),
             **({"problems": problems} if problems else
                {"verified": "duration, audio, loudness and picture checked; look at check.frames to judge the look"})}
 
 
+def _program_sheet(ctx, prog: Dict[str, Any], cols: int = 4, width: int = 320,
+                   per_sheet: int = 24) -> List[str]:
+    """Pictures of the cut's shots - a frame from each item's middle, taken from the sources,
+    labelled (shot, start, look, media) and letterboxed, one sheet per 24 shots. No render.
+    2026-12-08 (B20): an export takes ~200 s and was the only way to see the whole cut; this
+    costs about a second per shot and never hides a bad shot."""
+    from PIL import Image, ImageDraw
+
+    starts: List[float] = []
+    try:
+        from backend.workspace.media import reel
+
+        starts = [round(t, 2) for t in reel.timeline(prog)]
+    except Exception:  # noqa: BLE001 - the labels are a hint, not a contract
+        starts = []
+    tiles = []
+    for i, it in enumerate(prog.get("items") or []):
+        label = (f"s{i + 1} {starts[i] if i < len(starts) else '?'}s "
+                 f"{it.get('look') or '-'} {str(it.get('clip'))[-8:]}")
+        im = None
+        try:
+            src = _media_path(ctx, str(it.get("clip") or ""))
+            a, b = float(it.get("in", 0) or 0), float(it.get("out", 0) or 0)
+            t = a + max(0.0, b - a) / 2
+            png = _work_dir() / f"sb_{int(time.time() * 1000)}_{i}.png"
+            ff.frame_png(str(src), t, str(png), width=width)
+            im = Image.open(png).convert("RGB")
+        except Exception as exc:  # noqa: BLE001 - one unsampleable shot is a red tile, not a hole
+            logger.debug("[video] storyboard shot=%s: %s", it.get("id"), exc)
+        tiles.append((im, label))
+    if not tiles:
+        return []
+    tw = max((im.size[0] for im, _ in tiles if im), default=width)
+    th = max((im.size[1] for im, _ in tiles if im), default=width * 9 // 16)
+    bar = 14
+    out: List[str] = []
+    for page, off in enumerate(range(0, len(tiles), per_sheet)):
+        chunk = tiles[off:off + per_sheet]
+        rows = (len(chunk) + cols - 1) // cols
+        sheet = Image.new("RGB", (cols * tw, rows * (th + bar)), (5, 7, 11))
+        dr = ImageDraw.Draw(sheet)
+        for k, (im, label) in enumerate(chunk):
+            x, y = (k % cols) * tw, (k // cols) * (th + bar)
+            if im is None:
+                dr.rectangle([x, y, x + tw - 1, y + th - 1], fill=(60, 12, 12))
+            else:
+                sheet.paste(im, (x + (tw - im.size[0]) // 2, y + (th - im.size[1]) // 2))
+            dr.text((x + 4, y + th + 1), label[:52], fill=(200, 210, 225))
+        path = _work_dir() / f"storyboard_{int(time.time())}_{page}.png"
+        sheet.save(path)
+        out.append(str(path))
+    logger.info("[video] storyboard project=%s shots=%d sheets=%d", ctx.project_id, len(tiles), len(out))
+    return out
+
+
 def video_inspect(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
-    ref = str(params.get("media") or "")
+    ref = str(params.get("media") or "").strip()
     if params.get("object_id"):
         oid = bt._oid(params["object_id"], ctx)
         head = get_board_service().read(ctx.project_id)["heads"].get(oid) or {}
         blob = head.get("blob")
         if not blob:
-            return _err(f"obj:{oid} has no video file (export it first)")
+            # a cut program (no export yet): a storyboard from its sources, no render
+            try:
+                obj, prog = _load(ctx, oid)
+            except BoardError as exc:
+                return _err(str(exc))
+            sheets = _program_sheet(ctx, prog)
+            if not sheets:
+                made = [o["id"] for o in get_board_service().read(ctx.project_id)["objects"]
+                        if o.get("kind") == "video" and o["id"].endswith(("-export", "-draft", "-render"))]
+                return _err(f"{oid} has no video file and no shot could be sampled"
+                            + (f"; exported plates: {made[-5:]}" if made else " (export it first)"))
+            return {"ok": True, "address": bt._addr(obj["id"]), "version": obj.get("head_version"),
+                    "storyboard": sheets[0], "storyboards": sheets, "shots": len(prog.get("items") or []),
+                    "note": "a storyboard from the sources (one frame per shot, labelled), no render - "
+                            "video_export for the real file"}
         ref = _mname(blob['sha256'])
     if not ref:
         return _err("give media or object_id")
-    return {"ok": True, **_inspect_file(_media_path(ctx, ref), params.get("frames"))}
+    try:
+        path = _media_path(ctx, ref)
+    except BoardError as exc:
+        return _err(str(exc))
+    return {"ok": True, **_inspect_file(path, params.get("frames"))}
 
 
 # what matters most first: a cut of an empty board is weak whatever its transitions are

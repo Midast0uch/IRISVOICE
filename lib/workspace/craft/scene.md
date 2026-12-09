@@ -560,3 +560,24 @@ third and room to breathe? Does the motion ease, overlap and hold? If a figure i
 does its pose point at the idea, and can the face be read? Which artist is missing from this
 plate - modeler, lighting, animator - and what would they fix? Will it be used as a layer
 (transparent) or a shot (background, ground)? Push the weakest, render again.
+
+## Depth floor - scene construction (3D)
+
+Before a scene enters the plan:
+
+- **Why 3D at all**: what it says that a flat plate cannot (real parallax, occlusion,
+  materials, one light across objects). If the answer is "it looks richer", stay flat.
+- **Space**: the camera (position, target, fov), the object scale in world units, the floor
+  or horizon, how many depth planes the viewer will read.
+- **Light**: one key direction and colour, fill, rim. The scene's light must match the
+  piece's grade, or the cut will jump.
+- **Materials**: each surface's colour, roughness, metalness, emissive. Pull them from the
+  piece's palette - a scene is not a separate film.
+- **Fit**: do the objects share the style of the other assets (same line weight, same
+  corner language, same palette)? Say which asset each object rhymes with.
+- **Time**: the on-screen slice, what moves, the easing, and what the viewer reads in the
+  first second.
+- **Cost**: render seconds and resolution, against what the beat is worth.
+
+If the elements only need depth order and parallax, layer flat plates instead of
+building a scene.

@@ -46,7 +46,9 @@ logger = logging.getLogger(__name__)
 PARTS_MAX = 16   # B13 (2026-12-08): a whole-studio plan wrote 13 parts and was refused at 12
 DETAILS_MIN = 3
 DESIGN_KEYS_MIN = 3
-BRIEF_MAX = 1500
+BRIEF_MAX = 6000    # the design system is the contract every step builds to; 1500 cut most of it
+                    # (B20 2026-12-08: design 4725 chars, looks started at 1093 - only the first
+                    # look reached the parts, and cut_grammar/finish/motion/sound never did)
 CATALOG_MAX = 5000
 _TURNS_MAX = 200
 
@@ -63,6 +65,8 @@ _TIMED_RE = re.compile(r"\b\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?|ms|fps|frames?
                        r"|\b\d{1,2}:\d{2}(?:\.\d+)?\b|\b\d+(?:\.\d+)?\s*[-–>]\s*\d+(?:\.\d+)?\s*s\b", re.I)
 _TIMED_WORDS_RE = re.compile(r"\b(video|film|promo|promotion|trailer|reel|audio|soundtrack|music|"
                              r"animation|animatic|motion|commercial|documentary|podcast)\b", re.I)
+# a look is a named set of render-able tokens; grade must be an object the video engine can apply
+_LOOK_KEYS = frozenset({"palette", "grade", "background", "type", "elements", "framing", "motion"})
 
 
 def _remember(turn_id: Optional[str], **kw: Any) -> Dict[str, Any]:
@@ -272,6 +276,59 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                 # is not an IRIS tool blocks only when the part names no real tool at all.
                 (fix if not real else advice).append(note)
         p["tools"] = real or tools
+    # Looks (2026-12-08): a look is a named set of choices (palette, grade, type, field,
+    # elements), each part names one, and one look for the whole piece is flat. The count
+    # comes from the structure (the acts), so this checks the floor, not a taste number.
+    names: List[str] = []
+    if isinstance(design, dict):
+        looks = design.get("looks")
+        if isinstance(looks, str):
+            try:
+                looks = json.loads(looks)
+            except ValueError:
+                looks = None
+        if isinstance(looks, list):
+            looks = {str(x): {} for x in looks}
+        design["looks"] = looks if isinstance(looks, dict) else {}
+        names = sorted(design["looks"])
+        for lname, tok in design["looks"].items():
+            if not isinstance(tok, dict) or not tok:
+                fix.append(f"look {lname}: an object of tokens ({', '.join(sorted(_LOOK_KEYS))})")
+                continue
+            unknown = sorted(set(tok) - _LOOK_KEYS)
+            if unknown:
+                fix.append(f"look {lname}: unknown keys {unknown} - one of {sorted(_LOOK_KEYS)}")
+            gr = tok.get("grade")
+            if gr is not None:
+                if not isinstance(gr, dict):
+                    fix.append(f"look {lname}: grade - an object {{preset, contrast, saturation, "
+                               "temperature, vignette, grain}} so the render can apply it")
+                elif [k for k, v in gr.items() if k != "preset" and not isinstance(v, (int, float))]:
+                    fix.append(f"look {lname}: grade numbers - every value except preset must be a number")
+            bg = tok.get("background")
+            if bg is not None and not re.fullmatch(r"#[0-9A-Fa-f]{6}", str(bg)):
+                fix.append(f"look {lname}: background - a colour #rrggbb")
+        _visual = bool(re.search(r"\b(video|film|promo|poster|image|page|board|scene|3d|motion)\b",
+                                 str(bp.get("goal") or ""), re.I)) or any(
+            str(p.get("media") or "").lower() in ("video", "image", "page", "board", "motion", "scene", "3d")
+            for p in ids.values())
+        if _visual:
+            if len(names) < 2:
+                fix.append("design.looks: name at least 2 looks, e.g. {ink-hero: {palette, grade, type}, "
+                           "paper-detail: {...}} - one look for the whole piece is flat")
+            for pid, p in ids.items():
+                lk = str(p.get("look") or "").strip()
+                if not lk:
+                    fix.append(f"part {pid}: look - name the look from design.looks ({names or 'declare them first'})")
+                elif names and lk not in names:
+                    fix.append(f"part {pid}: look {lk!r} is not in design.looks ({names})")
+            used = sorted({str(p.get("look")) for p in ids.values() if p.get("look")})
+            if len(ids) >= 3 and len(used) < 2:
+                fix.append(f"parts: use at least 2 different looks (now {used}) - one look for {len(ids)} "
+                           "parts is monotone")
+            if len(used) < 2:
+                advice.append("looks: one look per act, adjacent acts differing on at least two rungs "
+                              "(framing, hero element, field, grade, palette)")
     order: List[Dict[str, Any]] = []
     indeg = {pid: 0 for pid in ids}
     for pid, p in ids.items():
@@ -349,6 +406,53 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
     if not (isinstance(lenses, list) and lenses) and not isinstance(lenses, str):
         advice.append("lenses: name the lens or lenses this piece combines (craft_guide lens=...) - several "
                       "styles can work together, one per department or blended")
+    # Acts (2026-12-08): the piece's own gate per act - seconds, look, parts, check - so the
+    # agent commits to a critic gate up front instead of judging at the end. Advice when
+    # absent (old plans stay valid); refused when present and incomplete.
+    acts = bp.get("acts")
+    if acts is None:
+        advice.append("acts: name each act {id, seconds: [start, end], look, parts, check} so each act "
+                      "has its own gate (the deliver part runs them)")
+    else:
+        if isinstance(acts, dict):
+            acts = [dict(v, id=v.get("id") or k) if isinstance(v, dict) else v for k, v in acts.items()]
+        if not isinstance(acts, list):
+            fix.append("acts: a list of {id, seconds: [start, end], look, parts: [part ids], check}")
+            acts = []
+        seen_parts = set()
+        for i, a in enumerate(acts):
+            if not isinstance(a, dict):
+                fix.append(f"act {i}: an object {{id, seconds, look, parts, check}}")
+                continue
+            aid = str(a.get("id") or f"a{i + 1}")
+            a["id"] = aid
+            secs = a.get("seconds")
+            try:
+                ok_secs = (isinstance(secs, (list, tuple)) and len(secs) == 2
+                           and float(secs[0]) < float(secs[1]))
+            except (TypeError, ValueError):
+                ok_secs = False
+            if not ok_secs:
+                fix.append(f"act {aid}: seconds - [start, end] in order")
+            lk = str(a.get("look") or "")
+            if names and lk not in names:
+                fix.append(f"act {aid}: look - one of design.looks ({names})")
+            aprts = [str(x) for x in (a.get("parts") or [])]
+            bad = [x for x in aprts if x not in ids]
+            if not aprts:
+                fix.append(f"act {aid}: parts - which parts make this act")
+            elif bad:
+                fix.append(f"act {aid}: parts names unknown {bad}")
+            seen_parts.update(x for x in aprts if x in ids)
+            chk = str(a.get("check") or "")
+            if len(chk.split()) < 3 or not _CONCRETE_RE.search(chk) or not any(t in chk for t in _LOOK_TOOLS):
+                fix.append(f"act {aid}: check - measurable, naming a look tool and what you will see")
+        if acts and ids and sorted(set(ids) - seen_parts):
+            fix.append(f"acts: every part in one act - missing {sorted(set(ids) - seen_parts)}")
+        for a, b in zip(acts, acts[1:]):
+            if isinstance(a, dict) and isinstance(b, dict) and a.get("look") and a.get("look") == b.get("look"):
+                advice.append(f"acts: {a.get('id')} and {b.get('id')} share look {a.get('look')} - vary one")
+        bp["acts"] = acts
     return fix, advice, order
 
 
@@ -390,6 +494,10 @@ def _render(bp: Dict[str, Any], order: List[Dict[str, Any]]) -> str:
         lines.append(f"### {p['id']} ({p.get('media') or '-'}){' - delivers' if p['id'] == bp.get('deliver') else ''}"
                      f"\n{p['make']}\n- tools: {', '.join(p['tools'])}\n- after: {', '.join(p['after']) or 'start'}"
                      f"\n- details:{dl}\n- check: {p['check']}")
+    if bp.get("acts"):
+        lines += ["", "## Acts (each with its own gate)"] + [
+            f"- **{a.get('id')}** {a.get('seconds')} - look {a.get('look')} - parts {a.get('parts')} - "
+            f"check: {a.get('check')}" for a in bp["acts"] if isinstance(a, dict)]
     lines += ["", "```json", json.dumps(bp, ensure_ascii=False, indent=1), "```"]
     return "\n".join(lines)
 
@@ -411,7 +519,10 @@ def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=()) -> 
             + "\n".join(f"- {f.get('feature')}: {f.get('how')}" for f in mine)) if mine else ""
     return (f"Make blueprint part '{p['id']}' on the board ({p.get('media') or 'media'}): {p['make']}\n"
             f"Every detail, exactly:\n{det}{show}\nTools: {', '.join(p['tools'])}\nDone when: {p['check']}"
-            + ("\nThis part DELIVERS the result: export it and hand it to the user." if delivers else "")
+            + ("\nThis part DELIVERS the result: export it and hand it to the user. Before you hand it "
+               "over, run board_blueprint op=diff on the video plate: no row may be missing, and every "
+               "changed row needs a reason (repair the artifact, or write the blueprint again with the "
+               "change)." if delivers else "")
             + f"\n(Blueprint {address}; read it with board_blueprint op=read if you need the whole plan.)")
 
 
@@ -429,7 +540,7 @@ def _look_tool_for(media: str, tools) -> str:
 
 _SCRIPT_RE = re.compile(r"\.py\b|\bpython\b|\bscripts?\b|run_command|\bbash\b|\bnode\s|\.js\b|\bocr\b", re.I)
 _FIELDS = ("goal", "audience", "concept", "design", "taste", "parts", "deliver", "features", "alternatives",
-           "exploration", "lenses")
+           "exploration", "lenses", "acts")
 _PRODUCT_RE = re.compile(r"\b(promo|product|launch|demo|explainer|showcase|walkthrough|tour|features?|"
                          r"advert|commercial|trailer)\b", re.I)
 FEATURES_MIN = 3

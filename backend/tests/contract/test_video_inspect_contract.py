@@ -1,0 +1,40 @@
+"""video_inspect (2026-12-08, from the B19 study): 10 single frames per call was too few to
+read a cut, and frames=1 crashed on an int. One tiled contact sheet comes back, and `frames`
+takes a count as well as a list of times."""
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from backend.workspace import video_tools as vt
+from backend.workspace.media import ffmpeg as ff
+
+
+def test_an_unchanged_export_is_reused():
+    """B20 (2026-12-08): one export takes ~200 s; the same cut was exported many times."""
+    from backend.workspace import video_tools as vt
+
+    obj = {"head_version": 5}
+    head = {"meta": {"from_version": 5, "preset": "final", "path": r"C:\x\a.mp4"}}
+    assert vt._export_current(obj, head, "final", path_of=lambda p: True) == r"C:\x\a.mp4"
+    assert vt._export_current(obj, head, "draft", path_of=lambda p: True) is None
+    assert vt._export_current({"head_version": 6}, head, "final", path_of=lambda p: True) is None
+    assert vt._export_current(obj, head, "final", path_of=lambda p: False) is None
+    assert vt._export_current(obj, {"meta": {"from_version": 5, "path": r"C:\x\a.mp4"}}, "final",
+                              path_of=lambda p: True) is None      # old export: no preset recorded
+
+
+def test_a_contact_sheet_and_a_frame_count(tmp_path):
+    try:
+        exe = ff.ffmpeg_bin()
+    except Exception:  # noqa: BLE001
+        pytest.skip("no ffmpeg")
+    out = tmp_path / "clip.mp4"
+    subprocess.run([exe, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=4",
+                    "-pix_fmt", "yuv420p", str(out)], check=True)
+    r = vt._inspect_file(out, 12)
+    assert r["contact_sheet"] and Path(r["contact_sheet"]).is_file()
+    assert len(r["frames"]) == 10 and r["duration"] == pytest.approx(4, abs=0.2)
+    assert vt._inspect_file(out, [1.0])["frames"][0]["t"] == 1.0

@@ -349,6 +349,61 @@ def test_a_design_plate_takes_a_size_written_as_list_text(svc, tmp_path, monkeyp
     assert bad["ok"] is False and bad["fix"]
 
 
+def test_a_moving_picture_is_never_a_still(svc, tmp_path):
+    """B20 (2026-12-08): an 18 s h264 blob was marked still, so the Reel used -loop 1 and
+    FFmpeg failed with 'Option loop not found'."""
+    import subprocess
+
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import ffmpeg as ff
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    mp4 = tmp_path / "move.mp4"
+    subprocess.run([ff.ffmpeg_bin(), "-v", "error", "-y", "-f", "lavfi", "-i",
+                    "testsrc2=s=160x90:r=30:d=1", "-pix_fmt", "yuv420p", str(mp4)], check=True)
+    assert vt._is_still(ctx, str(mp4)) is False
+    png = tmp_path / "still.png"
+    subprocess.run([ff.ffmpeg_bin(), "-v", "error", "-y", "-i", str(mp4), "-frames:v", "1", str(png)], check=True)
+    assert vt._is_still(ctx, str(png)) is True
+    # the caller's still=true must not override the file: the item is a shot, not a hold
+    plate = bt.run("video_edit", {"op": "create", "title": "Cut", "size": "landscape"}, ctx)["address"]
+    r = bt.run("video_edit", {"object_id": plate, "op": "add", "clip": str(mp4), "still": True,
+                              "seconds": 2}, ctx)
+    assert r["ok"] and not r["program"]["items"][0].get("still")
+    # a cut previews as a storyboard from its sources - no export, no render
+    from pathlib import Path
+
+    sb = bt.run("video_inspect", {"object_id": plate}, ctx)
+    assert sb["ok"] and sb["shots"] == 1 and Path(sb["storyboard"]).is_file()
+    sb2 = bt.run("video_edit", {"object_id": plate, "op": "storyboard"}, ctx)
+    assert sb2["ok"] and sb2["shots"] == 1 and Path(sb2["storyboards"][0]).is_file()
+
+
+def test_a_shot_can_name_a_look_and_it_reaches_the_render(svc, tmp_path):
+    """2026-12-08: a look was prose in the blueprint and never reached the video program -
+    B20 had three named looks and one global grade."""
+    import subprocess
+
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import ffmpeg as ff
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    mp4 = tmp_path / "clip.mp4"
+    subprocess.run([ff.ffmpeg_bin(), "-v", "error", "-y", "-f", "lavfi", "-i",
+                    "testsrc2=s=160x90:r=30:d=2", "-pix_fmt", "yuv420p", str(mp4)], check=True)
+    plate = bt.run("video_edit", {"op": "create", "title": "Cut"}, ctx)["address"]
+    bad = bt.run("video_edit", {"object_id": plate, "op": "add", "clip": str(mp4), "look": "ink"}, ctx)
+    assert bad["ok"] is False and "no look" in bad["error"]
+    assert bt.run("video_edit", {"object_id": plate, "op": "settings",
+                                 "looks": {"ink": {"grade": "teal_orange", "contrast": 8}}}, ctx)["ok"]
+    r = bt.run("video_edit", {"object_id": plate, "op": "add", "clip": str(mp4), "look": "ink"}, ctx)
+    assert r["ok"], r
+    assert r["program"]["items"][-1]["look"] == "ink"
+    _obj, prog = vt._load(ctx, plate)
+    run = vt._resolved(ctx, prog, render=False)
+    assert run["items"][-1]["color"]["grade"] == "teal_orange" and run["items"][-1]["color"]["contrast"] == 8
+
+
 def test_a_page_plate_is_edited_by_its_dom_and_checked_at_three_sizes(svc):
     """T8.3 (REQ-25 AC2): edits by selector touch exactly the elements named; a bad selector
     saves nothing; page_check opens the page at three sizes and finds overflow and a11y issues."""

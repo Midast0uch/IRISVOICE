@@ -430,3 +430,5 @@ number of shots or pages: it is that no field is left empty.
   data.
 - **Board staging**: plate order, what each holds, which version the export is built from,
   labels, grade constants, the review gate before delivery.
+- **Export cost**: why this export is worth its render seconds - a draft for a check, the
+  final once - against the beat it serves. An export is a measurement, not a habit.

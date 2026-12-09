@@ -25,8 +25,9 @@ from backend.workspace import board_service as bs
 from backend.workspace import board_tools as bt
 
 
-def _part(pid, after=(), tools=("video_graphic",), media="motion graphic"):
+def _part(pid, after=(), tools=("video_graphic",), media="motion graphic", look="ink-hero"):
     return {"id": pid, "make": f"the {pid} scene of the promo film", "media": media, "tools": list(tools),
+            "look": look,
             "details": ["headline 'Think on one canvas' in #F5F5F7 at 120 px", "enters at 0.4 s with ease-out 600 ms",
                         "cut on the beat at 2.81 s into the next part"],
             "check": "look at frames 0, 1 s and 2.8 s with video_inspect", "after": list(after)}
@@ -37,8 +38,12 @@ def _bp(**over):
           "audience": "people who have never seen IRIS",
           "concept": "one continuous flight through a living board that builds itself",
           "design": {"palette": "#0B0B0F with accent #7C5CFF", "type": "Inter 120/48/24 px",
-                     "motion": "ease-out 600 ms, springs on reveals"},
-          "parts": [_part("open"), _part("tour", after=["open"], tools=("board_film",)),
+                     "motion": "ease-out 600 ms, springs on reveals",
+                     "looks": {"ink-hero": {"palette": "#0B0B0F + #7C5CFF",
+                                            "grade": {"preset": "cinematic", "contrast": 8}},
+                               "paper-detail": {"palette": "#F5F5F7 + #0B0B0F",
+                                                "grade": {"preset": "soft", "saturation": -10}}}},
+          "parts": [_part("open"), _part("tour", after=["open"], tools=("board_film",), look="paper-detail"),
                     _part("cut", after=["open", "tour"], tools=("video_edit", "video_review", "video_export"))],
           "deliver": "cut",
           # owner 2026-12-08: a product piece names its key features and the part that shows each
@@ -94,6 +99,51 @@ def test_diff_without_a_video_plate_says_so(svc):
     ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
     r = bpm.board_blueprint({"op": "diff"}, ctx)
     assert r["ok"] is False and "video plate" in r["error"]
+
+
+def test_acts_are_a_gate_per_act():
+    """2026-12-08: the agent commits to a critic gate per act up front - seconds, look,
+    parts and a measurable check - instead of judging the whole piece at the end."""
+    bp = _bp()
+    bp["acts"] = [{"id": "a1", "seconds": [0, 20], "look": "ink-hero", "parts": ["open", "tour"],
+                   "check": "board_view shows the tour plates in 2 named regions"},
+                  {"id": "a2", "seconds": [20, 45], "look": "paper-detail", "parts": ["cut"],
+                   "check": "video_inspect at 30 s shows the cut with a caption"}]
+    assert bpm.validate(bp)[0] == []
+    assert any("acts:" in a for a in bpm.validate(_bp())[1])            # absent: advice, not a refusal
+    bad = _bp()
+    bad["acts"] = [{"id": "a1", "seconds": [20, 0], "look": "nope", "parts": ["ghost"], "check": "good"}]
+    text = " ".join(bpm.validate(bad)[0])
+    assert "seconds - [start, end] in order" in text
+    assert "look - one of design.looks" in text
+    assert "parts names unknown" in text
+    assert "check - measurable" in text
+    assert "every part in one act" in text
+
+
+def test_the_whole_design_system_reaches_every_step():
+    """B20 (2026-12-08): the design was 4725 chars and the brief cut it at 1500, so the parts
+    never saw the second and third looks, the cut grammar, the finish or the sound."""
+    bp = _bp()
+    bp["design"]["filler"] = "x" * 2000
+    bp["design"]["last_key"] = "reaches the step"
+    text = bpm._brief(bp, "obj:x")
+    assert "looks:" in text and "last_key" in text
+
+
+def test_a_visual_blueprint_names_its_looks():
+    """2026-12-08: a look is a named set of choices and each part names one - one look for
+    the whole piece is flat. The count comes from the structure, so this checks the floor."""
+    bp = _bp()
+    bp["design"].pop("looks")
+    for p in bp["parts"]:
+        p.pop("look")
+    text = " ".join(bpm.validate(bp)[0])
+    assert "design.looks" in text and "look - name the look" in text
+    bad = _bp()
+    bad["parts"][0]["look"] = "nope"
+    assert any("not in design.looks" in f for f in bpm.validate(bad)[0])
+    assert bpm.validate(_bp())[0] == []
 
 
 def test_a_timed_part_says_when():

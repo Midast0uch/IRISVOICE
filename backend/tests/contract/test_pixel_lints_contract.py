@@ -41,6 +41,34 @@ def test_cuts_looks_flat_area_and_freezes_are_counted(cut):
     assert 25 < m["uniform_pct"] < 75, m
 
 
+def test_tone_and_cut_energy_are_measured(cut):
+    """2026-12-08 (B19 reference study): the references have a real tonal range; B19 was
+    near-black in every frame, and one 'cut' changed almost nothing."""
+    m = lints.frame_lints(ff.ffmpeg_bin(), cut, 30)
+    assert m["luma_floor_share"] == 0.0 and m["luma_median"] > 16
+    assert m["tonal_range"] > 40
+    assert m["cut_energy_min"] is not None and m["cut_energy_min"] > 0
+
+
+def test_edge_bleed_empty_overlay_and_text_collision_are_found():
+    prog = {"size": [1920, 1080], "items": [{"id": "s1", "clip": "media:a", "in": 0, "out": 3}],
+            "layers": [{"id": "l1", "type": "text", "on": "s1", "x": .02, "y": .5, "w": .3, "h": .1,
+                        "text": "bleeds left", "style": {"size": 60}},
+                       {"id": "l2", "type": "text", "on": "s1", "x": .5, "y": .5, "w": .4, "h": .2,
+                        "text": "body", "style": {"size": 40}},
+                       {"id": "l3", "type": "text", "on": "s1", "x": .5, "y": .5, "w": .2, "h": .1,
+                        "text": "on top", "style": {"size": 40}}],
+            "overlays": [{"id": "o1", "at": 1.0, "x": .5, "y": .95, "w": .9, "h": .1}]}
+    m = lints.text_lints(prog)
+    assert m["ink_clipped_at_edge"][0]["layer"] == "l1"
+    assert "left" in m["ink_clipped_at_edge"][0]["sides"]
+    assert any(o.get("overlay") == "o1" for o in m["ink_clipped_at_edge"])
+    assert m["overlay_empty"] == [{"overlay": "o1", "at_s": 1.0}]
+    assert any(c["a"] == "body" and c["b"] == "on top" for c in m["text_collisions"])
+    areas = {n["area"] for n in lints.findings(m)}
+    assert {"safe", "overlay", "text"} <= areas
+
+
 def test_small_text_and_unbacked_text_over_busy_picture_are_found():
     prog = {"size": [1920, 1080], "items": [{"id": "s1", "clip": "media:busy", "in": 0, "out": 3}],
             "layers": [{"id": "l1", "type": "text", "on": "s1", "x": .5, "y": .8, "w": .5, "h": .15,

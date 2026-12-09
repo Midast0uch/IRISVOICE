@@ -949,7 +949,10 @@ def _board_tool_specs() -> List[ToolSpec]:
             parallel_safe=True, **ro),
         ToolSpec(name="video_edit", description=(
             "The video plate and its edit program; one edit per call, each a new version the user can undo. "
-            "op=create (title, size landscape/vertical/square/4k, fps). Main track: add (clip; in/out or "
+            "op=create (title, size landscape/vertical/square/4k, fps). op=read: the program as structure - "
+            "settings, the shot list with start and length, layers, overlays, audio, subtitles, music, beat "
+            "grid (video_inspect reads the rendered file). op=storyboard: one labelled frame per shot, tiled, "
+            "from the sources - a cheap look at the whole cut before any render. Main track: add (clip; in/out or "
             "seconds for a still; index), update (index + fields), remove, move (index, to). Item fields: "
             "speed (0.1-8), reverse, motion {from:{zoom,x,y}, to:{zoom,x,y}, ease: linear/in/out/inout} "
             "(a camera push/pan inside the shot; zoom 1-4, x/y the center 0..1), color {brightness, contrast, "
@@ -1117,10 +1120,11 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "full_page": {"type": "boolean", "description": "Whole page (default true) or the first screen", **o}},
             required=["object_id"], long_running=True, **ro),
         ToolSpec(name="video_inspect", description=(
-            "Check a clip or an exported video: duration, streams, loudness, black spans and frame pictures."),
+            "Check a clip or an exported video: duration, streams, loudness, black spans and frame pictures. "
+            "One contact sheet (24 frames in one picture) always comes back; frames picks up to 10 single stills."),
             parameters={"media": {"type": "string", "description": "A media: name", **o},
                         "object_id": {"type": "string", "description": "An exported video plate", **o},
-                        "frames": {"type": "array", "items": {"type": "number"}, "description": "Times for frame pictures", **o}},
+                        "frames": {"description": "Times for frame pictures, or a count (e.g. 12 for twelve even stills)", **o}},
             parallel_safe=True, **ro),
     ]
     # every media maker can save its file where the plan wants it (A8, 2026-12-07)

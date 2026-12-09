@@ -42,3 +42,25 @@ This is not a page count or a number of parts - it is the floor under every lens
 The intent decides the timing. A comedic beat needs a hold before the release. A suspense
 beat needs a delay. An action beat needs short shots and direction changes. A calm beat can
 hold long. Never copy a number from another piece without the beat that earned it.
+
+## Looks: vary inside one family
+
+A look is a named set of choices: palette, grade, type treatment, background field, element
+style, texture. Vary by climbing this ladder, cheapest first:
+
+1. Framing (wide, medium, macro).
+2. Which element is the hero, and the depth order.
+3. The background field (ink, paper, gradient).
+4. The grade (contrast, temperature, vignette).
+5. The whole palette - rarest, because it leaves the family.
+
+One look per act. Adjacent acts differ on at least two rungs. The piece keeps one palette
+family. The count comes from the structure (the acts), not from taste.
+
+Before an asset enters a frame, decide what it is:
+- **As the background** - it sets the field. Dim it, blur it, crop it. Nobody reads it.
+- **In the background** - it keeps its identity on a depth plane. It can be focused and
+  parallaxed. Give it less contrast than the hero.
+- **As the subject** - the viewer must read it. It gets the focus, the light and the time.
+
+Ask what the viewer must DO with it: read it, feel it, or know that it is there.
