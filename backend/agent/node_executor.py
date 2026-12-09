@@ -137,6 +137,14 @@ _BOARD_PREFIXES = (
 _NOT_BOARD = ("clipboard", "boarding", "motionless")
 
 
+def _code_call_produced(content: str, last: str) -> bool:
+    """A code call is progress when it returns something NEW: a repeated identical result
+    teaches nothing. 2026-12-09 (B21): the code-mode cap was a flat 6 calls, so a converging
+    analysis was cut mid-work while a flailing one got all 6."""
+    return bool((content or "").strip()) and content != last
+
+
+
 def board_relevant(goal: str) -> bool:
     """A step about the whiteboard or a video (token prefixes, never substrings
     inside other words: 'keyboard' and 'clipboard' do not fire)."""
@@ -1312,6 +1320,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     last_command_failed: Optional[bool] = None
     deadline = time.monotonic() + ctx.budget_s
     progress = {"last": 0, "stop": ""}     # the progress window (stall_calls / fold_at)
+    last_code_content = ""                # code mode: the previous run_python result
     text = ""
     # REQ-10/REQ-14 (Wave 5): the closing-claim measurement hook. The loop
     # RECORDS claims and REPORTS its exits; it never reads anything back -
@@ -1600,6 +1609,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 # target right after itself, even when the arguments jitter
                 # (2026-10-02: read_file start_line 51 of a 6-line file, 224x).
                 res_key = json.dumps([name, _target(params or {}), content])
+                if name == "run_python":
+                    # code mode runs on the same progress window: a NEW result restarts it,
+                    # a repeated one does not (2026-12-09)
+                    if not failed and _code_call_produced(content, last_code_content):
+                        progress["last"] = len(calls)
+                    last_code_content = content
                 if res_key == last_res_key:
                     repeats += 1
                     logger.info("[run_node] conv=%s unchanged result %s %s (%d in a row)",

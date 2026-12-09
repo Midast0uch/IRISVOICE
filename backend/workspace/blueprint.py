@@ -235,8 +235,9 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                        "parameters")
         p["details"] = details
         if _timed_piece and not any(_TIMED_RE.search(d) for d in details):
-            fix.append(f"part {pid}: timing - say when: exact in/out seconds or frames, the hold, and "
-                       "the point it syncs to (intent without timing is not a plan)")
+            first = details[0] if details else "no details"
+            fix.append(f"part {pid}: timing - no in/out, hold or sync point in your details "
+                       f"(first: {first[:70]!r}) - write e.g. '0.0-3.2 s' or 'holds 1.5 s at 12.0 s'")
         check = str(p.get("check") or "")
         # B6 (2026-12-07): with "measurable" alone, parts wrote their own checker scripts
         # (cardcheck.py, check_shape.py) and probed for OCR, spending their calls. The look
@@ -248,9 +249,12 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
         if _SCRIPT_RE.search(check):
             fix.append(f"part {pid}: check - name the look tool that shows it ({', '.join(sorted(_LOOK_TOOLS))}) "
                        "and what you will see; no checker scripts")
-        elif len(check.split()) < 3 or not _CONCRETE_RE.search(check):
-            fix.append(f"part {pid}: check - measurable: a count, the tool that shows it, or exact words "
-                       "(e.g. 'board_view shows 6 content plates in 3 named regions, none overlapping')")
+        elif len(check.split()) < 3:
+            fix.append(f"part {pid}: check - too short ({check[:60]!r}): name the look tool and what you "
+                       "will see (e.g. 'board_view shows 6 plates in 3 regions')")
+        elif not _CONCRETE_RE.search(check):
+            fix.append(f"part {pid}: check - no number, size or exact words ({check[:60]!r}): give a count, "
+                       "a size or the exact text you expect")
         elif not any(t in check for t in _LOOK_TOOLS):
             look = _look_tool_for(str(p.get("media") or ""), p.get("tools") or [])
             p["check"] = f"{check} (look with {look})"

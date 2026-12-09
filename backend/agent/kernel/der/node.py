@@ -1237,6 +1237,8 @@ _NODE_STALL_CALLS = int(os.environ.get("IRIS_DER_NODE_STALL_CALLS", "8"))
 _NODE_FOLD_AT = float(os.environ.get("IRIS_DER_NODE_FOLD_AT", "0.6"))
 _NODE_BACKSTOP_CALLS = int(os.environ.get("IRIS_DER_NODE_BACKSTOP_CALLS", "80"))
 _NODE_BACKSTOP_S = float(os.environ.get("IRIS_DER_NODE_BACKSTOP_S", "1800"))
+# code mode is bounded by the same progress window (a new result restarts it), not a flat 6
+_CODE_BACKSTOP_CALLS = int(os.environ.get("IRIS_DER_CODE_BACKSTOP_CALLS", "16"))
 
 
 def _der_iteration_progress(kernel, turn_id, name: str, raw) -> bool:
@@ -2974,7 +2976,7 @@ class DerNodeMixin:
                     # Give it ONE corrected retry. Passing runs still close on their first
                     # check, so calls/prompt/reply medians are unchanged; only failing runs
                     # pay the extra call. _see_gather already uses 2 for the same reason.
-                    max_calls=(2 if (_see_gather_on() or _wb_pair) else 6),
+                    max_calls=(2 if (_see_gather_on() or _wb_pair) else _CODE_BACKSTOP_CALLS),
                     system=(_WB_SEE_GATHER_SYSTEM if _see_gather_on() else
                             _WB_TWO_CALL_SYSTEM if _wb_pair else
                             _WB_SYSTEM + (_WB_TOOLS_NOTE + _wb_tool_lines(_full_tools, _wb_need)

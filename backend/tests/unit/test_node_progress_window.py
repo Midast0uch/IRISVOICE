@@ -84,3 +84,22 @@ def test_a_fix_list_refusal_does_not_spend_the_tool_failure_budget():
     assert not _input_feedback({"success": False, "result": {"ok": False, "fix": []}})
     assert "_der_iteration_progress(self, _turn_id, name, raw)" in __import__(
         "backend.tests._kernel_source", fromlist=["kernel_source"]).kernel_source()
+
+
+def test_a_code_call_is_progress_only_when_its_result_is_new():
+    """2026-12-09 (B21): code mode ran on a flat 6-call cap. A repeated identical result
+    teaches nothing; a new one restarts the progress window."""
+    from backend.agent.node_executor import _code_call_produced
+
+    assert _code_call_produced("stdout: 12 frames", "") is True
+    assert _code_call_produced("stdout: 12 frames", "stdout: 12 frames") is False
+    assert _code_call_produced("   ", "x") is False
+
+
+def test_the_code_mode_budget_is_a_backstop_not_a_flat_six():
+    from backend.agent.kernel.der import node as der_node
+    from backend.tests._kernel_source import kernel_source
+
+    assert der_node._CODE_BACKSTOP_CALLS >= 10
+    src = kernel_source()
+    assert "_CODE_BACKSTOP_CALLS)," in src and "else 6)" not in src
