@@ -1,6 +1,6 @@
 # Workspace Hub - the whiteboard (architecture)
 
-Status 2026-12-08. Read this before touching anything under `backend/workspace/`,
+Status 2026-12-09. Read this before touching anything under `backend/workspace/`,
 `components/workspace/`, `lib/workspace/` or the board tools. It is the map; the spec
 (`docs/specs/workspace-hub/{requirements,design,tasks}.md`) is the contract, and the run
 history is `docs/reports/2026-12-08-workspace-hub-promo-handoff.md`.
@@ -148,8 +148,8 @@ design in `docs/architecture/DER_DAG.md` section 10):
 | Direction node | `run.py` `der_seed_direction`, `DIRECTION_GOAL`, `creative_turn` | A creative turn (media/board words) gets a first step that reads the craft catalog and writes a blueprint. Its approach carries `blueprint.catalog_text()` (the tool catalog), so the plan is made **before** tools are discovered. |
 | Blueprint compile | `run.py` `_der_graft_blueprint` | When the blueprint is written, its parts become graph steps (bound `_DER_BLUEPRINT_PARTS` = 16); the sketch steps the planner made first are superseded. Each part step gets the blueprint brief. |
 | Graph growth | `run.py` `der_expand_graph`, node `plan_expand` tool | Any node may add steps (not only on failure): `after` = hard dependency, `before` = soft (`QueueItem.soft_depends_on`, `DirectorQueue._deps_met`). Bounds per step/turn, cycle and duplicate checks. `der_settle_proposals` folds them in. |
-| The brief | `node.py` `_der_step_brief`, `node_executor._user_message` | Every part step sees "THE BRIEF THIS STEP BUILDS TO" (cap 3400 chars): the blueprint + `blueprint.inventory(turn)` (what already exists: media names, plates, exports) + `BATCH_NOTE` (work in batches). |
-| Progress window | `node.py` `_der_node_budget`, `node_executor.run_node` | A node runs while its calls PRODUCE. It stops after `stall_calls` (8) calls with nothing produced (not a productive stop: no continuation), and folds into a continuation when its context reaches `fold_at` (0.6) of the window. 80 calls / 1800 s remain only as a runaway backstop. A producing call also calls `der_note_progress` (the turn's stagnation window). |
+| The brief | `node.py` `_der_step_brief`, `node_executor._user_message` | Every part step sees "THE BRIEF THIS STEP BUILDS TO" (cap 8000 chars, since 2026-12-09: the design system alone can be 6000): the blueprint + `blueprint.inventory(turn)` (what already exists: media names, plates, exports) + `BATCH_NOTE` (work in batches). |
+| Progress window | `node.py` `_der_node_budget`, `node_executor.run_node` | A node runs while its calls PRODUCE. It stops after `stall_calls` (8) calls with nothing produced (not a productive stop: no continuation), and folds into a continuation when its context reaches `fold_at` (0.6) of the window. 80 calls / 1800 s remain only as a runaway backstop. A producing call also calls `der_note_progress` (the turn's stagnation window). Code mode runs on the same window: a NEW `run_python` result counts as producing, a repeated one does not, with a 16-call backstop (`IRIS_DER_CODE_BACKSTOP_CALLS`). |
 | Continuation | `recovery.py`, `physics.py` `_der_productive_stop`, `NodeResult.bound_stop` | A node that stopped while producing hands over to a fresh continuation step, outside the repair budget (`DER_MAX_GRAFTS`); the terminal-failure reading and the split block are cleared for it. |
 | No re-plan over a live blueprint | `recovery.py` streak gate | The stuck gate does not re-plan away the blueprint while its parts are open (B7 lesson). |
 | Failure reading | `node_executor._failed` | `ok:false` and a bare `error` are failures (board tools return those, not exceptions). |
@@ -176,8 +176,9 @@ for `plan_expand` and `tool_help`, `ORACLE_HINTS`). Dispatch: `backend/agent/too
   repetitive work. The blueprint makes it plan the whole piece first, in detail, then build
   part by part - and lets it revise the plan (write again) when it sees a better idea.
 - **One blueprint for every medium.** Fields: `goal, audience, concept, design, taste, parts,
-  deliver, features, alternatives`. A part has `id, media, goal, details (>= 3 concrete),
-  tools, check, after`. Works for a video, a page, a poster, a 3D render or a sound.
+  deliver, features, alternatives, acts`. `design.looks` names the piece's looks. A part has
+  `id, media, make, details (>= 3 concrete), tools, check, after, look`. Works for a video, a
+  page, a poster, a 3D render or a sound.
 - **The detail standard** (`validate`): each part needs `DETAILS_MIN` (3) concrete details
   (`_CONCRETE_RE`: numbers, colors, quotes, tool names); `design` needs `DESIGN_KEYS_MIN`
   keys; a `check` must name a look tool (`_LOOK_TOOLS`; added automatically when the check is
@@ -216,7 +217,7 @@ for `plan_expand` and `tool_help`, `ORACLE_HINTS`). Dispatch: `backend/agent/too
   or `unverifiable` (with the reason). The agent repairs the artifact, or writes the blueprint
   again with the change and a reason. On the real B19 board it found the delivered export was
   built from cut v25 while the agent read v28. Guard: `test_blueprint_contract.py`.
-- **Bounds.** `PARTS_MAX` 16, `BRIEF_MAX` 1500, `CATALOG_MAX` 5000, `INVENTORY_MAX` 1800, per-turn
+- **Bounds.** `PARTS_MAX` 16, `BRIEF_MAX` 6000, `CATALOG_MAX` 5000, `INVENTORY_MAX` 1800, per-turn
   memory bounded at 200 turns.
 
 ## 5. Craft guidance, the library and the motion kit (taste without a workflow)
@@ -281,17 +282,19 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
   `video_graphic` (any HTML/CSS/JS animation, alpha), `video_text`, `video_card`, `video_voice`
   (IRIS TTS), `video_music`, `video_sound`, `video_import`, `video_beats`, `video_edit`,
   `video_export`, `video_inspect`, `video_review`.
-- Program: `items` (shots: in/out, still, speed, reverse, motion, color, transition, effects),
-  `layers` (tracks of text/image/shape/html over shots, with keys, enter/exit, blends),
-  `overlays`, `audio` (music, voice, sounds, each with an `fx` chain), `look` (grade).
+- Program: `items` (shots: in/out, still, speed, reverse, motion, color, transition, effects,
+  look), `layers` (tracks of text/image/shape/html over shots, with keys, enter/exit, blends),
+  `overlays`, `audio` (music, voice, sounds, each with an `fx` chain), `looks` (named grade/token
+  sets a shot follows) and `look` (the global grade).
 - **Look before you render** (2026-12-08): `video_edit op=read` returns the program as structure.
   `video_inspect` on a cut program (no export yet) builds a STORYBOARD - one frame per shot from
   its source, tiled - at about a second per shot, so the whole cut is visible without a ~200 s
   export. `video_export` reuses an existing export when the cut version and the preset match.
   `video_edit op=preview at=[seconds]` renders the COMPOSITE at those times (overlays, layers,
   text) - one resolve for all times, only the picture work live at them. Measured 2026-12-08 on
-  B20: 145 s for 2 frames, of which 113.6 s setup (mostly the headless graphic render); a
-  warm graphic cache is the next win.
+  B20: 145 s for 2 frames, of which 113.6 s setup (mostly the headless graphic render). The
+  graphic cache now keeps rendered captions and layers by content (measured 2026-12-08:
+  12.41 s first render, 0.00 s second resolve).
 - Engine: `reel.compile_program` builds ONE ffmpeg filter graph. **LGPL filters only** (CT-13,
   `backend/tests/contract/test_reel_program_contract.py`); `eq` is GPL and was replaced by
   `reel.tone()` (lutyuv + hue). Effects: punch, shake, glitch, flash, chroma, drift; beat-locked
@@ -399,13 +402,18 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
   each crossing becomes a finding with a fix. A fade through black counts as a cut. Measured on
   old runs: B6 15 shots / 1 look / 67 % flat / a 3.7 s freeze; B7 76 % flat. Guard:
   `test_pixel_lints_contract.py`.
+- **The reference-study lints** (2026-12-09, implemented): `luma_floor_share` + `luma_median`,
+  `tonal_range`, `cut_energy_min`, `subject_area` (the largest connected busy region),
+  `depth_planes` (sharpness spread over busy blocks, 1-3, an estimate), `end_card_delta`,
+  `actor_frames` (a skin-tone area - a face or hand; cursors are not detected),
+  `ink_clipped_at_edge`, `text_collisions`, `overlay_empty`, `overlay_continuity` (an overlay that
+  spans shots but lands on no cut) and `overlay_occludes_subject`. Depth and actor stay reported
+  facts: a flat UI is naturally one plane.
 - **Numbers are harmony, not a formula** (owner, 2026-12-08): a lint is a gate or a review input,
   never a target to maximise - one number can be gamed, a coupled set is hard to game. The
   reference study (ref-1 22 looks, ref-2 20 looks, B19 1 look; ref-2 is 59 % flat and still
-  professional) added 13 candidate lints (`pin_ef4aa2e9e0ab`): luma_floor, tonal_range,
-  cut_energy, ink_clipped_at_edge, overlay_occludes_subject, overlay_emptiness,
-  overlay_continuity, text_scale_floor, text_collision, depth_plane_count, subject_area,
-  actor_presence, end_card_delta. They are not implemented yet.
+  professional) left a further backlog in `pin_ef4aa2e9e0ab` and `pin_d328c0a70e82`
+  (hero_type_pct, claim_evidence, mark_consistency, caption_dropout, focus_dim_pct and others).
 - `page_check`, `image_export`, `board_view`, `video_inspect` are the other look tools. A
   blueprint check must name one of them.
 - The board content warning (`video_tools._board_says`, `THIN_BOARD` 4): filming an empty board
@@ -419,7 +427,9 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
 - Before a restart: drop the gate thread's resume ticket (`backend.agent.resume_ticket._path`),
   or the old turn re-runs.
 - Results: exports in `C:\Users\<user>\Videos\IRIS`; kept runs in `D:\IRIS\scratch\promo_runs\`
-  (best so far B7: 37.2 s, 1080p). Run history and every lesson: the handoff report, sections 3-6.
+  (best measured: B22, 45 s, 1080p, delivered 2026-12-09 - the base floor; B7 was the old best
+  37.2 s). Run history and every lesson: the handoff report, sections 3-6, and the pins in
+  `pin_724591302405`.
 - d1 (the Oracle) has its own llama-server on :8094 (`backend/agent/d1_server.py`, GPU), so a
   vision/tool model in the local slot never evicts it.
 
@@ -430,7 +440,9 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
    the node. A fallback logs.
 3. LGPL-only media filters (CT-13). No GPL ffmpeg filters, no Blender dependency.
 4. Bound everything: parts, objects, layers (`LAYERS_MAX` 120), items (`PROGRAM_ITEMS_MAX` 80),
-   seconds, renders in flight, per-turn memory.
+   seconds, renders in flight, per-turn memory. A guard counts the same CALL, not the same tool:
+   the failure budget is per (tool, args), so a corrected retry is allowed and an identical
+   repeat still stops.
 5. Guidance, not workflow: add levers to craft files and tool specs; never script the piece.
 6. The graph may grow at any time (`plan_expand`); failure is not the only reason to add a step.
 7. A change is done when a promo gate run shows it (DONE = a measured run), not when tests pass.
