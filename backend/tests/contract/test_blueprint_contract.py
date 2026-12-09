@@ -69,6 +69,50 @@ def svc(tmp_path, monkeypatch):
     return s
 
 
+def test_the_blueprint_diff_names_a_stale_export_and_keeps_the_plan_rows():
+    """Depth floor, machine half (2026-12-08): the plan against the made video. B19's export
+    was built from cut v25 while the agent read v28, and the cut's sound did not match the
+    plan text - a row must say that, and say which claims it cannot check."""
+    bp = _bp()
+    obj = {"id": "v1", "head_version": 3}
+    prog = {"reel": 1, "fps": 24, "size": [1920, 1080], "music": "media:track",
+            "items": [{"id": "s1", "out": 45.0, "transition": {"kind": "cut"}}],
+            "overlays": [], "audio": [{"src": "media:x"}], "subtitles": [], "layers": [],
+            "mix": {"loudness": -14}}
+    export = {"id": "v1-export", "meta": {"from_version": 2, "duration": 44.0}}
+    rows = bpm._diff_video(bp, obj, prog, export, {"size": [1920, 1080], "fps": 24.0, "lufs": -13.5})
+    by = {r["claim"]: r for r in rows}
+    assert by["export from version"]["status"] == "changed"
+    assert by["duration"]["status"] == "changed"
+    assert by["size/fps"]["status"] == "aligned"
+    assert by["loudness"]["status"] == "aligned"
+    assert by["sound"]["status"] == "unverifiable"
+    assert by["deliver part"]["status"] == "aligned"
+
+
+def test_diff_without_a_video_plate_says_so(svc):
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    r = bpm.board_blueprint({"op": "diff"}, ctx)
+    assert r["ok"] is False and "video plate" in r["error"]
+
+
+def test_a_timed_part_says_when():
+    """Depth floor (2026-12-08): in a timed piece, a part that names no in/out, hold or sync
+    point leaves the timing field empty - intent without timing is not a plan."""
+    bp = _bp()
+    bp["parts"][0]["details"] = ["headline 'One field' in #F5F5F7 at 120 px",
+                                "the ember rule under the headline",
+                                "the mark drawn in 3 strokes"]
+    fix, _advice, _order = bpm.validate(bp)
+    assert any("part open: timing" in f for f in fix)
+
+    poster = _bp(goal="a printed poster for the studio wall", concept="one field, printed")
+    poster["parts"][0]["details"] = ["headline 'One field' in #F5F5F7 at 120 px",
+                                    "the ember rule under the headline",
+                                    "the mark drawn in 3 strokes"]
+    assert not any("timing" in f for f in bpm.validate(poster)[0])
+
+
 def test_a_vague_blueprint_comes_back_with_a_fix_list():
     vague = _bp(design={"style": "nice"}, deliver="nowhere")
     vague["parts"][1]["details"] = ["make it look good", "smooth"]

@@ -406,3 +406,27 @@ the music agree? Is there one clear peak? Do several workshops (footage, 3D, gra
 show in the result, or does it look captured in one pass? Which artist's eye is missing - editor,
 cinematographer, motion designer, colorist, sound designer? What is the weakest shot - push it, then
 review again.
+
+## Depth floor - the video lens
+
+Before a part enters the plan, it answers these in its own words. The floor is not a fixed
+number of shots or pages: it is that no field is left empty.
+
+- **Editing**: the shot list with in/out; the shot-length ladder (which hold is long, what
+  earns it, where the burst goes); cut or transition type and length; camera move
+  start->end with easing; where the flat beats land and why; act boundaries and what each
+  act answers.
+- **Motion graphics**: what the type or shape does that picture cannot; entry/exit,
+  stagger, easing that matches the stated taste; exact px, type size, tracking, hex; layer
+  or overlay; the sync point of each label.
+- **Sound in the cut**: each cue (music, SFX, voice) with in/out, dB, fades, duck
+  true/false, the louder target, and the picture event it locks to. Which document wins
+  when the cut and the plan disagree.
+- **3D inside the film**: fov, orbit, radius, height, the on-screen slice, why this beat is
+  3D, what depth says that flat cannot, render cost.
+- **2D image**: source, crop, resolution against the frame, grade, zoom start->end, asset
+  or re-photographed.
+- **Live page**: which states, which targets, cursor path, capture method, never fake the
+  data.
+- **Board staging**: plate order, what each holds, which version the export is built from,
+  labels, grade constants, the review gate before delivery.

@@ -57,6 +57,12 @@ _turns: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()          # turn -> {p
 _REVIEW_TOOLS = {"video_review", "video_inspect", "page_check", "image_export", "board_view"}
 _LOOK_TOOLS = _REVIEW_TOOLS | {"video_beats", "board_read", "board_open", "board_blueprint", "scene_render"}
 _CONCRETE_RE = re.compile(r"\d|#[0-9a-fA-F]{3}|[\"'“‘]|\b[a-z]+_[a-z_]+\b")
+# Depth floor (2026-12-08): a timed part says WHEN. A plan that names a detail but no
+# in/out, hold or sync point leaves the timing field empty.
+_TIMED_RE = re.compile(r"\b\d+(?:\.\d+)?\s*(?:s|sec|secs|seconds?|ms|fps|frames?)\b"
+                       r"|\b\d{1,2}:\d{2}(?:\.\d+)?\b|\b\d+(?:\.\d+)?\s*[-–>]\s*\d+(?:\.\d+)?\s*s\b", re.I)
+_TIMED_WORDS_RE = re.compile(r"\b(video|film|promo|promotion|trailer|reel|audio|soundtrack|music|"
+                             r"animation|animatic|motion|commercial|documentary|podcast)\b", re.I)
 
 
 def _remember(turn_id: Optional[str], **kw: Any) -> Dict[str, Any]:
@@ -203,6 +209,7 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                    f"details) - {got}")
         return fix, advice, []
     known = _known_tools()
+    _timed_piece = bool(_TIMED_WORDS_RE.search(f"{bp.get('goal') or ''} {bp.get('concept') or ''}"))
     ids: Dict[str, Dict[str, Any]] = {}
     for i, p in enumerate(parts):
         if not isinstance(p, dict):
@@ -223,6 +230,9 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                        "sizes and positions, easing, the transition in and out, sync points, the tool "
                        "parameters")
         p["details"] = details
+        if _timed_piece and not any(_TIMED_RE.search(d) for d in details):
+            fix.append(f"part {pid}: timing - say when: exact in/out seconds or frames, the hold, and "
+                       "the point it syncs to (intent without timing is not a plan)")
         check = str(p.get("check") or "")
         # B6 (2026-12-07): with "measurable" alone, parts wrote their own checker scripts
         # (cardcheck.py, check_shape.py) and probed for OCR, spending their calls. The look
@@ -611,6 +621,130 @@ def read(params: Dict[str, Any], ctx) -> Dict[str, Any]:
     return {"ok": True, "address": str(target), "text": body[:6000]}
 
 
+def _hexes(value) -> set:
+    return {h.lower() for h in re.findall(r"#[0-9a-fA-F]{3,8}\b", json.dumps(value, default=str))}
+
+
+def _diff_video(bp: Dict[str, Any], obj: Dict[str, Any], prog: Dict[str, Any],
+                export: Optional[Dict[str, Any]], measured: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Claim-to-evidence rows for a video plate: the program against its export and the
+    blueprint's machine-readable promises. 2026-12-08 (B19): the export was built from cut
+    v25 while the agent read v28, and the cut's duck/SFX/voice/LUFS disagreed with the plan.
+    `measured` (from the export file) holds size, fps and lufs when the file is on disk."""
+    from backend.workspace.media import reel
+
+    measured = measured or {}
+    rows: List[Dict[str, Any]] = []
+
+    def row(claim: str, planned: Any, found: Any, status: str, evidence: str = "") -> None:
+        rows.append({"claim": claim, "planned": planned, "found": found, "status": status,
+                     **({"evidence": evidence} if evidence else {})})
+
+    total = round(reel.total_length(prog), 2)
+    meta = (export or {}).get("meta") or {}
+    exp_id = str((export or {}).get("id") or "")
+    row("export plate", "one export of this cut", exp_id or "none", "aligned" if export else "missing")
+    if export:
+        cur = int(obj.get("head_version") or 0)
+        made = meta.get("from_version")
+        row("export from version", f"v{cur} (the cut now)", f"v{made}",
+            "aligned" if made == cur else "changed",
+            "export the cut again - the file is older than the program" if made != cur else "")
+        if meta.get("duration") is not None:
+            ed = float(meta["duration"])
+            row("duration", f"{total} s (program)", f"{ed:.2f} s (export)",
+                "aligned" if abs(ed - total) <= 0.3 else "changed")
+    size = list(prog.get("size") or [])
+    if measured.get("size") and size:
+        ok = list(measured["size"]) == size and abs(float(measured.get("fps") or 0)
+                                                   - float(prog.get("fps") or 0)) < 0.5
+        row("size/fps", f"{size[0]}x{size[1]} {prog.get('fps')} fps",
+            f"{measured['size'][0]}x{measured['size'][1]} {measured.get('fps')} fps",
+            "aligned" if ok else "changed")
+    target = float((prog.get("mix") or {}).get("loudness", -14))
+    if measured.get("lufs") is not None:
+        lufs = float(measured["lufs"])
+        row("loudness", f"{target} LUFS", f"{lufs:.1f} LUFS",
+            "aligned" if abs(lufs - target) <= 1.5 else "changed")
+    cues = {"music": 1 if prog.get("music") else 0,
+            "sfx": len(prog.get("audio") or []),
+            "voice": sum(1 for it in prog.get("items") or [] if it.get("voice"))}
+    row("sound", "what the blueprint's sound says", ", ".join(f"{k} {v}" for k, v in cues.items() if v) or "none",
+        "unverifiable", "the plan's sound text is not machine-readable yet - a human or the critic compares it")
+    parts = {str(p.get("id")): p for p in _parts_list(bp.get("parts"))}
+    deliver = str(bp.get("deliver") or "")
+    row("deliver part", "a part in the plan", deliver or "none",
+        "aligned" if deliver in parts else "missing")
+    for f in bp.get("features") or []:
+        if not isinstance(f, dict):
+            continue
+        raw = f.get("part") if f.get("part") is not None else f.get("parts")
+        plist = [str(x) for x in (raw if isinstance(raw, list) else [raw])]
+        bad = [x for x in plist if x not in parts]
+        row(f"feature '{str(f.get('feature'))[:32]}'", "a real part", ", ".join(plist) or "none",
+            "missing" if bad else "aligned", f"unknown part(s) {bad}" if bad else "")
+    wanted = _hexes(bp.get("design"))
+    if wanted:
+        body = json.dumps(prog, default=str).lower()
+        unused = sorted(h for h in wanted if h not in body)
+        row("design palette", f"{len(wanted)} hex values", f"{len(wanted) - len(unused)} in the program",
+            "aligned" if not unused else "changed", ("not used: " + ", ".join(unused[:8])) if unused else "")
+    return rows
+
+
+def diff(params: Dict[str, Any], ctx) -> Dict[str, Any]:
+    """op=diff: the blueprint against the made video, as rows a step can act on. The agent
+    either repairs the artifact or writes the blueprint again with the change and a reason."""
+    from pathlib import Path
+
+    from backend.workspace import board_tools as bt
+    from backend.workspace import video_tools as vt
+    from backend.workspace.board_service import BoardError, get_board_service
+    from backend.workspace.media import ffmpeg as ff
+    from backend.workspace.media import reel
+
+    data = get_board_service().read(ctx.project_id)
+    plate = str(params.get("video") or "")
+    if not plate:
+        vids = [o for o in data["objects"] if o.get("kind") == "video"
+                and not str(o.get("id", "")).endswith(("-export", "-draft", "-render"))
+                and not (o.get("layout") or {}).get("parked")]
+        plate = str(vids[-1]["id"]) if vids else ""
+    if not plate:
+        return bt._err("no video plate to diff: make the video first, or pass video=<address>")
+    try:
+        obj, prog = vt._load(ctx, plate)
+    except BoardError as exc:
+        return bt._err(str(exc))
+    export = next((o for o in data["objects"] if o["id"] == f"{obj['id']}-export"), None)
+    if export:
+        # the export's path/from_version/duration live on its head version, not the object row
+        head = data["heads"].get(export["id"]) or {}
+        export = dict(export, meta=head.get("meta") or export.get("meta") or {})
+    measured: Dict[str, Any] = {}
+    path = str(((export or {}).get("meta") or {}).get("path") or "")
+    if path and Path(path).is_file():
+        p = ff.probe(path)
+        v = p.get("video") or {}
+        measured = {"size": [v.get("width"), v.get("height")], "fps": v.get("fps"),
+                    "lufs": ff.loudness(path) if p.get("audio") else None}
+    bpr = read({"object_id": params.get("object_id")}, ctx)
+    bp = bpr.get("blueprint") or {}
+    rows = _diff_video(bp, obj, prog, export, measured)
+    counts: Dict[str, int] = {}
+    for r in rows:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    return {"ok": True, "blueprint": bpr.get("address"), "plate": bt._addr(obj["id"]),
+            "export": bt._addr(export["id"]) if export else None,
+            "rows": rows, "counts": counts,
+            "program": {"total_s": round(reel.total_length(prog), 2),
+                        "shots": len(prog.get("items") or []), "overlays": len(prog.get("overlays") or []),
+                        "subtitles": len(prog.get("subtitles") or []), "layers": len(prog.get("layers") or []),
+                        "audio": len(prog.get("audio") or []), "music": prog.get("music")},
+            "next": ("repair the artifact, or write the blueprint again with the change and a reason - "
+                     "a deliberate change is fine, a silent one is not")}
+
+
 def board_blueprint(params: Dict[str, Any], ctx) -> Dict[str, Any]:
     op = str(params.get("op") or ("write" if params.get("blueprint") or params.get("parts") else "read")).lower()
     if op == "catalog":
@@ -622,4 +756,6 @@ def board_blueprint(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         return write(params, ctx)
     if op == "read":
         return read(params, ctx)
+    if op == "diff":
+        return diff(params, ctx)
     return {"ok": False, "error": "op is catalog, seed, write, revise or read"}

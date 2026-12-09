@@ -727,14 +727,18 @@ def _board_tool_specs() -> List[ToolSpec]:
             "points, tool parameters], check, after:[part ids]}], deliver: the part id that hands it over}. "
             "It is checked against a detail standard (a fix list comes back when a part is vague), stored "
             "as a plate, and its parts become the plan's steps when this step settles; every step builds "
-            "to its design system. Write again to revise. op=read: the blueprint."),
-            parameters={"op": {"type": "string", "enum": ["catalog", "seed", "write", "revise", "read"],
+            "to its design system. Write again to revise. op=read: the blueprint. op=diff: the blueprint "
+            "against the made video (the export's version, duration, size/fps, loudness, sound cues, "
+            "palette, features->parts) as rows - repair the artifact, or write the blueprint again with "
+            "the change and a reason."),
+            parameters={"op": {"type": "string", "enum": ["catalog", "seed", "write", "revise", "read", "diff"],
                                "description": "What to do"},
                         "blueprint": {"type": "object", "description": "write/revise: the blueprint object", **o},
                         "media": {"type": "array", "items": {"type": "string"},
                                   "description": "seed: the media involved (video, audio, image, page, board) for a lens draw", **o},
                         "seed": {"type": "integer", "description": "seed: reuse a recorded seed", **o},
-                        "object_id": {"type": "string", "description": "read/revise: the blueprint plate", **o}},
+                        "object_id": {"type": "string", "description": "read/revise/diff: the blueprint plate", **o},
+                        "video": {"type": "string", "description": "diff: the video plate (default: the newest)", **o}},
             required=["op"], **ro),
         ToolSpec(name="scene_edit", description=(
             "The 3D scene plate (IRIS Scene - our own engine, three.js, no Blender). op=create {title, size "

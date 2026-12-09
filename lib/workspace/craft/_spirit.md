@@ -24,3 +24,21 @@ this the best version a demanding professional would be proud of, then build tow
   medium. If it makes creative sense, it is allowed.
 - **Make, look, push.** Make it, look at it (frames, pictures, page_check, video_review),
   then push the weakest part. Two passes beat one.
+
+## Depth floor
+
+A plan is deep enough only when every choice can answer these, in its own medium's words.
+This is not a page count or a number of parts - it is the floor under every lens:
+
+- **Intent** - which beat or emotion it serves (dramatic, suspenseful, action, comedic,
+  calm, tender), and what the viewer should feel or understand afterwards.
+- **Timing** - exact in and out, how long it holds, and the point it syncs to.
+- **Parameter** - the numbers: sizes, positions, colours, dB, fov, easing.
+- **Relationship** - what it sits on, under, or after.
+- **Check** - how a critic verifies it, with a tool that shows it.
+- **Failure mode** - what it must not become.
+- **Dependency** - which part must exist first.
+
+The intent decides the timing. A comedic beat needs a hold before the release. A suspense
+beat needs a delay. An action beat needs short shots and direction changes. A calm beat can
+hold long. Never copy a number from another piece without the beat that earned it.

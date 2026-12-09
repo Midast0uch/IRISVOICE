@@ -170,7 +170,7 @@ for `plan_expand` and `tool_help`, `ORACLE_HINTS`). Dispatch: `backend/agent/too
 
 ## 4. The blueprint (plan with structure, any medium)
 
-`backend/workspace/blueprint.py`, tool `board_blueprint` (ops: `catalog`, `seed`, `write`, `read`).
+`backend/workspace/blueprint.py`, tool `board_blueprint` (ops: `catalog`, `seed`, `write`, `read`, `diff`).
 
 - **Why.** Before it, the agent discovered tools while making the video and produced thin,
   repetitive work. The blueprint makes it plan the whole piece first, in detail, then build
@@ -195,6 +195,18 @@ for `plan_expand` and `tool_help`, `ORACLE_HINTS`). Dispatch: `backend/agent/too
   consider, not to use. `EXPLORE` in blueprint.py; the direction goal asks for it.
 - **Taste.** `seed` draws random taste axes from `lib/workspace/craft/_taste.md` so two runs do
   not converge on one look.
+- **Depth floor** (2026-12-08): in a timed piece (`_TIMED_WORDS_RE`), every part states at
+  least one exact time (`_TIMED_RE`: in/out seconds or frames, a hold, a sync point). The floor
+  is the seven field groups in `craft/_spirit.md` - intent, timing, parameter, relationship,
+  check, failure mode, dependency - not a fixed count: the intent (emotion, pace, genre)
+  decides the timing.
+- **Blueprint against reality** (`op=diff`, 2026-12-08): reads the video plate and its export
+  head and returns claim-to-evidence rows: export version against the cut's current version,
+  duration, size/fps, loudness against the program target, sound cues, palette hex values,
+  deliver part, and features to parts. Each row is `aligned`, `changed`, `missing`, `extra`
+  or `unverifiable` (with the reason). The agent repairs the artifact, or writes the blueprint
+  again with the change and a reason. On the real B19 board it found the delivered export was
+  built from cut v25 while the agent read v28. Guard: `test_blueprint_contract.py`.
 - **Bounds.** `PARTS_MAX` 16, `BRIEF_MAX` 1500, `CATALOG_MAX` 5000, `INVENTORY_MAX` 1800, per-turn
   memory bounded at 200 turns.
 
@@ -214,7 +226,11 @@ the engine backlog (e.g. 3D: booleans, DOF, toon outline, particles; video: data
 
 - `_spirit.md` - wear the hat the plate needs; weigh every dimension, then choose; take your time
   at the plate like a painter (block, refine, look with the critic); build your own library;
-  combine plates; variety before choice; make, look, push.
+  combine plates; variety before choice; make, look, push. It also carries the **depth floor**
+  (2026-12-08): every lens answers intent, timing, parameter, relationship, check, failure mode
+  and dependency. These are questions, not grammar - they do not prescribe the look.
+  `video.md` has the per-lens questions (editing, motion graphics, sound in the cut, 3D inside
+  the film, 2D image, live page, board staging).
 - `_taste.md` - taste axes the blueprint seed samples.
 - Guard: `test_board_tools_contract.py::test_every_craft_notebook_has_a_glossary_lenses_critique_and_stays_small`.
 
@@ -289,6 +305,11 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
   computed in `media/imagecomp.py`), one edit per call, each a version. `image_export` draws it
   to PNG/JPG/WebP at any scale (presets: square, portrait, story, landscape, poster, banner,
   thumbnail, og, or `WxH`), puts it on the board and returns the picture to look at.
+  `size` also reads a pair written as text (`"[1080, 1350]"`, `"1080,1350"`) through the shared
+  `video_tools.parse_wh`, and `create`/`settings` resolve it with one `_canvas_size` (2026-12-08:
+  B17 sent the text form three times and the settings op crashed on `int('[')`). A correctable
+  refusal carries a `fix` list, so it does not spend the tool's failure budget
+  (`tool_decision._input_feedback`).
 - **Page plate** (`page_tools.py`): `page_edit` makes DOM-aware edits on the page's HTML with
   BeautifulSoup (CSS selector -> text, attributes, styles, classes, insert/replace/remove, CSS
   rules), never by string search. `page_check` opens the page at phone, tablet and desktop in
@@ -361,6 +382,13 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
   each crossing becomes a finding with a fix. A fade through black counts as a cut. Measured on
   old runs: B6 15 shots / 1 look / 67 % flat / a 3.7 s freeze; B7 76 % flat. Guard:
   `test_pixel_lints_contract.py`.
+- **Numbers are harmony, not a formula** (owner, 2026-12-08): a lint is a gate or a review input,
+  never a target to maximise - one number can be gamed, a coupled set is hard to game. The
+  reference study (ref-1 22 looks, ref-2 20 looks, B19 1 look; ref-2 is 59 % flat and still
+  professional) added 13 candidate lints (`pin_ef4aa2e9e0ab`): luma_floor, tonal_range,
+  cut_energy, ink_clipped_at_edge, overlay_occludes_subject, overlay_emptiness,
+  overlay_continuity, text_scale_floor, text_collision, depth_plane_count, subject_area,
+  actor_presence, end_card_delta. They are not implemented yet.
 - `page_check`, `image_export`, `board_view`, `video_inspect` are the other look tools. A
   blueprint check must name one of them.
 - The board content warning (`video_tools._board_says`, `THIN_BOARD` 4): filming an empty board
