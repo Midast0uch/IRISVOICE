@@ -318,6 +318,39 @@ Implementation detail and step order: `docs/specs/workspace-hub/composition-stat
   run. Compare continuity, beat alignment, accent repetition, export lineage and user-visible truth.
   Update `docs/architecture/WORKSPACE_HUB.md` and `PHASE_DOMAINS.md`; landmark only after the live gate.
 
+## Wave 10 — P0, trustworthy creation (REQ-27–29)
+
+Keep T9.5 open. Each task ends at its observable gate. Do not add benchmark names, style defaults, a second planner, a new store or automatic retries.
+
+- [ ] T10.1 Source retention. Change video_graphic and _store, preserve source blob, actual media suffix, folder copies, effective settings and source link. Run test_board_tools_contract.py and test_video_inspect_contract.py. Exercise real opaque and alpha renders in an isolated project. Inspect bytes, reopen source and check quota, invalid path and folderless behavior. No migration of flattened files.
+- [ ] T10.2 Source revision. Bind uses to producing versions in board programs and composition.snapshot. Reopen after restart, distinguish identical pixels from different programs, revise one element, rerender only dependents and revert. No newest-by-default resolution.
+- [ ] T10.3 Capture coordinates. Correct Field.targets and capture metadata. Run stageTargets.contract.test.ts and type check. Verify actual captured corners with expanded, collapsed and hidden chrome, partial visibility and differing viewport sizes. No hand-tuned offsets.
+- [ ] T10.4 After T10.3, align capture timestamps, prioritize requested targets and resolve attachments in Reel. Replay moving, cropped, retimed and overlapping layers. Record pixel error distribution, missing spans, latency and collision cases. No interpolation across cuts.
+- [ ] T10.5 Isolate rehearsal. Snapshot in stage, exercise actual selection, drag and resize first, then connect, edit, run, comment, accept and undo. Compare before/action/after and project hashes on success, abort and exception. No writes to the live board or external systems.
+- [ ] T10.6 Review truth. Inspect review_program, _shown, lints, export and review callers. Separate planned richness from observed outcomes. Compare static output from a motion-capable tool, decorated static subjects, genuine state changes, intentional holds and unavailable probes. No pass from tool origin. Run board, video and blueprint contracts.
+- [ ] T10.7 Delivery. Trace two interrupted runs and a successful control from recorded events. Identify the exact terminating branch, fix only a demonstrated cause, then replay the same sparse tasks. Measure first-pass completion, reply_s, failed calls and repeated work. Verify resume after a user edit. No blanket budget increase.
+- [ ] T10.8 Integration after T10.1–7. Run a short unassisted interaction with attached graphics, sound and a revision. Inspect current output, attachments and source after reopening. Then run the full T9.5 unassisted and steer gates. Keep results distinct. Record standards and landmark only on verified live success.
+
+## Wave 11 — P1, creative feedback and workspace (REQ-30–31)
+
+- [ ] T11.1 Extend blueprint and brief projection with optional author-selected relationships. Run blueprint and graph-expansion contracts with sparse and structured work. Check constraints survive a split, fold-back and resume without truncation.
+- [ ] T11.2 After T10.6, adaptive review and repair. Inspect whole artifact, event windows, local geometry, motion and audio. Return evidence and uncertainty. Verify one source-local repair, unchanged siblings, regression rollback, unavailable vision and bounded stop. No generic questionnaire.
+- [ ] T11.3 Craft discovery. Resolve everyday effect descriptions, surface valid related topics on misses and pair executable mechanisms with failure/correction examples. Compare failed lookups and artifact quality on unseen requests. No mandatory template.
+- [ ] T11.4 WorkspaceHub, Field and Keel. Implement shared Field/Studio/Present navigation, semantic zoom, production visibility and inspector. Check keyboard-only traversal, contrast, focus restoration, reduced motion, large board responsiveness and clean capture.
+- [ ] T11.5 After T10.2 and T11.4, anchor comments to region, revision and time. Verify targeted edit, stale-anchor handling, comparison and undo across views and project switches.
+
+- [ ] T11.6 Check task readability on real plans, long briefs, structured and malformed records, status-only revisions, folded cards and screen readers. Keep agent reads lossless. Verify review reasons and keyboard access in the live field.
+- [ ] T11.7 Exercise one native and one authorized external operation in the same composition. Verify provenance, access denial, offline reopening, stale input, provider disconnect, local undo and retry without duplicate effects. No required MCP for core operations.
+
+## Wave 12 — P2, spatial fidelity and transfer (REQ-32)
+
+- [ ] T12.1 Exercise editable paths, type, masks and constrained motion. Compare sampled positions and deterministic rerender. Verify a local revision survives rescaling.
+- [ ] T12.2 Run test_scene_plate_contract.py and inspect rendered scenes. Measure geometry, lighting, material response, contact, rig deformation, foot drift and camera continuity on rigid and articulated subjects. Expose missing evidence. No forced realism for stylized scenes.
+- [ ] T12.3 Profile on target hardware. Compare cold/warm time, peak memory and output quality. Document optional engine decision, clean-install behavior and cancellation. No new required runtime.
+- [ ] T12.4 Evaluate unassisted demonstration, diagram, kinetic type, physical object, character, interactive page, data presentation, multi-artifact assembly and revision. Reserve unseen prompts. Compare local and stronger models with identical tool access, brief, assets and budget. Record model/config, blueprint, tool sequence, failures, revisions, first usable time, total delivery, intervention, editability, defects and blinded preference across repeated runs. Report distributions by domain. No parity claim from one artifact.
+
+Evidence baseline and scope decisions are in MCM pins pin_bd6b63a78905, pin_86d082739d5a, pin_8cfb80a89c82 and pin_0848f00d3a17.
+
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
   module load/fail, sidecar runs, save time/size).

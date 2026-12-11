@@ -1146,6 +1146,45 @@ coherent result, so that expressive parts do not lose timing, intent or lineage 
   state. Two independent plate edits both survive. An export from an old head is marked stale. The
   live promo and comment gates pass without a fixed storyboard or editing recipe.
 
+### REQ-27 — Editable, reproducible work (D31, P0)
+
+1. Every newly generated asset with authored source retains that source in its project independently of the rendered derivative. A folder copy has the appropriate extension for its bytes. A folderless board retains the same source identity.
+2. A selected derivative resolves to the exact input revision, dependencies, actual format, dimensions, clock and render settings. Two inputs producing identical pixels remain distinguishable. Legacy flattened assets are identified as such. Never fabricate recovered source.
+3. Reopen, change one element, regenerate affected derivatives and compare with the prior version. Preserve unrelated work. A failed save, quota error, stale reference or missing dependency is visible and recoverable. Never follow a path outside the connected project.
+
+### REQ-28 — Geometry and interaction (D32, P0)
+
+1. A subject can be referenced by stable identity and a local point, edge, handle or region. A visible anchor resolves through field, viewport, crop, fit and output transforms at presentation time. Preserve unclipped extents separately from visible area. Report unavailable, occluded and ambiguous targets explicitly.
+2. During a pan, resize, cut or retime, an attachment follows its subject or explicitly loses tracking. No substitution by nearest plate. On synthetic known transforms the projected anchor agrees within one output pixel for rounding. Report real capture error separately.
+3. Demonstrations support selection, drag, resize, connections, edits, execution, comments, acceptance and undo through real product behavior in an isolated copy. Verify state and visible consequences. Pointer decoration alone cannot establish an action. Cancel, failure and replay leave the original project unchanged.
+
+### REQ-29 — Truthful delivery and continuity (D33, P0)
+
+1. Report requested, observed, contradicted and unobservable claims separately. A tool name, command, effect, export or successful probe alone cannot establish motion, legibility, intent or action completion.
+2. Keep structural checks separate from viewer judgments. Evaluate the actual output revision, including timing and relevant sound. Preserve deliberate stillness and silence. Missing perception degrades confidence explicitly.
+3. On interruption identify last durable work, unmet deliverables and stop reason. Resume against the current project and user changes without recreating completed assets. No silent budget extensions. A claim of delivery requires accessible current outputs.
+
+### REQ-30 — Creative decisions and revision (D34, P1)
+
+1. The author chooses purpose, subject, intended change, continuity, style and invariants only where useful. Existing sparse prompts and blueprints remain valid. No mandatory palette, cut count, duration, narration, technique, shot sequence or questionnaire.
+2. Given a draft, identify a weak relationship using evidence, locate its editable source and propose a minimal change. Re-evaluate the same evidence after applying it. Show unresolved tradeoffs and regressions. Preserve explicit user constraints over inferred preferences.
+3. Craft discovery accepts ordinary descriptions of desired effects, returns applicable capabilities and alternatives, and distinguishes available operations from conceptual guidance. Examples are editable, optional and attributable.
+
+### REQ-31 — One workspace at multiple scales (D35, P1)
+
+1. Field, Studio and Present share project, object, selection, version and undo history. Returning restores the previous camera and keyboard focus. Present excludes internal work by default and supports explicit inclusion.
+2. At low zoom show meaningful summaries, dependency direction, merges, verification state and unresolved decisions. At high zoom expose the work. Keyboard and screen reader users can navigate the same relationships without relying on color or animation.
+3. A user can point at a region, element or time range, request a revision, inspect source and dependents, compare and revert. A stale comment retains its original anchor and asks for resolution if remapping is ambiguous.
+
+4. Task plates, distant labels and the Keel use plain-language goal and status. Keep the original structured payload and full brief available on demand. Retain the brief when a failure adds a reason. Do not infer a successful outcome from a missing reason.
+5. Native tools cover core creation and revision without an external connection. When a user connects a tool, its artifacts, dependencies and evidence appear in the same board history with provider attribution, permissions and clear limits on editing and undo. Disconnecting must leave retained local work accessible.
+
+### REQ-32 — Spatial creation and model transfer (D36, P2)
+
+1. Support reproducible editable vector and spatial scenes. Respect material, anatomy, lighting, contact and camera constraints chosen for the medium. A requested articulated or physical scene needs actual geometry and motion evidence. A warped still cannot establish it.
+2. A clean installation retains the integrated rendering path. Optional engines must demonstrate a measured capability gain, disclose availability and never require users to launch another application.
+3. Measure independent creation and revision on held-out tasks across media. Compare models at equal access and disclose quality, latency, resource use and intervention separately. Claims of parity require external evaluation.
+
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).
 - A module store / downloading third-party modules from the internet (manifests are local for now).

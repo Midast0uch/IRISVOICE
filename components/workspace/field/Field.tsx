@@ -961,12 +961,14 @@ export function Field(props: Props) {
           // Give the agent the REAL screen boxes, so an SVG trace can follow the same transform.
           const root = fieldRef.current?.getBoundingClientRect()
           if (!root) return []
+          // The field clips plates, but the screencast includes the surrounding chrome.
+          const viewport = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
           const out: { id: string; box: [number, number, number, number] }[] = []
           document.querySelectorAll<HTMLElement>('.ifr-plate[data-plate]').forEach((el) => {
             const r = el.getBoundingClientRect()
             if (!screenBoxVisible(r, root)) return
             const id = el.dataset.plate
-            if (id) out.push({ id, box: normalizeScreenBox(r, root) })
+            if (id) out.push({ id, box: normalizeScreenBox(r, viewport) })
           })
           return out.slice(0, 16)
         },

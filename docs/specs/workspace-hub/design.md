@@ -704,6 +704,52 @@ that the intent was incorporated. Comment text is capped and retains its object/
 lineage against it; `media/lints.py` consumes the shared resolution. Craft guidance explains substrate
 choices (`on`, absolute timing, continuous HTML) without adding a mandatory schema or recipe.
 
+## Creative execution and evidence (D31–D36)
+
+Extend D30's resolved composition and existing DER nodes. The model chooses what matters and how it should feel. The workspace computes positions, clocks, dependencies and repeatable evidence. Keep project data in the board, never in the development graph. Use existing version writes and bounded projections. Inventory and step briefs must not trigger rendering, model loading or full source reads.
+
+### D31 — Source and derivative
+
+Start at video_tools.video_graphic. Put exact UTF-8 input in the existing content-addressed board blob store. Return its descriptor and index it with the movie, effective seconds, size, frame rate and alpha. For a connected folder, a source filename requests the text there and a separate movie alongside it. A movie filename requests the correct encoded suffix and a sibling source. Preserve the requested stem, including multiple dots. Use the same containment check for each path. Treat source as untrusted data, never execute from the inspector.
+
+For versioned editing, link each use to the producing revision in the plate program. A media hash identifies bytes only. The last record per media name in media_index cannot disambiguate equivalent renders. Resolve by producing version, return conflicting candidates on old ambiguous data. Traverse reverse dependencies to mark stale outputs and reuse unaffected renders. Project copies are conveniences. Failed copies surface independently of blob success. Never rename or rewrite historical exports during discovery.
+
+### D32 — One transform chain and real interactions
+
+Use the field rectangle for visibility and the full captured viewport for normalized target coordinates. For viewport width W and field origin L, x = (L + fieldX * fieldWidth) / W. Carry signs outside the frame. Resolve source time from reel.resolve_composition, then map source pixel through trim, scale, crop, layer transform and camera into final pixels. Map pointer hits using the inverse. A legacy unknown transform needs recapture or explicit alignment.
+
+Capture target geometry against the paint clock. Prioritize requested IDs before applying bounds. Interpolate only within continuous visible segments, never across cuts, identity changes or missing observations. Measure error on fast motion before choosing sample density. Expose anchor, offset, protected regions and intended overlap to layers. Evaluate collisions over their visible lifetime, offer alternate placements and report infeasibility.
+
+Stage operates on a disposable board snapshot with isolated mutations, deterministic inputs and a reset point. Drive the existing gesture handlers or their shared operations. Record target, precondition, event time, resulting version/layout and visible region. Separate camera and pointer animation from document operations. Block external side effects in rehearsal, require existing execution authorization for real jobs and tear down on cancellation. Never let a preview commit a user edit.
+
+### D33 — Evidence and delivery
+
+Review the resolved output, keyed by project, composition version, source revisions and output hash. Keep ambition estimates advisory. Measure subject movement separately from camera, decorative movement and image noise. Feature coverage needs an identifiable subject and the requested state change during the used interval. Compare before, during and after, including the final composite. A static reference, deliberate hold or silent work has no universal penalty.
+
+Inspect coarse whole-work samples first. Refine at action boundaries, cuts, visibility changes, text settles, sound onsets and suspicious spans. Use local crops for contrast, clipping, glyph overlaps, contact and target error. Return bounded findings with evidence location, method, uncertainty and severity. Missing vision, audio or stale output yields unknown for affected claims. Keep probes off the answer path except where a decision requires them.
+
+Trace interruptions through DER plan, actual calls, errors, time and token exhaustion, graph expansion, termination and final response. Reconcile completed node evidence with current deliverables and changed comments at resume. Reuse existing checkpoints. Fix the measured stopping condition at its owner before adjusting budgets.
+
+### D34 — Author, inspect, repair
+
+Use blueprint exploration, lenses, parts, acts and checks. A part may say which object persists, what should change, which regions must remain legible and what evidence could show success. Carry only the relevant constraints and source addresses into each step. Derive specific questions after looking at the artifact. Separate measurable defects from preferences. Route each finding to its owning source through DER fold-back, re-render only affected ranges, compare at identical times and keep the previous version on regression. Stop on success, no measurable progress, conflicting intent or existing budget. Retain unresolved findings.
+
+Craft entries connect desired effect to mechanism, parameters, interactions, failure examples, corrected examples and available tools. Offer natural-language matches and valid topic/lens choices on a miss. Retrieve only the relevant example. A lesson becomes reusable through verified outcomes and user preference, never model self-approval.
+
+### D35 — Shared views
+
+WorkspaceHub owns view selection. Field shows goals, branches, convergence and superseded work using existing edges. Semantic zoom replaces unreadable cards with thumbnails, waveforms, diffs or summaries. Studio opens the selected plate with a shared inspector for provenance, properties, dependents, issues and versions. Present uses explicit deliverable roots and visibility roles for work, reference, dependency and internal objects. Show a capture preview before export. Preserve keyboard navigation, focus, reduced motion and text alternatives. Store feedback in existing threads with revision, element, local region and optional time interval. Rebase only with proven identity.
+
+Task presentation is a read-time projection. Keep the full planner description and its stable identifier for matching and execution. Prefer an explicit human-facing goal, otherwise extract a bounded first sentence or recognized text field. Preserve raw structured input in a disclosure. No model call per card. Review metadata must not replace the source brief.
+
+Connected operations enter through existing tool dispatch and authorization. Carry project, provider, invocation, input revision, resulting artifact and verification in existing provenance. Use native plate types where supported. A remote-only result retains a reference and availability state. Store a local copy only when permitted. Never silently upload a native asset, rerun an external side effect on resume, or imply that local undo reverses a remote change.
+
+### D36 — Geometry, physics and engine choice
+
+Use editable paths, curves, masks, measured glyphs, parenting, constraints and deterministic time evaluation for 2D. Use Three.js scene programs for actual meshes, normals, bevels, texture scale, material response, exposure, light, shadows, camera focal length and focus. Probe multiple views, silhouette and depth. Use existing rig, IK, retargeting and __bones(t) to measure limb proportions, joint limits, planted-foot displacement, balance, contact, sliding and penetration. Respect stylized intent. Evaluate rigid-body contacts, momentum, friction and settling in consistent scene units.
+
+Profile authoring, browser startup, CPU simulation, GPU draw/readback, encoding, memory and cold start separately. Consider an optional headless Blender job only for demonstrated gaps with cancellation, resource limits, packaging and license review. Consider Rust only for a measured bottleneck. Keep the installed WebGL path and existing job boundaries.
+
 ## Testing Strategy
 
 Organized per CLAUDE.md: `backend/tests/unit` (pure logic), `backend/tests/contract` (boundary pins),

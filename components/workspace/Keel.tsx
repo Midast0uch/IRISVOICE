@@ -10,7 +10,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { boardApi, type BoardObject, type BoardProject, type CommentThread, type PortsReport } from '@/lib/workspace/boardApi'
 import type { FieldFilter } from './field/Field'
-import { GLYPH } from './field/Plate'
+import { GLYPH, plateTitle, taskStatus } from './field/Plate'
 
 type SectionId = 'waits' | 'plan' | 'dock' | 'live' | 'views' | 'filter'
 const ORDER: { id: SectionId; label: string; icon: string }[] = [
@@ -29,9 +29,9 @@ export function waitsFor(objects: BoardObject[], comments: CommentThread[]): Wai
   const out: WaitEntry[] = []
   for (const o of objects) {
     if (o.layout.parked && o.status !== 'review') continue
-    if (o.kind === 'diff' && o.status !== 'learned') out.push({ id: `d:${o.id}`, objectId: o.id, text: o.title, why: 'diff to keep or undo', at: o.updated_at })
-    else if (o.status === 'review') out.push({ id: `r:${o.id}`, objectId: o.id, text: o.title, why: 'review', at: o.updated_at })
-    else if (o.status === 'missing') out.push({ id: `f:${o.id}`, objectId: o.id, text: o.title, why: 'failed check', at: o.updated_at })
+    if (o.kind === 'diff' && o.status !== 'learned') out.push({ id: `d:${o.id}`, objectId: o.id, text: plateTitle(o), why: 'diff to keep or undo', at: o.updated_at })
+    else if (o.status === 'review') out.push({ id: `r:${o.id}`, objectId: o.id, text: plateTitle(o), why: 'review', at: o.updated_at })
+    else if (o.status === 'missing') out.push({ id: `f:${o.id}`, objectId: o.id, text: plateTitle(o), why: 'failed check', at: o.updated_at })
   }
   for (const t of comments) {
     if (t.state === 'answered') {
@@ -143,7 +143,7 @@ export function Keel(p: Props) {
           <ul>{tasks.map((t) => (
             <li key={t.id}><button className="ifr-kitem" onClick={() => p.onReveal(t.id)}>
               <span className="ifr-bead" data-s={t.status ?? 'backlog'} aria-hidden />
-              <span><b style={{ fontWeight: 500 }}>{t.title}</b><small>{({ backlog: 'backlog', in_progress: 'running', review: 'waits for you', learned: 'learned', missing: 'failed' } as Record<string, string>)[t.status ?? 'backlog'] ?? t.status}</small></span>
+              <span><b style={{ fontWeight: 500 }}>{plateTitle(t)}</b><small>{taskStatus[t.status ?? 'backlog']}</small></span>
             </button></li>
           ))}</ul>
         </>

@@ -34,6 +34,32 @@ export function statusOf(o: BoardObject): '' | 'work' | 'review' | 'done' | 'fai
   }
 }
 
+export const taskStatus = {
+  backlog: 'Queued', in_progress: 'In progress', review: 'Needs review',
+  learned: 'Completed', missing: 'Failed check', superseded: 'Replaced',
+}
+
+// Keep the original brief in the version. Only condense its presentation.
+function taskSummary(text: string): string {
+  const raw = text.trim()
+  if (raw.startsWith("{") || raw.startsWith("[")) {
+    try {
+      const value = JSON.parse(raw)
+      const label = [value?.goal, value?.title, value?.description, value?.summary, value?.message]
+        .find((v) => typeof v === 'string' && v.trim())
+      return label ? taskSummary(label.slice(0, 256)) : 'Task details'
+    } catch {
+      if (raw.startsWith('{') || raw.startsWith('[{')) return 'Task details'
+    }
+  }
+  const line = raw.split(/\n|(?<=[.!?])\s+/, 1)[0].trim()
+  return line.length > 110 ? line.slice(0, 109).replace(/\s+\S*$/, '') + '…' : line
+}
+
+export function plateTitle(o: BoardObject): string {
+  return o.kind === 'task' ? taskSummary(o.title) || 'Task' : o.title
+}
+
 /** The head version body, read lazily and cached in the mirror (REQ-2 AC5: light at rest). */
 export function useHead(projectId: string, o: BoardObject): { head: BoardVersion | null | undefined; error: string | null; retry: () => void } {
   const head = useBoardStore((s) => s.boards[projectId]?.heads[o.id])
@@ -203,8 +229,21 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
       // On the stage (a film) a page also runs when the camera is close to it or it is selected:
       // B22 filmed "Open it - and it runs" over an empty page plate. Bounded: never at the far level.
       return <PageFrame html={body} live={pageLive} />
-    case 'task':
-      return <div className="ifr-text">{body || o.title}</div>
+    case 'task': {
+      const brief = body || o.title
+      const goal = taskSummary(brief) || plateTitle(o)
+      const reason = o.status === 'review' || o.status === 'missing' ? head?.meta?.reason : null
+      const issue = typeof reason === 'string' ? reason.trim() : ''
+      return <div className="ifr-text" style={{ overflowWrap: 'anywhere' }}>
+        <strong>{goal === 'Task details' ? plateTitle(o) : goal}</strong>
+        {issue && <div>{taskSummary(issue)}</div>}
+        {(brief !== goal || issue) && <details data-hit="plate-control" style={{ marginTop: 6 }}>
+          <summary style={{ cursor: 'pointer' }}>Task details</summary>
+          <div style={{ whiteSpace: 'pre-wrap' }}>{brief}</div>
+          {issue && issue !== taskSummary(issue) && <div>{issue}</div>}
+        </details>}
+      </div>
+    }
     default:
       // REQ-2 edge case: a kind whose module is not installed shows its raw data.
       return (
@@ -240,6 +279,7 @@ export interface PlateProps {
 
 export const Plate = memo(function Plate(p: PlateProps) {
   const { o } = p
+  const title = plateTitle(o)
   const ctl = p.controls ?? DEFAULT_CONTROLS
   const st = statusOf(o)
   const folded = o.layout.folded
@@ -258,13 +298,13 @@ export const Plate = memo(function Plate(p: PlateProps) {
   )
   return (
     <article className={cls} style={style} data-plate={o.id} data-st={st} tabIndex={0}
-      aria-label={`${o.kind}: ${o.title}${p.unseen ? ', changed since you looked' : ''}`}
+      aria-label={`${o.kind}: ${title}${p.unseen ? ', changed since you looked' : ''}`}
       aria-selected={p.selected}>
       <div className="ifr-pedge" aria-hidden><i /><b /><i /></div>
       <div className="ifr-ph" data-hit="plate-header">
         <span className="g" aria-hidden>{GLYPH[o.kind] ?? '▢'}</span>
         <span className="kd">{o.kind}</span>
-        <span className="ti">{o.title}</span>
+        <span className="ti" title={title}>{o.kind === 'task' && !folded ? taskStatus[o.status ?? 'backlog'] : title}</span>
         {p.unseen && <span className="ifr-amb" title="Changed since you looked" />}
         {folded && <span className="ifr-cnt">{count}</span>}
         <span className="by">{by}</span>
@@ -292,7 +332,7 @@ export const Plate = memo(function Plate(p: PlateProps) {
         </div>
       )}
       {!folded && <span className="ifr-rz" data-hit="plate-resize" aria-hidden />}
-      <div className="ifr-farlab" aria-hidden>{o.title}<small>{o.kind} · v{o.head_version}</small></div>
+      <div className="ifr-farlab" aria-hidden>{title}<small>{o.kind === 'task' ? taskStatus[o.status ?? 'backlog'] : o.kind} · v{o.head_version}</small></div>
       {ghost && (
         <div className="ifr-ghostmsg">in its own window
           <button data-hit="plate-control" onClick={(e) => { e.stopPropagation(); p.onAction(o.id, 'dock', e) }}>bring back</button>

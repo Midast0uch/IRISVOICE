@@ -229,7 +229,8 @@ def _index(ctx, media: str, origin: Optional[str], extra: Optional[Dict[str, Any
 
 
 def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None,
-           origin: Optional[str] = None, extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+           origin: Optional[str] = None, extra: Optional[Dict[str, Any]] = None,
+           *, exclusive: bool = False) -> Dict[str, Any]:
     """Keep a made file in the board's blob store; return its media name, and - in a
     project with a folder - a copy at <project>/iris-media/<name> ("file").
 
@@ -242,9 +243,10 @@ def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None,
     _index(ctx, out["media"], origin, {**(extra or {}), **({"save_as": str(save_as)[:80]} if save_as else {})})
     if ctx.project_root and Path(ctx.project_root).is_dir():
         try:
-            dest = _save_path(ctx, save_as) if save_as else Path(ctx.project_root) / "iris-media" / path.name
+            dest = _save_path(ctx, save_as or Path("iris-media") / path.name)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(data)
+            with dest.open("xb" if exclusive else "wb") as f:
+                f.write(data)
             out["file"] = str(dest)
         except (OSError, BoardError) as exc:
             out["save_error"] = str(exc)
@@ -528,13 +530,14 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     board_now = _board_content(ctx)
     stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_film",
                     {**board_now, **_shown(steps, ctx), "ui_px": info.get("ui_px"),
-                     "tracks": info.get("tracks") or []})
+                     "track_space": "viewport", "tracks": info.get("tracks") or []})
     res = _board_says({"ok": True, **stored, "seconds": round(seconds, 2), "paint_fps": info["paint_fps"],
                        **({"ui_px": info["ui_px"]} if info.get("ui_px") else {}),
-                       "tracks": info.get("tracks") or []}, board_now)
+                       "track_space": "viewport", "tracks": info.get("tracks") or []}, board_now)
     if info.get("tracks"):
         res["tracking_note"] = ("tracks: [{t, targets: [{id, box]}] - each plate's real [x0,y0,x1,y1] "
-                                "in 0..1 screen space at that time. Use them for SVG callouts and traces")
+                                "relative to the full captured frame including chrome. Clipped edges can "
+                                "extend outside 0..1. Use them for SVG callouts and traces")
     if black:
         res["warning"] = f"black picture at {black}: the board may not have painted; film again"
     if info["paint_fps"] < 12:
@@ -555,13 +558,44 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
     htm = str(params.get("html") or "")
     if "<" not in htm:
         return _err("html is required: a full page whose CSS animations (or window.render(t)) draw the graphic")
-    seconds = float(params.get("seconds") or 4)
+    seconds = max(0.2, min(float(params.get("seconds") or 4), scenes.GRAPHIC_MAX_S))
     transparent = bool(params.get("transparent", True))
     size = SIZES.get(str(params.get("size") or "landscape"), SIZES["landscape"])
     out = _tmp("graphic", ".mov" if transparent else ".mp4")
-    _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size), transparent=transparent))
-    return {"ok": True, **_store(ctx, out, "video/quicktime" if transparent else "video/mp4", params.get("save_as"), "video_graphic"),
-            "seconds": round(min(seconds, scenes.GRAPHIC_MAX_S), 2), "alpha": transparent,
+    mime = "video/quicktime" if transparent else "video/mp4"
+    requested = Path(str(params.get("save_as") or Path("iris-media") / out.name))
+    if requested.name in ("", ".."):
+        return _err("save_as requires a file name")
+    movie = requested.with_suffix(out.suffix)
+    source = requested if requested.suffix.lower() in (".html", ".htm") else requested.with_suffix(".html")
+    data = htm.encode("utf-8")
+    try:
+        blob = get_board_service().put_blob(ctx.project_id, data, "text/html")
+        meta = {"source": blob, "mime": mime, "seconds": seconds, "alpha": transparent,
+                "size": list(size), "fps": 30}
+        _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size),
+                                         fps=meta["fps"], transparent=transparent))
+        stored = _store(ctx, out, mime, str(movie), "video_graphic", meta, exclusive=movie != requested)
+    finally:
+        try:
+            out.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("[video] graphic cleanup failed project=%s: %s", ctx.project_id, exc)
+    if ctx.project_root and Path(ctx.project_root).is_dir():
+        try:
+            dest = _save_path(ctx, source)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            # A derived sibling may already be an independently authored file.
+            try:
+                with dest.open("xb") as f:
+                    f.write(data)
+            except FileExistsError:
+                if dest.stat().st_size != len(data) or dest.read_bytes() != data:
+                    raise BoardError(f"source already exists with different content: {dest}")
+            stored["source_file"] = str(dest)
+        except (OSError, BoardError) as exc:
+            stored["source_save_error"] = str(exc)
+    return {"ok": True, **stored, **meta,
             "use": "video_edit op=overlay_add (alpha) or op=add (full frame)"}
 
 
@@ -945,13 +979,24 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                      "storyboards": sheets, "shots": len(items)}
                     if sheets else _err("no shot could be sampled into a storyboard"))
         if op == "preview":
+            import math
+
             times = params.get("at")
-            if isinstance(times, (int, float)):
-                times = [times]
             try:
-                times = [float(x) for x in (times or [])][:4]
-            except (TypeError, ValueError):
-                return _err("at: a second, or a list of seconds")
+                # Serialized arguments must not turn "12" into two previews at 1 and 2.
+                if isinstance(times, str):
+                    times = json.loads(times) if times.lstrip().startswith("[") else times.split(",")
+                if times is None:
+                    times = []
+                if not isinstance(times, (list, tuple)):
+                    times = [times]
+                if any(isinstance(x, bool) for x in times[:4]):
+                    raise ValueError
+                times = [float(x) for x in times[:4]]
+                if not all(math.isfinite(x) and x >= 0 for x in times):
+                    raise ValueError
+            except (TypeError, ValueError, OverflowError):
+                return _err("at: use non-negative seconds, e.g. 1.5 or [0, 1.5, 3], or omit at for the midpoint")
             if not times:
                 from backend.workspace.media import reel as _reel
 

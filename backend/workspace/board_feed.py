@@ -177,7 +177,8 @@ class BoardFeed:
         project = card["project"]
         oid = self._step_id(key, n)
         board = self.board()
-        objs = {o["id"]: o for o in board.read(project)["objects"]}
+        snapshot = board.read(project)
+        objs = {o["id"]: o for o in snapshot["objects"]}
         cur = objs.get(oid)
         if cur is None:
             return
@@ -185,7 +186,8 @@ class BoardFeed:
             return                                   # a late call never un-learns a step
         meta = {"reason": reason} if reason else None
         board.upsert(project, kind="task", title=cur["title"], object_id=oid, status=status, by="agent",
-                     group=turn_id, meta=meta)
+                     group=turn_id, meta=meta,
+                     body=(snapshot["heads"].get(oid) or {}).get("body") if meta else None)
         diffs = data.get("diffs") or ([data["diff"]] if data.get("diff") else [])
         if status == "learned" and diffs:
             import json
@@ -206,14 +208,16 @@ class BoardFeed:
         if not card or not key:
             return
         board = self.board()
-        objs = {o["id"]: o for o in board.read(card["project"])["objects"]}
+        snapshot = board.read(card["project"])
+        objs = {o["id"]: o for o in snapshot["objects"]}
         for f in data.get("failed_steps") or []:
             # failed_steps carry step ids; map by description when no number is given
             desc = str(f.get("description") or "")
             for o in objs.values():
                 if o["id"].startswith(f"task:{key}:") and o["title"] == desc[:160] and o.get("status") != "review":
                     board.upsert(card["project"], kind="task", title=o["title"], object_id=o["id"], status="review",
-                                 by="agent", group=turn_id, meta={"reason": str(f.get("reason") or "failed")[:500]})
+                                 by="agent", group=turn_id, meta={"reason": str(f.get("reason") or "failed")[:500]},
+                                 body=(snapshot["heads"].get(o["id"]) or {}).get("body"))
 
     def _do_document(self, data: dict, conversation_id: Optional[str], turn_id: Optional[str]) -> None:
         from backend.workspace.placement import place_new
