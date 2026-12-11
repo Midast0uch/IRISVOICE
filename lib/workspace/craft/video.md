@@ -69,6 +69,17 @@ How much of the subject is in frame and from where we look.
 - **high angle** - looking down; smallness, overview. -> scene camera above target
 - **dutch angle** - a tilted horizon; unease. -> layer rotation keys 4-8 degrees; scene camera roll via keys
 
+### filming-the-board
+The product's own board as the subject: the plates ARE the picture, so frame their content, not the space around it.
+- **the board is the set** - the field is the picture; the controls are not. -> board_film chrome false and keel false on a clean stage
+- **establishing shot** - one wide beat places the viewer in the space. -> board_film fit or region, then move in
+- **step inside** - the close shot: the plate's real content, readable. -> board_film inside obj:.., zoom 1.0-1.6
+- **fill the frame** - the subject edge to edge; no empty field around it. -> board_film fill obj:..
+- **thread the work** - follow one line of work across plates. -> board_film thread thread:..
+- **the cursor is an actor** - it shows where attention goes; give it weight. -> board_film pointer {at:[x,y], size:2-3}, click
+- **type on screen** - plate type must read: 10 px or more on screen. The take reports ui_px. -> film close (inside / fill); a wide field only establishes
+- **live page** - a page plate runs when the camera is close to it or it is selected. -> board_film frame or inside a page plate at zoom >= 1.05
+
 ### tracking-and-parallax
 Making flat layers feel locked to a space. Sticking things to motion.
 - **parallax** - near layers move more than far ones. -> layer keys x with different amounts per layer
@@ -314,6 +325,9 @@ speed, reverse, color, effects, beats, transition). Layers: layer_add (text, ima
 enter/exit, effects, blend). Parts from other plates: image_edit/image_export, video_graphic,
 video_text, video_card, scene_edit + scene_render (the 3D plate). Sound: video_music, video_sound,
 video_voice, video_beats, audio_add (with fx). Whole film: settings (look, size, lufs, fade, background).
+Vector: write inline SVG in an html layer or video_graphic - logomarks, icons, callouts and traced
+paths. SVG keeps exact viewBox coordinates; M.drawPath animates strokes without raster blur. For a
+trace on the real board, use board_film's tracks (the plate's measured screen box over time), not a guessed box.
 Check: video_export, video_review, video_inspect. Your own parts: board_library list/get/save.
 
 ## Lenses
@@ -402,10 +416,15 @@ Realized with: scene_edit shapes/models, lights, camera orbit, scene_render, lay
 Run video_review, look at its contact sheet, and ask: Does the first second hook? Does every shot earn
 its time? Does each key feature get its own moment? Is each effect an accent with a reason, or the
 same trick on every shot? Is any frame empty or confusing? Can every word be read? Do the cuts and
-the music agree? Is there one clear peak? Do several workshops (footage, 3D, graphics, text, sound)
-show in the result, or does it look captured in one pass? Which artist's eye is missing - editor,
-cinematographer, motion designer, colorist, sound designer? What is the weakest shot - push it, then
-review again.
+the music agree? When several shots share one idea, does something carry that idea across the cut -
+a held element, a repeated motion, or the same entrance/exit treatment? Does each text or graphic
+arrive and leave deliberately, by a transition, an effect, or a hard cut chosen as an accent? A new
+caption per shot is valid when each shot is a new idea; continuity is a choice, not a fixed structure.
+Should this idea be one continuous HTML layer or separate shot-bound elements? Did a transition move
+the resolved cut away from the musical moment you meant?
+Is there one clear peak? Do several workshops (footage, 3D, graphics, text, sound) show in the result,
+or does it look captured in one pass? Which artist's eye is missing - editor, cinematographer, motion
+designer, colorist, sound designer? What is the weakest shot - push it, then review again.
 
 ## Depth floor - the video lens
 

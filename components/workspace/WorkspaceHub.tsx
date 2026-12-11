@@ -221,7 +221,7 @@ export function WorkspaceHub({ stageProject }: { stageProject?: string } = {}) {
           onUnpark={(o) => void layout({ [o.id]: { parked: false } })}
           onFocusWindow={(o) => (windows.current[o.id] ? windows.current[o.id].focus() : void onOwnWindow(o))}
           onFit={() => field.current?.fit()} onError={showError} strip={strip} onStrip={setStrip} />
-        <Field projectId={projectId} objects={objects} comments={comments} filter={filter} brandColor={glow}
+        <Field projectId={projectId} objects={objects} comments={comments} filter={filter} brandColor={glow} stage={!!stageProject}
           onReady={(h) => {
             field.current = h
             if (stageProject) {

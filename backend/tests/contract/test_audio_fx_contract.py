@@ -58,3 +58,32 @@ def test_audio_add_keeps_the_effects():
     from backend.workspace.video_tools import AUDIO_KEYS
 
     assert "fx" in AUDIO_KEYS
+
+
+def test_free_voice_clips_duck_the_bed_but_sound_effects_do_not():
+    """B25 (2026-12-10): five TTS lines were free audio clips; duck:true never engaged."""
+    prog = {"reel": 1, "fps": 30, "size": [320, 180],
+            "items": [{"clip": "a.mp4", "in": 0, "out": 3}],
+            "audio": [{"src": "voice.wav", "kind": "voice", "at": 0}],
+            "music": {"src": "music.wav", "duck": True}}
+    args = reel.compile_program(prog, "out.mp4")
+    graph = args[args.index("-filter_complex") + 1]
+    assert "sidechaincompress" in graph and "[vo_free0]" in graph
+    prog["audio"][0]["kind"] = "whoosh"
+    args = reel.compile_program(prog, "out.mp4")
+    assert "sidechaincompress" not in args[args.index("-filter_complex") + 1]
+
+
+def test_media_made_by_video_voice_is_treated_as_voice(tmp_path, monkeypatch):
+    from backend.workspace import board_tools as bt
+    from backend.workspace import video_tools as vt
+
+    monkeypatch.setattr(vt, "media_index", lambda _ctx: {"media:v": {"tool": "video_voice"}})
+    prog = {"reel": 1, "fps": 30, "size": [320, 180],
+            "items": [{"clip": "media:a", "in": 0, "out": 2}],
+            "layers": [], "overlays": [], "subtitles": [],
+            "audio": [{"src": "media:v", "at": 0}]}
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-voice")
+    resolved = vt._resolved(ctx, prog, render=False, tmp=tmp_path, stills=[], graphics=[])
+    assert resolved["audio"][0]["kind"] == "voice"
+    assert "kind" in vt.AUDIO_KEYS

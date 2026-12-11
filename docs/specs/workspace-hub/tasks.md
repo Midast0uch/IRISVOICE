@@ -297,6 +297,27 @@ The old hub is replaced, not fixed. Its former tasks move:
   blur (ffmpeg tmix), instead of the real-time CDP screencast. NOT STARTED: design in
   docs/architecture/WORKSPACE_HUB.md 6.1 (open work); board_record stays real-time.
 
+## Wave 9 — Composition state and coherence (D30, REQ-26)
+Implementation detail and step order: `docs/specs/workspace-hub/composition-state-plan.md`.
+- [x] T9.1 DONE 2026-12-10 (60 focused contracts; resolver guard fails on old Reel): one resolved Reel timeline and layer-lifetime reader shared by the renderer,
+  `video_edit op=read` and `media/lints.py`. Prove transition-adjusted cuts, `on` versus absolute layers,
+  beat offsets and the B20/B23 fixtures. Guard: `test_reel_program_contract.py` and
+  `test_pixel_lints_contract.py`; do not change their inputs or tolerances to make them pass.
+- [x] T9.2 DONE 2026-12-10 (19 projection contracts): `backend/workspace/composition.py`, the bounded read-only
+  projection with roots, revisions, open comments, lineage, stale exports, ambiguity and project scope.
+  New contract: `test_composition_state_contract.py`. Cover comments delivered earlier, layout-only
+  changes, remove/restore, undo/branch, multiple roots and malformed programs.
+- [x] T9.3 DONE 2026-12-10 (105 focused contracts): consume the projection in `blueprint.inventory()` and `video_edit op=read`;
+  use the same lineage in `board_blueprint op=diff`. Keep all text bounded and never render during
+  inventory. Update the existing video tool specs and craft critique for substrate consequences, not a
+  fixed editing style.
+- [x] T9.4 DONE 2026-12-10 (12 behavioral/concurrency tests): behavioral proof of nonlinear work: two independent plate edits survive;
+  a shared-root edit branches; a comment during assembly reaches the next node; an old-head export is
+  stale; a second project is untouched. No workspace-state phase domain and no new writer lane.
+- [ ] T9.5 (REQ-26 AC8): live gates: the next no-hint promo run plus a mid-assembly plate-comment/steer
+  run. Compare continuity, beat alignment, accent repetition, export lineage and user-visible truth.
+  Update `docs/architecture/WORKSPACE_HUB.md` and `PHASE_DOMAINS.md`; landmark only after the live gate.
+
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
   module load/fail, sidecar runs, save time/size).

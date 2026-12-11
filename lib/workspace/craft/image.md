@@ -236,8 +236,9 @@ image_edit (op create with size + bg; layer_add text / image / shape / html with
 scale, rotation, opacity, blend, effects, mask, crop; layer_update / layer_remove / layer_move /
 layer_duplicate; settings; layers=[...] batches) and image_export (format png / jpg / webp, scale
 0.25-4). Sources: board_view pictures of the real board, user images (video_import), page_check
-pictures, scene_render stills, html layers for anything drawn in HTML/CSS/SVG. Motion for
-graphics: video_graphic. Reusable looks: board_library (op list / get / save).
+pictures, scene_render stills, html layers for anything drawn in HTML/CSS/SVG. Use inline SVG for
+logomarks, icons, diagrams and exact vector paths; image_export renders the result to PNG/JPG/WebP.
+Motion for graphics: video_graphic. Reusable looks: board_library (op list / get / save).
 
 ## Lenses
 

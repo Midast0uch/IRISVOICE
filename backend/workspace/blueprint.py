@@ -111,27 +111,38 @@ def taste_axes() -> Dict[str, List[str]]:
 
 
 def seed(params: Dict[str, Any], turn_id: Optional[str]) -> Dict[str, Any]:
-    """One option per taste axis and a lens per medium named, from a recorded seed."""
+    """Goal-first by default; an explicit seed reproduces a full taste for a remake."""
     raw = params.get("seed")
-    s = int(raw) if isinstance(raw, (int, float)) or (isinstance(raw, str) and raw.isdigit()) else secrets.randbits(32)
+    explicit = isinstance(raw, (int, float)) or (isinstance(raw, str) and raw.isdigit())
+    s = int(raw) if explicit else secrets.randbits(32)
     rng = random.Random(s)
-    taste = {axis: rng.choice(opts) for axis, opts in taste_axes().items()}
+    axes = taste_axes()
+    taste = {axis: rng.choice(opts) for axis, opts in axes.items()} if explicit else {}
+    sparks: Dict[str, str] = {}
+    if not explicit:
+        for axis in rng.sample(list(axes), min(3, len(axes))):
+            sparks[axis] = rng.choice(axes[axis])
     media = params.get("media") or []
     media = [media] if isinstance(media, str) else list(media)
-    lenses = []
+    lenses, lens_options = [], {}
     for m in media:
         m = str(m).strip().lower()
         if m in craft.media():
             names = sorted(craft._parse(m)["lenses"])
             if names:
-                pick = rng.choice(names)
-                lenses.append(f"{m}/{pick}")
-                craft.note_lens(turn_id, m, pick)
+                if explicit:
+                    pick = rng.choice(names)
+                    lenses.append(f"{m}/{pick}")
+                    craft.note_lens(turn_id, m, pick)
+                else:
+                    lens_options[m] = names
     _remember(turn_id, seed=s, taste=taste, lenses=lenses)
     return {"ok": True, "seed": s, "taste": taste, "lenses": lenses,
-            "note": ("a starting taste: put it in the blueprint (taste=...) and design to it; keep it unless "
-                     "the goal argues against an axis, and say why when you change one. The same seed "
-                     "gives the same draw (lineage).")}
+            "sparks": sparks, "lens_options": lens_options,
+            "note": ("goal first: derive the detailed style from the user's prompt and the real material. "
+                     "Sparks and lens options are optional prompts when you are stuck: mix them, invent "
+                     "your own, or discard them. An explicit seed reproduces a full taste and lens draw "
+                     "for a remake (lineage).")}
 
 
 # ── the tool catalog ───────────────────────────────────────────────────────────
@@ -179,6 +190,44 @@ def _known_tools() -> set:
 
 def _concrete(d: str) -> bool:
     return bool(_CONCRETE_RE.search(d)) or len(d.split()) >= 7
+
+
+def _flat_exploration(exp: Any) -> Dict[str, str]:
+    """The exploration as {dimension: sentence}, from the shapes a model writes. B22
+    (2026-12-09): it came as a nested map, every dimension read "missing or thin", and the
+    refusal was one of the two that kept the blueprint out of the run. Accepted: a flat dict,
+    a list of {dimension, idea}, a list of "dimension: sentence" strings, one wrapper key
+    holding the dimensions, and a value that is itself an object (its idea / choice / note /
+    what / brings field, else its text values joined)."""
+    if isinstance(exp, str):
+        try:
+            exp = json.loads(exp)
+        except ValueError:
+            exp = [p for p in re.split(r"[;\n]+", exp) if p.strip()]
+    if isinstance(exp, list):
+        out: Dict[str, str] = {}
+        for i, e in enumerate(exp):
+            if isinstance(e, dict):
+                out[str(e.get("dimension") or e.get("name") or e.get("dim") or i)] = _exploration_text(e)
+            elif isinstance(e, str):
+                k, sep, v = e.partition(":")
+                out[k.strip() if sep else str(i)] = v.strip() if sep else k.strip()
+        exp = out
+    if not isinstance(exp, dict):
+        return {}
+    if len(exp) == 1 and isinstance(next(iter(exp.values())), dict):
+        exp = next(iter(exp.values()))
+    return {str(k).strip().lower().replace(" ", "_").replace("-", "_"): _exploration_text(v)
+            for k, v in exp.items()}
+
+
+def _exploration_text(v: Any) -> str:
+    if isinstance(v, dict):
+        for k in ("idea", "choice", "note", "what", "brings", "text", "sentence"):
+            if v.get(k):
+                return str(v[k])
+        return " ".join(str(x) for x in v.values() if isinstance(x, (str, int, float)) and str(x).strip())
+    return str(v or "")
 
 
 def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, Any]]]:
@@ -238,17 +287,20 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
             first = details[0] if details else "no details"
             fix.append(f"part {pid}: timing - no in/out, hold or sync point in your details "
                        f"(first: {first[:70]!r}) - write e.g. '0.0-3.2 s' or 'holds 1.5 s at 12.0 s'")
+        # B22 (2026-12-09): the demo project was a code file `atlas/retry.py`; the part's check
+        # named board_view and was still refused as a script five times (the `.py` of the file
+        # name matched), the direction step closed, and the film ran with NO blueprint. A word
+        # that RUNS a checker (run_command, bash, python, node, ocr) is refused whatever else the
+        # check says; a file name or the word "script" reads as a checker only when the check
+        # names no look tool. A refusal names the word that triggered it.
         check = str(p.get("check") or "")
-        # B6 (2026-12-07): with "measurable" alone, parts wrote their own checker scripts
-        # (cardcheck.py, check_shape.py) and probed for OCR, spending their calls. The look
-        # tools already return the frames / pictures the step sees: a check names one.
-        # Order (B5/B6/B10, 2026-12-07/08): a checker script is refused (the look tools show
-        # the step its result); a vague check is refused (judged on the part's OWN words); a
-        # measurable check that names no look tool gets the one its media needs, as advice -
-        # a refusal for that alone cost a full round trip per write (B10: six parts).
-        if _SCRIPT_RE.search(check):
+        named = [t for t in _LOOK_TOOLS if t in check]
+        run_hit = _RUN_RE.search(check)
+        file_hit = _FILE_RE.search(check)
+        if run_hit or (file_hit and not named):
+            trigger = (run_hit or file_hit).group(0)
             fix.append(f"part {pid}: check - name the look tool that shows it ({', '.join(sorted(_LOOK_TOOLS))}) "
-                       "and what you will see; no checker scripts")
+                       f"and what you will see; no checker scripts (this check reads as one because of {trigger!r})")
         elif len(check.split()) < 3:
             fix.append(f"part {pid}: check - too short ({check[:60]!r}): name the look tool and what you "
                        "will see (e.g. 'board_view shows 6 plates in 3 regions')")
@@ -363,7 +415,8 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
         advice.append("no part looks at the result (video_review, video_inspect, page_check, image_export, "
                       "board_view): make, look, push - two passes beat one")
     if not bp.get("taste"):
-        advice.append("no taste: board_blueprint op=seed draws one (and records it for the lineage)")
+        advice.append("no recorded taste: derive it from the goal; board_blueprint op=seed is optional "
+                      "for sparks or for reproducing an earlier piece")
     # Variety before choice (owner 2026-12-08: "more variety and creativity with the
     # blueprints"): the concepts the director weighed; the chosen one is `concept`.
     alts = [str(a) for a in (bp.get("alternatives") or []) if len(str(a).split()) >= 4]
@@ -398,11 +451,7 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
     # every style dimension was CONSIDERED for this piece - what it would bring, or why not here -
     # and which lenses (several may work together) it combines. B13/B14 promos were board footage
     # + text with the same effects every time; nothing in the plan had weighed the rest.
-    exp = bp.get("exploration")
-    if isinstance(exp, list):
-        exp = {str(e.get("dimension") or e.get("name") or i): e.get("idea") or e.get("choice") or e.get("note")
-               for i, e in enumerate(exp) if isinstance(e, dict)}
-    exp = {str(k).strip().lower().replace(" ", "_").replace("-", "_"): v for k, v in (exp or {}).items()}         if isinstance(exp, dict) else {}
+    exp = _flat_exploration(bp.get("exploration"))
     bp["exploration"] = exp
     thin = [d for d in EXPLORE if len(str(exp.get(d) or "").split()) < 4]
     if thin:
@@ -547,6 +596,10 @@ def _look_tool_for(media: str, tools) -> str:
 
 
 _SCRIPT_RE = re.compile(r"\.py\b|\bpython\b|\bscripts?\b|run_command|\bbash\b|\bnode\s|\.js\b|\bocr\b", re.I)
+# B22 (2026-12-09): the same rule in two strengths (see validate). A checker is something that
+# RUNS; a file name alone may be the subject of the piece (a demo project's `retry.py`).
+_RUN_RE = re.compile(r"\bpython\b|run_command|\bbash\b|\bnode\s|\bocr\b", re.I)
+_FILE_RE = _SCRIPT_RE
 _FIELDS = ("goal", "audience", "concept", "design", "taste", "parts", "deliver", "features", "alternatives",
            "exploration", "lenses", "acts")
 _PRODUCT_RE = re.compile(r"\b(promo|product|launch|demo|explainer|showcase|walkthrough|tour|features?|"
@@ -681,6 +734,49 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
 
 
 INVENTORY_MAX = 1800
+COMPOSITION_SUMMARY_MAX = 700
+
+
+def _composition_summary(turn_id: Optional[str], project: str) -> str:
+    """A small, current composition brief for a later node (REQ-26), never a render."""
+    try:
+        from backend.workspace import composition
+
+        state = composition.snapshot(project, turn_id=turn_id)
+    except Exception as exc:  # noqa: BLE001 - the address/media inventory still stands
+        logger.debug("[blueprint] composition summary skipped: %r", exc)
+        return ""
+    roots = state.get("roots") or []
+    comp = state.get("composition") or {}
+    if not roots and not state.get("error"):
+        return ""
+    lines = [f"COMPOSITION STATE (board rev {state.get('rev')}):"]
+    if comp.get("id"):
+        line = (f"- {comp['id']}@v{comp.get('version')}: {comp.get('total_s', '?')} s, "
+                f"{len(comp.get('shots') or [])} shots, {len(comp.get('layers') or [])} layers; "
+                f"cuts {comp.get('cuts') or []}")
+        beat = comp.get("beat") or {}
+        if beat:
+            line += (f"; beat aligned {beat.get('aligned_share'):.0%}, "
+                     f"median drift {beat.get('offset_p50_s')} s")
+        if comp.get("error"):
+            line += f"; ERROR {comp['error']}"
+        lines.append(line)
+    elif roots:
+        lines.append("- choose a root explicitly: " + ", ".join(
+            f"{r['id']}@v{r.get('head_version')}" for r in roots))
+    for comment in (state.get("user_intent") or {}).get("open_comments") or []:
+        lines.append(f"- comment {comment.get('object_id')}@v{comment.get('version')}: {comment.get('text')}")
+    for export in state.get("exports") or []:
+        if export.get("stale"):
+            lines.append(f"- STALE export {export.get('id')}: from v{export.get('from_version')}, "
+                         f"current v{export.get('current_version')}")
+    for source in state.get("sources") or []:
+        if not source.get("available"):
+            lines.append(f"- unavailable source: {source.get('id')}")
+    if state.get("truncated"):
+        lines.append(f"- state truncated; omitted: {state.get('omitted')}")
+    return "\n".join(lines)[:COMPOSITION_SUMMARY_MAX]
 
 
 def inventory(turn_id: Optional[str]) -> str:
@@ -718,7 +814,9 @@ def inventory(turn_id: Optional[str]) -> str:
         text = "ON THE BOARD NOW (use these addresses; do not search for them):\n" + "\n".join(lines[:40])
         if media:
             text += "\nMEDIA MADE SO FAR (pass these names to the media tools):\n" + "\n".join(media)
-        return text[:INVENTORY_MAX - len(BATCH_NOTE) - 1] + "\n" + BATCH_NOTE
+        summary = _composition_summary(turn_id, project)
+        suffix = (("\n" + summary) if summary else "") + "\n" + BATCH_NOTE
+        return text[:max(0, INVENTORY_MAX - len(suffix))] + suffix
     except Exception:  # noqa: BLE001
         return ""
 
@@ -825,12 +923,13 @@ def diff(params: Dict[str, Any], ctx) -> Dict[str, Any]:
     data = get_board_service().read(ctx.project_id)
     plate = str(params.get("video") or "")
     if not plate:
-        vids = [o for o in data["objects"] if o.get("kind") == "video"
-                and not str(o.get("id", "")).endswith(("-export", "-draft", "-render"))
-                and not (o.get("layout") or {}).get("parked")]
-        plate = str(vids[-1]["id"]) if vids else ""
+        from backend.workspace import composition
+
+        state = composition.snapshot(ctx.project_id, turn_id=ctx.turn_id)
+        plate = str((state.get("composition") or {}).get("id") or "")
     if not plate:
-        return bt._err("no video plate to diff: make the video first, or pass video=<address>")
+        return bt._err("no unique video plate to diff: make one first, name it in the blueprint deliver "
+                       "target, or pass video=<address>", fix=["pass video=<address> when several cuts exist"])
     try:
         obj, prog = vt._load(ctx, plate)
     except BoardError as exc:

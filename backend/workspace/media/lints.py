@@ -18,6 +18,8 @@ import logging
 import subprocess
 from typing import Any, Callable, Dict, List, Optional
 
+from backend.workspace.media import reel as _reel
+
 logger = logging.getLogger(__name__)
 
 # A cut is a drop in STRUCTURE, not in brightness: on the dark board a real cut moved the mean
@@ -25,6 +27,13 @@ logger = logging.getLogger(__name__)
 # thumbnails at 10 fps: hard cuts 0.02-0.12, transitions and fast moves 0.3-0.6, holds ~1.
 CUT_CORR = 0.25          # below: a hard cut
 SOFT_CORR = 0.6          # below (and above CUT_CORR): a transition or a fast move
+CUT_ENERGY_MIN = 25.0    # a cut below this L1 change changes almost nothing
+LOW_ENERGY_CUT_SHARE = 0.6   # this share of low-energy cuts: the cuts are not cuts (B22 1.00, refs 0.26 / 0.42)
+DARK_MEDIAN = 40.0       # a frame whose median luma is under this is a dark field
+LIGHT_MEDIAN = 128.0     # ... and over this a light field: its range lives in the ink, not in a highlight
+UI_PX_MIN = 10.0         # plate type under this on screen cannot be read (B22 stayed at about 4 px)
+BEAT_TOLERANCE_S = _reel.BEAT_TOLERANCE_S  # the same tolerance in read tools and critics
+MOTION_ONE_WAY = 0.75    # a measured tendency, not a required ratio of pushes and pull-backs
 LOOK_DIST = 0.12         # distance between shot fingerprints that makes a different look
 FLAT_STD = 0.02          # block std (0..1) under which a block reads as flat
 DUP_EPS = 1.5 / 255      # max |delta| under which two frames are the same frame
@@ -104,8 +113,7 @@ def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0) -> Dict[str, A
     med = np.median(gray, axis=(1, 2)) * 255
     p50 = np.percentile(gray, 50, axis=(1, 2)) * 255
     p99 = np.percentile(gray, 99, axis=(1, 2)) * 255
-    cut_energy = [round(float(np.abs(f[i] - f[i - 1]).mean() * 255), 1) for i in merged if 0 < i < len(f)]
-    # ── the reference-study facts (2026-12-09) ────────────────────────────────
+    cut_energy = [round(float(np.abs(f[i] - f[i - 1]).mean() * 255), 1) for i in merged if 0 < i < len(f)]    # ── the reference-study facts (2026-12-09) ────────────────────────────────
     # subject_area: the largest connected busy region, as a share of the frame
     try:
         import cv2
@@ -153,6 +161,12 @@ def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0) -> Dict[str, A
             "luma_median": round(float(np.median(med)), 1),
             "tonal_range": round(float(np.median(p99 - p50)), 1),
             "cut_energy_min": min(cut_energy) if cut_energy else None,
+            # B22 vs the references (2026-12-09): the LOWEST cut energy flags professional films
+            # too (ref-1 7.8, ref-2 0.2 - a text swap on the same ground changes little). What
+            # separates is the SHARE of cuts that change almost nothing: B22 1.00, ref-1 0.26,
+            # ref-2 0.42.
+            "low_energy_cut_share": (round(sum(e < CUT_ENERGY_MIN for e in cut_energy) / len(cut_energy), 2)
+                                     if cut_energy else None),
             "subject_area": subject_area, "depth_planes": depth_planes,
             "end_card_delta": end_card_delta, "actor_frames": actor_frames}
 
@@ -306,6 +320,86 @@ def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float
         out["overlay_error"] = str(exc)[:160]
     out["overlay_continuity"] = spans[:8]
     out["overlay_occludes_subject"] = occl[:8]
+    # The end of the piece and its longest take, from the program (exact, no pixels).
+    # B22 vs the references (2026-12-09): ref-2 ends on a still logo (end_card_delta 1.1) - a
+    # hold, which the docstring always said is not a bug; B22's end card sat on the live board
+    # (delta 10.1) and was the weak one. A still tail is a finding only when nothing designed
+    # is on screen at the end. B22 was also ONE 45 s clip: the references cut 19 and 40 times.
+    try:
+        from backend.workspace.media import reel
+
+        items = prog.get("items") or []
+        resolved = reel.resolve_composition(prog)
+        total = float(resolved["total_s"])
+        lens = [float(s["length"]) for s in resolved["shots"]]
+        out["total_s"] = round(total, 2)
+        out["longest_take_pct"] = round(max(lens) / total, 2) if lens and total > 0 else None
+        # B23 (2026-12-09): four-beat items missed the beat because their transition overlaps
+        # moved the cuts by 0.03-0.22 s. The shared Reel resolution measures the real cuts.
+        beat = resolved["beat"]
+        if beat:
+            out["beat_offset_p50_s"] = beat["offset_p50_s"]
+            out["beat_offset_max_s"] = beat["offset_max_s"]
+            out["beat_aligned_share"] = beat["aligned_share"]
+        # Camera direction is a tendency to notice, never a quota. Tiny zooms are holds.
+        pushes = pulls = 0
+        for it in items:
+            motion = it.get("motion") or {}
+            if not isinstance(motion, dict):
+                continue
+            f0, f1 = motion.get("from") or {}, motion.get("to") or {}
+            if not isinstance(f0, dict) or not isinstance(f1, dict):
+                continue
+            delta = float(f1.get("zoom", 1.0)) - float(f0.get("zoom", 1.0))
+            if abs(delta) < 0.02:
+                continue
+            pushes += int(delta > 0)
+            pulls += int(delta < 0)
+        moves = pushes + pulls
+        out["motion_moves"] = moves
+        out["motion_push_share"] = round(pushes / moves, 2) if moves else None
+        out["motion_pull_share"] = round(pulls / moves, 2) if moves else None
+        # Effects are accents. On B23 six shots used punch/flash; each four-beat punch added
+        # several zoom pulses, which read as a shake on the music.
+        accented = 0
+        for it in items:
+            if {"punch", "shake", "glitch", "flash"} & set(it.get("effects") or []):
+                accented += 1
+        out["effect_accent_shots"] = accented
+        out["effect_accent_share"] = round(accented / len(items), 2) if items else None
+        # B20 held one html layer across most of the film; B23 restarted nine text layers with
+        # their shots. The shared resolver applies the renderer's `on` / absolute timing rules.
+        layer_spans, hard_short = [], 0
+        for ly in resolved["layers"]:
+            if ly.get("type") not in ("text", "html", "shape", "image"):
+                continue
+            span, ln = int(ly["span_shots"]), float(ly["length"])
+            layer_spans.append(span)
+            if span <= 1 and ln <= 3.0 and not ly["has_enter"] and not ly["has_exit"]:
+                hard_short += 1
+        out["layers_measured"] = len(layer_spans)
+        out["layer_longest_span_shots"] = max(layer_spans) if layer_spans else 0
+        out["layer_single_shot_share"] = (round(sum(s <= 1 for s in layer_spans) / len(layer_spans), 2)
+                                          if layer_spans else None)
+        out["layers_hard_short"] = hard_short
+        on_end = False
+        for ly in prog.get("layers") or []:
+            if not isinstance(ly, dict):
+                continue
+            at, ln = float(ly.get("at") or 0), float(ly.get("length") or 0)
+            if ln > 0 and at < total - 0.05 and at + ln >= total - 0.5:
+                on_end = True
+        for ov in prog.get("overlays") or []:
+            if not isinstance(ov, dict):
+                continue
+            at, ln = float(ov.get("at") or 0), float(ov.get("out") or 0) - float(ov.get("in") or 0)
+            if ln > 0 and at < total - 0.05 and at + ln >= total - 0.5:
+                on_end = True
+        if items and (items[-1].get("caption") or items[-1].get("vo")):
+            on_end = True
+        out["end_card_present"] = on_end
+    except Exception as exc:  # noqa: BLE001 - a failed measurement is reported
+        out["program_error"] = str(exc)[:160]
     return out
 
 
@@ -316,11 +410,18 @@ def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
     def add(area, finding, fix):
         notes.append({"area": area, "finding": finding, "fix": fix})
 
-    if m.get("unique_looks") is not None and m.get("shots_measured", 0) >= 6 and m["unique_looks"] <= 2:
-        add("looks", f"{m['shots_measured']} shots share {m['unique_looks']} look(s)",
+    # Calibration on B22 against two professional references (2026-12-09; the same code on the
+    # three films). A number alone is not a finding: each line below is a RELATION the
+    # references satisfy and B22 does not.
+    looks, shots = m.get("unique_looks"), int(m.get("shots_measured") or 0)
+    if looks is not None and shots >= 2 and looks < min(3, shots):
+        # the old line needed 6 shots: B22 (4 shots, 1 look) - the flattest film - got nothing
+        add("looks", f"{shots} shots share {looks} look(s)",
             "vary the picture: a 3D render, a designed frame, another grade or framing for some shots")
-    if (m.get("uniform_pct") or 0) > 55:
-        add("empty", f"{m['uniform_pct']} % of the frame is flat on average",
+    dark = (m.get("luma_median") or 0) < DARK_MEDIAN
+    if (m.get("uniform_pct") or 0) > 55 and dark:
+        # ref-2 is 59 % flat on a white field and is professional: flat is empty only in the dark
+        add("empty", f"{m['uniform_pct']} % of the frame is flat on a dark field",
             "fill or frame tighter: step inside plates, add a layer, a texture or a graphic element")
     if m.get("min_text_pct") is not None and m["min_text_pct"] < TEXT_MIN_FRAC * 100:
         add("text", f"the smallest text is {m['min_text_px']} px ({m['min_text_pct']} % of the height): "
@@ -338,12 +439,55 @@ def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
         add("tone", f"{int(m['luma_floor_share'] * 100)} % of the frames are almost black "
             f"(median luma {m.get('luma_median')})",
             "lift the grade, add a bright field or a light source - the picture has no range")
-    if m.get("tonal_range") is not None and m["tonal_range"] < 90:
+    if m.get("tonal_range") is not None and m["tonal_range"] < 90 and (m.get("luma_median") or 0) < LIGHT_MEDIAN:
+        # ref-2 is high-key white (range 8.3): a light field carries its range in the ink
         add("tone", f"the median tonal range is {m['tonal_range']} (p99 - p50)",
             "one bright element per shot: a light, warm paper, a highlight")
-    if m.get("cut_energy_min") is not None and m["cut_energy_min"] < 25:
-        add("cuts", f"a cut changes almost nothing (L1 {m['cut_energy_min']})",
+    share = m.get("low_energy_cut_share")
+    if share is not None and share >= LOW_ENERGY_CUT_SHARE and (m.get("hard_cuts") or 0) >= 2:
+        add("cuts", f"{share:.0%} of the cuts change almost nothing (L1 under {CUT_ENERGY_MIN:.0f})",
             "cut to a different composition, not to the same frame")
+    take = m.get("longest_take_pct")
+    if (take is not None and take >= 0.8 and (m.get("total_s") or 0) >= 20 and looks is not None
+            and looks <= 2):
+        add("cuts", f"one clip holds {take:.0%} of the {m.get('total_s')} s piece and the picture has "
+            f"{looks} look(s)",
+            "film separate shots (one board_film or clip per move), or cut the take into items with "
+            "in/out and set a designed frame between them")
+    if m.get("ui_px") is not None and m["ui_px"] < UI_PX_MIN:
+        # B22 stayed wide: about 4 px. A take that steps inside a plate shows 11 px or more.
+        add("legibility", f"the plate type is {m['ui_px']} px on screen through the filmed takes",
+            "step inside a plate or fill it (inside / fill / zoom) for the close shots; film the wide "
+            "field only to establish the space")
+    aligned = m.get("beat_aligned_share")
+    if aligned is not None and aligned < 0.5:
+        add("rhythm", f"only {aligned:.0%} of the cuts land within {BEAT_TOLERANCE_S:.2f} s of the music "
+            f"(median drift {m.get('beat_offset_p50_s')} s, worst {m.get('beat_offset_max_s')} s)",
+            "if these cuts are meant to ride the music, use beat lengths (video_edit beats) and check "
+            "the transition overlaps; a deliberate off-beat cut can stay")
+    moves = int(m.get("motion_moves") or 0)
+    push, pull = m.get("motion_push_share"), m.get("motion_pull_share")
+    if moves >= 6 and max(push or 0, pull or 0) >= MOTION_ONE_WAY:
+        direction = "push in" if (push or 0) >= (pull or 0) else "pull back"
+        share = max(push or 0, pull or 0)
+        add("motion", f"{share:.0%} of the {moves} zoom moves {direction}",
+            "a hold, a move in the other direction, or a lateral move can reset the eye; change the "
+            "camera where the idea changes, not to fill a quota")
+    accents = int(m.get("effect_accent_shots") or 0)
+    if accents >= 5 and (m.get("effect_accent_share") or 0) >= 0.3:
+        add("motion", f"{accents} shots add a punch, shake, glitch or flash "
+            f"({m.get('effect_accent_share'):.0%} of the film); each punch can pulse on every beat",
+            "keep these accents for the few moments that need emphasis; a clean cut, a hold, or an "
+            "unpulsed camera move can carry the others")
+    if (int(m.get("layers_measured") or 0) >= 4 and (m.get("total_s") or 0) >= 15
+            and (m.get("layer_single_shot_share") or 0) >= 0.75
+            and int(m.get("layer_longest_span_shots") or 0) <= 1):
+        detail = (f"; {m['layers_hard_short']} short layers also have no enter/exit"
+                  if m.get("layers_hard_short") else "")
+        add("continuity", f"{m['layers_measured']} text/graphic layers restart with their shots; none "
+            f"carries an element across a cut{detail}",
+            "when several shots share one idea, hold an element across the cut or repeat its "
+            "entrance/exit treatment; separate ideas can keep separate layers")
     for b in (m.get("ink_clipped_at_edge") or [])[:4]:
         add("safe", f"{(b.get('text') or b.get('overlay'))!r} touches the {', '.join(b['sides'])} frame edge",
             "keep text and banners inside 0.08..0.92, or make the bleed deliberate")
@@ -356,9 +500,11 @@ def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
     if m.get("subject_area") is not None and m["subject_area"] < 0.03:
         add("subject", f"the largest busy region is {m['subject_area']} of the frame",
             "give the frame one subject: a hero plate, a crop, a light")
-    if m.get("end_card_delta") is not None and m["end_card_delta"] < 3:
-        add("end", f"the last 1.5 s change by only {m['end_card_delta']}",
-            "make the end card arrive (a reveal, a line, a mark) or cut sooner")
+    if (m.get("end_card_delta") is not None and m["end_card_delta"] < 3
+            and m.get("end_card_present") is False):
+        add("end", f"the film stops on a still frame (the last 1.5 s change by {m['end_card_delta']}) "
+            "and nothing designed is on screen",
+            "end on a designed card (video_card style end, a mark, a wordmark) or cut sooner")
     for s in (m.get("overlay_continuity") or [])[:4]:
         add("overlay", f"overlay {s['overlay']} spans {s['shots']} shots but lands on no cut "
             f"({s['off_cut_s']} s off)",
@@ -371,8 +517,11 @@ def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
 
 
 def lint(ffmpeg: str, export_path: str, prog: Dict[str, Any], source_frame=None, purpose: str = "promo",
-         native_fps: float = 30.0) -> Dict[str, Any]:
+         native_fps: float = 30.0, ui_px: Optional[float] = None) -> Dict[str, Any]:
+    """`ui_px`: the plate type a filmed board showed on screen (board_film records it per take)."""
     m: Dict[str, Any] = {}
+    if ui_px is not None:
+        m["ui_px"] = ui_px
     try:
         m.update(frame_lints(ffmpeg, export_path, native_fps))
     except Exception as exc:  # noqa: BLE001 - a failed measurement is reported, not raised

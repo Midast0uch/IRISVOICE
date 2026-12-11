@@ -47,6 +47,7 @@ from backend.workspace.media import ffmpeg as ff
 logger = logging.getLogger(__name__)
 
 VO_RATE = 48000
+BEAT_TOLERANCE_S = 0.06  # about two frames at 30 fps; B23's cuts drifted up to 0.22 s off the grid
 TRANSITIONS = (
     "cut", "fade", "fadeblack", "fadewhite", "dissolve", "distance", "pixelize", "radial",
     "wipeleft", "wiperight", "wipeup", "wipedown", "slideleft", "slideright", "slideup", "slidedown",
@@ -329,6 +330,61 @@ def total_length(program: Dict[str, Any]) -> float:
     if not program.get("items"):
         return 0.0
     return timeline(program)[-1] + _len(program["items"][-1])
+
+
+def resolve_composition(program: Dict[str, Any]) -> Dict[str, Any]:
+    """The resolved composition clock for the renderer, read tools and critics (REQ-26).
+
+    Shot starts already include transition overlaps. Layer `on` binds to a shot; an explicit
+    length may extend it. Absolute at/length can cross cuts. An overlap of <=0.5 s in the next
+    shot is a transition, not evidence that an element is held across the cut.
+    """
+    items = program.get("items") or []
+    starts = timeline(program) if items else []
+    lens = [_len(it) for it in items]
+    total = total_length(program) if items else 0.0
+    shots = [{"id": it.get("id"), "index": i, "start": round(starts[i], 3),
+              "end": round(starts[i] + lens[i], 3), "length": round(lens[i], 3),
+              "clip": it.get("clip"), "in": it.get("in", 0.0), "out": it.get("out")}
+             for i, it in enumerate(items)]
+    out: Dict[str, Any] = {"shots": shots, "cuts": [round(t, 3) for t in starts[1:]],
+                           "total_s": round(total, 3), "layers": [], "skipped_layers": [], "beat": {}}
+    ids = {it.get("id"): i for i, it in enumerate(items)}
+    bounds = starts + [total] if starts else []
+    for index, ly in enumerate(program.get("layers") or []):
+        if not isinstance(ly, dict):
+            out["skipped_layers"].append({"id": f"index:{index}", "reason": "not an object"})
+            continue
+        lid = str(ly.get("id") or f"index:{index}")
+        idx = ids.get(ly.get("on"))
+        if ly.get("on") and idx is None:
+            out["skipped_layers"].append({"id": lid, "reason": "shot not found"})
+            continue
+        if idx is not None:
+            at = starts[idx] + float(ly.get("at_offset") or 0)
+            ln = float(ly.get("length") or lens[idx])
+        else:
+            at, ln = float(ly.get("at") or 0), float(ly.get("length") or 3.0)
+        ln = max(0.2, min(ln, total - at))
+        if ln <= 0.2 or at >= total:
+            out["skipped_layers"].append({"id": lid, "reason": "outside the composition"})
+            continue
+        span = sum(1 for a, b in zip(bounds, bounds[1:])
+                   if min(at + ln, b) - max(at, a) > 0.5)
+        out["layers"].append({"id": ly.get("id"), "index": index, "type": ly.get("type"),
+                              "on": ly.get("on"), "at": at, "length": ln,
+                              "span_shots": span, "has_enter": bool(ly.get("enter")),
+                              "has_exit": bool(ly.get("exit"))})
+    beats = [float(b) for b in (program.get("beats") or [])]
+    music = program.get("music") or {}
+    music_in = float(music.get("in") or 0) if isinstance(music, dict) else 0.0
+    offsets = sorted(min(abs(cut + music_in - b) for b in beats)
+                     for cut in starts[1:]) if beats else []
+    if offsets:
+        out["beat"] = {"aligned_share": round(sum(o <= BEAT_TOLERANCE_S for o in offsets) / len(offsets), 3),
+                       "offset_p50_s": round(offsets[len(offsets) // 2], 3),
+                       "offset_max_s": round(offsets[-1], 3)}
+    return out
 
 
 def validate(program: Dict[str, Any], check_files: bool = True) -> List[str]:
@@ -648,8 +704,13 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
             ln = float(a["out"]) - float(a.get("in", 0))
             ch.append(f"afade=t=out:st={max(0.0, ln - float(a['fade_out'])):.2f}:d={float(a['fade_out']):.2f}")
         ch.append(f"adelay={ms}|{ms}")
-        fl.append(f"[{ai}:a]" + ",".join(ch) + f"[fx{j}]")
-        fx.append(f"[fx{j}]")
+        if a.get("kind") == "voice" or a.get("voice") is True:
+            # Free narration belongs to the same sidechain key as per-shot `vo` (B25).
+            fl.append(f"[{ai}:a]" + ",".join(ch) + f"[vo_free{j}]")
+            al.append(f"[vo_free{j}]")
+        else:
+            fl.append(f"[{ai}:a]" + ",".join(ch) + f"[fx{j}]")
+            fx.append(f"[fx{j}]")
     music = program.get("music") or {}
     if al:
         fl.append(f"{''.join(al)}amix=inputs={len(al)}:normalize=0:dropout_transition=0,apad=whole_dur={total:.3f}[voice]")

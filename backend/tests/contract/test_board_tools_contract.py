@@ -511,3 +511,25 @@ def test_a_bare_or_json_argument_reaches_the_tool_as_its_parameters(svc):
     assert bt.run("board_open", a["address"], ctx)["ok"]                    # bare value -> object_id
     assert bt.run("board_open", [{"object_id": a["address"]}], ctx)["ok"]
     assert bt.run("craft_guide", "video", ctx)["ok"]                         # bare value -> medium
+
+
+def test_every_export_carries_the_pixel_lints(svc, tmp_path):
+    """B22 (2026-12-09): the lints ran only in video_review; the review step did not complete,
+    so the agent never learned that 100 % of its frames were almost black and that the whole
+    film was one look. video_export now measures the file it just wrote."""
+    import inspect
+    import subprocess
+
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import ffmpeg as ff
+
+    out = tmp_path / "dark.mp4"
+    subprocess.run([ff.ffmpeg_bin(), "-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=3",
+                    "-f", "lavfi", "-i", "color=c=black:s=320x180:r=30:d=3",
+                    "-filter_complex", "[0][1]concat=n=2:v=1:a=0,format=yuv420p", str(out)], check=True)
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    prog = {"reel": 1, "fps": 30, "size": [1920, 1080], "items": [{"id": "s1", "clip": "media:a", "in": 0, "out": 6}]}
+    notes = vt._export_lints(ctx, prog, out)
+    assert any("almost black" in f for f in notes["findings"]), notes
+    assert notes["measured"]["luma_median"] < 16 and notes["measured"]["longest_take_pct"] == 1.0
+    assert "_export_lints(ctx, prog, out)" in inspect.getsource(vt.video_export)

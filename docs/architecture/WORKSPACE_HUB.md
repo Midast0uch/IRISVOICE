@@ -220,6 +220,28 @@ for `plan_expand` and `tool_help`, `ORACLE_HINTS`). Dispatch: `backend/agent/too
 - **Bounds.** `PARTS_MAX` 16, `BRIEF_MAX` 6000, `CATALOG_MAX` 5000, `INVENTORY_MAX` 1800, per-turn
   memory bounded at 200 turns.
 
+## 4.5 Composition state (REQ-26, D30)
+
+`backend/workspace/composition.py` derives a bounded, read-only snapshot of how the work fits together:
+board revision, root plates and head versions, related media and source availability, open user comments,
+resolved Reel timing, and export lineage/staleness. It is not a second store, a writer, a cache or a
+Caducean phase domain. The board service owns writes; `execution.der_nodes` schedules independent work;
+fold-back reads a fresh snapshot.
+
+`media/reel.py::resolve_composition` is the single clock for the renderer, `video_edit op=read` and the
+critics: transition-adjusted shots/cuts, shot-bound versus absolute layer lifetimes, skipped layers and
+beat offsets. `blueprint.inventory()` carries a 700-character composition summary beside the existing
+plate/media addresses; `board_blueprint op=diff` requires an explicit or planned root instead of picking
+the newest video. Root order: explicit target, blueprint deliver target, turn composition, then an
+unambiguous sole candidate. Multiple candidates are listed, never guessed.
+
+User intent follows the whole ripple map: open plate comments remain visible after earlier delivery;
+chat messages use the REQ-20 turn/steer path and never mutate an in-flight program; program edits and
+branches stale their old exports; layout changes affect only future board captures; holds, remove/restore,
+undo and project isolation keep their existing rules. The complete contract and change table:
+`docs/specs/workspace-hub/{requirements.md,design.md}` (REQ-26/D30) and
+`docs/specs/workspace-hub/composition-state-plan.md`.
+
 ## 5. Craft guidance, the library and the motion kit (taste without a workflow)
 
 **Glossaries, not grammar** (owner 2026-12-08). `backend/workspace/craft.py`, tool
@@ -241,7 +263,10 @@ the engine backlog (e.g. 3D: booleans, DOF, toon outline, particles; video: data
   and dependency. These are questions, not grammar - they do not prescribe the look.
   `video.md` has the per-lens questions (editing, motion graphics, sound in the cut, 3D inside
   the film, 2D image, live page, board staging).
-- `_taste.md` - taste axes the blueprint seed samples.
+- `_taste.md` - a goal-first style reasoning scaffold (2026-12-10): thesis + anti-goal, mechanisms,
+  parameters, relationships and failure modes across nine axes. An unseeded `board_blueprint op=seed`
+  offers three optional sparks and lens menus with no assigned taste; an explicit seed reproduces a
+  full draw for a remake. Random palettes/openings/pacing never override the prompt.
 - Guard: `test_board_tools_contract.py::test_every_craft_notebook_has_a_glossary_lenses_critique_and_stays_small`.
 
 **The studio library** (`backend/workspace/library.py`, tool `board_library`). Tagged JSON items,
@@ -409,6 +434,11 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
   `ink_clipped_at_edge`, `text_collisions`, `overlay_empty`, `overlay_continuity` (an overlay that
   spans shots but lands on no cut) and `overlay_occludes_subject`. Depth and actor stay reported
   facts: a flat UI is naturally one plane.
+- **A finding is a relation the references satisfy** (2026-12-09, B22 study): `low_energy_cut_share`,
+  `total_s`, `longest_take_pct`, `end_card_present` and `ui_px` (the plate type on screen, sampled
+  by `Stage.record` from `window.__irisStage.uiPx()`; `UI_PX_MIN` = 10). The same code gives B22
+  five true findings and ref-1 and ref-2 none. The numbers of the four films:
+  `docs/reports/2026-12-09-reference-study-worksheet.md`.
 - **Numbers are harmony, not a formula** (owner, 2026-12-08): a lint is a gate or a review input,
   never a target to maximise - one number can be gamed, a coupled set is hard to game. The
   reference study (ref-1 22 looks, ref-2 20 looks, B19 1 look; ref-2 is 59 % flat and still

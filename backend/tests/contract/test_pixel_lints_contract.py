@@ -101,3 +101,92 @@ def test_small_text_and_unbacked_text_over_busy_picture_are_found():
     assert {"text", "caption"} <= notes
     calm = lints.text_lints(prog, lambda clip, t: np.full((180, 320), .1, np.float32))
     assert calm["caption_overlaps"] == []
+
+
+def test_a_finding_is_a_relation_the_references_satisfy():
+    """B22 against two professional references (2026-12-09), the same code on the three films.
+    The old lines flagged ref-2 three times (59 % flat, range 8.3, a still logo end) and gave
+    B22 - 4 shots, 1 look - no looks finding at all. Each line is now a relation: the measured
+    numbers of the three films are the fixture."""
+    b22 = {"shots_measured": 4, "unique_looks": 1, "uniform_pct": 68.8, "luma_median": 7.3,
+           "tonal_range": 64.7, "hard_cuts": 2, "low_energy_cut_share": 1.0, "longest_take_pct": 1.0,
+           "total_s": 45.0, "end_card_delta": 10.1, "end_card_present": True}
+    assert {"looks", "empty", "tone", "cuts"} <= {n["area"] for n in lints.findings(b22)}
+    ref1 = {"shots_measured": 44, "unique_looks": 22, "uniform_pct": 32.3, "luma_median": 51.0,
+            "tonal_range": 137.7, "hard_cuts": 19, "low_energy_cut_share": 0.26, "longest_take_pct": 0.12,
+            "total_s": 91.8, "end_card_delta": 15.6, "end_card_present": True}
+    ref2 = {"shots_measured": 80, "unique_looks": 20, "uniform_pct": 59.0, "luma_median": 241.3,
+            "tonal_range": 8.3, "hard_cuts": 47, "low_energy_cut_share": 0.42, "longest_take_pct": 0.05,
+            "total_s": 86.8, "end_card_delta": 1.1, "end_card_present": True}
+    assert lints.findings(ref1) == [] and lints.findings(ref2) == []
+    # a still tail is a finding only when nothing designed is on screen at the end
+    assert "end" in {n["area"] for n in lints.findings(dict(ref2, end_card_present=False))}
+    # one long take with real variety is a crafted take, not a finding
+    varied = dict(b22, unique_looks=6)
+    assert not [n for n in lints.findings(varied) if "one clip holds" in n["finding"]]
+
+
+def test_the_longest_take_and_the_end_card_come_from_the_program():
+    one = {"items": [{"id": "s1", "clip": "media:a", "in": 0, "out": 45}],
+           "layers": [{"id": "l1", "type": "text", "at": 41.0, "length": 4.0, "text": "IRIS"}]}
+    m = lints.text_lints(one)
+    assert m["longest_take_pct"] == 1.0 and m["end_card_present"] is True
+    cut = {"items": [{"id": "s1", "clip": "media:a", "in": 0, "out": 15},
+                     {"id": "s2", "clip": "media:a", "in": 15, "out": 45}]}
+    m = lints.text_lints(cut)
+    assert m["longest_take_pct"] == 0.67 and m["end_card_present"] is False
+
+
+def test_type_too_small_to_read_is_a_finding():
+    """B22 filmed the wide field: the plate type was about 4 px on screen, while a take that
+    steps inside a plate shows 11 px or more (2026-12-09). The take measures it (ui_px)."""
+    ref = {"shots_measured": 44, "unique_looks": 22, "uniform_pct": 32.3, "luma_median": 51.0,
+           "tonal_range": 137.7, "hard_cuts": 19, "low_energy_cut_share": 0.26, "longest_take_pct": 0.12,
+           "total_s": 91.8, "end_card_delta": 15.6, "end_card_present": True}
+    assert "legibility" in {n["area"] for n in lints.findings(dict(ref, ui_px=4.0))}
+    assert "legibility" not in {n["area"] for n in lints.findings(dict(ref, ui_px=11.5))}
+    assert "legibility" not in {n["area"] for n in lints.findings(ref)}
+
+
+def test_beat_drift_one_way_motion_and_restarted_layers_are_findings():
+    """B23 (2026-12-09): four-beat items missed the grid after transition overlaps, every
+    zoom pushed in, and nine captions restarted with their shots. These are observations
+    with options, not a required editing style."""
+    items = []
+    for i in range(10):
+        it = {"id": f"s{i}", "clip": "media:a", "in": 0, "out": 2,
+              "motion": {"from": {"zoom": 1.0}, "to": {"zoom": 1.1}},
+              **({"effects": ["punch"]} if i < 6 else {})}
+        if i:
+            it["transition"] = {"kind": "dissolve", "dur": 0.25}
+        items.append(it)
+    layers = [{"id": f"l{i}", "type": "text", "on": f"s{i}", "text": f"Caption {i}"}
+              for i in range(6)]
+    prog = {"items": items, "layers": layers, "music": {"in": 0},
+            "beats": [i * 0.5 for i in range(80)]}
+    m = lints.text_lints(prog)
+    assert m["beat_aligned_share"] < 0.5 and m["motion_push_share"] == 1.0
+    assert m["effect_accent_shots"] == 6 and m["effect_accent_share"] == 0.6
+    assert m["layer_longest_span_shots"] == 1 and m["layers_hard_short"] == 6
+    notes = lints.findings(m)
+    assert {"rhythm", "motion", "continuity"} <= {n["area"] for n in notes}
+    assert any("punch, shake, glitch or flash" in n["finding"] for n in notes)
+
+
+def test_held_elements_and_varied_motion_do_not_force_a_style():
+    """The B20 shape: a long graphic carries continuity while short captions can still come
+    and go. On-beat cuts and mixed camera directions produce none of the three findings."""
+    items = [{"id": f"s{i}", "clip": "media:a", "in": 0, "out": 2,
+              "motion": {"from": {"zoom": 1.0 if i % 2 == 0 else 1.1},
+                         "to": {"zoom": 1.1 if i % 2 == 0 else 1.0}}}
+             for i in range(10)]
+    layers = [{"id": "held", "type": "html", "at": 0, "length": 18}]
+    layers += [{"id": f"l{i}", "type": "text", "on": f"s{i}", "text": f"Caption {i}",
+                "enter": {"anim": "rise"}, "exit": {"anim": "fade"}} for i in range(4)]
+    prog = {"items": items, "layers": layers, "music": {"in": 0},
+            "beats": [i * 0.5 for i in range(80)]}
+    m = lints.text_lints(prog)
+    assert m["beat_aligned_share"] == 1.0 and m["motion_push_share"] == 0.5
+    assert m["layer_longest_span_shots"] >= 2
+    areas = {n["area"] for n in lints.findings(m)}
+    assert not {"rhythm", "motion", "continuity"} & areas

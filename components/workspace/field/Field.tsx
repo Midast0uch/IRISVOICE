@@ -15,8 +15,9 @@ import { readLensDrop, hasLensDrag } from '@/lib/lens/dragPayload'
 import { lensToUpsert } from '@/lib/workspace/addLensItem'
 import { brandFrom, trailColor, xurPoint, type Brand } from '@/components/chat/spine/spineModel'
 import {
-  DEFAULT_SCALE, clampScale, follow, fractionInView, frameRect, intersects, levelFor, screenToWorld,
-  visibleWorld, wheelFactor, worldToScreen, zoomAt, type Cam, type Rect, type ZoomLevel,
+  DEFAULT_SCALE, clampScale, follow, fractionInView, frameRect, intersects, levelFor, normalizeScreenBox,
+  screenBoxVisible, screenToWorld, visibleWorld, wheelFactor, worldToScreen, zoomAt,
+  type Cam, type Rect, type ZoomLevel,
 } from './camera'
 import {
   AgentQueue, becameDrag, isClick, nextState, ownerAt, routeKey, routeWheel,
@@ -55,9 +56,14 @@ export interface FieldHandle {
     clear: () => void
     pace: (k: number) => void
     pan: (d: [number, number] | number) => void
-    pointer: (target: string | [number, number]) => void
+    /** A plate address, a screen point, or {at | target, size} - size 2-3 is a film-sized cursor */
+    pointer: (target: string | [number, number] | { at?: [number, number]; target?: string; size?: number }) => void
     click: () => void
     hidePointer: () => void
+    /** The smallest plate type on screen, in px (what a film's viewer can read); null when none */
+    uiPx: () => number | null
+    /** Real plate rectangles in stage-normalised coordinates, for SVG overlays and traces. */
+    targets: () => { id: string; box: [number, number, number, number] }[]
   }
 }
 
@@ -67,6 +73,8 @@ interface Props {
   comments: CommentThread[]
   filter: FieldFilter
   brandColor?: string
+  /** True on the stage (a film or a board view): a page plate runs when the camera is close to it. */
+  stage?: boolean
   onReady?: (h: FieldHandle) => void
   onUndo: () => void
   onRedo: () => void
@@ -144,7 +152,7 @@ export function Field(props: Props) {
   }, [dragIds])
   const drag = useRef<Drag | null>(null)
   const followK = useRef(0.16)                       // camera follow per frame; the stage may slow it (pace)
-  const [pointer, setPointer] = useState<{ x: number; y: number; click: number } | null>(null)
+  const [pointer, setPointer] = useState<{ x: number; y: number; click: number; size: number } | null>(null)
   const space = useRef(false)
   const scrollPans = useRef(false)
   const agentQ = useRef(new AgentQueue())
@@ -919,12 +927,49 @@ export function Field(props: Props) {
         pace: (k) => { followK.current = Math.min(0.5, Math.max(0.015, Number(k) || 0.16)) },
         pointer: (t) => {
           let x: number, y: number
-          if (Array.isArray(t)) { [x, y] = screenToWorld(cam.current, Number(t[0]) * size.current.w, Number(t[1]) * size.current.h) }
-          else { const o = byId[sid(t)]; if (!o) return; x = o.layout.x + Math.min(o.layout.w * 0.5, 140); y = o.layout.y + 22 }
-          setPointer((p) => ({ x, y, click: p?.click ?? 0 }))
+          let psize = 1
+          let target: string | [number, number] = ''
+          if (t && typeof t === 'object' && !Array.isArray(t)) {
+            // B22 (2026-12-09): the 26 px stage cursor read as a speck on a 1080p film; the
+            // references use 60-90 px. {at: [x, y] | target: id, size: 2.5}
+            psize = Math.min(4, Math.max(0.5, Number(t.size) || 1))
+            target = t.at ?? (t.target ?? '')
+          } else {
+            target = t as string | [number, number]
+          }
+          if (Array.isArray(target)) { [x, y] = screenToWorld(cam.current, Number(target[0]) * size.current.w, Number(target[1]) * size.current.h) }
+          else { const o = byId[sid(target)]; if (!o) return; x = o.layout.x + Math.min(o.layout.w * 0.5, 140); y = o.layout.y + 22 }
+          setPointer((p) => ({ x, y, click: p?.click ?? 0, size: psize }))
         },
         click: () => setPointer((p) => (p ? { ...p, click: p.click + 1 } : p)),
         hidePointer: () => setPointer(null),
+        uiPx: () => {
+          // the plate type the camera shows, in screen px: CSS font size x camera scale
+          const s = cam.current.s
+          let min = Infinity
+          document.querySelectorAll<HTMLElement>('.ifr-plate:not(.folded) .ifr-code, .ifr-plate .ifr-text, .ifr-plate .ifr-ph .ti')
+            .forEach((el) => {
+              const r = el.getBoundingClientRect()
+              if (r.width < 4 || r.height < 4) return
+              const fs = parseFloat(getComputedStyle(el).fontSize)
+              if (fs > 0) min = Math.min(min, fs * s)
+            })
+          return Number.isFinite(min) ? Math.round(min * 10) / 10 : null
+        },
+        targets: () => {
+          // B25 (2026-12-10): post-render callouts were positioned by eye and cut across plates.
+          // Give the agent the REAL screen boxes, so an SVG trace can follow the same transform.
+          const root = fieldRef.current?.getBoundingClientRect()
+          if (!root) return []
+          const out: { id: string; box: [number, number, number, number] }[] = []
+          document.querySelectorAll<HTMLElement>('.ifr-plate[data-plate]').forEach((el) => {
+            const r = el.getBoundingClientRect()
+            if (!screenBoxVisible(r, root)) return
+            const id = el.dataset.plate
+            if (id) out.push({ id, box: normalizeScreenBox(r, root) })
+          })
+          return out.slice(0, 16)
+        },
       },
     })
   }, [select, frameObject, fitAll, regions, byId, stepInside, fill, stepOut, flyTo, narrate, sid])
@@ -959,7 +1004,7 @@ export function Field(props: Props) {
         <div ref={worldRef} className="ifr-world">
           {pointer && (
             // the stage pointer (D27): a person's cursor for demo films; world coordinates, screen size
-            <div className="ifr-pointer" style={{ left: pointer.x, top: pointer.y }} aria-hidden>
+            <div className="ifr-pointer" style={{ left: pointer.x, top: pointer.y, transform: `scale(calc(var(--inv, 1) * ${pointer.size}))` }} aria-hidden>
               <svg width="26" height="26" viewBox="0 0 26 26"><path d="M3 2l18 9.5-8 1.8L9.6 21z" fill="#f4f6ff" stroke="#0a0c18" strokeWidth="1.4" strokeLinejoin="round" /></svg>
               {pointer.click > 0 && <i key={pointer.click} />}
             </div>
@@ -974,7 +1019,7 @@ export function Field(props: Props) {
             <Plate key={o.id} projectId={projectId} o={effective(o)} level={level}
               selected={selected.has(o.id)} inside={insideId === o.id} dragging={dragIds.has(o.id)} held={false}
               dim={filtering && dimmed(o)} unseen={o.source?.by === 'agent' && (seen[o.id] ?? 0) < o.head_version}
-              working={!RM && o.status === 'in_progress'} threads={threadsBy[o.id] ?? []} glide={glideIds.has(o.id)}
+              working={!RM && o.status === 'in_progress'} threads={threadsBy[o.id] ?? []} glide={glideIds.has(o.id)} livePages={props.stage}
               onAction={(id, a, e) => doAction(id, a, e)} onOpenThread={(tid) => setLens({ threadId: tid })} />
           ))}
           {marquee && <div className="ifr-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}

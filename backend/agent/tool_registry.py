@@ -855,7 +855,9 @@ def _board_tool_specs() -> List[ToolSpec]:
             "glides there), click, hidePointer, clear, wait. start = the first framing (a move or "
             "{do,arg}), chrome=false hides the header. Give camera moves about 1.5-3 s each. The film shows what is "
             "ON the board: an empty region films as empty field (board_read empty_regions) - put the plates you "
-            "want to show there first (board_add), or record yourself building them (board_record)."),
+            "want to show there first (board_add), or record yourself building them (board_record). Returns tracks: "
+            "real plate [x0,y0,x1,y1] boxes in 0..1 screen space over time - use them for SVG callouts/traces, "
+            "not guessed coordinates. pointer with an object id follows the plate"),
             parameters={"seconds": {"type": "number", "description": "Clip length, 1-60"},
                         "moves": {"type": "array", "items": {"type": "object", "properties": {
                                       "at": {"type": "number", "description": "Seconds into the clip"},
@@ -949,9 +951,9 @@ def _board_tool_specs() -> List[ToolSpec]:
             parallel_safe=True, **ro),
         ToolSpec(name="video_edit", description=(
             "The video plate and its edit program; one edit per call, each a new version the user can undo. "
-            "op=create (title, size landscape/vertical/square/4k, fps). op=read: the program as structure - "
-            "settings, the shot list with start and length, layers, overlays, audio, subtitles, music, beat "
-            "grid (video_inspect reads the rendered file). op=storyboard: one labelled frame per shot, tiled, "
+            "op=create (title, size landscape/vertical/square/4k, fps). op=read: the program as structure plus "
+            "resolved shots, transition-adjusted cuts, layer lifetimes and beat offsets. Settings, layers, "
+            "overlays, audio, subtitles and music stay visible (video_inspect reads the rendered file). op=storyboard: one labelled frame per shot, tiled, "
             "from the sources - a cheap look at the whole cut before any render. op=preview: render the "
             "COMPOSITE at chosen times (at=[seconds], up to 4) - overlays, layers and text included - one "
             "frame each, without a full export. Main track: add (clip; in/out or "
@@ -961,7 +963,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             "saturation, gamma, temperature, grade: teal_orange/warm/cool/mono/vintage/punch/film/neon/soft, "
             "vignette 0-1, grain, blur, sharpen}, effects [punch (zoom hit on every beat), shake, glitch (RGB split on "
             "beats), flash (white hit on bars), chroma, drift (slow camera float)], beats (the shot's length in "
-            "beats of the music - cuts land on the beat), transition {kind, dur} INTO the item (cut, fade, fadeblack, "
+            "beats of the music; transition overlaps move the resolved cut - check resolved.cuts), transition {kind, dur} INTO the item (cut, fade, fadeblack, "
             "fadewhite, dissolve, smoothleft/right/up/down, slideleft.., wipeleft.., circleopen, circleclose, "
             "zoomin, hblur, pixelize, radial, squeezeh, coverleft, revealleft ...), caption {headline, sub, "
             "kicker, style, position} (a text layer for the shot), voice (media: line), voice_at. Overlay "
@@ -974,13 +976,15 @@ def _board_tool_specs() -> List[ToolSpec]:
             "whole video; a shot's own settings win). Captions animate (caption.animation: rise, fade, scale, slide, "
             "blur; caption.style kinetic or typewriter for word motion) - a caption is its own text LAYER. LAYERS: every "
             "picture element is its own layer above the shots, with its own time and look: layer_add {type: text | "
-            "image | shape | html, on: a shot id (follows that shot) or at + length (seconds), x, y (centre 0..1), "
+            "image | shape | html, on: a shot id (defaults to that shot's length; an explicit length may extend "
+            "across cuts) or at + length (absolute seconds, may span shots), x, y (centre 0..1), "
             "w, h, keys {x|y|scale|rotation|opacity: [[t, v, ease]]}, enter/exit {anim: fade, rise, drop, "
             "slide-left, slide-right, scale, blur, pop, wipe; dur}, effects {blur, shadow, glow, brightness, "
             "contrast, saturate, hue, glitch, chroma}, blend: normal | screen | add | multiply | overlay | lighten | "
             "darken; text: text, sub, kicker, style {size, weight, color, align, font, bg, radius, pad}; image: src "
             "(media:), fit; shape: shape rect | circle | line | arrow | underline, fill, stroke, stroke_w; html: an "
             "HTML fragment}, layer_update (layer: l3 + fields), layer_remove, layer_move (to = z-order). MANY "
+            "one continuous html layer can carry one animation across cuts. MANY "
             "edits in ONE call: items=[{clip, seconds, caption, motion, transition, ...}] (adds shots in order), "
             "overlays=[...], sounds=[{src, at, ...}], subtitles=[{text, t0, t1}]. Returns the program with "
             "total_seconds, warnings and problems to fix."),
@@ -1014,7 +1018,7 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "gain_db": {"type": "number", "description": "Level in dB", **o},
                         "text": {"type": "string", "description": "subtitle_add: the words", **o},
                         "t0": {"type": "number", "description": "subtitle start", **o}, "t1": {"type": "number", "description": "subtitle end", **o},
-                        "kind": {"type": "string", "description": "transition: the default kind", **o},
+                        "kind": {"type": "string", "description": "transition: the default kind; audio_add: 'voice' for narration (ducks the bed)", **o},
                         "dur": {"type": "number", "description": "transition seconds", **o},
                         "music": {"type": "string", "description": "music: a media: bed (empty removes it); with in = where in the track it starts", **o},
                         "duck": {"type": "boolean", "description": "music: lower it under the voice (default true)", **o},

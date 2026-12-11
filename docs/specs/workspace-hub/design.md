@@ -1,6 +1,6 @@
 # Design: Workspace Hub — the project whiteboard
 
-Requirements: `requirements.md` (REQ-1..REQ-22). Code map traced 2026-12-06; readiness review 2026-12-07.
+Requirements: `requirements.md` (REQ-1..REQ-26). Code map traced 2026-12-06; readiness review 2026-12-07; composition state added 2026-12-09.
 
 ## Context
 
@@ -633,6 +633,76 @@ PASSED 2026-12-06: concept v2 approved (D16) — see "Approved concept" below.
   and the next turn SHALL refuse with the reason.
 - IF a Forge check fails THEN the version SHALL not be saved; the check report SHALL be
   attached to the request (user or agent) as the reason.
+
+## Composition state (REQ-26, D30)
+
+**One projection, no second truth.** `backend/workspace/composition.py` derives a bounded snapshot
+from `board_service.read(project)` at call time. The board remains the only store and its existing
+lane the only writer. `backend/workspace/media/reel.py` resolves the video timeline; the composition
+module never duplicates transition arithmetic. No Caducean phase domain owns this state: the existing
+`execution.der_nodes` domain schedules node starts, and fold-back reads a fresh projection.
+
+```json
+{
+  "project_id": "iris-promo",
+  "rev": 42,
+  "roots": [{"id": "obj:cut", "kind": "video", "head_version": 18}],
+  "composition": {
+    "id": "obj:cut", "version": 18, "total_s": 29.95,
+    "shots": [{"id": "s1", "start": 0.0, "end": 1.875}],
+    "cuts": [1.575, 3.45],
+    "layers": [{"id": "l2", "at": 0.0, "length": 1.875, "span_shots": 1}],
+    "beat": {"aligned_share": 0.33, "offset_p50_s": 0.112}
+  },
+  "user_intent": {
+    "open_comments": [{"thread_id": "c:1", "object_id": "obj:cut",
+                        "version": 18, "anchor": {"type": "object"}, "text": "hold this title"}]
+  },
+  "exports": [{"id": "obj:cut-export", "from_version": 17, "current_version": 18, "stale": true}],
+  "truncated": false
+}
+```
+
+The current chat request is already part of `node_executor._user_message`; it accompanies this
+projection rather than being read from a second conversation store. A later chat message follows the
+REQ-20 turn/steer path. It never mutates an in-flight JSON program behind the node's back.
+
+**Root selection.** Use the step's or comment's explicit target, then the blueprint deliver target,
+then the turn's existing composition. If more than one root remains, return the candidates and no
+resolved composition; never pick the newest plate. Plan cards, removed plates and unrelated old exports
+stay out of the bounded summary.
+
+**Ripple map.** Every change has a defined effect; none requires a global lock or a linear node order.
+
+| Change | Immediate state | Derived-output effect | Next-node / fold-back behaviour |
+|---|---|---|---|
+| Program edit by agent or user | new head or branch, board rev +1 | export from an older `program@version` is stale | read the new head; preserve both branches |
+| Layout, drag, resize | new layout, board rev +1 | none on recorded media | future `board_film` sees it; a held plate refuses agent movement |
+| Open plate comment | thread on object/version/anchor, board rev +1 | no automatic render invalidation | include it even when delivered earlier; surface a blueprint conflict |
+| New chat message | current/next turn intent under REQ-20 | no silent mutation of an in-flight program | next relevant prompt carries it with a fresh projection |
+| Remove or restore | `removed_at` changes | old media remains valid | future renders report a missing source; restore makes it available |
+| Undo, redo, snapshot restore | selected head/revision changes | recompute stale lineage | never assume a linear history |
+| Export finishes after an edit | export records its original lineage | `stale=true` against the current head | do not deliver it as the current composition |
+| Two nodes edit independent plates | two versions, one board revision order | both remain current | fold-back sees both; no lost update |
+| Two nodes edit one root | versions or branches under `base_version` | compare each export to its own source | no silent overwrite; surface the branch |
+| Project changes or goes offline | turn keeps its original root | no cross-project state | next turn resolves and validates its project again |
+
+**Resolution contract.** `reel.timeline()`, `_tr()` and `total_length()` remain the shot authority. A
+small `reel.resolve_layers()` result gives the renderer, `video_edit op=read`, composition projection
+and `media/lints.py` the same layer `at`, `length` and shot spans. `on` uses its shot span unless an
+explicit length extends it; absolute `at`/`length` can cross cuts; transition overlap alone does not
+prove continuity. The state reports beat alignment from `music.in` plus the stored grid, with no snap.
+
+**Bounds and failures.** Program parsing is synchronous and bounded; no Chromium, FFmpeg, frame decode
+or network call runs in inventory construction. Related roots and comments come first, overflow counts
+set `truncated=true`, malformed programs become an `error` on that root, and other roots remain readable.
+Open comments are included whether pending or already delivered; `delivered` is a queue flag, not proof
+that the intent was incorporated. Comment text is capped and retains its object/version/anchor reference.
+
+**Where it is consumed.** `blueprint.inventory()` adds the bounded summary for assembly/delivery nodes;
+`video_edit op=read` returns the same resolution; `board_blueprint op=diff` and export checks compare
+lineage against it; `media/lints.py` consumes the shared resolution. Craft guidance explains substrate
+choices (`on`, absolute timing, continuous HTML) without adding a mandatory schema or recipe.
 
 ## Testing Strategy
 

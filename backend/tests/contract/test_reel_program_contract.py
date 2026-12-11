@@ -98,6 +98,35 @@ def test_timeline_length_is_shots_minus_overlaps():
     assert reel.total_length(p) == pytest.approx(8.5)          # 4 + 4 - .5 + 2/2
 
 
+def test_resolved_composition_has_one_clock_for_cuts_layers_and_beats():
+    """REQ-26 AC2: render, read and critics share transition-adjusted timing and layer spans."""
+    p = {"items": [{"id": "s1", "clip": "a", "in": 0, "out": 2},
+                   {"id": "s2", "clip": "b", "in": 0, "out": 2,
+                    "transition": {"kind": "dissolve", "dur": .25}}],
+         "layers": [{"id": "shot", "type": "text", "on": "s1"},
+                    {"id": "held", "type": "html", "at": .5, "length": 2.5},
+                    {"id": "extended", "type": "text", "on": "s1", "length": 3.0}],
+         "music": {"in": .25}, "beats": [.25, .75, 1.25, 1.75, 2.0, 2.25]}
+    r = reel.resolve_composition(p)
+    assert r["cuts"] == [1.75] and r["total_s"] == 3.75
+    assert [s["start"] for s in r["shots"]] == [0.0, 1.75]
+    layers = {ly["id"]: ly for ly in r["layers"]}
+    assert layers["shot"]["span_shots"] == 1          # a .25 s transition is not continuity
+    assert layers["held"]["span_shots"] == 2          # an absolute layer crosses the cut
+    assert layers["extended"]["span_shots"] == 2      # an explicit length can extend `on`
+    assert layers["extended"]["at"] == 0 and layers["extended"]["length"] == 3.0
+    assert r["beat"]["aligned_share"] == 1.0 and r["beat"]["offset_max_s"] == 0
+
+
+def test_resolved_composition_bounds_empty_and_missing_layer_targets():
+    r = reel.resolve_composition({"items": [{"id": "s1", "clip": "a", "in": 0, "out": 1}],
+                                  "layers": [{"id": "gone", "type": "text", "on": "missing"},
+                                             {"id": "late", "type": "text", "at": 4, "length": 2}]})
+    assert r["layers"] == []
+    assert [s["id"] for s in r["skipped_layers"]] == ["gone", "late"]
+    assert reel.resolve_composition({"items": []})["cuts"] == []
+
+
 @pytest.mark.parametrize("bad,path", [
     ({"items": []}, "items"),
     ({"items": [{"clip": "a", "in": 3, "out": 2}]}, "items[0]"),

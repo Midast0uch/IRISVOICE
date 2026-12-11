@@ -136,6 +136,13 @@ Owner decisions. Do not re-litigate; propose changes in a new decision instead.
   never a version) - the substrate node chains (wormhole-aperture Stage C) will extract from;
   full chain extraction stays in that spec's order. Next: a critic per medium (video_review),
   media_reference style profiles, the audio plate effect chain, CAD and the 3D engine.
+- **D30 Composition state is derived, shared and nonlinear (owner, 2026-12-09).** The agent and the
+  user need one current view of how the parts fit: board revision, plate versions, resolved timing,
+  media lineage, open comments and the current chat intent. This is a READ-ONLY projection of the
+  board and the media programs, never a second store. It is NOT a Caducean phase domain: the existing
+  `execution.der_nodes` domain decides when independent nodes start; the board service owns writes;
+  fold-back reads the latest composition. Continuity and coherence come from shared time, shared space
+  and whole-piece feedback, never from a required editing style (REQ-26).
 - **D21 Dependency list approved (owner, 2026-12-07; C7).** `@xyflow/react`, `manifold3d`,
   `cadquery-ocp`, an LGPL FFmpeg build. Each is installed only after its license is verified and its
   installed size measured; an item that fails is removed and reported. Nothing else without a new
@@ -1100,6 +1107,44 @@ the result does not depend on a hand-made workflow or on the model's luck.
   whiteboard on a laptop, rendered as a 6 s turntable" used in the promo.
 - AC5: every plate's tools follow the board rules: small schemas, batches, versions per edit, undo,
   save_as, envelope families, the step-menu family, short media names.
+
+### REQ-26: One current composition state for the agent and the user (D30)
+**User Story:** As the owner I want independent agent nodes and my own edits to compose into one
+coherent result, so that expressive parts do not lose timing, intent or lineage at their boundaries.
+
+**Acceptance Criteria:**
+- AC1 (derived snapshot): THE SYSTEM SHALL derive a bounded, read-only composition snapshot from the
+  active project board. It carries the board revision, root plate ids and head versions, related media,
+  open comments with object/version/anchor, resolved composition details and export lineage. A truncated
+  snapshot says so; it never silently drops the overflow.
+- AC2 (one time authority): Reel's transition-aware timeline SHALL be the single authority for shot
+  starts, cuts and duration. The renderer, read/inspect path and critics SHALL use the same resolution
+  for shot-bound (`on`) and absolute (`at`/`length`) layer lifetimes. The state SHALL expose beat offsets
+  when a program carries a music grid; it SHALL NOT snap or impose a cut style.
+- AC3 (user intent): Open comments on related plates SHALL reach the next relevant node even after
+  delivery to an earlier turn. The current chat request accompanies the snapshot through the existing
+  DER prompt path. A new chat message starts or steers a turn under REQ-20; it SHALL NOT silently rewrite
+  an in-flight composition. A comment that conflicts with the blueprint is surfaced, not silently applied.
+- AC4 (the ripple map): A program edit, branch, undo/redo, restore or removal SHALL update the current
+  head and mark dependent renders/exports current or stale by their recorded lineage. An export that
+  finishes after a source edit keeps its old lineage and SHALL NOT be presented as current. A layout
+  edit changes future board captures only; existing recorded media stays valid. A held plate refuses
+  agent movement under the existing hold rule. Existing media and old versions remain addressable.
+- AC5 (nonlinear work): Independent nodes MAY update independent plates concurrently through the board
+  service. Shared-root edits produce versions or branches, never silent overwrites. Fold-back reads the
+  latest board revision. THE SYSTEM SHALL use `execution.der_nodes` for scheduling and SHALL NOT create
+  a workspace-state phase domain, a second board store or a new writer lane.
+- AC6 (scope and ambiguity): A snapshot stays inside the turn's project. Root selection follows an
+  explicit step/comment target, then the blueprint deliver target, then the turn's existing composition.
+  Multiple plausible roots are listed; the newest plate is never chosen implicitly. Offline projects
+  follow the existing turn-boundary rule.
+- AC7 (cheap feedback): The blueprint inventory or composition read path SHALL include the bounded
+  summary for assembly/delivery nodes. `video_edit op=read` SHALL expose the resolved timeline. State
+  construction parses programs only; it does not render frames, run FFmpeg or wait for a preview.
+- AC8 (gates): The B23 fixture reports beat drift, repeated accents and restarted layers; the B20
+  fixture does not force those findings. A user comment during assembly appears in the next node's
+  state. Two independent plate edits both survive. An export from an old head is marked stale. The
+  live promo and comment gates pass without a fixed storyboard or editing recipe.
 
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).

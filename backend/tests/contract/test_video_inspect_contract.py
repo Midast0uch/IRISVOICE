@@ -62,3 +62,37 @@ def test_a_contact_sheet_and_a_frame_count(tmp_path):
     assert r["contact_sheet"] and Path(r["contact_sheet"]).is_file()
     assert len(r["frames"]) == 10 and r["duration"] == pytest.approx(4, abs=0.2)
     assert vt._inspect_file(out, [1.0])["frames"][0]["t"] == 1.0
+
+
+def test_frames_as_a_string_of_times_is_read():
+    """B22 (2026-12-09): video_inspect frames="1,2" was iterated character by character and
+    the tool crashed on float(',')."""
+    assert vt._frame_times("1,2", 4.0) == [1.0, 2.0]
+    assert vt._frame_times("1; 2.5", 4.0) == [1.0, 2.5]
+    assert vt._frame_times([1, "2.5"], 4.0) == [1.0, 2.5]
+    assert vt._frame_times(12, 4.0) == [round(4 * (i + .5) / 12, 2) for i in range(12)]
+    assert len(vt._frame_times("not numbers", 4.0)) == 5          # the default stills
+
+
+def test_write_file_makes_the_parent_folder(tmp_path):
+    """B22 (2026-12-09): write_file to tools/motion_profile.py failed - the temp file is made
+    in the target's folder, which did not exist."""
+    from backend.mcp.builtin_servers import _atomic_write
+
+    target = tmp_path / "tools" / "nested" / "motion_profile.py"
+    _atomic_write(str(target), "print('ok')")
+    assert target.read_text(encoding="utf-8") == "print('ok')"
+
+
+def test_an_unknown_video_plate_error_lists_the_video_plates(tmp_path, monkeypatch):
+    """B22 (2026-12-09): video_edit was called with an empty id and video_review with a stale
+    one; the error named no plate, and the agent repeated the call."""
+    from backend.workspace import board_service as bs
+    from backend.workspace import board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    plate = vt.video_edit({"op": "create", "title": "Promo"}, ctx)["address"]
+    with pytest.raises(vt.BoardError) as e:
+        vt._load(ctx, "obj:deadbeef0000")
+    assert plate in str(e.value) and "video plates here" in str(e.value)

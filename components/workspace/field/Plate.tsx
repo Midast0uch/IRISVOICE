@@ -118,15 +118,37 @@ function ReelProgram({ body }: { body: string }) {
 
 type DesignLayer = { id?: string; type?: string; text?: string; name?: string; blend?: string; hidden?: boolean }
 
-/** An image plate's design program (T8.2): canvas and layer stack, top layer first. Its picture is the
- *  linked "(render)" plate that image_export makes. */
-function DesignProgram({ body }: { body: string }) {
+/** True for an image plate's design program. B22 (2026-12-09): the test was a string prefix
+ *  ('{"image"'); the program is written pretty-printed, so it fell through to the code view
+ *  and the film showed JSON where the picture should be. The shape is read, not the spacing. */
+export function isDesignProgram(body: string): boolean {
+  if (!body.trimStart().startsWith('{')) return false
+  try {
+    const p = JSON.parse(body)
+    return !!p && typeof p === 'object' && !Array.isArray(p) && Array.isArray(p.layers) && 'w' in p
+  } catch { return false }
+}
+
+/** The picture an image plate made: its linked "(render)" plate (image_export), when that
+ *  plate is on the board. A plate shows the thing; the layer list is its caption. */
+function RenderPicture({ projectId, renderId, title }: { projectId: string; renderId: string; title: string }) {
+  const ro = useBoardStore((s) => s.boards[projectId]?.objects[renderId])
+  const { head } = useHead(projectId, ro ?? { id: renderId, head_version: 0 } as BoardObject)
+  if (!ro || !head?.blob) return null
+  return <img alt={title} src={boardApi.blobUrl(projectId, head.blob.sha256)}
+    style={{ display: 'block', width: '100%', maxHeight: '62%', objectFit: 'contain', borderRadius: 8 }} />
+}
+
+/** An image plate's design program (T8.2): its picture and the layer stack, top layer first. */
+function DesignProgram({ body, projectId, o }: { body: string; projectId: string; o: BoardObject }) {
   let prog: { w?: number; h?: number; layers?: DesignLayer[] } | null = null
   try { prog = JSON.parse(body) } catch { prog = null }
   if (!prog) return <div className="ifr-text">{body}</div>
   const layers = [...(prog.layers ?? [])].reverse()
+  const renderId = (o.links ?? []).find((l) => l.kind === 'produced' && l.to.endsWith('-render'))?.to
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minHeight: '100%' }}>
+      {renderId && <RenderPicture projectId={projectId} renderId={renderId} title={o.title} />}
       <div className="ifr-kv"><span>canvas</span><b>{prog.w}x{prog.h}</b><span>layers</span><b>{layers.length}</b></div>
       <div className="ifr-text" style={{ fontSize: 11.5, opacity: 0.85 }}>
         {layers.slice(0, 14).map((l, i) => (
@@ -137,7 +159,7 @@ function DesignProgram({ body }: { body: string }) {
   )
 }
 
-function Body({ projectId, o, inside }: { projectId: string; o: BoardObject; inside: boolean }) {
+function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardObject; inside: boolean; pageLive: boolean }) {
   const { head, error, retry } = useHead(projectId, o)
   if (error) {
     return <div className="ifr-err">Could not read this object: {error}<button data-hit="plate-control" onClick={retry}>Retry</button></div>
@@ -161,7 +183,7 @@ function Body({ projectId, o, inside }: { projectId: string; o: BoardObject; ins
       return <div className="ifr-text">{inside ? body : body.slice(0, 1200)}</div>
     case 'image':
     case 'diagram':
-      if (body.trimStart().startsWith('{"image"')) return <DesignProgram body={body} />
+      if (isDesignProgram(body)) return <DesignProgram body={body} projectId={projectId} o={o} />
       if (head?.blob) return <img alt={o.title} src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ maxWidth: '100%', borderRadius: 8 }} />
       if (body.startsWith('data:image/')) return <img alt={o.title} src={body} style={{ maxWidth: '100%', borderRadius: 8 }} />
       // an SVG body draws as a picture (an <img> runs no script: safe without the sandbox frame)
@@ -178,7 +200,9 @@ function Body({ projectId, o, inside }: { projectId: string; o: BoardObject; ins
       if (head?.blob) return <audio data-hit="plate-control" controls preload="metadata" src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ width: '100%' }} />
       return <div className="ifr-text">{body || 'No audio file yet.'}</div>
     case 'page':
-      return <PageFrame html={body} live={inside} />
+      // On the stage (a film) a page also runs when the camera is close to it or it is selected:
+      // B22 filmed "Open it - and it runs" over an empty page plate. Bounded: never at the far level.
+      return <PageFrame html={body} live={pageLive} />
     case 'task':
       return <div className="ifr-text">{body || o.title}</div>
     default:
@@ -210,6 +234,8 @@ export interface PlateProps {
   onOpenThread: (threadId: string) => void
   /** Which header controls to show; an own window shows only "bring back". */
   controls?: PlateAction[]
+  /** The stage: a page plate runs when the camera is close to it (see Body, case 'page'). */
+  livePages?: boolean
 }
 
 export const Plate = memo(function Plate(p: PlateProps) {
@@ -252,7 +278,8 @@ export const Plate = memo(function Plate(p: PlateProps) {
       </div>
       {!folded && (
         <div className="ifr-pb" data-hit="plate-body">
-          {p.level !== 'far' && <Body projectId={p.projectId} o={o} inside={p.inside} />}
+          {p.level !== 'far' && <Body projectId={p.projectId} o={o} inside={p.inside}
+            pageLive={p.inside || (!!p.livePages && (p.selected || p.level === 'near'))} />}
           {openThreads.map((t, i) => (
             <span key={t.id} className="ifr-ap" data-hit="plate-control" data-state={t.state} role="button" tabIndex={0}
               aria-label={`Comment thread: ${t.messages[0]?.text.slice(0, 40) ?? ''}`}

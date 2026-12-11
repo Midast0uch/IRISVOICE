@@ -147,6 +147,8 @@ export const FIELD_CSS = `
 .ifr-pointer i{position:absolute;left:-14px;top:-14px;width:30px;height:30px;border-radius:50%;border:2px solid var(--b1);animation:ifr-click .55s ease-out forwards}
 @keyframes ifr-click{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}
 .stage-clean .ifr-head,.stage-clean .ifr-hint,.stage-clean .ifr-toast{display:none!important}
+/* B22 (2026-12-09): the side panel (threads, plan, "IRIS replied") was in every frame of the film. On a clean stage keel=false removes it: the frame is the field. */
+.stage-clean .ifr-keel.strip{display:none!important}
 .ifr-marquee{position:absolute;border:1px solid color-mix(in oklab,var(--b1) 60%,transparent);background:color-mix(in oklab,var(--b1) 8%,transparent);pointer-events:none;z-index:6}
 .ifr-lens{position:absolute;top:0;right:0;bottom:0;width:340px;background:var(--ink-2);border-left:1px solid var(--hair);z-index:32;display:flex;flex-direction:column}
 .ifr-lens header{padding:14px 16px 10px;border-bottom:1px solid var(--hair);display:flex;gap:10px;align-items:flex-start}

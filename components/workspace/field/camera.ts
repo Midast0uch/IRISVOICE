@@ -57,6 +57,22 @@ export function visibleWorld(c: Cam, w: number, h: number): Rect {
 export const intersects = (a: Rect, b: Rect, margin = 0) =>
   a.x < b.x + b.w + margin && a.x + a.w + margin > b.x && a.y < b.y + b.h + margin && a.y + a.h + margin > b.y
 
+export interface ScreenBox { left: number; top: number; right: number; bottom: number }
+
+/** A plate's actual screen rect in the stage's 0..1 coordinate space (REQ-26 spatial tracking).
+ * Values may pass 0 or 1 at an edge: the overlay must know that its subject is clipped. */
+export function normalizeScreenBox(r: ScreenBox, root: ScreenBox): [number, number, number, number] {
+  const w = Math.max(1, root.right - root.left), h = Math.max(1, root.bottom - root.top)
+  const round = (v: number) => Math.round(v * 10000) / 10000
+  return [round((r.left - root.left) / w), round((r.top - root.top) / h),
+          round((r.right - root.left) / w), round((r.bottom - root.top) / h)]
+}
+
+export function screenBoxVisible(r: ScreenBox, root: ScreenBox, minPx = 8): boolean {
+  return Math.min(r.right, root.right) - Math.max(r.left, root.left) >= minPx
+    && Math.min(r.bottom, root.bottom) - Math.max(r.top, root.top) >= minPx
+}
+
 /** Fraction of `r` inside the view (REQ-19 AC4: step-inside frames only below 60 %). */
 export function fractionInView(c: Cam, r: Rect, w: number, h: number): number {
   const v = visibleWorld(c, w, h)

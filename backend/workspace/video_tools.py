@@ -74,7 +74,7 @@ def _size_of(value) -> Optional[List[int]]:
 ITEM_KEYS = ("in", "out", "still", "speed", "reverse", "motion", "color", "transition", "caption",
              "voice", "voice_at", "effects", "look")
 OVERLAY_KEYS = ("clip", "at", "in", "out", "still", "x", "y", "w", "h", "keys", "opacity", "fade_in", "fade_out")
-AUDIO_KEYS = ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out", "fx")
+AUDIO_KEYS = ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out", "fx", "kind")
 
 
 def _err(msg: str, **extra: Any) -> Dict[str, Any]:
@@ -500,7 +500,7 @@ def board_record(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
 
 def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     """Film the real board for `seconds` while the moves run at their times."""
-    from backend.workspace.media import capture
+    from backend.workspace.media import capture, lints
 
     seconds = float(params.get("seconds") or 0)
     if not 1.0 <= seconds <= FILM_MAX_S:
@@ -526,12 +526,23 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     info = capture.run_stage(ctx.project_id, film, size=tuple(size))
     black = ff.black_spans(str(out), 0.8)
     board_now = _board_content(ctx)
-    stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_film", {**board_now, **_shown(steps, ctx)})
-    res = _board_says({"ok": True, **stored, "seconds": round(seconds, 2), "paint_fps": info["paint_fps"]}, board_now)
+    stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_film",
+                    {**board_now, **_shown(steps, ctx), "ui_px": info.get("ui_px"),
+                     "tracks": info.get("tracks") or []})
+    res = _board_says({"ok": True, **stored, "seconds": round(seconds, 2), "paint_fps": info["paint_fps"],
+                       **({"ui_px": info["ui_px"]} if info.get("ui_px") else {}),
+                       "tracks": info.get("tracks") or []}, board_now)
+    if info.get("tracks"):
+        res["tracking_note"] = ("tracks: [{t, targets: [{id, box]}] - each plate's real [x0,y0,x1,y1] "
+                                "in 0..1 screen space at that time. Use them for SVG callouts and traces")
     if black:
         res["warning"] = f"black picture at {black}: the board may not have painted; film again"
     if info["paint_fps"] < 12:
         res["note"] = f"the board painted {info['paint_fps']} frames/s: motion may look stepped; use speed or slower moves"
+    if (info.get("ui_px") or {}).get("p50") and info["ui_px"]["p50"] < lints.UI_PX_MIN:
+        res["note"] = (f"the plate type is {info['ui_px']['p50']} px on screen through this take: too small to read. "
+                       "Step inside a plate or fill it (inside / fill / zoom) for the close shots; film the "
+                       "wide field only to establish the space")
     return res
 
 
@@ -607,7 +618,8 @@ def video_voice(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
     secs = reel.synth_voice(text, str(out))
     if secs is None:
         return _err("IRIS's voice is off or not loaded (Settings > Voice); make the video without voice or try again")
-    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as"), "video_voice"), "seconds": round(secs, 2)}
+    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as"), "video_voice"),
+            "kind": "voice", "seconds": round(secs, 2)}
 
 
 def video_music(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -728,13 +740,18 @@ def _load(ctx: bt.BoardToolContext, oid: str):
             break
     obj = next((o for o in data["objects"] if o["id"] == oid), None)
     if obj is None or obj["kind"] != "video":
-        raise BoardError(f"no video plate obj:{oid} on this board (video_edit op=create makes one)")
+        # B22 (2026-12-09): video_edit was called with an empty id and video_review with a
+        # stale one; the error named neither, and the agent repeated the call.
+        plates = [bt._addr(o["id"]) for o in data["objects"] if o["kind"] == "video" and not o.get("removed_at")]
+        raise BoardError(f"no video plate obj:{oid} on this board (video_edit op=create makes one)"
+                         + (f"; video plates here: {plates[-8:]}" if plates else ""))
     body = (data["heads"].get(oid) or {}).get("body") or ""
     try:
         prog = json.loads(body)
         assert prog.get("reel") == 1
     except Exception as exc:  # noqa: BLE001
-        raise BoardError(f"obj:{oid} is a video file, not an edit program") from exc
+        raise BoardError(f"obj:{oid} is a video file (a clip), not an edit program: put it on a program "
+                         "plate with video_edit items=[{{clip: 'media:...'}}]") from exc
     for k in ("overlays", "audio", "subtitles", "layers"):
         prog.setdefault(k, [])
     prog.setdefault("looks", {})
@@ -838,7 +855,8 @@ def _summary(ctx: bt.BoardToolContext, prog: Dict[str, Any]) -> Dict[str, Any]:
            "layers": [{"id": l.get("id"), "type": l.get("type"), **({"on": l["on"]} if l.get("on") else {"at": l.get("at")}),
                        **({"text": str(l.get("text"))[:40]} if l.get("text") else {}), "blend": l.get("blend") or "normal"}
                       for l in prog.get("layers") or []],
-           "music": bool(prog.get("music"))}
+            "music": bool(prog.get("music")),
+            "resolved": reel.resolve_composition(prog)}
     if total > 90:
         warnings.append(f"the video runs {total:.0f} s: a promo usually runs 30-60 s (the music never sets "
                         "the length - video_beats promo_windows gives where to start it for a short cut)")
@@ -1266,7 +1284,12 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
             it["caption"] = str(clip)
     for ov in run["overlays"]:
         ov["clip"] = path(ov["clip"])
+    origins = media_index(ctx) if run["audio"] else {}
     for a in run["audio"]:
+        # B25: TTS was added as free audio clips; ducking only listened to per-shot `vo`.
+        # Preserve the clip's origin so narration joins the sidechain key without an extra agent step.
+        if not a.get("kind") and (origins.get(str(a.get("src"))) or {}).get("tool") == "video_voice":
+            a["kind"] = "voice"
         a["src"] = path(a["src"])
     subs = []
     for j, s in enumerate(run.get("subtitles") or []):
@@ -1285,26 +1308,18 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
     if run.get("layers") and run["items"]:
         from backend.workspace.media import layers as lay
 
-        starts = reel.timeline(run)
-        span = {it.get("id"): (starts[i], reel._len(it)) for i, it in enumerate(run["items"])}
-        total = reel.total_length(run)
+        resolved = reel.resolve_composition(run)
+        layer_times = {ly["index"]: ly for ly in resolved["layers"]}
         W, H = (int(v) for v in run.get("size") or [1920, 1080])
         from backend.workspace.media import layers as _lay
 
         item_look = {it.get("id"): str(it.get("look") or "") for it in run["items"]}
-        for ly in run.pop("layers"):
+        for layer_index, ly in enumerate(run.pop("layers")):
             ly = _lay.normalize_layer(ly)        # a layer stored before normalize_layer (B8)
-            if ly.get("on"):
-                if ly["on"] not in span:
-                    continue                          # its shot was removed: the layer goes with it
-                at, ln = span[ly["on"]]
-                at += float(ly.get("at_offset", 0) or 0)
-                ln = float(ly.get("length") or ln)
-            else:
-                at, ln = float(ly.get("at", 0)), float(ly.get("length") or 3.0)
-            ln = max(0.2, min(ln, total - at))
-            if ln <= 0.2 or at >= total:
-                continue
+            timing = layer_times.get(layer_index)
+            if timing is None:
+                continue                          # its shot was removed, or it is outside the cut
+            at, ln = timing["at"], timing["length"]
             if ly.get("from_caption") and look.get("caption_anim"):
                 ly = dict(ly, enter={"anim": look["caption_anim"], "dur": .5})
             if not render:
@@ -1370,14 +1385,30 @@ def _contact_sheet(path: Path, dur: float, n: int = 24, cols: int = 4) -> Option
     return str(out)
 
 
+def _frame_times(frames: Any, dur: float) -> List[float]:
+    """The times `frames` asks for. A count gives that many even stills; a list of times is
+    used as is. B22 (2026-12-09): frames="1,2" (a string of times) was iterated character by
+    character and the tool crashed on float(','). A string of numbers is read as a list."""
+    if isinstance(frames, (int, float)) and not isinstance(frames, bool):
+        n = max(1, min(int(frames), 24))                 # frames=12: twelve even stills
+        return [round(dur * (i + 0.5) / n, 2) for i in range(n)]
+    if isinstance(frames, str):
+        frames = re.split(r"[\s,;]+", frames.strip())
+    out: List[float] = []
+    for f in frames or []:
+        try:
+            t = float(str(f).strip())
+        except ValueError:
+            continue
+        if 0 <= t <= max(dur, 0.0):
+            out.append(round(t, 2))
+    return out or [round(dur * f, 2) for f in (0.08, 0.3, 0.5, 0.7, 0.92)]
+
+
 def _inspect_file(path: Path, frames: Optional[List[float]] = None) -> Dict[str, Any]:
     p = ff.probe(str(path))
     dur = p["duration"]
-    if isinstance(frames, (int, float)) and not isinstance(frames, bool):
-        n = max(1, min(int(frames), 24))                 # frames=12: twelve even stills
-        ts = [round(dur * (i + 0.5) / n, 2) for i in range(n)]
-    else:
-        ts = frames or [round(dur * f, 2) for f in (0.08, 0.3, 0.5, 0.7, 0.92)]
+    ts = _frame_times(frames, dur)
     shots = []
     for t in ts[:10]:
         png = _work_dir() / f"frame_{path.stem}_{float(t):.2f}.png"
@@ -1403,6 +1434,49 @@ def _export_current(obj: Dict[str, Any], head: Optional[Dict[str, Any]], preset:
         return None
     p = str(meta.get("path") or "")
     return p if p and path_of(p) else None
+
+
+def _source_frame_fn(ctx: bt.BoardToolContext):
+    """A clip's frame at t as a small gray array - what the lints read behind a caption."""
+    def _src_frame(clip: str, t: float):
+        import numpy as np
+
+        try:
+            src_path = str(_media_path(ctx, clip))
+        except BoardError:
+            return None
+        cp = subprocess.run([ff.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-ss", f"{max(0.0, t):.2f}",
+                             "-i", src_path, "-frames:v", "1", "-vf",
+                             "scale=320:180,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60)
+        return (np.frombuffer(cp.stdout, dtype=np.uint8).reshape(180, 320).astype(np.float32) / 255
+                if len(cp.stdout) == 320 * 180 else None)
+    return _src_frame
+
+
+def _ui_px(ctx: bt.BoardToolContext, prog: Dict[str, Any]) -> Optional[float]:
+    """The plate type on screen through a cut: the median take's median (board_film records
+    ui_px per take in the media index). None when no take measured it."""
+    idx = media_index(ctx)
+    vals = sorted(float(((idx.get(str(it.get("clip"))) or {}).get("ui_px") or {}).get("p50") or 0)
+                  for it in (prog.get("items") or []) if isinstance(it, dict))
+    vals = [v for v in vals if v > 0]
+    return round(vals[len(vals) // 2], 1) if vals else None
+
+
+def _export_lints(ctx: bt.BoardToolContext, prog: Dict[str, Any], path: Path) -> Dict[str, Any]:
+    """The pixel lints of a finished render. B22 (2026-12-09): they ran only in video_review;
+    the review step did not complete, so the agent never learned that 100 % of its frames were
+    almost black and that the whole film was one look. Every export now carries them."""
+    from backend.workspace.media import lints
+
+    try:
+        m = lints.lint(ff.ffmpeg_bin(), str(path), prog, _source_frame_fn(ctx), "promo", float(prog.get("fps") or 30))
+    except Exception as exc:  # noqa: BLE001 - an export never fails on its critic
+        logger.debug("[video] lints skipped path=%s: %s", path, exc)
+        return {}
+    return {"findings": [f"{n['finding']} -> {n['fix']}" for n in (m.get("findings") or [])[:6]],
+            "measured": {k: m.get(k) for k in ("hard_cuts", "unique_looks", "uniform_pct", "luma_median",
+                                                "tonal_range", "longest_take_pct", "min_text_px")}}
 
 
 def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -1480,6 +1554,11 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                   "more": "video_review for every note and the contact sheet"}
     except Exception as exc:  # noqa: BLE001 - an export never fails on its critic
         logger.debug("[video] critic skipped plate=%s: %s", oid, exc)
+    lint_notes = _export_lints(ctx, prog, out)
+    if lint_notes.get("findings"):
+        critic["lints"] = lint_notes["findings"]
+    if lint_notes.get("measured"):
+        critic["measured"] = lint_notes["measured"]
     return {"ok": not problems, "path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
             **({"error": "exported, but the checks found problems: " + "; ".join(str(p) for p in problems)[:600]
                 + " - fix them and export again",
@@ -1655,21 +1734,9 @@ def video_review(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
             # pixel lints (owner 2026-12-08): countable facts on the real frames and program
             from backend.workspace.media import lints
 
-            def _src_frame(clip: str, t: float):
-                import numpy as np
-
-                try:
-                    src_path = str(_media_path(ctx, clip))
-                except BoardError:
-                    return None
-                cp = subprocess.run([ff.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-ss", f"{max(0.0, t):.2f}",
-                                     "-i", src_path, "-frames:v", "1", "-vf",
-                                     "scale=320:180,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60)
-                return (np.frombuffer(cp.stdout, dtype=np.uint8).reshape(180, 320).astype(np.float32) / 255
-                        if len(cp.stdout) == 320 * 180 else None)
-
-            out["lints"] = lints.lint(ff.ffmpeg_bin(), str(src), prog, _src_frame,
-                                      str(params.get("purpose") or "promo"), float(prog.get("fps") or 30))
+            out["lints"] = lints.lint(ff.ffmpeg_bin(), str(src), prog, _source_frame_fn(ctx),
+                                      str(params.get("purpose") or "promo"), float(prog.get("fps") or 30),
+                                      ui_px=_ui_px(ctx, prog))
             if params.get("vision"):
                 v = review.vision_critique(str(sheet))
                 out["vision"] = v or "no vision model was free; look at contact_sheet yourself"

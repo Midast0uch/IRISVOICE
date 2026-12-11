@@ -333,6 +333,9 @@ def _atomic_write(path: str, text: str, newline: Optional[str] = None) -> None:
     """Write via a temp file + os.replace: a crash leaves the old file, never a half one."""
     import tempfile
 
+    # B22 (2026-12-09): write_file to tools/motion_profile.py failed with "No such file or
+    # directory" - the temp file is made in the target's folder, which did not exist yet.
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)),
                                prefix=".iris-write-", suffix=".tmp")
     try:

@@ -111,10 +111,30 @@ class Stage:
 
         self.cdp.on("Page.screencastFrame", on_frame)
         w, h = self.size
+        ui_px: List[float] = []
+        tracks: List[Dict[str, Any]] = []
+        t0 = time.perf_counter()
+
+        async def sample_ui() -> None:
+            """The plate type and real plate screen boxes, twice a second (__irisStage)."""
+            while True:
+                try:
+                    v = await self.page.evaluate(
+                        "() => (window.__irisStage && window.__irisStage.uiPx) ? window.__irisStage.uiPx() : null")
+                    if v is not None:
+                        ui_px.append(float(v))
+                    positions = await self.page.evaluate(
+                        "() => (window.__irisStage && window.__irisStage.targets) ? window.__irisStage.targets() : []")
+                    if positions:
+                        tracks.append({"t": round(time.perf_counter() - t0, 2), "targets": positions})
+                except Exception:  # noqa: BLE001 - a missed sample is not a failed take
+                    pass
+                await asyncio.sleep(0.5)
+
+        sampler = asyncio.ensure_future(sample_ui())
         try:
             await self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92,
                                                         "maxWidth": w, "maxHeight": h, "everyNthFrame": 1})
-            t0 = time.perf_counter()
             for st in sorted(steps, key=lambda s: float(s.get("at", 0))):
                 wait = float(st.get("at", 0)) - (time.perf_counter() - t0)
                 if wait > 0:
@@ -131,6 +151,7 @@ class Stage:
             await self.cdp.send("Page.stopScreencast")
             await asyncio.sleep(0.15)
         finally:
+            sampler.cancel()
             self.cdp.remove_listener("Page.screencastFrame", on_frame)
         try:
             if len(frames) < 2:
@@ -146,8 +167,14 @@ class Stage:
             ff.run(["-f", "concat", "-safe", "0", "-i", str(tmp / "list.ffconcat"),
                     "-vf", f"fps={fps},scale={w}:{h}:flags=lanczos,format=yuv420p", "-t", f"{seconds:.3f}",
                     *ff.video_encoder(), "-an", out_mp4], timeout=300, label="shot")
+            ui = sorted(ui_px)
             return {"path": out_mp4, "frames": len(frames), "seconds": seconds,
-                    "paint_fps": round(len(frames) / seconds, 1)}
+                    "paint_fps": round(len(frames) / seconds, 1),
+                    # B22 (2026-12-09): the film stayed wide and the plate type was about 4 px on
+                    # screen. The take now reports the smallest type it showed (min, median).
+                    "ui_px": ({"min": round(ui[0], 1), "p50": round(ui[len(ui) // 2], 1)} if ui else None),
+                    # B25: SVG callouts need measured plate positions, not guessed coordinates.
+                    "tracks": tracks[-600:]}
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

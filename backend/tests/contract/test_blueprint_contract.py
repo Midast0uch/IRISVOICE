@@ -190,6 +190,14 @@ def test_the_taste_draw_is_seeded_reproducible_and_editable():
     assert bpm.turn_record("t-seed")["seed"] == 42
 
 
+def test_an_unseeded_call_offers_sparks_without_assigning_a_style():
+    """Owner 2026-12-10: random palettes/openings/pacing overrode the prompt and converged runs."""
+    r = bpm.seed({"media": ["video"]}, "t-goal-first")
+    assert r["taste"] == {} and r["lenses"] == []
+    assert 2 <= len(r["sparks"]) <= 3 and r["lens_options"]
+    assert "goal first" in r["note"].lower() and "discard" in r["note"].lower()
+
+
 def test_write_stores_a_plate_and_queues_the_parts_once(svc):
     ctx = bt.BoardToolContext(project_id="shop", turn_id="t-bp")
     r = bt.run("board_blueprint", {"op": "write", "blueprint": _bp()}, ctx)
@@ -774,3 +782,32 @@ def test_a_blueprint_weighs_every_style_dimension_without_forcing_one():
     assert not [f for f in bpm.validate(ok)[0] if f.startswith("exploration:")]
     as_list = _bp(exploration=[{"dimension": k, "idea": v} for k, v in _bp()["exploration"].items()])
     assert not [f for f in bpm.validate(as_list)[0] if f.startswith("exploration:")]
+
+
+def test_a_check_that_names_a_look_tool_is_not_a_script_for_a_file_name():
+    """B22 (2026-12-09): the demo project was a code file `atlas/retry.py`. The part's check named
+    board_view and was refused as a checker script five times (the `.py` of the file name
+    matched the script rule before the look tool was read); the direction step closed and the
+    film ran with NO blueprint. A word that RUNS a checker is still refused whatever else the
+    check says, and the refusal names the word that triggered it."""
+    named = _bp()
+    named["parts"][0]["check"] = "board_view shows the retry.py plate beside the diff plate, 2 plates at 1.0 s"
+    assert not [f for f in bpm.validate(named)[0] if "check" in f], bpm.validate(named)[0]
+    runs = _bp()
+    runs["parts"][0]["check"] = "board_view shows 3 cards after run_command python tools/cardcheck.py"
+    refused = [f for f in bpm.validate(runs)[0] if "check - name the look tool" in f]
+    assert refused and "'run_command'" in refused[0], refused
+
+
+def test_exploration_in_a_nested_shape_is_read():
+    """B22 (2026-12-09): the exploration came as a nested map; every dimension read "missing or
+    thin" in the last two refusals. The shape is not the standard (B5, B13)."""
+    flat = _bp()["exploration"]
+    nested = _bp(exploration={"dimensions": {k: {"idea": v} for k, v in flat.items()}})
+    assert not [f for f in bpm.validate(nested)[0] if f.startswith("exploration:")], bpm.validate(nested)[0]
+    inner = _bp(exploration={k: {"choice": v} for k, v in flat.items()})
+    assert not [f for f in bpm.validate(inner)[0] if f.startswith("exploration:")]
+    strings = _bp(exploration=[f"{k}: {v}" for k, v in flat.items()])
+    assert not [f for f in bpm.validate(strings)[0] if f.startswith("exploration:")]
+    missing = _bp(exploration={"dimensions": {k: v for k, v in flat.items() if k != "camera"}})
+    assert any("camera" in f for f in bpm.validate(missing)[0] if f.startswith("exploration:"))
