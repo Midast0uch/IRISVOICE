@@ -216,6 +216,9 @@ def media_index(ctx) -> Dict[str, Dict[str, Any]]:
                     if isinstance(src, dict) and isinstance(src.get("sha256"), str):
                         variants[src["sha256"]] = {k: rec.get(k) for k in
                                                    ("size", "fps", "seconds", "alpha", "mime")}
+                        if rec.get("code_plate"):
+                            variants[src["sha256"]].update(code_plate=rec["code_plate"],
+                                                           code_version=rec.get("code_version"))
                     if variants:
                         rec["source_revisions"] = variants
                     out[key] = rec
@@ -575,6 +578,20 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
     from backend.workspace.media import scenes
 
     htm = str(params.get("html") or "")
+    code_id = params.get("object_id")
+    if code_id:
+        from backend.workspace.media import imagecomp
+        if htm:
+            return _err("Choose either a JavaScript code plate or HTML")
+        code_id = bt._oid(code_id, ctx)
+        board = get_board_service().read(ctx.project_id)
+        obj = next((o for o in board["objects"] if o["id"] == code_id and o["kind"] == "code"), None)
+        if not obj:
+            return _err("Provide a JavaScript code plate with window.render(t)")
+        js = bt._text_head(ctx, board["heads"][code_id])
+        if not js:
+            return _err("The JavaScript code plate is empty")
+        htm = imagecomp.code_page(js)
     if "<" not in htm:
         return _err("html is required: a full page whose CSS animations (or window.render(t)) draw the graphic")
     seconds = max(0.2, min(float(params.get("seconds") or 4), scenes.GRAPHIC_MAX_S))
@@ -592,8 +609,10 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
         blob = get_board_service().put_blob(ctx.project_id, data, "text/html")
         meta = {"source": blob, "mime": mime, "seconds": seconds, "alpha": transparent,
                 "size": list(size), "fps": 30}
+        if code_id:
+            meta.update(code_plate=code_id, code_version=obj["head_version"])
         _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size),
-                                         fps=meta["fps"], transparent=transparent))
+                                         fps=meta["fps"], transparent=transparent, code_plate=bool(code_id)))
         stored = _store(ctx, out, mime, str(movie), "video_graphic", meta, exclusive=movie != requested)
     finally:
         try:
@@ -1000,6 +1019,12 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         revisions = media_index(ctx).get(entry.get("clip"), {}).get("source_revisions", {})
         if not isinstance(source, dict) or str(source.get("sha256")) not in revisions:
             return _err("No verified source link for this rendered clip.")
+        revision = revisions[source["sha256"]]
+        if revision.get("code_plate") and "offset" not in params:
+            return {"ok": True, "source": source, "code_plate": revision["code_plate"],
+                    "code_version": revision["code_version"],
+                    "next": "Use board_open on the code plate. Compare the current version before editing. "
+                            "Use video_graphic object_id to refilm or offset=0 to read the archived HTML."}
         file = svc.blob_path(ctx.project_id, source["sha256"])
         try:
             with file.open(encoding="utf-8", newline="") as stream:

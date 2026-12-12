@@ -12,6 +12,7 @@
 import React, { memo, useEffect, useState } from 'react'
 import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/boardApi'
 import { boardApi } from '@/lib/workspace/boardApi'
+import { Drawing } from './Drawing'
 import { useBoardStore } from '@/stores/boardStore'
 import type { ZoomLevel } from './camera'
 
@@ -65,6 +66,25 @@ export function useHead(projectId: string, o: BoardObject): { head: BoardVersion
   const head = useBoardStore((s) => s.boards[projectId]?.heads[o.id])
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (o.kind !== 'image' || !head?.blob || head.body !== undefined ||
+        head.blob.mime !== 'text/plain; charset=utf-8') return
+    const ctrl = new AbortController()
+    fetch(boardApi.blobUrl(projectId, head.blob.sha256), { signal:ctrl.signal })
+      .then(r => {
+        if (!r.ok) throw Error('Drawing could not be loaded')
+        return r.text()
+      })
+      .then(body => {
+        const store = useBoardStore.getState()
+        if (!ctrl.signal.aborted && store.boards[projectId]?.heads[o.id]?.n === head.n) {
+          store.setHead(projectId,{...head,body})
+          setError(null)
+        }
+      })
+      .catch(e => { if (!ctrl.signal.aborted) setError(e.message) })
+    return () => ctrl.abort()
+  }, [head,o.id,o.kind,projectId,tick])
   useEffect(() => {
     if (head !== undefined || o.head_version < 1) return
     let live = true
@@ -159,7 +179,7 @@ function ReelProgram({ body }: { body: string }) {
   )
 }
 
-type DesignLayer = { id?: string; type?: string; text?: string; name?: string; blend?: string; hidden?: boolean }
+type DesignLayer = { id?: string; type?: string; text?: string; name?: string; blend?: string; hidden?: boolean; output_sha?: string }
 
 /** True for an image plate's design program. B22 (2026-12-09): the test was a string prefix
  *  ('{"image"'); the program is written pretty-printed, so it fell through to the code view
@@ -174,24 +194,37 @@ export function isDesignProgram(body: string): boolean {
 
 /** The picture an image plate made: its linked "(render)" plate (image_export), when that
  *  plate is on the board. A plate shows the thing; the layer list is its caption. */
-function RenderPicture({ projectId, renderId, title }: { projectId: string; renderId: string; title: string }) {
+function RenderPicture({ projectId, renderId, title, version }: { projectId: string; renderId: string; title: string; version: number }) {
   const ro = useBoardStore((s) => s.boards[projectId]?.objects[renderId])
   const { head } = useHead(projectId, ro ?? { id: renderId, head_version: 0 } as BoardObject)
   if (!ro || !head?.blob) return null
+  if (head.meta?.from_version && head.meta.from_version !== version) return <div>Preview out of date · export this revision</div>
   return <img alt={title} src={boardApi.blobUrl(projectId, head.blob.sha256)}
     style={{ display: 'block', width: '100%', maxHeight: '62%', objectFit: 'contain', borderRadius: 8 }} />
 }
 
 /** An image plate's design program (T8.2): its picture and the layer stack, top layer first. */
 function DesignProgram({ body, projectId, o }: { body: string; projectId: string; o: BoardObject }) {
-  let prog: { w?: number; h?: number; layers?: DesignLayer[] } | null = null
+  const [solo, setSolo] = useState('')
+  let prog: { w?: number; h?: number; layers?: DesignLayer[]; code_version?:number; time?:number } | null = null
   try { prog = JSON.parse(body) } catch { prog = null }
   if (!prog) return <div className="ifr-text">{body}</div>
   const layers = [...(prog.layers ?? [])].reverse()
+  const outputs = layers.filter(l => /^[a-f0-9]{64}$/.test(l.output_sha || ''))
+  const selected = outputs.find(l => l.id === solo)
   const renderId = (o.links ?? []).find((l) => l.kind === 'produced' && l.to.endsWith('-render'))?.to
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minHeight: '100%' }}>
-      {renderId && <RenderPicture projectId={projectId} renderId={renderId} title={o.title} />}
+      {outputs.length > 0 && <div data-hit="plate-control" style={{display:'flex', gap:5, flexWrap:'wrap', fontSize:12}}>
+        <span>JS v{prog.code_version} · {prog.time}s</span>
+        {[{id:'',name:'Composite'}, ...outputs].map(l => <button key={l.id} aria-pressed={l.id===(selected?.id || '')}
+          style={{padding:'2px 7px',borderRadius:5,background:l.id===(selected?.id || '')?'#215e62':'#273446',cursor:'pointer'}}
+          onClick={() => setSolo(l.id || '')}>{l.name}</button>)}
+      </div>}
+      {selected?.output_sha ? <img src={boardApi.blobUrl(projectId,selected.output_sha)} alt={selected.name}
+        style={{width:'100%',maxHeight:'62%',objectFit:'contain',background:'#334155'}} />
+        : renderId ? <RenderPicture projectId={projectId} renderId={renderId} title={o.title} version={o.head_version} />
+        : outputs.length > 0 && <span>Inspect a source layer or export the composite.</span>}
       <div className="ifr-kv"><span>canvas</span><b>{prog.w}x{prog.h}</b><span>layers</span><b>{layers.length}</b></div>
       <div className="ifr-text" style={{ fontSize: 11.5, opacity: 0.85 }}>
         {layers.slice(0, 14).map((l, i) => (
@@ -227,6 +260,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
     case 'image':
     case 'diagram':
       if (isDesignProgram(body)) return <DesignProgram body={body} projectId={projectId} o={o} />
+      if (body.trimStart().startsWith('<svg') && body.includes('data-layer=')) return <Drawing projectId={projectId} o={o} body={body} />
       if (head?.blob) return <img alt={o.title} src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ maxWidth: '100%', borderRadius: 8 }} />
       if (body.startsWith('data:image/')) return <img alt={o.title} src={body} style={{ maxWidth: '100%', borderRadius: 8 }} />
       // an SVG body draws as a picture (an <img> runs no script: safe without the sandbox frame)

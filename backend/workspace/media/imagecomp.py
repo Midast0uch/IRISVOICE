@@ -100,7 +100,7 @@ def compose_html(program: Dict[str, Any], brand: str = "#8fb2ff") -> str:
            ".k{font:500 20px/1 'Cascadia Mono',Consolas,monospace;letter-spacing:.3em;text-transform:uppercase;margin-bottom:14px}"
            ".h{line-height:1.05;letter-spacing:-.02em}"
            ".s{font-size:28px;line-height:1.35;opacity:.8;margin-top:14px}")
-    return (f"<!doctype html><html><head><meta charset='utf-8'><style>{css}</style></head><body>"
+    return (f"<!doctype html><html><head><meta charset='utf-8'><style>{css}</style>{program.get('styles', '')}</head><body>"
             f"<div id='C'>{''.join(parts)}</div></body></html>")
 
 
@@ -125,6 +125,78 @@ def validate(program: Dict[str, Any]) -> List[str]:
     return errs
 
 
+_CODE_RUNTIME = """(() => {
+const layers = new Map()
+window.iris = {width:innerWidth, height:innerHeight, layer(name) {
+  if (typeof name !== 'string' || !name.trim() || name.length>80) throw Error('Give the layer a short name')
+  if (layers.has(name)) return layers.get(name)
+  if (layers.size >= 16 || (layers.size+1)*innerWidth*innerHeight > 33554432)
+    throw Error('Use fewer layers or a smaller canvas (16 layers, 32 megapixels total)')
+  const canvas=document.createElement('canvas')
+  canvas.width=innerWidth
+  canvas.height=innerHeight
+  layers.set(name,canvas)
+  document.body.appendChild(canvas)
+  return canvas
+}}
+window.collectLayers=async t=>{
+  if(typeof window.render==='function') await window.render(t)
+  return [...layers].map(([name,c])=>{
+    if(c.width!==iris.width || c.height!==iris.height)
+      throw Error(name+' must use iris.width and iris.height')
+    return [name,c.toDataURL('image/png').split(',')[1]]
+  })
+}
+})()"""
+
+
+def code_page(source: str) -> str:
+    """One offline Three.js runtime for individual layers and frame-accurate movies."""
+    from backend.workspace.media.scene3d import THREE_JS
+
+    return ("""<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+        <style>body{margin:0;overflow:hidden}canvas{position:absolute;inset:0}</style><body>
+        <script>window.onerror = msg => {window.__sceneError=String(msg)}</script>"""
+        + "<script>" + THREE_JS.read_text(encoding="utf-8") + "</script><script>" + _CODE_RUNTIME
+        + "</script><script>" + source.replace("</script", "<\\/script") + "</script>")
+
+
+async def code_layers(source: str, w: int, h: int, t: float):
+    """A code plate draws named transparent canvases. No server-side JS execution."""
+    import asyncio
+    import base64
+    from playwright.async_api import async_playwright
+    from backend.workspace.media import chromium
+
+    async with async_playwright() as pw:
+        br = await chromium.launch_renderer(pw, True)
+        try:
+            pg = await br.new_page(viewport={"width": w, "height": h}, service_workers="block")
+            await pg.route("**/*", lambda route: route.abort())
+            errors = []
+            pg.on("pageerror", lambda err: errors.append(str(err)[:300]) if not errors else None)
+            pg.on("console", lambda msg: errors.append(msg.text[:300]) if msg.type == "error" and not errors else None)
+
+            async def draw():
+                await pg.set_content(code_page(source))
+                return await pg.evaluate("t => window.collectLayers(t)", t)
+            layers = await asyncio.wait_for(draw(), timeout=45)
+            if errors:
+                raise ValueError(errors[0])
+            if not layers or len(layers) > 16:
+                raise ValueError("Draw into iris.layer('name') canvases in window.render(t)")
+            result = {}
+            for name, encoded in layers:
+                data = base64.b64decode(encoded, validate=True)
+                if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+                    raise ValueError(f"Invalid layer {name}")
+                result[name] = data
+            return result
+        finally:
+            await br.close()
+
+
 async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: float = 1.0,
                  brand: str = "#8fb2ff", quality: int = 92) -> None:
     """Draw the picture to `out` (png / jpeg / webp via FFmpeg from the PNG)."""
@@ -135,15 +207,32 @@ async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: flo
 
     W, H = int(program.get("w", 1920)), int(program.get("h", 1080))
     async with async_playwright() as pw:
-        br = await pw.chromium.launch(headless=True, args=["--force-color-profile=srgb"],
-                                      **chromium.launch_kwargs(pw))
+        br = await chromium.launch_renderer(pw, "drawing_svg" in program)
         try:
             pg = await br.new_page(viewport={"width": W, "height": H}, device_scale_factor=float(scale))
             await pg.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
-            await _fresh(pg, compose_html(program, brand))
-            el = await pg.query_selector("#C")
             png = out if fmt == "png" else out + ".png"
-            await el.screenshot(path=png, type="png", omit_background=True)
+            if "drawing_svg" in program:
+                import base64
+                from pathlib import Path
+                root = Path(__file__).resolve().parents[3]
+                js = (root / "lib/workspace/paint.js").read_bytes()
+                wasm = (root / "public/iris-paper.wasm").read_bytes()
+                # Execute only our bundled module. The drawing is inert image data.
+                result = await pg.evaluate("""async ([module, bytes, body, w, h]) => {
+                    const {paint} = await import('data:text/javascript;base64,' + module)
+                    const c = document.createElement('canvas')
+                    c.width = w
+                    c.height = h
+                    await paint(c, body, Uint8Array.from(atob(bytes), x => x.charCodeAt(0)))
+                    return c.toDataURL().split(',')[1]
+                }""", [base64.b64encode(js).decode(), base64.b64encode(wasm).decode(),
+                       program["drawing_svg"], int(W * scale), int(H * scale)])
+                Path(png).write_bytes(base64.b64decode(result))
+            else:
+                await _fresh(pg, compose_html(program, brand))
+                el = await pg.query_selector("#C")
+                await el.screenshot(path=png, type="png", omit_background=True)
         finally:
             await br.close()
     if fmt != "png":
@@ -160,6 +249,7 @@ async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: flo
 def summary(program: Dict[str, Any]) -> Dict[str, Any]:
     return {"canvas": [program.get("w"), program.get("h")], "bg": program.get("bg"),
             "layers": [{"id": l.get("id"), "type": l.get("type"),
+                        **({"name": l["name"]} if l.get("name") else {}),
                         **({"text": str(l.get("text"))[:40]} if l.get("text") else {}),
                         "box": [l.get("x", .5), l.get("y", .5), l.get("w"), l.get("h")],
                         **({"blend": l["blend"]} if l.get("blend") else {}),

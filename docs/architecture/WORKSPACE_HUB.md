@@ -345,6 +345,46 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
 
 ### 6.2 Image and page (`image_tools.py`, `page_tools.py`, `media/imagecomp.py`, `media/capture.py`)
 
+#### Code-first creative plates
+
+Keep the editable source upstream. In Blueprint, choose the visual technique for the subject
+and the closest required view. Record in each relationship what the next plate consumes and
+how to check the result. Prefer parameter changes and deterministic rebuilds. Reserve direct
+marks for art direction and precision corrections. Keep corrections on separate layers.
+
+| Source | Edit | Reuse |
+| --- | --- | --- |
+| JavaScript code plate | `board_update` a named parameter or function | `image_edit op=from_code` for still passes, `video_graphic object_id` for motion |
+| HTML page | `page_edit` DOM or CSS | `image_edit op=create object_id` for static, top-level `data-layer` siblings |
+| Layered SVG image | `board_update` unique edits or Drawing tools | `image_export` with optional layer name |
+| Image design | `image_edit` transforms, masks, compositing and effects | Export the composite or individual passes as project media |
+| Scene | `scene_edit` geometry, surface, camera and motion | `scene_render` still or clip, `scene_export` textured GLB |
+| Reel | `video_edit` items, overlays, layers and sound | Follow the bound source revision, render the revised source and replace that use |
+
+**JavaScript.** Execution requires an explicit render call. Reading a code plate never
+executes it. The offline browser provides Three.js and full-size transparent canvases via
+`iris.layer(name)`. Initialize the renderer once with `preserveDrawingBuffer:true`, then
+define `window.render(t)` from time in seconds. Use a fixed seed and absolute transforms.
+The first call to each name establishes its order. Still capture supports up to 16 outputs
+and 32 megapixels total. Keep names stable. `image_edit op=rebuild` on the resulting image
+plate updates the linked pixels while preserving layout, masks, opacity and additional
+layers. Replacing the pixel source detaches that layer. Changed output names require a new
+stack. Inspect the isolated outputs on the design plate. Export again to refresh its composite.
+Video samples the source code directly. Apply any later design corrections separately in Reel.
+
+**Drawing.** The source is an SVG with a viewBox and up to 32 named top-level groups.
+Use `data-paint="watercolor"` for the WebGL2 pigment pass and `data-wet` from 0 to 1.
+Rust generates the repeatable grain and displacement field in WebAssembly. The rebuild
+command is in `lib/workspace/paper.rs`. The preview falls back to vectors if rendering
+fails. Replay reconstructs drawing order from groups and marks, without historical timing.
+
+**Verification.** Check the source, full-size composite, transparent boundaries and a
+second time or angle in the receiving plate. An unlit image panel preserves painted color.
+A textured primitive responds to lighting. A mesh needs geometry for changes of viewpoint.
+The Blender exchange path carries textures and sampled position, rotation and scale tracks
+in GLB. Inspect the exported file, since a successful preview alone cannot verify exchange.
+Rebuilding one plate does not silently replace downstream assets.
+
 - **Image plate** (`image_tools.py`): `image_edit` keeps a layered design program (the same layer
   kinds as video: text, image, shape, html; transform, effects, masks, crop, real blend modes
   computed in `media/imagecomp.py`), one edit per call, each a version. `image_export` draws it

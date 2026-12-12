@@ -19,6 +19,35 @@ logger = logging.getLogger(__name__)
 _cached: Optional[Dict[str, Any]] = None
 
 
+async def launch_renderer(pw, webgl: bool):
+    """Probe on an empty page before running the user's code exactly once."""
+    from backend.workspace.media.scene3d import GL_ARGS
+
+    flags = ["--force-color-profile=srgb"]
+    options = launch_kwargs(pw)
+    if webgl:
+        browser = None
+        ready = False
+        try:
+            args = [*flags, "--enable-gpu"]
+            if os.name == "nt":
+                args.append("--use-angle=d3d11")
+            browser = await pw.chromium.launch(headless=True, args=args, **options)
+            page = await browser.new_page()
+            available = await page.evaluate("!!document.createElement('canvas').getContext('webgl2')")
+            await page.close()
+            if available:
+                ready = True
+                return browser
+        except Exception as exc:
+            logger.warning("[media] WebGL probe failed, using software rendering: %s", str(exc)[:200])
+        finally:
+            if browser and not ready:
+                await browser.close()
+        flags += GL_ARGS
+    return await pw.chromium.launch(headless=True, args=flags, **options)
+
+
 def _browsers_dir() -> Path:
     env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
     if env and env != "0":

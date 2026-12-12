@@ -178,7 +178,7 @@ def brand_color() -> str:
 GRAPHIC_MAX_S = 30.0
 _STEP_JS = """(t) => {
   for (const a of document.getAnimations()) { a.pause(); a.currentTime = t * 1000 }
-  if (typeof window.render === 'function') window.render(t)
+  if (typeof window.render === 'function') return Promise.resolve(window.render(t)).then(() => undefined)
 }"""
 
 
@@ -223,8 +223,11 @@ async def _shot(page, **kw) -> bytes:
         return await page.screenshot(**kw)
 
 
-async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: int, size, transparent: bool) -> None:
+async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: int, size, transparent: bool,
+                          code_plate: bool = False) -> None:
     await _fresh(page, html_text)
+    if code_plate and not await page.evaluate("typeof window.render === 'function'"):
+        raise ValueError(await page.evaluate("window.__sceneError || 'Define window.render(t) on the code plate'"))
     # a page that loads things first (the 3D scene: modules, models) says when it is ready
     await page.wait_for_function("() => window.__sceneReady !== false", timeout=120000)
     if await page.evaluate("() => window.__sceneError || null"):
@@ -245,7 +248,7 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
         stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         for i in range(n):
-            await page.evaluate(_STEP_JS, i / fps)
+            await asyncio.wait_for(page.evaluate(_STEP_JS, i / fps), timeout=45)
             if transparent:
                 proc.stdin.write(await _shot(page, type="png", omit_background=True))
             else:
@@ -254,14 +257,16 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
         err = await asyncio.to_thread(proc.stderr.read)
         rc = await asyncio.to_thread(proc.wait, 600)
     except BaseException:
-        proc.kill()
+        if proc.poll() is None:
+            proc.kill()
+        await asyncio.to_thread(proc.wait)
         raise
     if rc != 0 or not Path(out).is_file() or Path(out).stat().st_size == 0:
         raise ff.MediaError(f"graphic encode failed (rc={rc}, {n} frames): {err.decode('utf-8', 'replace')[-400:]}")
 
 
 async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1080), fps: int = 30,
-                         transparent: bool = True, gl: bool = False) -> None:
+                         transparent: bool = True, gl: bool = False, code_plate: bool = False) -> None:
     """Film an HTML page frame by frame. CSS animations and transitions are stepped
     exactly (Web Animations API); a page may also define window.render(t). With
     `transparent`, the page background is see-through and the clip keeps alpha
@@ -270,12 +275,7 @@ async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1
 
     seconds = max(0.2, min(float(seconds), GRAPHIC_MAX_S))
     async with async_playwright() as pw:
-        args = ["--force-color-profile=srgb"]
-        if gl:   # WebGL (the 3D scene plate) needs software GL in the headless shell
-            from backend.workspace.media.scene3d import GL_ARGS
-
-            args += GL_ARGS
-        browser = await pw.chromium.launch(headless=True, args=args, **chromium.launch_kwargs(pw))
+        browser = await chromium.launch_renderer(pw, gl or code_plate)
         try:
             page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
             # no network: a graphic is self-contained (fonts from the system, images as data: URLs)
@@ -285,8 +285,8 @@ async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1
                 await page.route("**/*", _scene_route)
             else:
                 await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
-            await _render_graphic(page, html_text if gl else with_motion_kit(html_text), seconds, out, fps, size,
-                                  transparent)
+            await _render_graphic(page, html_text if gl or code_plate else with_motion_kit(html_text),
+                                  seconds, out, fps, size, transparent, code_plate)
         finally:
             await browser.close()
 

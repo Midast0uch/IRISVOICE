@@ -308,12 +308,12 @@ ORACLE_HINTS: Dict[str, str] = {
     "board_film": "Film the real board as a video clip while it flies, zooms and steps into plates",
     "board_record": "Record the live board while you work on it (start, do the work, stop)",
     "video_card": "Make a title, feature or end card clip in the IRIS look",
-    "video_graphic": "Film an HTML/CSS animation you write: motion graphics, logos, charts, kinetic type",
+    "video_graphic": "Film a JavaScript code plate by object_id or an HTML animation frame by frame",
     "video_text": "Make animated text to overlay: headline, kinetic, typewriter, counter, lower third",
     "video_sound": "Make a sound effect for a video: whoosh, riser, impact, tick, chime, swipe",
     "video_import": "Bring the user's own image, video or audio file into a video",
-    "image_edit": "Create or edit a layered design on the board: posters, banners, thumbnails, graphics",
-    "image_export": "Render a design plate to a PNG, JPG or WebP picture and check it",
+    "image_edit": "Create editable layers from JavaScript/Three.js (from_code, rebuild), HTML or a design",
+    "image_export": "Render a full design, drawing or named layer to PNG, JPG or WebP and inspect it",
     "page_edit": "Change a web page plate by CSS selector: text, styles, attributes, insert or remove parts",
     "craft_guide": "Read the craft notebook for a medium: what makes it work, styles (lenses) and how to judge it",
     "video_review": "Have a demanding critic review a video plate: what is generic, empty or flat, and how to push it",
@@ -633,7 +633,12 @@ def _board_tool_specs() -> List[ToolSpec]:
         ToolSpec(name="board_add", description=(
             "Put a new plate on the project board. It lands in its kind's region (build, make, media, run) "
             "and the user sees it at once. Give body (text, markdown, code, HTML, SVG) or file_path (a file "
-            "you made, e.g. an exported video or image). Returns the plate address and version."),
+            "you made, e.g. an exported video or image). For a replayable drawing use kind=image with an SVG "
+            "viewBox and up to 32 top-level <g data-layer='name'> groups in painting order. Put all visible "
+            "shapes in groups, keep definitions in defs. For paint set data-paint='watercolor' data-wet='0.55' "
+            "on the SVG and data-brush='wash' or 'dry' on stroked paths with fill='none' and stroke-width. "
+            "Use board_open then board_update for edits. image_export returns reusable media. "
+            "Returns the plate address and version."),
             parameters={"kind": {"type": "string", "enum": kinds, "description": "What the plate shows"},
                         "title": {"type": "string", "description": "Plate title, at most 60 characters"},
                         "body": {"type": "string", "description": "The content", **o},
@@ -751,7 +756,8 @@ def _board_tool_specs() -> List[ToolSpec]:
             "op=add {objects:[{id?, shape: box|sphere|cylinder|cone|torus|torusknot|plane|capsule|ring|"
             "icosahedron|dodecahedron|octahedron|text|image|model|character|creature, size, material: {color, metalness, roughness, "
             "emissive, emissive_intensity, opacity, wireframe, flat}, position, rotation (degrees), scale, "
-            "parent, text (text panel), image (media: name or file - an image panel), model: src (a media: name or "
+            "parent, text (text panel), image (image_export media or file, unlit on image panels or a lit texture "
+            "on mesh primitives like sphere, box and cylinder), model: src (a media: name or "
             "file - glb, gltf, fbx, obj, stl, ply, dae, usdz, 3mf; format when the name has no extension), fit "
             "(scale its largest side to this), clip (an animation name or index it plays), anim_speed; character: a "
             "rigged figure - height (1.8), build slim|regular|strong, head (scale), hair none|short|long|bun, colors "
@@ -893,11 +899,12 @@ def _board_tool_specs() -> List[ToolSpec]:
             "exactly frame by frame) or window.render(t) drawing on a canvas/SVG. transparent=true (default) "
             "keeps the page background see-through for overlays (logos, callouts, charts, kinetic type, "
             "shapes, particles). No network: use inline SVG and data: URLs. Returns a media: clip."),
-            parameters={"html": {"type": "string", "description": "The full HTML page"},
+            parameters={"html": {"type": "string", "description": "The full HTML page instead of a code plate", **o},
+                        "object_id": {"type": "string", "description": "JS code plate with window.render(t), iris.layer and THREE. Create the renderer once and reuse it.", **o},
                         "seconds": {"type": "number", "description": "Length, up to 30"},
                         "transparent": {"type": "boolean", "description": "See-through background (default true)", **o},
                         "size": {"type": "string", "enum": ["landscape", "vertical", "square"], "description": "Frame shape", **o}},
-            required=["html", "seconds"], long_running=True, **ro),
+            required=["seconds"], long_running=True, **ro),
         ToolSpec(name="video_text", description=(
             "Animated text with a see-through background, ready to overlay. style: headline, kinetic (word "
             "by word), typewriter, counter (counts up to the number in text), lower (lower third), callout, "
@@ -1070,9 +1077,15 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "draft": {"type": "boolean", "description": "A quick low-resolution check render", **o}},
             required=["object_id"], long_running=True, **ro),
         ToolSpec(name="image_edit", description=(
+            "For procedural art board_add kind=code with JavaScript window.render=t=>{const c=iris.layer('Sky'); "
+            "/* draw with c.getContext('2d') or new THREE.WebGLRenderer({canvas:c,alpha:true,preserveDrawingBuffer:true}) */}. "
+            "Then image_edit op=from_code object_id=code plate size=landscape time=seconds. One canvas per name, "
+            "iris.width/height, offline Three.js. Edit the source then op=rebuild object_id=image plate to keep transforms. "
             "A layered design plate (a poster, banner, thumbnail, social post, slide, mockup) - like a "
             "Photoshop/Figma frame. op=create (title, size: square, portrait, story, landscape, poster, banner, "
-            "thumbnail, og, or [w, h]; bg: a color or {gradient: [c1, c2], angle, radial}). Then layer_add {type: "
+            "thumbnail, og, or [w, h]; bg: a color or {gradient: [c1, c2], angle, radial}). To split static "
+            "HTML into editable full-canvas layers pass html or a page object_id at create with uniquely named "
+            "top-level data-layer siblings. Then layer_add {type: "
             "text | image | shape | html, x, y (centre 0..1), w, h, scale, rotation, opacity, blend (normal, "
             "multiply, screen, overlay, lighten, darken, add, difference, soft-light, hard-light, color-dodge), "
             "effects {blur, brightness, contrast, saturate, hue, grayscale, sepia, invert, shadow, glow}, mask "
@@ -1083,7 +1096,8 @@ def _board_tool_specs() -> List[ToolSpec]:
             "layer_move (to = z-order, 0 bottom), layer_duplicate, settings (size, bg). layers=[...] = many in one "
             "call. Each edit is a version the user can undo."),
             parameters={"op": {"type": "string", "description": "The edit"},
-                        "object_id": {"type": "string", "description": "The design plate (not for create)", **o},
+                        "object_id": {"type": "string", "description": "Design, source HTML page for create, or JS plate for from_code", **o},
+                        "time": {"type": "number", "description": "from_code or rebuild frame in seconds", **o},
                         "title": {"type": "string", "description": "create: the title", **o},
                         "size": {"description": "create/settings: a size name or [w, h]", **o},
                         "bg": {"description": "Background color or {gradient, angle, radial}", **o},
@@ -1109,10 +1123,11 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "to": {"type": "integer", "description": "layer_move: z position", **o}},
             required=["op"], **ro),
         ToolSpec(name="image_export", description=(
-            "Draw a design plate to a picture (png, jpg or webp; scale 0.25-4 for print sizes) in the user's "
+            "Draw a design or layered SVG painting plate to a picture (png, jpg or webp; scale 0.25-4) in the user's "
             "Pictures/IRIS folder and as a picture plate on the board. Returns image_path - look at it before "
             "you call the design done."),
             parameters={"object_id": {"type": "string", "description": "The design plate"},
+                        "layer": {"type": "string", "description": "Export just this named layer on transparency (use PNG)", **o},
                         "format": {"type": "string", "enum": ["png", "jpg", "webp"], "description": "File type", **o},
                         "scale": {"type": "number", "description": "Pixel scale (default 1)", **o},
                         "name": {"type": "string", "description": "File name", **o},

@@ -248,6 +248,14 @@ def board_find(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
             "results": [_plate(o, data["heads"].get(o["id"])) for o in page]}
 
 
+def _text_head(ctx, head):
+    """Read a versioned text body even after the board moves it into a blob."""
+    blob = head.get("blob") or {}
+    if head.get("body") is None and blob.get("mime") == "text/plain; charset=utf-8":
+        return get_board_service().blob_path(ctx.project_id, blob["sha256"]).read_text(encoding="utf-8")
+    return head.get("body")
+
+
 def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     """The full head body of one plate (board_read only gives an excerpt)."""
     svc = get_board_service()
@@ -258,8 +266,9 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         return _err(f"no plate {_addr(oid)} on this board")
     head = data["heads"].get(oid) or {}
     out = {"ok": True, **_plate(obj, head, excerpt=False), "meta": head.get("meta") or {}}
-    if isinstance(head.get("body"), str):
-        out["body"] = head["body"]
+    body = _text_head(ctx, head) if obj["kind"] in ("image", "model3d") else head.get("body")
+    if isinstance(body, str):
+        out["body"] = body
     elif head.get("blob"):
         out["file"] = head["blob"]
     out["threads"] = [_thread(t) for t in data["comments"] if t["object_id"] == oid]
@@ -343,7 +352,7 @@ def board_update(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any
     body = params.get("body")
     edits = params.get("edits")
     if body is None and edits:
-        head = (data["heads"].get(oid) or {}).get("body")
+        head = _text_head(ctx, data["heads"].get(oid) or {})
         if not isinstance(head, str):
             return _err("edits need a text plate; give body instead")
         for i, e in enumerate(edits):

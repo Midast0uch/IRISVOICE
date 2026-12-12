@@ -13,7 +13,6 @@ from __future__ import annotations
 import base64
 import json
 import logging
-import mimetypes
 import time
 from typing import Any, Dict
 
@@ -79,7 +78,7 @@ def _load(ctx, oid: str):
     if obj is None or obj["kind"] != "model3d":
         raise BoardError(f"no scene plate {bt._addr(oid)} (scene_edit op=create makes one)")
     try:
-        prog = json.loads((data["heads"].get(oid) or {}).get("body") or "")
+        prog = json.loads(bt._text_head(ctx, data["heads"].get(oid) or {}) or "")
         assert prog.get("scene") == 1
     except Exception as exc:  # noqa: BLE001
         raise BoardError(f"{bt._addr(oid)} is not a scene program") from exc
@@ -89,16 +88,38 @@ def _load(ctx, oid: str):
 
 
 def _picture(ctx, ref: str) -> str:
-    """A media: name or a file -> a data URL an image panel can show."""
+    """Keep a board-local reference so a texture cannot swallow the scene JSON."""
     from backend.workspace import video_tools as vt
 
     if str(ref).startswith("data:image/"):
-        return str(ref)
-    path = vt._media_path(ctx, str(ref))
-    head = path.read_bytes()[:12]
-    mime = ("image/png" if head.startswith(b"\x89PNG") else "image/jpeg" if head.startswith(b"\xff\xd8")
-            else "image/webp" if head[8:12] == b"WEBP" else mimetypes.guess_type(str(path))[0] or "image/png")
-    return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+        header, _, encoded = str(ref).partition(",")
+        if not header.endswith(";base64"):
+            return str(ref)
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except ValueError as exc:
+            raise BoardError("Invalid base64 picture") from exc
+        blob = get_board_service().put_blob(ctx.project_id, data, header[5:-7])
+        return vt._mname(blob["sha256"])
+    return vt._mname(vt._media_path(ctx, str(ref)).name)
+
+
+def _scene_page(ctx, prog):
+    from backend.workspace import video_tools as vt
+
+    objects = []
+    pictures = {}
+    for obj in prog["objects"]:
+        ref = str(obj.get("image") or "")
+        if ref.startswith("media:"):
+            if ref not in pictures:
+                data = vt._media_path(ctx, ref).read_bytes()
+                mime = ("image/jpeg" if data.startswith(b"\xff\xd8") else "image/webp" if data[8:12] == b"WEBP"
+                        else "image/svg+xml" if data.lstrip().startswith(b"<svg") else "image/png")
+                pictures[ref] = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+            obj = dict(obj, image=pictures[ref])
+        objects.append(obj)
+    return scene3d.html(dict(prog, objects=objects), _models(ctx, prog))
 
 
 def _object(ctx, raw: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str, Any]:
@@ -107,7 +128,7 @@ def _object(ctx, raw: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str, Any]:
         n = int(prog.get("next_id", 1) or 1)
         prog["next_id"] = n + 1
         o["id"] = f"o{n}"
-    if o.get("shape") == "image" and o.get("image"):
+    if o.get("image"):
         o["image"] = _picture(ctx, o["image"])
     if o.get("shape") == "model":
         if not o.get("src"):
@@ -229,7 +250,7 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     if transparent:
         prog["background"] = "transparent"
     try:
-        page = scene3d.html(prog, _models(ctx, prog))
+        page = _scene_page(ctx, prog)
     except BoardError as exc:
         return _err(str(exc))
     still_at = params.get("still_at")
@@ -269,8 +290,7 @@ async def _still(page_html: str, t: float, out: str, size) -> None:
     from backend.workspace.media import chromium
 
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True, args=["--force-color-profile=srgb", *scene3d.GL_ARGS],
-                                           **chromium.launch_kwargs(pw))
+        browser = await chromium.launch_renderer(pw, True)
         try:
             page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
             await page.route("**/*", scene3d.route)
@@ -293,8 +313,7 @@ async def _export(page_html: str, fmt: str, size) -> bytes:
     from backend.workspace.media import chromium
 
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True, args=["--force-color-profile=srgb", *scene3d.GL_ARGS],
-                                           **chromium.launch_kwargs(pw))
+        browser = await chromium.launch_renderer(pw, True)
         try:
             page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
             await page.route("**/*", scene3d.route)
@@ -318,7 +337,7 @@ def scene_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                     "Blender opens the glb)")
     try:
         obj, prog = _load(ctx, bt._oid(params.get("object_id"), ctx))
-        page = scene3d.html(prog, _models(ctx, prog))
+        page = _scene_page(ctx, prog)
         data = vt._run_async(_export(page, fmt, (640, 360)))
     except Exception as exc:  # noqa: BLE001 - a failed export is a readable result
         return _err(f"export failed: {exc}")

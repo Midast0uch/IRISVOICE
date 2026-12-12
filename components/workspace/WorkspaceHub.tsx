@@ -196,6 +196,11 @@ export function WorkspaceHub({ stageProject }: { stageProject?: string } = {}) {
         {error && <span className="ifr-offline" role="alert">{error}</span>}
         <button className="ifr-hicon" onClick={undo} disabled={!board?.canUndo} title="Undo (Ctrl+Z)" aria-label="Undo">↶ undo</button>
         <button className="ifr-hicon" onClick={redo} disabled={!board?.canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷ redo</button>
+        <button className="ifr-hicon" onClick={() => {
+          void boardApi.upsert(projectId, { kind:'image', title:'Drawing', by:'user', layout:{ w:850, h:590 },
+            body:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800"><g data-layer="Paper"><rect width="1200" height="800" fill="#fff9ed"/></g><g data-layer="Ink"/></svg>'
+          }).then(r => field.current?.reveal(r.object.id)).catch(e => showError(e.message))
+        }}>+ Drawing</button>
         <button className="ifr-hicon" onClick={() => void toggleHelp()} title="Command reference (/help)" aria-label="Help">? help</button>
         {help && (
           <div style={{ position: 'absolute', top: '100%', right: 8, marginTop: 8, zIndex: 60, width: 380, maxHeight: '60vh', overflowY: 'auto' }}>

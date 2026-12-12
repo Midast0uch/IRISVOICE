@@ -7,6 +7,51 @@ design. Save a reusable look, text style, effect or layout to the library (board
 
 ## Glossary
 
+### code-to-layers
+Choose code for repeatable detail, physical light or animation. Plan each output for its next plate.
+
+- **Procedural modeling** uses parameters to repeat forms -> Three.js geometry on a code plate.
+- **Render pass** isolates a visual contribution -> one iris.layer canvas per pass.
+- **Alpha matte** keeps the silhouette independent -> image_export layer to PNG.
+- **Texture mapping** wraps an image around geometry -> scene_edit object image on a mesh.
+- **Match lighting** aligns key direction, warmth and shadow softness -> inspect scene_render stills.
+- **Frame stepping** samples animation at precise times -> video_graphic object_id on the code plate.
+  Create the scene and renderer once outside window.render(t), then update transforms by time.
+
+1. Use board_add kind=code. Put plain JavaScript in body. Three.js is preloaded as THREE.
+   Give each independently editable element a stable iris.layer(name) canvas. For example
+
+       window.render = t => {
+         const c = iris.layer('Sky').getContext('2d')
+         c.fillStyle = '#ffdbaf'
+         c.fillRect(0, 0, iris.width, iris.height)
+         const renderer = new THREE.WebGLRenderer({
+           canvas: iris.layer('Object'), alpha: true, antialias: true, preserveDrawingBuffer: true
+         })
+         const scene = new THREE.Scene()
+         const camera = new THREE.PerspectiveCamera(40, iris.width/iris.height, .1, 100)
+         camera.position.z = 5
+         const mesh = new THREE.Mesh(new THREE.TorusGeometry(1,.18,48,128),
+           new THREE.MeshStandardMaterial({color:0xba4622, roughness:.45}))
+         mesh.rotation.y = t * .6
+         const key = new THREE.DirectionalLight(0xffe5cc, 3)
+         key.position.set(-2,3,4)
+         scene.add(mesh, key, new THREE.HemisphereLight(0xfff5e7,0x594849,1))
+         renderer.render(scene,camera)
+       }
+
+2. Call image_edit op=from_code object_id=<code address> size=landscape time=0.
+   Return a promise from render for asynchronous work. Use deterministic seeds and time.
+   For static HTML, use image_edit op=create with html or a source page object_id.
+   Mark each top-level element data-layer="name", use self-contained styles and absolute positioning.
+3. Inspect image_export on the resulting image plate. Export a named layer with layer="Object"
+   as a transparent PNG. scene_edit accepts its media as image on a panel or textured primitive.
+   For a new angle, change the camera in source or build the mesh in a scene plate.
+4. Revise the code with board_update. Call image_edit op=rebuild on the image address,
+   then image_export. Keep output names stable to preserve masks, transforms and layer order.
+   Check edge halos, light direction, contact shadows, scale and perspective in the receiving plate.
+   Use a second time sample for motion. A captured layer is a still.
+
 ### composition-and-layout
 How things sit in the frame - the grammar of placement, used by every art director and poster artist.
 - **rule of thirds** - frame split in 3x3; subjects sit on the crossings. -> layer x/y at .33 / .67
@@ -232,6 +277,15 @@ Where 3D, 2D, text and elements meet; all four carry style.
 - **cross-medium unity** - one grade across 3D, 2D and text. -> same palette and effects on all layers
 
 ## Toolbox
+Prefer procedural JavaScript with Three.js for complex scenery. Read topic=code-to-layers.
+Use image_edit from_code then rebuild for named outputs. Keep the code editable.
+For a native painting use board_add kind=image with a body like
+`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" data-paint="watercolor" data-wet="0.55"><g data-layer="Wash"><path data-brush="wash" d="M70 360 Q500 170 1100 460" fill="none" stroke="#447679" stroke-width="95"/></g></svg>`.
+Vary data-wet from 0 to 1. Build luminous washes, broken dry strokes (data-brush="dry")
+and selective sharp detail (plain path). Keep groups in drawing order, transparent where
+another plate needs a cutout. Use board_update edits to revise one mark. image_export
+returns media for a scene_edit image panel and save_as for a texture. A camera moving
+around a subject needs actual geometry. Check scale, silhouette and light in the recipient.
 image_edit (op create with size + bg; layer_add text / image / shape / html with x, y, w, h,
 scale, rotation, opacity, blend, effects, mask, crop; layer_update / layer_remove / layer_move /
 layer_duplicate; settings; layers=[...] batches) and image_export (format png / jpg / webp, scale

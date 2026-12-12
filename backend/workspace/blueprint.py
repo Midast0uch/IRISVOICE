@@ -140,6 +140,8 @@ def seed(params: Dict[str, Any], turn_id: Optional[str]) -> Dict[str, Any]:
     return {"ok": True, "seed": s, "taste": taste, "lenses": lenses,
             "sparks": sparks, "lens_options": lens_options,
             "note": ("goal first: derive the detailed style from the user's prompt and the real material. "
+                     "For creative assets prefer editable code or native programs. Name the technique, "
+                     "what the next plate consumes and one visible check. Preserve precision edits on rebuild. "
                      "Sparks and lens options are optional prompts when you are stuck: mix them, invent "
                      "your own, or discard them. An explicit seed reproduces a full taste and lens draw "
                      "for a remake (lineage).")}
@@ -525,8 +527,10 @@ EXPLORE = {
     "transitions": "how shots hand over: cuts, match cuts, wipes, graphic transitions, sound bridges",
     "camera": "camera moves and angles, inside clips too: push, orbit, parallax, tracking, framing",
     "elements": "graphic elements and UI: shapes, lines, highlights, masks, lower thirds",
-    "three_d": "3D: a hero object, a character, a device, a set - scene_edit / scene_render",
-    "images_2d": "2D images and illustration: posters, textures, designed frames - image_edit",
+    "three_d": "Use low-poly for deliberate facets or physically based rendering for convincing materials. "
+               "Build real geometry for changing viewpoints. Check light and surface detail against adjacent plates.",
+    "images_2d": "Choose photorealism for observed detail, watercolor for expressive edges or vector for precision. "
+                 "Record technique in design and source, export and reuse in part relationships.",
     "type": "type and fonts: faces, weights, sizes, how words move",
     "sound": "sound: music, design, voice, silence",
     "library": "the studio library: which items to start from (board_library) and what to save",
@@ -553,6 +557,7 @@ def _render(bp: Dict[str, Any], order: List[Dict[str, Any]]) -> str:
     lines += ["", "## Parts"]
     for p in order:
         dl = "".join(f"\n  - {d}" for d in p["details"])
+        dl += "".join(f"\n  - Keep connected: {r}" for r in p.get("relationships", []))
         lines.append(f"### {p['id']} ({p.get('media') or '-'}){' - delivers' if p['id'] == bp.get('deliver') else ''}"
                      f"\n{p['make']}\n- tools: {', '.join(p['tools'])}\n- after: {', '.join(p['after']) or 'start'}"
                      f"\n- details:{dl}\n- check: {p['check']}")
@@ -577,6 +582,13 @@ def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=()) -> 
     from .craft import SELF_REVIEW
 
     det = "\n".join(f"- {d}" for d in p["details"])
+    if any(name.startswith(("image_", "scene_", "blender_")) for name in p["tools"]):
+        det += ("\nChoose the technique for the final viewing distance and next plate. Keep editable layers. "
+                "For repeatable detail use JavaScript and Three.js on a code plate, image_edit from_code then "
+                "rebuild (craft_guide medium=image topic=code-to-layers). "
+                "Pass image_export media to image panels or a saved texture path to a 3D tool. "
+                "Does the assembled frame match in lighting, edge softness, texture scale and perspective? "
+                "Inspect a close view and a changed camera angle where applicable.")
     if p.get("relationships"):
         det += "\nPreserve and verify in the composed result:\n" + "\n".join(
             f"- {r}" for r in p["relationships"])
@@ -735,7 +747,8 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         done = cur["compiled"]
         new = [p for p in order if p["id"] not in done]
         goals = [{"id": p["id"], "goal": _goal_text(p, address, p["id"] == bp.get("deliver"), bp.get("features")),
-                  "after": [a for a in p["after"]], "why": f"blueprint part {p['id']}", "origin": "blueprint"}
+                  "after": [a for a in p["after"]], "why": f"blueprint part {p['id']}", "origin": "blueprint",
+                  "tools": list(p["tools"])}
                  for p in new]
         done.update(p["id"] for p in new)
         if goals:

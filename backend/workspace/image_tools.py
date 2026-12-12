@@ -63,13 +63,24 @@ def _canvas_size(value: Any) -> Optional[tuple]:
     return (got[0], got[1]) if got else None
 
 
-def _load(ctx, oid: str):
+def _load(ctx, oid: str, *, drawing=False):
     data = get_board_service().read(ctx.project_id)
     obj = next((o for o in data["objects"] if o["id"] == oid), None)
     if obj is None or obj["kind"] != "image":
         raise BoardError(f"no image plate {bt._addr(oid)} (image_edit op=create makes one)")
+    body = bt._text_head(ctx, data["heads"].get(oid) or {}) or ""
+    if drawing and body.lstrip().startswith("<svg") and "data-layer=" in body:
+        from xml.etree import ElementTree
+        try:
+            svg = ElementTree.fromstring(body)
+            _, _, w, h = map(float, re.split(r"[\s,]+", svg.attrib["viewBox"].strip()))
+            if not (1 <= w <= 8192 and 1 <= h <= 8192):
+                raise ValueError
+        except (KeyError, ValueError, ElementTree.ParseError) as exc:
+            raise BoardError("Drawing requires valid SVG and a viewBox up to 8192 per side") from exc
+        return obj, {"w": round(w), "h": round(h), "drawing_svg": body, "layers": []}
     try:
-        prog = json.loads((data["heads"].get(oid) or {}).get("body") or "")
+        prog = json.loads(body)
         assert prog.get("image") == 1
     except Exception as exc:  # noqa: BLE001
         raise BoardError(f"{bt._addr(oid)} is a picture file, not a design program") from exc
@@ -96,6 +107,53 @@ def _check_layer(ctx, ly: Dict[str, Any]) -> None:
 def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     svc = get_board_service()
     op = str(params.get("op") or "")
+    if op in ("from_code", "rebuild"):
+        from backend.workspace import video_tools as vt
+        oid = bt._oid(params.get("object_id"), ctx)
+        if op == "from_code":
+            wh = _canvas_size(params.get("size") or "landscape")
+            if not wh or not all(16 <= v <= 4096 for v in wh):
+                return _input_err("Use a code canvas between 16 and 4096 pixels per side")
+            prog = {"image": 1, "w": wh[0], "h": wh[1], "bg": params.get("bg") or "transparent",
+                    "code_plate": oid, "layers": []}
+        else:
+            obj, prog = _load(ctx, oid)
+        source_id = prog.get("code_plate")
+        snapshot = svc.read(ctx.project_id)
+        src = next((o for o in snapshot["objects"] if o["id"] == source_id and o["kind"] == "code"), None)
+        if not src:
+            return _input_err("from_code needs a JavaScript code plate. rebuild needs its image plate.")
+        source = bt._text_head(ctx, snapshot["heads"][source_id])
+        if not source:
+            return _input_err("The JavaScript plate is empty")
+        t = float(params.get("time", prog.get("time", 0)))
+        try:
+            frames = vt._run_async(imagecomp.code_layers(source, prog["w"], prog["h"], t))
+        except Exception as exc:
+            return _input_err(f"Code plate {source_id} at {t}s: {str(exc)[:500] or type(exc).__name__}")
+        if op == "rebuild" and set(prog.get("outputs", [])) != set(frames):
+            return _input_err("Output names changed. Use from_code for a new stack or keep the original names.")
+        for name, png in frames.items():
+            sha = svc.put_blob(ctx.project_id, png, "image/png")["sha256"]
+            media = vt._mname(sha)
+            if op == "from_code":
+                prog["layers"].append(dict(id=_next_id(prog), type="image", name=name, w=1, h=1, output=name))
+            for layer in prog["layers"]:
+                if layer.get("output") == name and layer["type"] == "image":
+                    layer.update(src=media, output_sha=sha)
+        prog.update(time=t, code_version=src["head_version"], outputs=list(frames))
+        create = op == "from_code"
+        res = svc.upsert(ctx.project_id, kind="image", object_id=None if create else oid,
+                         title=(params.get("title") or src["title"]) if create else obj["title"],
+                         base_version=None if create else obj["head_version"], body=imagecomp.dumps(prog),
+                         by="agent", group=ctx.turn_id,
+                         layout=placement.place_new(snapshot["objects"], "image") if create else None)
+        target = res["object"]["id"]
+        if create:
+            svc.link(ctx.project_id, source_id, target, "produced", by="agent", group=ctx.turn_id)
+        return {"ok": True, "address": bt._addr(target), "version": res["version"], "branched": res["branched"],
+                "design": imagecomp.summary(prog), "code_version": prog["code_version"],
+                "media": {l["output"]: l["src"] for l in prog["layers"] if l.get("output") and l.get("src")}}
     if op == "create":
         title = str(params.get("title") or "").strip()
         if not title:
@@ -106,12 +164,41 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             return _input_err(f"size: one of {list(SIZES)}, [w, h], or 'WxH' text; got {size!r}")
         w, h = wh
         prog = {"image": 1, "w": w, "h": h, "bg": params.get("bg") or "#04050c", "layers": []}
+        if params.get("html") or params.get("object_id"):
+            from bs4 import BeautifulSoup, Comment
+            source = params.get("html")
+            if params.get("object_id"):
+                page = bt._oid(params["object_id"], ctx)
+                snapshot = svc.read(ctx.project_id)
+                if not any(o["id"] == page and o["kind"] == "page" for o in snapshot["objects"]):
+                    return _input_err("Use a page plate as the HTML source")
+                source = bt._text_head(ctx, snapshot["heads"].get(page) or {})
+            doc = BeautifulSoup(source or "", "html.parser")
+            if doc.find(["script", "canvas", "iframe"]):
+                return _input_err("Use static HTML with named data-layer siblings. Supply a rendered canvas as an image.")
+            styles = "".join(str(s.extract()) for s in doc.find_all("style"))
+            names = set()
+            for tag in (doc.body or doc).children:
+                if isinstance(tag, Comment) or not str(tag).strip() or tag.name == "head":
+                    continue
+                name = (tag.get("data-layer") or "").strip() if tag.name else ""
+                if not name or name in names or tag.find(attrs={"data-layer": True}):
+                    return _input_err("Give each top-level element a unique data-layer name. Keep layers as siblings.")
+                names.add(name)
+                if len(names) > 32:
+                    return _input_err("Split the composition into groups of up to 32 HTML layers")
+                prog["layers"].append(dict(id=_next_id(prog), name=name, type="html", w=1, h=1, html=str(tag)))
+            if not names:
+                return _input_err("Provide at least one data-layer element")
+            prog["styles"] = styles
         errs = imagecomp.validate(prog)
         if errs:
             return _input_err("; ".join(errs))
         res = svc.upsert(ctx.project_id, kind="image", title=title, body=imagecomp.dumps(prog), by="agent",
                          source={"turn_id": ctx.turn_id}, group=ctx.turn_id,
                          layout=placement.place_new(svc.read(ctx.project_id)["objects"], "image"))
+        if params.get("object_id"):
+            svc.link(ctx.project_id, page, res["object"]["id"], "produced", by="agent", group=ctx.turn_id)
         return {"ok": True, "address": bt._addr(res["object"]["id"]), "version": res["version"],
                 "design": imagecomp.summary(prog)}
     oid = bt._oid(params.get("object_id"), ctx)
@@ -140,6 +227,9 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             k = find(p.get("layer"))
             ly = {**prog["layers"][k], **{kk: p[kk] for kk in LAYER_KEYS if kk in p}}
             ly = {kk: v for kk, v in ly.items() if v is not None}
+            if "src" in p or ly.get("type") != "image":
+                ly.pop("output", None)
+                ly.pop("output_sha", None)
             _check_layer(ctx, ly)
             prog["layers"][k] = ly
         elif op == "layer_remove":
@@ -198,12 +288,35 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
 
     svc = get_board_service()
     oid = bt._oid(params.get("object_id"), ctx)
-    obj, prog = _load(ctx, oid)
+    obj, prog = _load(ctx, oid, drawing=True)
     fmt = str(params.get("format") or "png").lower().replace("jpg", "jpeg")
     if fmt not in ("png", "jpeg", "webp"):
         return _err("format is png, jpg or webp")
     scale = max(0.25, min(float(params.get("scale") or 1), 4.0))
+    if "drawing_svg" in prog and (max(prog["w"], prog["h"]) * scale > 8192
+                                  or prog["w"] * prog["h"] * scale**2 > 16777216
+                                  or min(prog["w"], prog["h"]) * scale < 1):
+        return _input_err("Choose a drawing scale within 1–8192 pixels per side and 16 megapixels")
     run = copy.deepcopy(prog)
+    layer = str(params.get("layer") or "").strip()
+    if layer:
+        if "drawing_svg" in run:
+            from xml.etree import ElementTree
+            svg = ElementTree.fromstring(run["drawing_svg"])
+            groups = [g for g in svg if "data-layer" in g.attrib]
+            matches = [g for g in groups if g.get("data-layer") == layer]
+            if len(matches) != 1:
+                return _input_err("Choose a unique drawing layer: " + ", ".join(g.get("data-layer") for g in groups))
+            for g in groups:
+                if g is not matches[0]:
+                    svg.remove(g)
+            matches[0].attrib.pop("display", None)
+            run["drawing_svg"] = ElementTree.tostring(svg, encoding="unicode")
+        else:
+            matches = [l for l in run["layers"] if layer in (l.get("id"), l.get("name"))]
+            if len(matches) != 1:
+                return _input_err("Choose a unique layer id or name")
+            run.update(bg="transparent", layers=[dict(matches[0], hidden=False)])
     for ly in run["layers"]:
         if ly.get("type") == "image":
             ly["src"] = str(vt._media_path(ctx, str(ly["src"])))
@@ -220,8 +333,13 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     mime = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}[fmt]
     blob = svc.put_blob(ctx.project_id, data, mime)
     exp_id = f"{oid}-render"
+    title = f"{obj['title']} (render)"
+    if layer:
+        import hashlib
+        exp_id += "-" + hashlib.sha256(layer.encode()).hexdigest()[:12]
+        title = f"{obj['title']} / {layer}"[:60]
     lay = next((o["layout"] for o in svc.read(ctx.project_id)["objects"] if o["id"] == exp_id), None)
-    res = svc.upsert(ctx.project_id, object_id=exp_id, kind="image", title=f"{obj['title']} (render)",
+    res = svc.upsert(ctx.project_id, object_id=exp_id, kind="image", title=title,
                      blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"],
                                                            "lineage": vt._lineage(ctx, oid, obj, prog)},
                      by="agent", source={"turn_id": ctx.turn_id}, group=ctx.turn_id,

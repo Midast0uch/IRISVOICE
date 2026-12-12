@@ -49,8 +49,7 @@ LIGHTS = ("ambient", "hemisphere", "directional", "point", "spot")
 OBJECTS_MAX = 200
 SECONDS_MAX = 30.0
 THREE_JS = Path(__file__).resolve().parents[3] / "node_modules" / "three" / "build" / "three.min.js"
-# WebGL in the headless shell needs software GL (measured 2026-12-08: the default launch
-# rendered a blank canvas; with SwiftShader the cube's centre pixel was the mint material).
+# Software fallback when the renderer probe in chromium.launch_renderer fails.
 GL_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
 
 
@@ -165,7 +164,7 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 errs.append(f"{path}.format: one of {sorted(e.lstrip('.') for e in LOADERS)}")
             if not str(o.get("src") or "").strip():
                 errs.append(f"{path}.src: the model file (a media: name or a path)")
-        if o.get("shape") == "image" and not str(o.get("image") or "").startswith("data:image/"):
+        if (o.get("shape") == "image" or o.get("image")) and not str(o.get("image") or "").startswith(("data:image/", "media:")):
             errs.append(f"{path}.image: a picture (scene_edit resolves a media: name or a file path)")
     for i, o in enumerate(objs):
         if o.get("parent") and o["parent"] not in ids:
@@ -245,6 +244,9 @@ function material(o, tex) {
     roughness: m.roughness ?? 0.45, emissive: m.emissive || '#000000', emissiveIntensity: m.emissive_intensity ?? 1,
     transparent: (m.opacity ?? 1) < 1 || !!tex || !!(o.keys && o.keys.opacity), opacity: m.opacity ?? 1,
     wireframe: !!m.wireframe, flatShading: !!m.flat, side: ['plane', 'image', 'text', 'ring'].includes(o.shape) ? THREE.DoubleSide : THREE.FrontSide};
+  if (tex && o.shape !== 'image' && o.shape !== 'text') {
+    return new THREE.MeshStandardMaterial({...base, map:tex, alphaTest:0.01, transparent: (m.opacity ?? 1) < 1});
+  }
   if (tex) {
     // a text or image panel shows its own colours: unlit, so the lights never grey it out
     return new THREE.MeshBasicMaterial({map: tex, transparent: true, opacity: m.opacity ?? 1,
@@ -869,8 +871,10 @@ for (const o of P.objects || []) {
   }
   let tex = null, aspect = null;
   if (o.shape === 'text') [tex, aspect] = panel(o.text || '', o.font_px || 96);
-  if (o.shape === 'image') { const img = new Image(); img.src = o.image; tex = new THREE.Texture(img);
-    img.onload = () => { tex.needsUpdate = true }; tex.colorSpace = THREE.SRGBColorSpace; }
+  if (o.image && window.__pictures.has(o.image)) {
+    tex = new THREE.Texture(window.__pictures.get(o.image));
+    tex.needsUpdate = true; tex.colorSpace = THREE.SRGBColorSpace;
+  }
   const geo = (o.shape === 'text' && !o.size) ? new THREE.PlaneGeometry(aspect * (o.height || 0.6), o.height || 0.6) : geometry(o);
   const mesh = new THREE.Mesh(geo, material(o, tex));
   mesh.castShadow = true; mesh.receiveShadow = true;
@@ -923,9 +927,8 @@ function solveIK(rig, target, iters) {
     }
   }
 }
-window.render = (t) => {
-  for (const o of P.objects || []) {
-    const n = nodes[o.id], k = o.keys || {};
+function transformAt(o, n, t) {
+    const k = o.keys || {};
     const pos = sample(k.position, t, o.ease) || o.position || [0, 0, 0];
     const rot = sample(k.rotation, t, o.ease) || o.rotation || [0, 0, 0];
     const sc = sample(k.scale, t, o.ease) || o.scale || [1, 1, 1];
@@ -934,6 +937,11 @@ window.render = (t) => {
     n.rotation.set(rot[0] * D2R, rot[1] * D2R, rot[2] * D2R);
     if (o.spin) { const ax = o.spin.axis || 'y'; n.rotation[ax] += 2 * Math.PI * (o.spin.turns || 1) * t / P.seconds; }
     n.scale.set(...sc);
+}
+window.render = (t) => {
+  for (const o of P.objects || []) {
+    const n = nodes[o.id], k = o.keys || {};
+    transformAt(o, n, t);
     const op = sample(k.opacity, t, o.ease); if (op !== null && n.material) n.material.opacity = op;
   }
   for (const mx of mixers) {
@@ -968,6 +976,27 @@ window.__exportScene = async (fmt) => {
   const mod = await import('three/addons/' + E[1]);
   const ex = new mod[E[0]]();
   const clips = [].concat(...Object.values(window.__LOADED || {}).map(m => m.clips || []), window.__CLIPS || []);
+  if (fmt === 'glb' || fmt === 'gltf') {
+    // Bake local transforms with the preview's easing. Sampling also preserves full turns.
+    const tracks = [], tmp = new THREE.Object3D();
+    const steps = Math.min(7200, Math.max(1, Math.ceil(P.seconds * (P.fps || 30))));
+    const times = Array.from({length: steps + 1}, (_,i) => i * P.seconds / steps);
+    for (const o of P.objects || []) {
+      const k = o.keys || {}, id = nodes[o.id].uuid;
+      if (!(k.position || k.rotation || k.scale || o.spin || o.float)) continue;
+      const pos = [], rot = [], sc = [];
+      for (const t of times) {
+        transformAt(o, tmp, t);
+        if (k.position || o.float) pos.push(...tmp.position.toArray());
+        if (k.rotation || o.spin) rot.push(...tmp.quaternion.toArray());
+        if (k.scale) sc.push(...tmp.scale.toArray());
+      }
+      if (pos.length) tracks.push(new THREE.VectorKeyframeTrack(id+'.position', times, pos));
+      if (rot.length) tracks.push(new THREE.QuaternionKeyframeTrack(id+'.quaternion', times, rot));
+      if (sc.length) tracks.push(new THREE.VectorKeyframeTrack(id+'.scale', times, sc));
+    }
+    if (tracks.length) clips.push(new THREE.AnimationClip('Workspace', P.seconds, tracks));
+  }
   let out;
   if (fmt === 'glb' || fmt === 'gltf') out = await ex.parseAsync(scene, {binary: fmt === 'glb', animations: clips});
   else if (fmt === 'stl') out = ex.parse(scene, {binary: true});
@@ -1077,6 +1106,14 @@ window.__EXPORTERS = {exporters};
 window.__LOADED = {{}};
 try {{
   const objs = (window.__PROG.objects || []);
+  window.__pictures = new Map();
+  for (const o of objs) {{
+    if (!o.image || window.__pictures.has(o.image)) continue;
+    const img = new Image();
+    img.src = o.image;
+    await img.decode();
+    window.__pictures.set(o.image, img);
+  }}
   if (objs.some(o => o.shape === 'creature')) window.__BGU = await import('three/addons/utils/BufferGeometryUtils.js');
   if (objs.some(o => o.shape === 'creature' && o.surface !== 'parts')) window.__MC = await import('three/addons/objects/MarchingCubes.js');
   for (const [id, url] of Object.entries(window.__MODELS || {{}})) {{

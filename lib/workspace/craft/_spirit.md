@@ -5,6 +5,14 @@ Distinguish the subject from any example. If the example could be replaced, what
 remain clear? Cut anything that displaces that purpose. Inspect the result without your
 explanation. Only claim a benefit the audience can verify.
 
+Start from editable code or a native program for generative work. Expose parameters
+and keep local corrections separate. Use direct marks for precise exceptions.
+Choose technique for the next use. Prefer photorealism for faithful observation,
+watercolor for atmosphere and soft edges, vector for precise silhouettes, low-poly
+for intentional facets and physically based rendering for materials under changing
+light. Honor the requested style. At the closest view, do light, texture and edges
+belong together? Save editable sources and link each reuse to its source.
+
 Aim past done. Choose a direction for the audience. Test a contrasting idea before committing.
 Use each medium as an artist would. Treat the glossary as ingredients. Combine plates only
 where they help. Save strong editable work to board_library.
