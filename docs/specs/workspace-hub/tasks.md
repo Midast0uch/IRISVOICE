@@ -87,7 +87,34 @@ These are development examples. Neither model has a measured suite score yet.
       Follow-up changes advertise board_open for page and plate steps and show
       Workbench how to follow a unique map match to its versioned body in one program.
       Measure again before attributing any reduction to that change.
-  - Remaining gate. Require autonomous post-edit verification and a completed reply.
+  - 2026-12-12 follow-up on the same interaction, model, profile and external limit.
+    Timings run from the request after model load. Count completed Workbench scripts
+    separately from callbacks and direct tools. Each build has one development run.
+    - Exclude setup attempt 449. An unregistered project fell back to personal.
+      The three emitted plan cards were soft removed and the other active objects
+      compared unchanged. Register and verify the folder in the temporary config
+      before sending a prompt. Check the actual project in the board feed.
+    - 450 after lookup guidance. Source opened at 73 s, first saved edit at 105 s.
+      Eight map reads and 23 scripts. Two replacements removed the output and
+      script. Four board calls were blocked as duplicates. Both independent
+      interaction checks failed on v3. No completed reply by 720 s.
+    - 451 after protecting replacement arguments, prioritizing source edits and
+      refreshing repeat detection after writes. One map read, nine scripts, two
+      failed attempts recovered without intervention. Source opened at 89 s.
+      After a rejected DOM replacement, an exact edit at 109 s changed only
+      the state literal. Reopened v2 and verified phone and desktop at 129 s.
+      Zero duplicate board blocks. Completed reply in 316.55 s. Nine additional
+      direct tool attempts included eight redundant calls in the last step.
+      Independent checks on unchanged v2 passed 3/3 desktop and 2/3 phone.
+      The first phone attempt saw unchanged text. Preserve the original browser
+      error when reporting unchanged text. Count this as autonomous recovery
+      with a reliability issue. No held-out score follows from these runs.
+    - A separate 210,544-byte page failed to return its full source before the
+      blob read fix. Afterward a targeted edit retained the large payload and
+      both browser sizes passed. Malformed replacements left v2 unchanged.
+  - Remaining gate. Pass verified revision and check evidence into later steps,
+    avoid redundant exploration and investigate inconsistent first phone clicks.
+    Require autonomous post-edit verification and a completed reply.
     Repeat on unseen interaction, image and sound cases. Capture elapsed time,
     script and callback counts, regressions and interventions. Keep partial outcomes
     separate. Any manual patch disqualifies an attempt from an autonomous pass.

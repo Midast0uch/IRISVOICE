@@ -171,7 +171,9 @@ def board_repair_brief(task: str) -> str:
     if re.search(r"(?i)\b(page|html|website|button|form|interaction)\b", task):
         note += (" For a page interaction, distinguish the trigger label from the resulting state. "
                  "Use a single edit-and-check step for a local defect. Use page_edit for DOM changes "
-                 "or board_update edits=[{old,new}] for inline script. "
+                 "or board_update(object_id=address, base_version=source['version'], "
+                 "edits=[{'old': unique_source, 'new': replacement}]) for inline script. "
+                 "After a write, check the saved result before trying another edit. "
                  "For clicks, run page_check with click and observe CSS selectors, expected_text and sizes. "
                  "Check each interaction.passed and problems against the saved version. No external browser is needed.")
     return note
@@ -208,6 +210,11 @@ def board_tools_for_goal(goal: str, allowed, limit: int = 5) -> frozenset:
     """The board/media tools a step's code should know about, by the words of its goal."""
     toks = [t.strip(",.?!:;()[]\"'").lower() for t in (goal or "").split()]
     picked: list = []
+    if any(t.startswith(("page", "website", "html", "button", "interaction")) for t in toks) and any(
+        t.startswith(("edit", "repair", "fix", "patch", "correct", "update", "chang")) for t in toks
+    ):
+        picked.extend(n for n in ("board_open", "board_update", "page_check", "page_edit", "board_read")
+                      if n in allowed)
     # Pair each verification with the plate revision it actually examined.
     # This only advertises callbacks already on the node menu.
     if any(t.startswith(("inspect", "verify", "check", "compare", "diagnos", "review", "audit")) for t in toks):

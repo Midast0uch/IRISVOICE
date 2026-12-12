@@ -39,7 +39,11 @@ def _load(ctx, oid: str):
     obj = next((o for o in data["objects"] if o["id"] == oid), None)
     if obj is None or obj["kind"] != "page":
         raise BoardError(f"no page plate {bt._addr(oid)}")
-    return obj, (data["heads"].get(oid) or {}).get("body") or ""
+    head = data["heads"].get(oid) or {}
+    html = bt._text_head(ctx, head)
+    if html is None and head.get("blob"):
+        raise BoardError("Page source is not a text body. Open the attached file before editing.")
+    return obj, html or ""
 
 
 def _apply(soup, e: Dict[str, Any]) -> int:
@@ -47,6 +51,15 @@ def _apply(soup, e: Dict[str, Any]) -> int:
     from bs4 import BeautifulSoup
 
     op = str(e.get("op") or "")
+    if (op == "replace" and (not e.get("selector") or not isinstance(e.get("html"), str)
+                             or not e["html"].strip())) or (op not in EDIT_OPS and ("old" in e or "new" in e)):
+        raise BoardError("For an exact source change use board_update(object_id=..., base_version=..., "
+                         "edits=[{'old': unique_source, 'new': replacement}]). "
+                         "page_edit replace needs a CSS selector and non-empty html. Use remove for deletion.")
+    if op in ("set_html", "insert") and not isinstance(e.get("html"), str):
+        raise BoardError(f"{op} requires an html string")
+    if op in ("set_text", "set_title") and e.get("text") is None:
+        raise BoardError(f"{op} requires text")
     if op not in EDIT_OPS:
         raise BoardError(f"op is one of {list(EDIT_OPS)}")
     if op == "add_css":
@@ -226,11 +239,12 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                                 probe["passed"] = (probe["passed"] and after == " ".join(expected.split())
                                                    and after != " ".join(probe.get("before", "").split()))
                                 if after == " ".join(probe.get("before", "").split()):
-                                    probe["error"] = "No visible text change. Check the action and observed selector."
+                                    probe.setdefault("error", "No visible text change. Check the action and observed selector.")
                             else:
                                 probe["passed"] = False
-                        except PlaywrightError:
+                        except PlaywrightError as exc:
                             probe["passed"] = False
+                            probe.setdefault("error", str(exc)[:240])
                     shot = out_dir / f"page_{oid.replace(':', '_')}_{name}_{time.time_ns()}.png"
                     await pg.screenshot(path=str(shot), full_page=bool(params.get("full_page", True)))
                     a11y = await pg.evaluate(_A11Y_JS)
@@ -251,7 +265,13 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         if v["overflow_x"]:
             problems.append(f"{v['size']}: the page is wider than the screen (horizontal scroll)")
     issues = sorted({i for v in views for i in v["issues"]})
-    return {"ok": True, "version": obj["head_version"], "views": views, "problems": problems, "accessibility": issues,
+    # A completed browser run can still have failed checks. Preserve that distinction
+    # even when the model only sees the first part of the result.
+    interactions = {v["size"]: v["interaction"]["passed"] for v in views} if click else {}
+    logger.info("[page_check] project=%s turn=%s object=%s version=%s interactions=%s problems=%d",
+                ctx.project_id, ctx.turn_id, oid, obj["head_version"], interactions, len(problems))
+    return {"ok": True, "version": obj["head_version"], "interactions": interactions,
+            "problems": problems, "views": views, "accessibility": issues,
             "note": ("Check each interaction.passed and problems. Reopen the version after a repair."
                      if click else "Layout only. For behavior, read board_open body and run page_check with "
                      "click and observe CSS selectors and expected_text. Inspect images for appearance.")}

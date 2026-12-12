@@ -284,7 +284,7 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
                             **{k: meta[k] for k in ("export_pixels", "loudness_lufs", "duration", "preset") if k in meta}})
         if renders:
             out["renders"] = renders
-    body = _text_head(ctx, head) if obj["kind"] in ("image", "model3d", "code") else head.get("body")
+    body = _text_head(ctx, head) if obj["kind"] in ("image", "model3d", "code", "page") else head.get("body")
     if isinstance(body, str):
         if obj["kind"] == "image" and body.lstrip().startswith("{") and '"code_plate"' in body:
             import json

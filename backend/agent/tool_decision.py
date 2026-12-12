@@ -295,6 +295,14 @@ _FILE_CHANGE_TOOLS = frozenset(
     {"write_file", "edit_file", "create_directory", "delete_file", "move_file"}
 )
 
+# A successful plate edit makes a repeated inspection meaningful. Scope this
+# to Workspace so an unrelated side effect keeps its original retry key.
+_BOARD_CHANGE_TOOLS = frozenset({
+    "board_add", "board_update", "board_remove", "board_layout", "board_task",
+    "board_reply", "board_comment", "page_edit", "image_edit", "image_export",
+    "video_edit", "video_export", "scene_edit", "scene_render", "scene_export",
+})
+
 
 # docs/specs/tool-decision-engine REQ-16: exact-token triggers for vision relevance.
 # Keeps 'view' OUT and 'screenshot' IN — a sighted decision must be earned.
@@ -697,6 +705,7 @@ class ToolDecisionBox:
         # Count of successful file changes (_FILE_CHANGE_TOOLS). Part of every
         # repeat/cache/replay key: the same call on changed files is not a repeat.
         self._change_epoch = 0
+        self._board_epoch = 0
         self._tool_call_nodes: list[ToolCallNode] = []  # REQ-13
         # (tool, args_hash) -> how many times that exact call came back with a
         # PERMANENT error. Deliberately NOT cleared by reset_failure_counters():
@@ -2492,6 +2501,8 @@ class ToolDecisionBox:
                     json.dumps(decision.params, sort_keys=True, default=str).encode()
                 ).hexdigest()[:12]
                 _args_hash = f"{_raw_hash}@{self._change_epoch}"
+                if (decision.tool or "").startswith(("board_", "page_", "image_", "video_", "scene_")):
+                    _args_hash += f".{self._board_epoch}"
                 _prev = self._last_call.get(decision.tool)  # (args_hash, success)
                 # Duplicate: same args, last was success, AND we've already
                 # allowed one silent repeat (idempotency-safe retry).
@@ -2758,12 +2769,16 @@ class ToolDecisionBox:
                         self._permanent_failed_args.get(_pf_key, 0) + 1
                     )
 
-                # A successful file change starts a new epoch. Re-stamp THIS
+                # A successful file or board change starts a new epoch. Re-stamp THIS
                 # call with it, so an identical retry right after it (nothing
                 # changed in between) still matches as a repeat / cache hit.
-                if success and decision.tool in _FILE_CHANGE_TOOLS:
-                    self._change_epoch += 1
-                    _new_hash = f"{_raw_hash}@{self._change_epoch}"
+                if success and (decision.tool in _FILE_CHANGE_TOOLS or decision.tool in _BOARD_CHANGE_TOOLS):
+                    if decision.tool in _BOARD_CHANGE_TOOLS:
+                        self._board_epoch += 1
+                        _new_hash = f"{_raw_hash}@{self._change_epoch}.{self._board_epoch}"
+                    else:
+                        self._change_epoch += 1
+                        _new_hash = f"{_raw_hash}@{self._change_epoch}"
                     _prev = self._last_call.get(decision.tool)
                     if _prev and _prev[0] == _args_hash:
                         self._last_call[decision.tool] = (_new_hash, _prev[1], _prev[2])

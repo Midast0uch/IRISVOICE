@@ -122,6 +122,12 @@ Use `passed` as the check. Read the observed texts on failure. Correct one cause
 and repeat on the same viewports. This verifies one visible text transition only.
 Review accessibility, layout and other behavior separately.
 
+The compact `interactions` map records the outcome by viewport. An empty map means
+the run checked layout only. Compare the keys with the requested sizes. A successful
+plate edit lets the worker repeat an identical inspection on the new revision.
+Repeat protection still applies between edits. Pages that exceed the inline size
+limit use the same versioned text source in the plate, editor and browser check.
+
 For image and video steps, `board_open` also returns `renders` for linked outputs with
 matching provenance, including their source version and freshness. Absence is unknown.
 Follow `code_source.code_plate` to inspect a JS producer. Compare the intended region

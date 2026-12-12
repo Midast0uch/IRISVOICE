@@ -68,13 +68,14 @@ export function useHead(projectId: string, o: BoardObject): { head: BoardVersion
   const head = useBoardStore((s) => s.boards[projectId]?.heads[o.id])
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
+  const needsSource = (o.kind === 'image' || o.kind === 'page' || o.kind === 'code') &&
+    head?.blob?.mime === 'text/plain; charset=utf-8' && head.body === undefined
   useEffect(() => {
-    if (o.kind !== 'image' || !head?.blob || head.body !== undefined ||
-        head.blob.mime !== 'text/plain; charset=utf-8') return
+    if (!needsSource || !head?.blob) return
     const ctrl = new AbortController()
     fetch(boardApi.blobUrl(projectId, head.blob.sha256), { signal:ctrl.signal })
       .then(r => {
-        if (!r.ok) throw Error('Drawing could not be loaded')
+        if (!r.ok) throw Error('Plate source could not be loaded')
         return r.text()
       })
       .then(body => {
@@ -86,7 +87,7 @@ export function useHead(projectId: string, o: BoardObject): { head: BoardVersion
       })
       .catch(e => { if (!ctrl.signal.aborted) setError(e.message) })
     return () => ctrl.abort()
-  }, [head,o.id,o.kind,projectId,tick])
+  }, [head,o.id,needsSource,projectId,tick])
   useEffect(() => {
     if (head !== undefined || o.head_version < 1) return
     let live = true
@@ -100,7 +101,7 @@ export function useHead(projectId: string, o: BoardObject): { head: BoardVersion
       .catch((e: Error) => live && setError(e.message || 'could not read this object'))
     return () => { live = false }
   }, [projectId, o.id, o.head_version, head, tick])
-  return { head, error, retry: () => setTick((t) => t + 1) }
+  return { head: needsSource ? undefined : head, error, retry: () => setTick((t) => t + 1) }
 }
 
 function Lines({ text, numbered, max = 60, inspect=false }: { text: string; numbered: boolean; max?: number; inspect?:boolean }) {
