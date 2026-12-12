@@ -43,9 +43,27 @@ export const FIELD_CSS = `
 .ifr-plate.sel{border-color:color-mix(in oklab,var(--b1) 50%,transparent)}
 .ifr-plate.inside{border-color:color-mix(in oklab,var(--b1) 75%,transparent);box-shadow:0 0 0 1px color-mix(in oklab,var(--b1) 30%,transparent)}
 .ifr-plate.held,.ifr-plate.dragging{border-color:color-mix(in oklab,var(--b1) 70%,transparent);box-shadow:inset 0 1px 0 rgba(200,220,255,.08),0 0 0 1px color-mix(in oklab,var(--b1) 25%,transparent),0 18px 60px -20px color-mix(in oklab,var(--b1) 45%,transparent);z-index:5}
-.ifr-plate.agent-edge{border-color:color-mix(in oklab,var(--b1) 22%,var(--hair))}
-.ifr-plate.working::after{content:"";position:absolute;left:10%;right:10%;bottom:-26px;height:40px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in oklab,var(--b1) 28%,transparent),transparent);filter:blur(6px);pointer-events:none;animation:ifr-breathe 3.6s ease-in-out infinite;z-index:-1}
-@keyframes ifr-breathe{50%{opacity:.45}}
+/* The perimeter identifies the medium. The centre bead carries workflow status. */
+.ifr-plate{--trace:var(--b1);--rim:color-mix(in oklab,var(--trace) 48%,var(--ink-4))}
+.ifr-plate:is([data-kind=code],[data-kind=diff],[data-kind=terminal]){--trace:#79bdff}
+.ifr-plate:is([data-kind=image],[data-kind=diagram]){--trace:#c296ff}
+.ifr-plate:is([data-kind=video],[data-kind=animation]){--trace:#fa97bc}
+.ifr-plate:is([data-kind=cad],[data-kind=model3d]){--trace:#80a0ff}
+.ifr-plate[data-kind=audio]{--trace:#61d7c6}
+.ifr-plate[data-kind=page]{--trace:#6ed3ff}
+.ifr-plate:is([data-kind=document],[data-kind=note],[data-kind=pdf],[data-kind=file]){--trace:#c0c7e1}
+.ifr-plate[data-kind=data]{--trace:#a7d889}
+.ifr-plate[data-kind=task]{--trace:#efbe82}
+.ifr-plate[data-kind]{border-color:var(--rim)}
+.ifr-plate[data-kind]:is(.sel,.inside,.held,.dragging,:focus-within,:hover){
+  border-color:color-mix(in oklab,var(--trace) 72%,var(--ink-4))}
+.ifr-plate[data-kind]:is(.sel,.inside){box-shadow:0 0 0 1px color-mix(in oklab,var(--trace) 20%,transparent),0 0 24px color-mix(in oklab,var(--trace) 7%,transparent)}
+.ifr-plate>.ifr-ph :is(.g,.kd){color:color-mix(in oklab,var(--trace) 82%,var(--fg))}
+.ifr-plate>.ifr-ph .by{color:var(--muted)}
+.ifr-trace{position:absolute;top:-.5px;left:-.5px;width:calc(100% + 1px);height:calc(100% + 1px);overflow:visible;pointer-events:none;fill:none;stroke:var(--trace);stroke-width:1.5;stroke-linecap:round;stroke-dasharray:4 96;stroke-dashoffset:1.8;opacity:.8}
+.ifr-plate:is(:hover,.sel,.inside)>.ifr-trace{opacity:1;stroke-width:2}
+.ifr-plate:is(.working,[data-st=work])>.ifr-trace{stroke-dasharray:12 88;stroke-width:2;opacity:1;animation:ifr-perimeter 4s linear infinite}
+@keyframes ifr-perimeter{to{stroke-dashoffset:-98.2}}
 .ifr-field.spot .ifr-plate:not(.sel):not(.inside){opacity:.3;filter:saturate(.6) blur(2px)}
 .ifr-field.filtered .ifr-plate.dim{opacity:.22}
 .ifr-pedge{position:absolute;left:16px;right:16px;top:-1px;height:1px;display:flex;align-items:center;pointer-events:none}

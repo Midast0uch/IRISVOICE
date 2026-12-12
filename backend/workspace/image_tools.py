@@ -105,7 +105,7 @@ def _check_layer(ctx, ly: Dict[str, Any]) -> None:
 
 
 def _pixel_change(path: Path, png: bytes, width: int, height: int) -> Dict[str, Any]:
-    """Measure only changed PNG passes in source pixels, before masks and composition."""
+    """Compare two same-size PNGs. Bounds are right and bottom exclusive."""
     from io import BytesIO
 
     try:
@@ -381,9 +381,24 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         import hashlib
         exp_id += "-" + hashlib.sha256(layer.encode()).hexdigest()[:12]
         title = f"{obj['title']} / {layer}"[:60]
-    lay = next((o["layout"] for o in svc.read(ctx.project_id)["objects"] if o["id"] == exp_id), None)
+    snapshot = svc.read(ctx.project_id)
+    lay = next((o["layout"] for o in snapshot["objects"] if o["id"] == exp_id), None)
+    previous = snapshot["heads"].get(exp_id) or {}
+    previous_sha = (previous.get("blob") or {}).get("sha256")
+    w, h = int(prog["w"] * scale), int(prog["h"] * scale)
+    delta = {"status": "no baseline"}
+    if previous_sha:
+        if previous_sha == blob["sha256"]:
+            delta = {"status": "identical"}
+        elif fmt == "png":
+            delta = _pixel_change(svc.blob_path(ctx.project_id, previous_sha), data, w, h)
+        else:
+            delta = {"status": "unavailable"}
+        delta["from_design"] = (previous.get("meta") or {}).get("from_version")
+        delta["from_render"] = previous.get("n")
+    delta["to_design"] = obj["head_version"]
     res = svc.upsert(ctx.project_id, object_id=exp_id, kind="image", title=title,
-                     blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"],
+                     blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"], "export_pixels": delta,
                                                            "lineage": vt._lineage(ctx, oid, obj, prog)},
                      by="agent", source={"turn_id": ctx.turn_id}, group=ctx.turn_id,
                      layout=None if lay else placement.place_new(svc.read(ctx.project_id)["objects"], "image"))
@@ -398,8 +413,8 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
             return _err(str(exc))
     logger.info("[image] export project=%s plate=%s fmt=%s scale=%.2f bytes=%d took=%.1fs",
                 ctx.project_id, oid, fmt, scale, len(data), took)
-    w, h = int(prog["w"] * scale), int(prog["h"] * scale)
     return {"ok": True, "path": str(out), "image_path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
+            "export_pixels": delta,
             "media": vt._mname(blob["sha256"]), "size": [w, h], "bytes": len(data), "render_seconds": round(took, 1),
             "note": "look at image_path (a vision tool) before you call it done"}
 

@@ -81,10 +81,13 @@ def _planner_craft(request: str) -> str:
     know the notebooks existed. Only for turns about the board or a medium (board_relevant);
     every other turn pays nothing."""
     try:
-        from backend.agent.node_executor import board_relevant
+        from backend.agent.node_executor import board_relevant, board_repair_brief
 
         if not board_relevant(request):
             return ""
+        repair = board_repair_brief(request)
+        if repair:
+            return "\n\n" + repair + "\n"
         from backend.workspace import craft
 
         idx = "; ".join(f"{m}: {', '.join(list(craft.guide(m).get('lenses', {}))[:9])}" for m in craft.media())

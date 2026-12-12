@@ -151,6 +151,10 @@ export function Drawing({ body, projectId, o }: { body: string; projectId: strin
       <output>{width} px</output>
       <div className={ui.palette}>{palette.map(color => <button key={color} title={'Use '+color}
         aria-pressed={ink===color} style={{backgroundColor:color}} onClick={() => setInk(color)} />)}</div>
+      <div className={ui.readout}>
+        {busy ? 'Saving' : count!==null ? (paused?'Paused':'Replay') : spread ? 'Layer stack' : pen ? brush : 'Inspect'}
+        <span>{zoom}×</span>
+      </div>
       <button className={ui.push} title="Separate layers" disabled={locked} aria-pressed={spread}
         onClick={() => { setPen(false); zoomTo(1); setSpread(!spread) }}><Layers/><span>Separate layers</span></button>
       <button title="Layer inspector" aria-expanded={panel} onClick={() => showPanel(!panel)}><PanelRight/></button>
@@ -210,7 +214,7 @@ export function Drawing({ body, projectId, o }: { body: string; projectId: strin
           </div>
         </div>
         <div className={ui.bar}>
-          <span className={ui.name}>{w} × {h}　·　v{o.head_version}</span>
+          <span className={ui.name}>{w} × {h} px　/　v{o.head_version}　/　{current.getAttribute('data-layer')}</span>
           <button className={ui.push} title="Zoom out" disabled={zoom===1} onClick={() => zoomTo(zoom/2)}><Minus/></button>
           <button title="Fit artwork" onClick={() => zoomTo(1)}><Maximize/>{zoom===1?'Fit':zoom+'×'}</button>
           <button title="Zoom in" disabled={spread || zoom>=8} onClick={() => zoomTo(zoom*2)}><Plus/></button>

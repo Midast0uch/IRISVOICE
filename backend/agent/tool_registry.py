@@ -628,7 +628,9 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "offset": {"type": "integer", "description": "Skip this many results", **o}},
             parallel_safe=True, **ro),
         ToolSpec(name="board_open", description=(
-            "Read the full content (head version) of one plate, with its comment threads."),
+            "Read a plate and version. For a JS image, follow code_source.code_plate with board_open. "
+            "Compare code_version with current_version before patching. Reopen after repair and check "
+            "renders[].current, export_pixels or measured loudness before delivery."),
             parameters={"object_id": addr}, required=["object_id"], parallel_safe=True, **ro),
         ToolSpec(name="board_add", description=(
             "Put a new plate on the project board. It lands in its kind's region (build, make, media, run) "
@@ -1125,7 +1127,8 @@ def _board_tool_specs() -> List[ToolSpec]:
         ToolSpec(name="image_export", description=(
             "Draw a design or layered SVG painting plate to a picture (png, jpg or webp; scale 0.25-4) in the user's "
             "Pictures/IRIS folder and as a picture plate on the board. Returns image_path - look at it before "
-            "you call the design done."),
+            "you call the design done. PNG exports compare pixels against the previous render of the same use. "
+            "Check changed bounds against intent and inspect protected areas."),
             parameters={"object_id": {"type": "string", "description": "The design plate"},
                         "layer": {"type": "string", "description": "Export just this named layer on transparency (use PNG)", **o},
                         "format": {"type": "string", "enum": ["png", "jpg", "webp"], "description": "File type", **o},
@@ -1149,12 +1152,16 @@ def _board_tool_specs() -> List[ToolSpec]:
             "(image_path), script errors, horizontal overflow, and accessibility issues (images without alt, "
             "empty links/buttons, heading jumps, no lang/title). Look at the pictures before you call it done."),
             parameters={"object_id": {"type": "string", "description": "The page plate"},
+                        "click": {"type": "string", "description": "Click this unique CSS selector in each fresh viewport", **o},
+                        "observe": {"type": "string", "description": "Visible CSS target to check after click", **o},
+                        "expected_text": {"type": "string", "description": "Required with click and observe. Check views[].interaction.passed and problems, not ok alone.", **o},
                         "sizes": {"type": "array", "items": {"type": "string"}, "description": "phone, tablet, desktop", **o},
                         "full_page": {"type": "boolean", "description": "Whole page (default true) or the first screen", **o}},
             required=["object_id"], long_running=True, **ro),
         ToolSpec(name="video_inspect", description=(
             "Check a clip or an exported video: duration, streams, loudness, black spans and frame pictures. "
-            "One contact sheet (24 frames in one picture) always comes back; frames picks up to 10 single stills."),
+            "Audio-only media returns integrated loudness_lufs, duration and channels. Compare to the brief. "
+            "For video, frames picks up to 10 stills alongside the contact sheet."),
             parameters={"media": {"type": "string", "description": "A media: name", **o},
                         "object_id": {"type": "string", "description": "An exported video plate", **o},
                         "frames": {"description": "Times for frame pictures, or a count (e.g. 12 for twelve even stills)", **o}},

@@ -705,7 +705,10 @@ def video_music(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
         return _err(f"mood is one of {list(reel.MUSIC_MOODS)}")
     out = _tmp("music", ".wav")
     reel.music_bed(seconds, str(out), mood, int(params.get("bpm") or 100))
-    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as"), "video_music"), "seconds": round(seconds, 2), "mood": mood}
+    media_seconds = ff.probe(str(out))["duration"]
+    return {"ok": True, **_store(ctx, out, "audio/wav", params.get("save_as"), "video_music"),
+            "seconds": round(seconds, 2), "media_seconds": round(media_seconds, 3),
+            "mood": mood, "note": "seconds is the requested cut length. The bed includes a tail."}
 
 
 def video_sound(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -1566,6 +1569,9 @@ def _frame_times(frames: Any, dur: float) -> List[float]:
 def _inspect_file(path: Path, frames: Optional[List[float]] = None) -> Dict[str, Any]:
     p = ff.probe(str(path))
     dur = p["duration"]
+    if p["audio"] and not p["video"]:
+        return {**p, "loudness_lufs": ff.loudness(str(path)), "frames": [],
+                "note": "Compare integrated LUFS with the intended target and check duration and channels. Listen for timing and distortion."}
     ts = _frame_times(frames, dur)
     shots = []
     for t in ts[:10]:
@@ -1691,6 +1697,8 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                      title=f"{obj['title']} ({'export' if preset == 'final' else 'draft'})",
                      blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"],
                                                            "preset": preset,
+                                                           "shot_starts": [round(t, 4) for t in reel.timeline(prog)],
+                                                           "loudness_lufs": check.get("loudness_lufs"),
                                                            "duration": check["duration"],
                                                            "lineage": _lineage(ctx, oid, obj, prog)},
                      by="agent", source={"turn_id": ctx.turn_id},
@@ -1816,6 +1824,7 @@ def _composed_frames(ctx, prog: Dict[str, Any], times: List[float]):
 
 def video_inspect(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     ref = str(params.get("media") or "").strip()
+    revision = {}
     if params.get("object_id"):
         oid = bt._oid(params["object_id"], ctx)
         head = get_board_service().read(ctx.project_id)["heads"].get(oid) or {}
@@ -1836,14 +1845,16 @@ def video_inspect(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
                     "storyboard": sheets[0], "storyboards": sheets, "shots": len(prog.get("items") or []),
                     "note": "a storyboard from the sources (one frame per shot, labelled), no render - "
                             "video_export for the real file"}
-        ref = _mname(blob['sha256'])
+        ref = "media:" + blob["sha256"]
+        revision = {"address": bt._addr(oid), "version": head.get("n"),
+                    "from_version": (head.get("meta") or {}).get("from_version")}
     if not ref:
         return _err("give media or object_id")
     try:
         path = _media_path(ctx, ref)
     except BoardError as exc:
         return _err(str(exc))
-    return {"ok": True, **_inspect_file(path, params.get("frames"))}
+    return {"ok": True, **revision, **_inspect_file(path, params.get("frames"))}
 
 
 # what matters most first: a cut of an empty board is weak whatever its transitions are

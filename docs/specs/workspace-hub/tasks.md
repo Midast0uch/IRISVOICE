@@ -52,6 +52,45 @@ These are development examples. Neither model has a measured suite score yet.
 - [ ] T13.2 (P0, T11.1–3) Give small models a short source-level repair loop. On a real
   defective output, inspect, locate, patch, compare and either verify or report the limit.
   Record first-pass vs recovered success and evidence cost. Repeat for an interaction and audio.
+  - 2026-12-12 engineering gate on isolated board `iris-revisions-447`. The real
+    [Workbench worker](../../architecture/WORKBENCH.md#workspace-checks-in-one-program-t132)
+    ran authored scripts with board-tool callbacks. The operator supplied the edits.
+    Three deliberately defective cases failed their initial checks and passed after
+    repair. Timing below covers worker checks only, excluding edits and rendering.
+    These are development cases outside the held-out corpus.
+    - Image, three reads per check. Followed a stale binding to its source and changed
+      one value. Grid stayed identical. Readout and final PNG both changed inside
+      [97,237,696,454). Source v4, design v5 and render v4 agreed after reopening.
+    - Interaction, two calls per check. Phone and desktop showed the wrong confirmation
+      at v1 (6.66 s), then the expected text at v2 (1.84 s). Repeated on three viewport
+      sizes (3.26 s). A click with unchanged text correctly failed.
+    - Audio, two calls per check. A 4 s cut measured −23.8 LUFS (0.37 s), then
+      −15.8 LUFS against a −16 target (0.38 s). Reopened draft matched cut v8.
+      A separate 5 s bed measured 6.16 s including its tail.
+  - Chromium checks covered shot navigation, filtering, real waveform display, looping
+    a marked range in both players, viewport width, source view and restarting a page.
+    Review marks are local. They do not trim the source.
+  - Inkling 2 Mini trial through the headless IRIS WebSocket gateway. Both roles used
+    the same local MoE model, 32,768 context and 18 GPU expert layers. Two fresh
+    projects, same initial HTML and short request, no manual patches during either
+    run. Each evaluation had an external 720 s observation limit. This is independent
+    of the application's progress window. Headless startup omitted background services,
+    including engine ledger initialization. Use the saved page for evidence.
+    - `iris-lab-448` remained at v1. The direction step tried to plan a new piece.
+      Clicking the button still showed the wrong state on phone and desktop.
+    - `iris-repair-448` reached v2 after routing repairs directly. The model updated
+      the source and reopened it. Independent browser checks saw the intended state
+      on both sizes with CSS, article, title and button label intact. The first phone
+      click timed out despite the correct resulting text. The same check passed on
+      repeat. Neither gateway run reached a completed, verified reply in time.
+    - The second lookup used 19 scripts. The run logged 13 board map reads.
+      Follow-up changes advertise board_open for page and plate steps and show
+      Workbench how to follow a unique map match to its versioned body in one program.
+      Measure again before attributing any reduction to that change.
+  - Remaining gate. Require autonomous post-edit verification and a completed reply.
+    Repeat on unseen interaction, image and sound cases. Capture elapsed time,
+    script and callback counts, regressions and interventions. Keep partial outcomes
+    separate. Any manual patch disqualifies an attempt from an autonomous pass.
 - [ ] T13.3 (P0, T12.1–3) Develop original illustration studies across multiple visual
   approaches. Compare style, lighting and fine detail at final size. Transfer isolated layers
   into motion and a new 3D view. Inspect alpha fringes, material response, contacts and timing.

@@ -152,6 +152,31 @@ def board_relevant(goal: str) -> bool:
     return any(t.startswith(_BOARD_PREFIXES) and not t.startswith(_NOT_BOARD) for t in toks if t)
 
 
+def board_repair_brief(task: str) -> str:
+    """Keep a targeted correction on the existing artifact and its verification tools."""
+    if not re.match(r"(?i)^\s*(?:(?:please|can you|could you|would you|help me)\s+)*"
+                    r"(?:fix|repair|debug|correct|troubleshoot|diagnose|verify|check)\b", task or ""):
+        return ""
+    if not board_relevant(task) or not re.search(r"(?i)\b(?:whiteboard|board|plates?|workspace|reel|cut|timeline|render|design|animation|"
+                     r"layers?|illustration|poster|mix|composition|footage|promo)\b", task):
+        return ""
+    if re.search(r"(?i)\b(?:redesign|reimagine|rebrand|rebuild|"
+                 r"(?:make|create|build|produce|design)\s+(?:a|an|another|new)\b)", task):
+        return ""
+    note = ("Existing Workspace artifact. Use the native tools for this step. "
+            "Read board_read regions then board_open by address for the exact body and version. "
+            "Keep a requested repair and its regression check together. A lookup cannot prove a repair. "
+            "If edits are requested, change only the cause with base_version, then reopen and verify. "
+            "Stop on a branch. Report any failed or unobserved check.")
+    if re.search(r"(?i)\b(page|html|website|button|form|interaction)\b", task):
+        note += (" For a page interaction, distinguish the trigger label from the resulting state. "
+                 "Use a single edit-and-check step for a local defect. Use page_edit for DOM changes "
+                 "or board_update edits=[{old,new}] for inline script. "
+                 "For clicks, run page_check with click and observe CSS selectors, expected_text and sizes. "
+                 "Check each interaction.passed and problems against the saved version. No external browser is needed.")
+    return note
+
+
 # Which board/media tools a step's code is told about (Workbench code mode lists only the
 # tools a step names, <= 5). Measured 2026-12-07 (promo gate A6): no step named a media
 # tool, so the code never learned tools.video_beats existed - it wrote its own beat
@@ -172,10 +197,10 @@ _BOARD_NEED = (
     (("voice", "narrat", "voiceover", "voice-over"), ("video_voice",)),
     (("sound", "sfx", "whoosh", "effect"), ("video_sound",)),
     (("review", "critique", "polish", "improve", "refine", "quality", "iterate"), ("video_review",)),
-    (("board", "whiteboard", "plate", "feature", "capabilit", "offer", "inventory"), ("board_read",)),
+    (("board", "whiteboard", "plate", "feature", "capabilit", "offer", "inventory"), ("board_read", "board_open")),
     (("poster", "banner", "thumbnail", "flyer", "cover", "design", "layout", "mockup", "social", "ad"),
      ("image_edit", "image_export")),
-    (("page", "landing", "website", "site", "html", "responsive", "web"), ("page_edit", "page_check")),
+    (("page", "landing", "website", "site", "html", "responsive", "web"), ("board_open", "page_check", "page_edit")),
 )
 
 
@@ -183,6 +208,16 @@ def board_tools_for_goal(goal: str, allowed, limit: int = 5) -> frozenset:
     """The board/media tools a step's code should know about, by the words of its goal."""
     toks = [t.strip(",.?!:;()[]\"'").lower() for t in (goal or "").split()]
     picked: list = []
+    # Pair each verification with the plate revision it actually examined.
+    # This only advertises callbacks already on the node menu.
+    if any(t.startswith(("inspect", "verify", "check", "compare", "diagnos", "review", "audit")) for t in toks):
+        for words, checks in (
+            (("page", "website", "html", "button", "interaction", "responsive"), ("board_open", "page_check")),
+            (("audio", "loudness", "lufs", "sound", "mix"), ("video_inspect", "board_open")),
+            (("image", "design", "drawing", "layer", "graphic", "illustrat"), ("board_open", "board_read")),
+        ):
+            if any(t.startswith(words) for t in toks):
+                picked += [n for n in checks if n in allowed and n not in picked]
     for words, tools in _BOARD_NEED:
         if any(t.startswith(words) for t in toks):
             picked += [n for n in tools if n in allowed and n not in picked]
@@ -1047,8 +1082,15 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         ctx.conv_id, (goal or "")[:80], ctx.memory_facts[:1200])
         except Exception:  # noqa: BLE001 - observability never blocks a step
             pass
+    repair = board_repair_brief(ctx.task) if "board_open" in allowed or ctx.wb_node else ""
+    if repair and ctx.wb_node:
+        repair += (" For a lookup, finish in one script. Use the actual title in query, then "
+                   "rows=[r for group in tools.board_read(query=title)['regions'].values() for r in group]. "
+                   "For a unique match use source=tools.board_open(object_id=rows[0]['address']). "
+                   "Only source['body'] is complete. Assign required outputs and finish this step. "
+                   "Reuse source until a write. Report ambiguity instead of guessing.")
     messages: List[Dict[str, Any]] = [
-        {"role": "system", "content": ctx.system or _SYSTEM},
+        {"role": "system", "content": (ctx.system or _SYSTEM) + ("\n" + repair if repair else "")},
         {"role": "user", "content": _relative(
             _user_message(goal, ctx.task, ctx.prior_results, _step_clip(ctx)[0],
                           ctx.expected, ctx.parent_goal, ctx.review_note,
@@ -1297,6 +1339,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     edit_failures = 0
     picture_nudged = False
     check_failures = 0
+    checked_outputs = set()
+    failed_window = 0
+    repair_stalled = False
     escalation_note = ""
     look_note = ""
     call_cap = ctx.max_calls
@@ -1686,6 +1731,14 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                     "defined yet (exploration, not counted)", ctx.conv_id)
                     else:
                         check_failures += 1
+                        # Count attempts against the brief, not tool calls. A newly
+                        # supplied output advances the repair, a different wrong value
+                        # for the same outputs does not. Exploration never reaches here.
+                        assigned = set(raw.get("assigned_outputs") or ()).intersection(ctx.wb_outputs or ())
+                        if assigned - checked_outputs:
+                            checked_outputs.update(assigned)
+                            failed_window = 0
+                        failed_window += 1
                         _observe_check(ctx, check_failures, False, raw)
                         if check_failures == 2 and ctx.on_check_failed is not None:
                             try:
@@ -1820,6 +1873,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                       calls, last_command_failed=bool(last_command_failed),
                                       helped=helped)
                 _resolve_claims("premature")
+            if ctx.wb_node and failed_window >= 6:
+                repair_stalled = True
+                progress["stop"] = "stall"
+                break
             if ctx.stall_calls and len(calls) - progress["last"] >= ctx.stall_calls:
                 progress["stop"] = "stall"     # no producing call in the window: not progress
                 break
@@ -1841,7 +1898,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         # Calls or time spent with work still requested: the node closes and
         # says honestly whether its step is met - only an explicit
         # `STATUS: done` counts; the DER verifies and decides what is next.
-        why = ((f"no progress in the last {ctx.stall_calls} calls" if progress["stop"] == "stall" else
+        why = ((f"{failed_window} failed checks without a new required output" if repair_stalled else
+                f"no progress in the last {ctx.stall_calls} calls" if progress["stop"] == "stall" else
                 "the step's context is full - handing on to a fresh continuation"
                 if progress["stop"] == "fold" else
                 f"step call limit reached ({len(calls)} calls)" if len(calls) >= call_cap
@@ -1863,6 +1921,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         _resolve_claims("untested")
         ok, reason, summary = _status(text or "")
         ok = ok and bool(_STATUS.search(text or ""))
+        if repair_stalled:
+            ok, reason = False, why
         logger.info("[run_node] conv=%s closed (%s): %d call(s), success=%s",
                     ctx.conv_id, why, len(calls), ok)
         body = summary if ok else (text or "")

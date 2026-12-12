@@ -198,7 +198,8 @@ _WB_SYSTEM = (
     "`STATUS: failed: <reason>`."
 )
 _WB_TOOLS_NOTE = (
-    " Inside a script, `tools.<name>(**args)` calls an IRIS tool through the same path "
+    " The tools object is already in scope. Never import tools. Combine dependent reads in one script "
+    "and print only the needed evidence. Inside a script, `tools.<name>(**args)` calls an IRIS tool through the same path "
     "the step's own tool calls take; it returns the result dict, and raises ToolError "
     "when the tool fails or is not available (at most 24 calls per run; later lines "
     "do not run after an uncaught ToolError). Tools: "

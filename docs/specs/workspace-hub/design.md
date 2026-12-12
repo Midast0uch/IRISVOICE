@@ -790,6 +790,17 @@ information and the user readable source names, versions and isolated output pre
 On a source change, show affected uses before replacing them. Handle a branched save as
 a competing revision. No automatic updates to unrelated placements or previous exports.
 
+#### Plate controls and outlines
+
+Use the field's ink, hairline, foreground and type variables for controls. Keep artwork,
+page content and video colors unchanged. A thin perimeter and kind label identify
+the medium, with violet for illustration, pink for video and animation, teal for
+audio, cyan for pages, blue for code, indigo for 3D and amber for tasks. Keep the
+center status bead separate. Animate only an active perimeter and honor reduced motion.
+Keep instrument marks outside the content. Show real measurements such as selected
+range, zoom, source revision, matching line and shot number. Any local review range
+is transient. Rendering a range or changing a timeline requires an explicit edit.
+
 ## Testing Strategy
 
 Organized per CLAUDE.md: `backend/tests/unit` (pure logic), `backend/tests/contract` (boundary pins),

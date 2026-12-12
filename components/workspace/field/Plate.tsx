@@ -12,6 +12,7 @@
 import React, { memo, useEffect, useState } from 'react'
 import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/boardApi'
 import { boardApi } from '@/lib/workspace/boardApi'
+import { Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
 import ui from './Drawing.module.css'
 import { Drawing } from './Drawing'
 import { useBoardStore } from '@/stores/boardStore'
@@ -102,16 +103,46 @@ export function useHead(projectId: string, o: BoardObject): { head: BoardVersion
   return { head, error, retry: () => setTick((t) => t + 1) }
 }
 
-function Lines({ text, numbered, max = 60 }: { text: string; numbered: boolean; max?: number }) {
-  const lines = text.split('\n').slice(0, max)
-  return (
-    <pre className="ifr-code">
-      {lines.map((l, i) => {
+function Lines({ text, numbered, max = 60, inspect=false }: { text: string; numbered: boolean; max?: number; inspect?:boolean }) {
+  const [query,setQuery] = useState('')
+  const [match,setMatch] = useState(0)
+  const [wrap,setWrap] = useState(false)
+  const active = React.useRef<HTMLDivElement>(null)
+  const lines = React.useMemo(() => text.split('\n',max+1),[text,max])
+  const hits = React.useMemo(() => {
+    const term = query.toLowerCase()
+    return term ? lines.slice(0,max).flatMap((l,i) => l.toLowerCase().includes(term) ? [i] : []) : []
+  },[lines,query,max])
+  const index = hits.length ? match % hits.length : 0
+  const selected = hits[index]
+  useEffect(() => {
+    if (inspect && selected!==undefined) active.current?.scrollIntoView({block:'center',inline:'nearest'})
+  },[inspect,selected])
+  const content = (
+    <pre className="ifr-code" style={wrap ? {whiteSpace:'pre-wrap',overflowWrap:'anywhere'} : undefined}>
+      {lines.slice(0,max).map((l, i) => {
         const cls = l.startsWith('+') ? 'a' : l.startsWith('-') ? 'd' : undefined
-        return <div key={i} className={cls}>{numbered && <span className="ln">{i + 1}</span>}{l || ' '}</div>
+        return <div key={i} className={cls} ref={selected===i ? active : undefined} data-match={selected===i || undefined}>{numbered && <span className="ln">{i + 1}</span>}{l || ' '}</div>
       })}
     </pre>
   )
+  if (!inspect) return content
+  return <div className={ui.studio} data-hit="plate-control">
+    <div className={ui.tools}>
+      <input type="search" aria-label="Find in displayed lines" placeholder="Find in source" value={query}
+        onChange={e => { setQuery(e.target.value); setMatch(0) }}
+        onKeyDown={e => {
+          if (e.key==='Enter' && hits.length) setMatch((index + (e.shiftKey ? -1 : 1) + hits.length)%hits.length)
+        }}/>
+      <output aria-live="polite">{hits.length ? index+1 : 0} / {hits.length}</output>
+      <button title="Previous matching line" disabled={!hits.length} onClick={() => setMatch((index+hits.length-1)%hits.length)}><ChevronLeft/></button>
+      <button title="Next matching line" disabled={!hits.length} onClick={() => setMatch((index+1)%hits.length)}><ChevronRight/></button>
+      <button aria-pressed={wrap} onClick={() => setWrap(!wrap)}>Wrap</button>
+      <div className={ui.readout}>{selected===undefined ? 'Source' : 'Line '+(selected+1)}</div>
+    </div>
+    <div className={ui.source}>{content}</div>
+    <div className={ui.bar}>{lines.length>max ? 'Showing first '+max+' lines' : lines.length+' lines'}　/　Read only</div>
+  </div>
 }
 
 function diffText(head: BoardVersion): string {
@@ -126,7 +157,10 @@ function diffText(head: BoardVersion): string {
 }
 
 /** A sandboxed page (REQ-3 AC5, C6): no same-origin, no network, scripts only. */
-function PageFrame({ html, live }: { html: string; live: boolean }) {
+function PageFrame({ html, live, inside }: { html: string; live: boolean; inside:boolean }) {
+  const [width, setWidth] = useState(0)
+  const [source, setSource] = useState(false)
+  const [revision, restart] = useState(0)
   // Inactive plates can show their authored layout without executing the page.
   // Parse in an inert template so refresh directives never enter the preview.
   const preview = React.useMemo(() => {
@@ -143,13 +177,29 @@ function PageFrame({ html, live }: { html: string; live: boolean }) {
     if (!preview) return <div className="ifr-text">Interactive page · Step inside to run it</div>
     return <iframe key="preview" title="Page preview" sandbox="" loading="lazy" tabIndex={-1}
       srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>*{animation:none!important;transition:none!important}</style>${preview}`}
-      style={{ width: '100%', height: '100%', minHeight: 160, border: 0, borderRadius: 9, pointerEvents: 'none' }} />
+      style={{ width: '100%', height: '100%', minHeight: 160, border: 0, borderRadius: 5, pointerEvents: 'none', background:'#fff' }} />
   }
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">`
-  return (
-    <iframe title="page" sandbox="allow-scripts" srcDoc={csp + html}
+  const frame = (
+    <iframe key={revision} title="page" sandbox="allow-scripts" srcDoc={csp + html}
       style={{ width: '100%', height: '100%', minHeight: 160, border: 0, borderRadius: 9, background: '#fff' }} />
   )
+  if (!inside) return frame
+  return <div className={ui.studio} data-hit="plate-control">
+    <div className={ui.tools}>
+      <button aria-pressed={!width && !source} onClick={() => { setWidth(0); setSource(false) }}>Fit</button>
+      {([[390,Smartphone],[820,Tablet],[1440,Monitor]] as const).map(([w,Icon]) =>
+        <button key={w} title={w+' px'} aria-pressed={width===w && !source}
+          onClick={() => { setWidth(w); setSource(false) }}><Icon/>{w}</button>)}
+      <div className={ui.readout}>{source?'HTML source':width ? width+' px preview':'Live preview'}</div>
+      <button className={ui.push} title="View HTML" aria-pressed={source} onClick={() => setSource(!source)}><Code2/></button>
+      <button title="Restart preview" disabled={source} onClick={() => restart(revision+1)}><RotateCcw/></button>
+    </div>
+    <div className={ui.web} hidden={source}>
+      <div style={{width:width || '100%',height:'100%',margin:'auto'}}>{frame}</div>
+    </div>
+    {source && <div className={ui.web}><Lines text={html} numbered max={2000} inspect/></div>}
+  </div>
 }
 
 type CodeBinding = { code_plate?: string; code_version?: number }
@@ -168,35 +218,203 @@ function SourceRevision({ projectId, binding }: { projectId: string; binding: Co
 type ReelItem = { clip: string; in?: number; out: number; caption?: { headline?: string }; voice?: string; graphic_source?: CodeBinding }
 
 /** A video plate's edit program (IRIS Reel, D14) as a timeline: one bar per item. */
-function ReelProgram({ body, projectId }: { body: string; projectId: string }) {
-  let prog: { reel?: number; items?: ReelItem[]; overlays?: ReelItem[]; transition?: { kind?: string }; music?: { src?: string } | null } | null = null
+function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: string; o:BoardObject; inside:boolean }) {
+  const findRender = (suffix:string) => o.links?.find(l => l.kind==='produced' && l.to===o.id+suffix)?.to
+  const finalId = inside && findRender('-export') || ''
+  const draftId = inside && findRender('-draft') || ''
+  const final = useBoardStore(s => s.boards[projectId]?.objects[finalId])
+  const draft = useBoardStore(s => s.boards[projectId]?.objects[draftId])
+  const {head: exported} = useHead(projectId,final && !final.removed_at ? final : {id:'',head_version:0} as BoardObject)
+  const {head: preview} = useHead(projectId,draft && !draft.removed_at ? draft : {id:'',head_version:0} as BoardObject)
+  const film = [exported,preview].find(v => v?.blob && v.meta?.from_version === o.head_version)
+  const player = React.useRef<HTMLVideoElement>(null)
+  const [index, setIndex] = useState(0)
+  const [filter, setFilter] = useState('')
+  let prog: { reel?: number; items?: ReelItem[]; overlays?: ReelItem[]; transition?: { kind?: string }; music?: { src?: string; gain_db?:number } | null; mix?:{loudness?:number}; audio?:unknown[] } | null = null
   try { prog = JSON.parse(body) } catch { prog = null }
   if (!prog || prog.reel !== 1) return <div className="ifr-text">{body || 'No video file yet.'}</div>
-  const items = prog.items ?? []
-  const lens = items.map((it) => Math.max(0.1, it.out - (it.in ?? 0)))
-  const total = lens.reduce((a, b) => a + b, 0)
-  if (!items.length) return <div className="ifr-text" style={{ opacity: 0.7 }}>An empty edit program. IRIS adds clips to it.</div>
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div className="ifr-kv"><span>items</span><b>{items.length}</b><span>length</span><b>{total.toFixed(1)} s</b>
-        <span>cut</span><b>{prog.transition?.kind || 'cuts'}</b><span>music</span><b>{prog.music?.src ? 'yes' : 'no'}</b></div>
-      <div style={{ display: 'flex', gap: 2, height: 30 }}>
-        {items.map((it, i) => (
-          <div key={i} title={it.caption?.headline || it.clip} style={{ flex: lens[i], minWidth: 4, borderRadius: 4,
-            background: it.voice ? 'color-mix(in oklab, var(--b1) 55%, var(--ink-3))' : 'var(--ink-4)', border: '1px solid var(--hair-2)' }} />
-        ))}
-      </div>
-      <div className="ifr-text" style={{ fontSize: 11.5, opacity: 0.8 }}>
-        {items.slice(0, 12).map((it, i) => <div key={i}>{i + 1}. {it.caption?.headline}
-          {it.graphic_source?.code_plate
-            ? <>{it.caption?.headline && ' · '}<SourceRevision projectId={projectId} binding={it.graphic_source} /></>
-            : !it.caption?.headline && it.clip.slice(0, 18)}
-          {' · '}{lens[i].toFixed(1)} s{it.voice ? ' · voice' : ''}</div>)}
-        {Array.isArray(prog.overlays) && prog.overlays.slice(0, 12).map((it, i) => it.graphic_source?.code_plate &&
-          <div key={i}>Overlay {i + 1} · <SourceRevision projectId={projectId} binding={it.graphic_source} /></div>)}
-      </div>
+  const items = Array.isArray(prog.items) ? prog.items : []
+  if (!items.length) return <div className="ifr-text">No clips yet. Add a video or animation to start this cut.</div>
+  const labels = items.map((it,i) => it.caption?.headline || (it.graphic_source ? 'Graphic ' : 'Clip ') + (i+1))
+  const lens = items.map(it => Math.max(0, it.out - (it.in ?? 0)))
+  const total = lens.reduce((a,b) => a+b,0)
+  const current = Math.min(index,items.length-1)
+  const item = items[current]
+  const select = (i:number) => {
+    setIndex(i)
+    const starts = film?.meta?.shot_starts
+    if (player.current && Array.isArray(starts) && Number.isFinite(starts[i])) player.current.currentTime = starts[i]
+  }
+  const query = filter.trim().toLowerCase()
+  return <div className={ui.studio} data-hit="plate-control">
+    <div className={ui.tools}><Clapperboard/><strong>{items.length} shots</strong><i/>
+      <span>{total.toFixed(2)} s of source</span>
+      <div className={ui.readout}>{film ? String(film.meta.preset || 'Export') : 'Edit list'}　/　Shot {current+1}</div>
+      <span className={ui.push}>{prog.transition?.kind || 'Cuts'}</span>
     </div>
-  )
+    <div className={ui.strip} aria-label="Clips in sequence">
+      {items.map((it,i) => <button key={i} aria-pressed={i===current} title={labels[i]}
+        style={{flex:Math.max(.1,lens[i])}} onClick={() => select(i)}>{String(i+1).padStart(2,'0')}</button>)}
+    </div>
+    <div className={ui.work}>
+      <div className={ui.main}>
+        {film?.blob && <video className={ui.film} ref={player} src={boardApi.blobUrl(projectId,film.blob.sha256)}
+          aria-label="Current cut" preload="metadata" playsInline controls/>}
+        <div className={ui.bar}>
+          <input type="search" placeholder="Find a shot or caption" aria-label="Find a shot or caption"
+            value={filter} onChange={e => setFilter(e.target.value)} />
+        </div>
+        <div className={ui.list}>
+          {items.map((it,i) => !query || (labels[i]+' '+(i+1)).toLowerCase().includes(query)
+            ? <div key={i} className={ui.row} data-active={i===current}>
+                <button aria-pressed={i===current} onClick={() => select(i)}>
+                  <span>{String(i+1).padStart(2,'0')}</span><span className={ui.name}>{labels[i]}</span>
+                  {it.voice && <Mic/>}<output>{lens[i].toFixed(2)} s</output>
+                </button>
+              </div> : null)}
+          <div className={ui.empty}>No matching shots</div>
+        </div>
+      </div>
+      <aside className={ui.inspector}>
+        <div className={ui.bar}><strong>Shot {current+1}</strong>
+          <button className={ui.push} title="Previous shot" disabled={!current} onClick={() => select(current-1)}><ChevronLeft/></button>
+          <button title="Next shot" disabled={current===items.length-1} onClick={() => select(current+1)}><ChevronRight/></button>
+        </div>
+        <div className={ui.details}>
+          <strong>{labels[current]}</strong>
+          <p>Source in / out</p>{(item.in ?? 0).toFixed(2)} – {item.out.toFixed(2)} s
+          <p>Source</p>
+          {item.graphic_source?.code_plate ? <SourceRevision projectId={projectId} binding={item.graphic_source} /> : item.clip}
+          <p>Sound</p>{item.voice?'Voice over':'No voice over'}
+          <p>Mix target</p>{prog.mix?.loudness ?? -14} LUFS
+          {film && <><p>{film.meta.preset==='draft'?'Draft':'Export'} · v{o.head_version}</p>
+            {typeof film.meta.loudness_lufs==='number' ? film.meta.loudness_lufs+' LUFS' : 'Level unavailable'}</>}
+          <p>Music</p>{prog.music?.src ? (prog.music.gain_db ?? -20)+' dB' : 'No music bed'}
+          <p>Audio cues</p>{prog.audio?.length ?? 0}
+          {Array.isArray(prog.overlays) && prog.overlays.map((it,i) => it.graphic_source?.code_plate &&
+            <div key={i}><p>Overlay {i+1}</p><SourceRevision projectId={projectId} binding={it.graphic_source}/></div>)}
+        </div>
+      </aside>
+    </div>
+  </div>
+}
+
+function MediaReview({ src, video, bytes }: { src:string; video:boolean; bytes?:number }) {
+  const player = React.useRef<HTMLMediaElement | null>(null)
+  const [duration, setDuration] = useState(0)
+  const [at, setAt] = useState(0)
+  const [start, setStart] = useState(0)
+  const [end, setEnd] = useState<number | null>(null)
+  const [loop, setLoop] = useState(false)
+  const [error, setError] = useState(false)
+  const [wave, setWave] = useState('')
+  const [playing, setPlaying] = useState(false)
+  const [volume, setVolume] = useState(1)
+  const [muted, setMuted] = useState(false)
+  useEffect(() => {
+    if (video || !bytes || bytes > 16*1024*1024 || !duration || duration>180) return
+    const ctrl = new AbortController()
+    async function draw() {
+      const response = await fetch(src,{signal:ctrl.signal})
+      if (!response.ok) return
+      const data = await response.arrayBuffer()
+      if (ctrl.signal.aborted) return
+      const audio = await new OfflineAudioContext(1,1,12000).decodeAudioData(data)
+      if (ctrl.signal.aborted) return
+      const peaks = new Float32Array(720)
+      for (let c=0;c<audio.numberOfChannels;c++) {
+        const samples = audio.getChannelData(c)
+        for (let x=0;x<peaks.length;x++) {
+          const limit = Math.floor((x+1)*samples.length/peaks.length)
+          for (let j=Math.floor(x*samples.length/peaks.length);j<limit;j++) peaks[x]=Math.max(peaks[x],Math.abs(samples[j]))
+        }
+      }
+      const top = Math.max(.001,...peaks)
+      setWave(Array.from(peaks,(v,x) => {
+        const h = Math.round(v/top*95)
+        return 'M'+x+' '+(100-h)+'v'+Math.max(1,2*h)
+      }).join(''))
+    }
+    void draw().catch(() => { if (!ctrl.signal.aborted) setWave('') })
+    return () => ctrl.abort()
+  }, [bytes, duration, src, video])
+  const stop = end ?? duration
+  const seek = (t:number) => {
+    const el = player.current
+    if (el) el.currentTime = Math.max(0, Math.min(t, duration))
+  }
+  const props = {
+    src, controls:video, preload:'metadata', onError:() => setError(true),
+    onLoadedMetadata:(e:React.SyntheticEvent<HTMLMediaElement>) => {
+      if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration)
+    },
+    onTimeUpdate:(e:React.SyntheticEvent<HTMLMediaElement>) => {
+      const el=e.currentTarget
+      if (loop && !el.paused && (el.currentTime>=stop || el.currentTime<start)) seek(start)
+      setAt(el.currentTime)
+    },
+    onPlay:() => { setPlaying(true); if (loop && (at>=stop || at<start)) seek(start) },
+    onPause:() => setPlaying(false),
+    onEnded:() => {
+      if (loop && player.current) {
+        seek(start)
+        void player.current.play().catch(() => setLoop(false))
+      }
+    },
+  }
+  return <div className={ui.studio} data-hit="plate-control">
+    <div className={ui.tools}>{video?<Clapperboard/>:<AudioLines/>}<strong>{video?'Video':'Audio'} review</strong>
+      <div className={ui.readout}>{loop?'Loop':'Range'}　/　{(stop-start).toFixed(2)} s</div>
+      <output className={ui.push}>{at.toFixed(2)} / {duration.toFixed(2)} s</output>
+    </div>
+    <div className={ui.preview}>
+      {video ? <video {...props} ref={el => { player.current=el }} playsInline /> :
+        <div className={ui.sound}>
+          {wave && <div className={ui.wave}>
+            <div className={ui.ruler} aria-hidden="true">
+              {[0,.25,.5,.75,1].map(f => <span key={f}>{(duration*f).toFixed(2)} s</span>)}
+            </div>
+            <svg viewBox="0 0 720 200" preserveAspectRatio="none" role="img" aria-label="Relative audio peaks">
+              <rect x={start/duration*720} width={(stop-start)/duration*720} height="200" fill="var(--tint)"/>
+              <path d={wave} stroke="var(--accent)" strokeWidth=".72"/>
+              <path d={'M'+(at/duration*720)+' 0v200'} stroke="var(--fg)" strokeWidth="1.5"/>
+            </svg>
+            <input aria-label="Seek waveform" type="range" min={0} max={duration} step={.01} value={at}
+              onChange={e => seek(+e.target.value)}/>
+          </div>}
+          <audio {...props} ref={el => { player.current=el }} muted={muted} />
+          <div className={ui.transport}>
+            <button title={playing?'Pause audio':'Play audio'} disabled={error} onClick={() => {
+              if (playing) player.current?.pause()
+              else void player.current?.play().catch(() => setError(true))
+            }}>{playing?<Pause/>:<Play/>}</button>
+            <output>{at.toFixed(2)} s</output>
+            <input type="range" aria-label="Seek audio" disabled={!duration} min={0} max={duration} step={.01} value={at}
+              onChange={e => seek(+e.target.value)}/>
+            <output>{duration.toFixed(2)} s</output>
+            <button title={muted?'Unmute audio':'Mute audio'} aria-pressed={muted} onClick={() => setMuted(!muted)}>
+              {muted || !volume ? <VolumeX/> : <Volume2/>}
+            </button>
+            <input type="range" aria-label="Audio volume" min={0} max={1} step={.01} value={volume}
+              onChange={e => {
+                const level = +e.target.value
+                if (player.current) player.current.volume = level
+                setMuted(false)
+                setVolume(level)
+              }}/>
+          </div>
+        </div>}
+    </div>
+    {error && <div role="alert">Playback unavailable. Check the source file or codec.</div>}
+    <div className={ui.strip}>
+      <button disabled={!duration} onClick={() => seek(at-.1)} title="Back 0.1 seconds"><ChevronLeft/></button>
+      <button disabled={!duration} onClick={() => seek(at+.1)} title="Forward 0.1 seconds"><ChevronRight/></button>
+      <button disabled={stop-at<.1} onClick={() => setStart(at)}>In {start.toFixed(2)}</button>
+      <button disabled={at-start<.1} onClick={() => setEnd(at)}>Out {stop.toFixed(2)}</button>
+      <button aria-pressed={loop} disabled={!duration} onClick={() => { if (!loop) seek(start); setLoop(!loop) }}><Repeat/>Loop</button>
+      <button onClick={() => { setStart(0); setEnd(null); setLoop(false) }}>Reset</button>
+    </div>
+  </div>
 }
 
 type DesignLayer = { id?: string; type?: string; text?: string; name?: string; blend?: string; hidden?: boolean; opacity?: number; output_sha?: string }
@@ -238,6 +456,7 @@ function DesignProgram({ body, projectId, o }: { body: string; projectId: string
       <strong>{prog.w} × {prog.h}</strong>
       {outputs.length > 0 && <>
         <i/><SourceRevision projectId={projectId} binding={prog} />
+        <div className={ui.readout}>{selected ? 'Isolated layer' : 'Composite'}</div>
         {prog.time != null && <output className={ui.push}>{prog.time} s</output>}
       </>}
     </div>
@@ -286,9 +505,9 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
     case 'file':
     case 'data':
     case 'terminal':
-      return <Lines text={body} numbered={o.kind === 'code'} max={inside ? 2000 : 40} />
+      return <Lines text={body} numbered={o.kind === 'code'} max={inside ? 2000 : 40} inspect={inside}/>
     case 'diff':
-      return head ? <Lines text={diffText(head)} numbered={false} max={inside ? 2000 : 24} /> : null
+      return head ? <Lines text={diffText(head)} numbered={false} max={inside ? 2000 : 24} inspect={inside} /> : null
     case 'note':
       return <div className="ifr-voice">{body}</div>
     case 'document':
@@ -304,19 +523,22 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
       if (body.trimStart().startsWith('<svg')) return <img alt={o.title} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(body)}`} style={{ maxWidth: '100%', borderRadius: 8 }} />
       return <Lines text={body} numbered={false} max={inside ? 2000 : 40} />
     case 'video':
+      if (inside && head?.blob) return <MediaReview key={head.blob.sha256} video src={boardApi.blobUrl(projectId,head.blob.sha256)}/>
       // T5.1 first slice: the player (seek works: the blob route answers Range requests)
       if (head?.blob) return (
         <video data-hit="plate-control" controls preload="metadata" playsInline src={boardApi.blobUrl(projectId, head.blob.sha256)}
           style={{ width: '100%', maxHeight: '100%', borderRadius: 8, background: '#000' }} />
       )
-      return <ReelProgram body={body} projectId={projectId} />
+      return <ReelProgram body={body} projectId={projectId} o={o} inside={inside} />
     case 'audio':
-      if (head?.blob) return <audio data-hit="plate-control" controls preload="metadata" src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ width: '100%' }} />
+      if (head?.blob) return <MediaReview key={head.blob.sha256} video={false}
+        bytes={inside || (head.blob.mime==='audio/wav' && head.blob.bytes<=2*1024*1024) ? head.blob.bytes : undefined}
+        src={boardApi.blobUrl(projectId,head.blob.sha256)}/>
       return <div className="ifr-text">{body || 'No audio file yet.'}</div>
     case 'page':
       // On the stage (a film) a page also runs when the camera is close to it or it is selected:
       // B22 filmed "Open it - and it runs" over an empty page plate. Bounded: never at the far level.
-      return <PageFrame html={body} live={pageLive} />
+      return <PageFrame html={body} live={pageLive} inside={inside} />
     case 'task': {
       const brief = body || o.title
       const goal = taskSummary(brief) || plateTitle(o)
@@ -385,9 +607,12 @@ export const Plate = memo(function Plate(p: PlateProps) {
       onClick={(e) => { e.stopPropagation(); p.onAction(o.id, a, e) }}>{label}</button>
   )
   return (
-    <article className={cls} style={style} data-plate={o.id} data-st={st} tabIndex={0}
+    <article className={cls} style={style} data-plate={o.id} data-kind={o.kind} data-st={st} tabIndex={0}
       aria-label={`${o.kind}: ${title}${p.unseen ? ', changed since you looked' : ''}`}
       aria-selected={p.selected}>
+      {!folded && !ghost && <svg className="ifr-trace" aria-hidden="true" focusable="false">
+        <rect width="100%" height="100%" rx="14" pathLength="100" />
+      </svg>}
       <div className="ifr-pedge" aria-hidden><i /><b /><i /></div>
       <div className="ifr-ph" data-hit="plate-header">
         <span className="g" aria-hidden>{GLYPH[o.kind] ?? '▢'}</span>

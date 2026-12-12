@@ -582,6 +582,20 @@ def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=()) -> 
     from .craft import SELF_REVIEW
 
     det = "\n".join(f"- {d}" for d in p["details"])
+    tools = set(p["tools"])
+    if tools.intersection({"page_check", "image_export", "video_inspect"}):
+        det += ("\nVerify one intended change and one invariant. In Workbench combine allowed reads in one "
+                "script, keep the baseline, and check the values. If wrong, patch one cause at the version "
+                "read, stop on a branch, then reopen and repeat the same check. Report unresolved gaps.")
+        if "page_check" in tools:
+            det += ("\nFor interactions use page_check(click, observe, expected_text) with CSS selectors. "
+                    "Check each view's interaction.passed, problems and version. ok only means the check ran.")
+        if "image_export" in tools:
+            det += ("\nFollow board_open code_source to the JS plate. Compare rebuild source_pixels with "
+                    "image_export export_pixels on the same PNG use. Verify the baseline revision and inspect the image.")
+        if "video_inspect" in tools:
+            det += ("\nInspect the actual export. Match from_version to the cut and compare loudness_lufs, "
+                    "channels and duration with intent. A music source can have a longer tail.")
     if any(name.startswith(("image_", "scene_", "blender_")) for name in p["tools"]):
         det += ("\nChoose the technique for the final viewing distance and next plate. Keep editable layers. "
                 "For repeatable detail use JavaScript and Three.js on a code plate, image_edit from_code then "

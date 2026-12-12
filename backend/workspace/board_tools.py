@@ -181,6 +181,7 @@ def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         "content_plates": len(objs) if not query else None,
         "shown": min(len(objs), MAP_PLATES_MAX),
         "regions": regions,
+        "next": "Read each needed regions entry's address with board_open(object_id=address) for its body and version. Excerpts can omit behavior.",
         "keel": {
             "keel:waits": waits,
             "keel:plan": plan,
@@ -266,6 +267,23 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         return _err(f"no plate {_addr(oid)} on this board")
     head = data["heads"].get(oid) or {}
     out = {"ok": True, **_plate(obj, head, excerpt=False), "meta": head.get("meta") or {}}
+    # A single board snapshot keeps the evidence coherent even outside code mode.
+    if obj["kind"] in ("image", "video"):
+        renders = []
+        for link in obj.get("links") or []:
+            target = link.get("to")
+            if link.get("kind") != "produced" or target not in (oid+"-render", oid+"-draft", oid+"-export"):
+                continue
+            version = data["heads"].get(target) or {}
+            meta = version.get("meta") or {}
+            used = meta.get("from_version")
+            if not version.get("blob") or (meta.get("lineage") or {}).get("program") != f"{_addr(oid)}@v{used}":
+                continue
+            renders.append({"address": _addr(target), "version": version["n"], "from_version": used,
+                            "current": used == obj["head_version"],
+                            **{k: meta[k] for k in ("export_pixels", "loudness_lufs", "duration", "preset") if k in meta}})
+        if renders:
+            out["renders"] = renders
     body = _text_head(ctx, head) if obj["kind"] in ("image", "model3d", "code") else head.get("body")
     if isinstance(body, str):
         if obj["kind"] == "image" and body.lstrip().startswith("{") and '"code_plate"' in body:

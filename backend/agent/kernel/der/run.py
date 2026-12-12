@@ -208,9 +208,11 @@ DIRECTION_GOAL = (
 def creative_turn(task: str) -> bool:
     """A turn that makes a creative piece on the board (a video, a design, a page ...)."""
     try:
-        from backend.agent.node_executor import board_relevant
+        from backend.agent.node_executor import board_relevant, board_repair_brief
 
-        return bool(board_relevant(task) and _CREATIVE_RE.search(task or ""))
+        # A repair needs the existing plate's source and a regression check.
+        # Direction offers planning tools only and would block the actual edit.
+        return bool(board_relevant(task) and _CREATIVE_RE.search(task or "") and not board_repair_brief(task))
     except Exception:  # noqa: BLE001 - no direction node is the safe default
         return False
 

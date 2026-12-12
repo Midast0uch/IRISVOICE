@@ -168,15 +168,25 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
 
     oid = bt._oid(params.get("object_id"), ctx)
     try:
-        _, html = _load(ctx, oid)
+        obj, html = _load(ctx, oid)
     except BoardError as exc:
         return _err(str(exc))
-    sizes = [s for s in (params.get("sizes") or list(VIEWPORTS)) if s in VIEWPORTS] or list(VIEWPORTS)
+    requested = params.get("sizes") or list(VIEWPORTS)
+    if not isinstance(requested, list) or any(not isinstance(s, str) or s not in VIEWPORTS for s in requested):
+        return _err("sizes must be a list of phone, tablet or desktop")
+    sizes = list(dict.fromkeys(requested))
+    click = params.get("click")
+    observe = params.get("observe")
+    expected = params.get("expected_text")
+    if any(k in params for k in ("click", "observe", "expected_text")):
+        if not all(isinstance(s, str) and s.strip() and len(s) <= 300 for s in (click, observe, expected)):
+            return _err("Supply click and observe CSS selectors plus expected_text (1–300 characters each).")
+        expected = expected.strip()
     out_dir = Path(tempfile.gettempdir()) / "iris_media"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     async def run() -> List[Dict[str, Any]]:
-        from playwright.async_api import async_playwright
+        from playwright.async_api import Error as PlaywrightError, async_playwright, expect
 
         from backend.workspace.media.scenes import _fresh
 
@@ -186,19 +196,45 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             try:
                 for name in sizes:
                     w, h = VIEWPORTS[name]
-                    pg = await br.new_page(viewport={"width": w, "height": h},
+                    pg = await br.new_page(viewport={"width": w, "height": h}, accept_downloads=False,
                                            device_scale_factor=2 if name == "phone" else 1)
                     errors: List[str] = []
-                    pg.on("pageerror", lambda e, errors=errors: errors.append(str(e)[:200]))
-                    pg.on("console", lambda m, errors=errors: errors.append(m.text[:200]) if m.type == "error" else None)
+                    pg.on("pageerror", lambda e, errors=errors: len(errors) < 10 and errors.append(str(e)[:200]))
+                    pg.on("console", lambda m, errors=errors: len(errors) < 10 and m.type == "error" and errors.append(m.text[:200]))
                     # the page runs as the board runs it: no network (the sandbox rule, C6)
-                    await pg.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
-                    await _fresh(pg, html)
+                    await pg.context.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
+                    csp = """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">"""
+                    await _fresh(pg, csp + html)
                     await asyncio.sleep(0.4)
-                    shot = out_dir / f"page_{oid.replace(':', '_')}_{name}_{int(time.time())}.png"
+                    interaction = {}
+                    if click:
+                        probe = {"click": click, "observe": observe, "expected": expected, "passed": False}
+                        interaction["interaction"] = probe
+                        try:
+                            target = pg.locator("css=" + observe)
+                            if await target.count() == 1 and await target.is_visible():
+                                probe["before"] = (await target.inner_text(timeout=1000)).strip()[:300]
+                            await pg.locator("css=" + click).click(timeout=2500)
+                            await expect(target).to_have_text(expected, use_inner_text=True, timeout=2000)
+                            probe["passed"] = await target.is_visible()
+                        except (PlaywrightError, AssertionError) as exc:
+                            probe["error"] = str(exc)[:240]
+                        try:
+                            if await target.count() == 1 and await target.is_visible():
+                                after = " ".join((await target.inner_text(timeout=1000)).split())
+                                probe["after"] = after[:300]
+                                probe["passed"] = (probe["passed"] and after == " ".join(expected.split())
+                                                   and after != " ".join(probe.get("before", "").split()))
+                                if after == " ".join(probe.get("before", "").split()):
+                                    probe["error"] = "No visible text change. Check the action and observed selector."
+                            else:
+                                probe["passed"] = False
+                        except PlaywrightError:
+                            probe["passed"] = False
+                    shot = out_dir / f"page_{oid.replace(':', '_')}_{name}_{time.time_ns()}.png"
                     await pg.screenshot(path=str(shot), full_page=bool(params.get("full_page", True)))
                     a11y = await pg.evaluate(_A11Y_JS)
-                    res.append({"size": name, "viewport": [w, h], "image_path": str(shot), "errors": errors[:10], **a11y})
+                    res.append({"size": name, "viewport": [w, h], "image_path": str(shot), "errors": errors[:10], **interaction, **a11y})
                     await pg.close()
             finally:
                 await br.close()
@@ -208,13 +244,17 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         views = asyncio.run(run())
     problems = []
     for v in views:
+        if click and not v["interaction"]["passed"]:
+            problems.append(f"{v['size']}: click on {click} did not verify {observe}")
         if v["errors"]:
             problems.append(f"{v['size']}: {len(v['errors'])} script error(s)")
         if v["overflow_x"]:
             problems.append(f"{v['size']}: the page is wider than the screen (horizontal scroll)")
     issues = sorted({i for v in views for i in v["issues"]})
-    return {"ok": True, "views": views, "problems": problems, "accessibility": issues,
-            "note": "look at each image_path; fix problems with page_edit"}
+    return {"ok": True, "version": obj["head_version"], "views": views, "problems": problems, "accessibility": issues,
+            "note": ("Check each interaction.passed and problems. Reopen the version after a repair."
+                     if click else "Layout only. For behavior, read board_open body and run page_check with "
+                     "click and observe CSS selectors and expected_text. Inspect images for appearance.")}
 
 
 HANDLERS = {"page_edit": page_edit, "page_check": page_check}

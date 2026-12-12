@@ -62,7 +62,7 @@ Import rule (contract test `test_workbench_registration_contract.py`): only
   the second real failed check.
 - **Tool model** (`tool_execution`): writes and runs all Workbench Python and repairs its
   own script. Code-mode context: `role="tool_execution"`, `helper_role=None`,
-  `max_tokens=1024`, `max_calls=6`.
+  `max_tokens=1024`. See the repair window below for failed checks.
 - **Harness**: runs the `check` (inside the worker, same request as the body). No model
   call judges the check.
 
@@ -90,8 +90,45 @@ second real failed check, `on_check_failed` (= `_wb_escalate`) makes ONE Brain c
 (`call_kind="wb_repair"`, `reasoning_effort="low"`, `_WB_REPAIR_MAX_TOKENS` 4096) that
 returns a repair skeleton (at most `_WB_SKELETON_MAX_LINES` = 40 lines). The skeleton is
 `put` into the namespace as `skeleton` and shown as text; the **tool model** runs it (the
-harness never runs Brain code itself). Attempt 3: tool model. Still failing: DER recovery.
-An output not yet defined is "exploration", not a failed attempt (`_is_exploration`).
+harness never runs Brain code itself). The tool model tries the correction.
+An exploration (`_is_exploration`) does not count as a failed check. Six failed checks
+without another newly assigned required output constitute a stall. A different wrong
+value for the same output cannot restart the window. The closing status cannot overrule
+that failure. The existing node limits, context fold and pair limits still apply.
+
+#### Workspace checks in one program (T13.2)
+
+Use the existing `tools` callbacks on eligible read and run steps. Each callback must
+be on the node menu and still passes through normal dispatch and accounting. The step
+can inspect multiple plates in one model response. It gains no additional permission
+to change a plate. Keep writes on the normal editing path, pass the version read and
+stop on a competing branch. Each callback reads a live snapshot. Check the revisions
+again before accepting evidence. Workbench variables live in the current worker and
+can disappear on restart. Reopen the board to recover durable evidence.
+
+For a page step with a known plate address, selector pair and expected visible text,
+the following is one worker program. Bind the four input variables from the brief.
+
+```python
+page = tools.board_open(object_id=address)
+result = tools.page_check(object_id=address, click=button, observe=target,
+                          expected_text=expected)
+passed = (page["version"] == result["version"] and not result["problems"]
+          and bool(result["views"])
+          and all(view["interaction"]["passed"] for view in result["views"]))
+```
+
+Use `passed` as the check. Read the observed texts on failure. Correct one cause
+and repeat on the same viewports. This verifies one visible text transition only.
+Review accessibility, layout and other behavior separately.
+
+For image and video steps, `board_open` also returns `renders` for linked outputs with
+matching provenance, including their source version and freshness. Absence is unknown.
+Follow `code_source.code_plate` to inspect a JS producer. Compare the intended region
+against `export_pixels.bounds_xyxy` on a matching PNG baseline. Inspect an actual
+audio or video file with `video_inspect`, compare `from_version` to the edit program,
+then check duration, audio channels and measured LUFS. Missing measurements never pass.
+See [Workspace evidence](../specs/workspace-hub/tasks.md#creative-work-order).
 
 **Fallback** (`_wb_needs_fallback`): re-run the same item once on the menu path when the
 workbench is unavailable, the sandbox refused, or two consecutive `run_python` calls fail
@@ -112,7 +149,7 @@ sequenceDiagram
   P->>N: step + brief (outputs, check, approach, tools)
   N->>N: _wb_code_mode? take "workbench" claim, _wb_seed (put task/goal/steps/memory/files)
   N->>R: run_node(NodeContext: tools=[run_python], brief, check, ground)
-  loop until check passes or max_calls 6
+  loop until check passes, a stall, or the node boundary
     R->>T: messages (system + brief + ground + digests)
     T-->>R: run_python(code, purpose)
     R->>B: dispatch

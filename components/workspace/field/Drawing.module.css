@@ -1,17 +1,19 @@
 .studio {
-  --edge: #313b45;
-  --mint: #87e6cc;
+  --edge: var(--hair-2);
+  --accent: color-mix(in oklab, var(--trace,var(--b1)) 72%, var(--fg));
+  --tint: color-mix(in oklab, var(--trace,var(--b1)) 13%, var(--ink-3));
+  --secondary: color-mix(in oklab, var(--muted) 73%, var(--fg));
   container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 280px;
-  background: #181e26;
-  color: #dce4ea;
-  border: 1px solid var(--edge);
-  border-radius: 12px;
+  background: var(--ink-2);
+  color: var(--fg);
+  border: 1px solid var(--hair);
+  border-radius: 4px;
   overflow: hidden;
-  font: 13px/1.35 system-ui,sans-serif;
+  font: 13px/1.4 var(--sans);
   color-scheme: dark;
 }
 .studio.studio button, .studio select {
@@ -19,7 +21,7 @@
   align-items:center;
   justify-content:center;
   gap:7px;
-  border-radius:7px;
+  border-radius:4px;
   background:transparent;
   padding:7px;
   white-space:nowrap;
@@ -27,14 +29,50 @@
   color:inherit;
   font:inherit;
 }
-.studio select { background:#29333e; min-width:0 }
-.studio button:hover { background:#303b47 }
+.studio select { background:var(--ink-4); min-width:0 }
+.studio button:hover { background:var(--ink-4) }
+.studio.studio button:active { box-shadow:inset 0 0 0 1px var(--accent) }
 .studio button:disabled { opacity:.38; cursor:default }
-.studio :focus-visible { outline:2px solid var(--mint); outline-offset:-2px }
+.studio :focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
 .studio svg:not([role]) { width:17px; height:17px; stroke-width:1.7; flex:none }
-.preview { display:flex; align-items:center; justify-content:center; flex:1; min-height:0; background:#0e1319; padding:3% }
+.preview { display:flex; align-items:center; justify-content:center; flex:1; min-height:0; background:var(--ink); padding:3% }
 .preview img { object-fit:contain; width:100%; height:100% }
-.row small { display:block; color:#a5b6c1; margin-top:2px }
+.preview video, .preview audio { width:100%; max-height:100% }
+.film { background:var(--ink); width:100%; height:52%; flex:none; object-fit:contain }
+.sound { width:100%; max-height:100%; overflow:auto }
+.transport { display:flex; align-items:center; gap:12px; padding:12px; background:var(--ink-2); border:1px solid var(--edge); border-radius:5px }
+.studio .transport button:first-child { color:var(--ink); background:var(--accent); padding:10px }
+.transport input:last-child { max-width:100px }
+.transport output { color:var(--accent) }
+.studio .transport input[type=range] { height:14px }
+@container (max-width:460px) {
+  .transport { padding:6px; gap:6px; flex-wrap:wrap }
+  .transport input:last-child { max-width:55px }
+}
+.wave { position:relative; margin-bottom:20px }
+.wave svg { width:100%; height:clamp(86px,20cqw,280px); border-radius:10px }
+.studio .wave input[type=range] { position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0 }
+.wave:focus-within { outline:2px solid var(--accent) }
+.web { flex:1; min-height:0; overflow:auto; background:var(--ink) }
+.strip { display:flex; flex:none; padding:10px; gap:4px; overflow:auto; background:var(--ink) }
+.studio .strip button { min-width:36px; background:var(--ink-4); font-variant-numeric:tabular-nums }
+.studio .strip button:hover { background:var(--tint) }
+.studio .strip button[aria-pressed=true] { background:var(--tint); color:var(--accent); box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--accent) 38%,transparent) }
+.studio input[type=search] { background:var(--ink); width:100%; min-width:90px; border:1px solid var(--edge); border-radius:4px; padding:8px; cursor:text }
+.tools input[type=search] { max-width:320px }
+.source { flex:1; overflow:auto; min-height:0; background:var(--ink) }
+.source pre { min-width:100%; width:fit-content; overflow:visible; padding:12px 0; font-size:13px }
+.source pre>div { padding:0 12px }
+.source pre>div:hover { background:var(--ink-3) }
+.source pre>div[data-match] { background:var(--tint); color:var(--fg); box-shadow:inset 2px 0 var(--accent) }
+.source pre>div>span:first-child { min-width:42px; opacity:1; color:var(--muted); font-size:11px }
+.ruler { display:flex; justify-content:space-between; font:11px var(--mono); color:var(--secondary); padding-bottom:16px;
+  background:repeating-linear-gradient(90deg,var(--hair-3) 0 1px,transparent 1px 2.5%) bottom / 100% 6px no-repeat }
+.details { padding:10px 14px; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+.details p { color:var(--secondary); margin:13px 0 2px; font-size:12px }
+.empty { padding:10px; color:var(--secondary) }
+.row ~ .empty { display:none }
+.row small { display:block; color:var(--secondary); margin-top:2px }
 .row > span { padding:6px 10px }
 .row span { text-align:left }
 .tools, .bar, .timeline, .row {
@@ -43,39 +81,90 @@
   gap:6px;
   padding:7px 10px;
 }
-.tools { border-bottom:1px solid var(--edge); overflow:auto; flex:none }
+.tools { background:linear-gradient(100deg,var(--ink-3),var(--ink-2)); border-bottom:1px solid var(--edge); overflow:auto; flex:none }
 .tools i { height:22px; width:1px; background:var(--edge); margin:0 5px }
-.tools button[aria-pressed=true], .timeline button:first-child { background:var(--mint); color:#102721; font-weight:600 }
-.studio input { cursor:pointer; accent-color:var(--mint) }
+.tools button[aria-pressed=true], .timeline button:first-child { background:var(--tint); color:var(--accent); box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--accent) 38%,transparent); font-weight:600 }
+.studio input { cursor:pointer; accent-color:var(--accent) }
 .studio input[type=color] { width:29px; height:32px; flex:none; background:none; border:none; padding:0 }
 .studio input[type=color]::-webkit-color-swatch { border:1px solid #ffffff55; border-radius:7px }
 .studio input[type=range] { min-width:32px; flex:1; height:5px }
 .tools input[type=range] { max-width:108px }
-.studio output { font-variant-numeric:tabular-nums; min-width:40px; white-space:nowrap; text-align:center }
+.studio output { font:12px var(--mono); font-variant-numeric:tabular-nums; min-width:40px; white-space:nowrap; text-align:center }
 .push { margin-left:auto }
+.tools::before {
+  content:"";
+  flex:none;
+  height:15px;
+  width:13px;
+  background:repeating-linear-gradient(90deg,var(--accent) 0 2px,transparent 2px 5px);
+  transform:skewX(-18deg);
+  margin:0 8px 0 4px;
+  opacity:.8;
+}
+.tools strong,.inspector strong,.timeline output,.readout {
+  font:600 11px/1.4 var(--mono);
+  letter-spacing:.09em;
+  text-transform:uppercase;
+}
+.readout { color:var(--accent); display:flex; gap:10px; align-items:center; min-width:0 }
+.readout::before { content:""; width:5px; height:5px; background:currentColor; box-shadow:0 0 7px currentColor }
+.tools .readout { margin-left:auto; white-space:nowrap }
+.studio .tools .readout + .push { margin-left:8px }
+.studio .bar strong { color:var(--accent); font-size:11px }
+.bar output { color:var(--accent) }
+.tools output,.strip button,.timeline button { font-variant-numeric:tabular-nums }
+.tools button[aria-pressed=true],.timeline button:first-child,.studio .strip button[aria-pressed=true] {
+  border-radius:2px;
+  clip-path:polygon(0 0,calc(100% - 6px) 0,100% 6px,100% 100%,6px 100%,0 calc(100% - 6px));
+}
+.inspector {
+  background:linear-gradient(125deg,color-mix(in oklab,var(--accent) 5%,var(--ink-2)),var(--ink-2) 140px);
+}
+.inspector>.bar:first-child { min-height:44px }
+.row[data-active=true] { border-radius:2px }
+.row[data-active=true]::after { content:""; width:4px; height:4px; flex:none; background:var(--accent); margin-right:8px; transform:rotate(45deg) }
+.main,.studio { position:relative }
+.studio .main::after,.studio>.preview::after {
+  content:"";
+  --line:linear-gradient(var(--accent),var(--accent));
+  position:absolute;
+  inset:5px;
+  background:var(--line) top left,var(--line) top left,var(--line) top right,var(--line) top right,
+             var(--line) bottom left,var(--line) bottom left,var(--line) bottom right,var(--line) bottom right;
+  background-size:10px 1px,1px 10px;
+  background-repeat:no-repeat;
+  pointer-events:none;
+  opacity:.65;
+}
+.studio>.preview { position:relative }
+.timeline,.strip,.inspector>.bar { border-color:var(--edge) }
+.studio .timeline { padding:13px 18px }
+.studio .timeline input { height:15px }
+@container (max-width:1080px) { .tools .readout { display:none } }
+@container (max-width:650px) { .tools::before { display:none } }
 .palette { display:flex; align-items:center; gap:6px; margin-left:8px }
 .studio .palette button { width:20px; height:20px; border-radius:50%; border:1px solid #ffffff42 }
 .palette button[aria-pressed=true] { outline:2px solid white; outline-offset:1px }
 @container (max-width:1020px) { .palette { display:none } }
 .work, .main { display:flex; flex:1; min-height:0; min-width:0 }
 .main { flex-direction:column }
-.viewport { flex:1; min-height:100px; overflow:auto; background:radial-gradient(#ffffff10 .85px,transparent 1px) 0 0 / 16px 16px,#0e1319 }
+.viewport { flex:1; min-height:100px; overflow:auto; background:radial-gradient(#ffffff10 .85px,transparent 1px) 0 0 / 16px 16px,var(--ink) }
 .sheet { display:grid; place-items:center; container-type:size; padding:2.5%; box-sizing:border-box }
 .paper { position:relative; overflow:hidden; box-shadow:0 8px 28px #0006 }
-.bar { color:#afbbc7; font-size:12px; padding:5px 10px; flex:none }
-.bar strong { color:#edf2f7; font-size:14px }
-.bar button[aria-pressed=true] { color:var(--mint); background:#203c3a }
+.bar { color:var(--secondary); font-size:12px; padding:5px 10px; flex:none }
+.bar strong { color:var(--fg); font-size:14px }
+.bar button[aria-pressed=true] { color:var(--accent); background:var(--tint) }
 .name, .row span, .timeline output { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .name { flex:1 }
 .timeline { border-top:1px solid var(--edge); gap:12px; padding:11px 14px; flex:none }
-.timeline output { max-width:28%; color:#bdc7d1 }
+.timeline output { max-width:28%; color:var(--secondary) }
 .inspector { display:flex; flex-direction:column; width:clamp(210px,22%,300px); border-left:1px solid var(--edge); overflow:auto }
 .list { display:flex; flex-direction:column; flex:1; min-height:76px; overflow:auto; border-block:1px solid var(--edge); padding:6px }
 .row { gap:0; padding:2px; border-radius:7px; flex:none }
-.row[data-active=true] { background:#253e3f; color:var(--mint); box-shadow:inset 3px 0 var(--mint) }
+.row[data-active=true] { background:var(--tint); color:var(--accent); box-shadow:inset 3px 0 var(--accent) }
 .row button:last-child { justify-content:flex-start; min-width:0; flex:1; padding:6px; gap:10px }
-.row img { background:repeating-conic-gradient(#39424c 0 25%, #303841 0 50%) 0 0/12px 12px; border-radius:4px; width:48px; height:34px; object-fit:contain; flex:none }
-.studio [role=alert], .studio [role=status] { color:#ffd59e; padding:6px 10px }
+.row img { background:repeating-conic-gradient(var(--ink-4) 0 25%, var(--ink-3) 0 50%) 0 0/12px 12px; border-radius:4px; width:48px; height:34px; object-fit:contain; flex:none }
+.studio [role=alert], .studio [role=status] { color:var(--run); padding:6px 10px }
 @container (max-width:780px) {
   .tools button span, .tools i, .timeline output { display:none }
   .tools, .timeline { gap:3px; padding:5px }
