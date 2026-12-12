@@ -138,6 +138,8 @@ export const FIELD_CSS = `
 .ifr-guide ul{margin:0 0 12px;padding-left:18px;color:var(--muted);font-size:13px}
 .ifr-guide b{color:var(--fg);font-weight:500}
 .ifr-fill{position:absolute;inset:0;z-index:30;background:var(--ink);display:flex;flex-direction:column}
+/* Fill follows its container even when resizing only updates the board's size ref. */
+.ifr-fill .ifr-plate{width:100%!important;height:100%!important}
 .ifr-find{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:46;width:min(520px,80%);background:var(--ink-2);border:1px solid var(--hair-3);border-radius:12px;overflow:hidden}
 .ifr-find input{width:100%;background:transparent;border:0;outline:0;color:var(--fg);font:14px var(--sans);padding:12px 14px;border-bottom:1px solid var(--hair)}
 .ifr-find button{display:flex;gap:10px;width:100%;padding:8px 14px;text-align:left;font-size:13px}

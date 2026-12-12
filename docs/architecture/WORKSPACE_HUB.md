@@ -1,14 +1,22 @@
 # Workspace Hub - the whiteboard (architecture)
 
-Status 2026-12-09. Read this before touching anything under `backend/workspace/`,
+Status 2026-12-12. Read this before touching anything under `backend/workspace/`,
 `components/workspace/`, `lib/workspace/` or the board tools. It is the map; the spec
 (`docs/specs/workspace-hub/{requirements,design,tasks}.md`) is the contract, and the run
 history is `docs/reports/2026-12-08-workspace-hub-promo-handoff.md`.
 
-**One sentence.** The board is a shared whiteboard per project where the user and IRIS both
-place *plates* (code, diffs, tasks, pages, images, videos, 3D scenes, sound); the agent works on
-it through ~40 board tools from inside the DER graph, and every media plate is a small JSON
-*program* that our own engines (Reel, Layers, Scene, page/image renderers) turn into files.
+**Start here for current work.** Prioritize code-driven creation, cross-plate interoperability,
+editability and iteration, and 2D illustration quality together. The user and agent share
+one project board. Creative sources include JavaScript, HTML, SVG and native programs.
+Use direct edits for art direction and precision. Keep text, tasks and data directly readable.
+The smaller-model hypothesis is that reliable feedback and reusable tools can close the
+quality gap. Measure that gap on independent runs.
+
+Read [REQ-33 and REQ-34](../specs/workspace-hub/requirements.md#creative-priorities),
+[D37](../specs/workspace-hub/design.md#creative-verification) and the
+[implementation order and five MCM pins](../specs/workspace-hub/tasks.md#creative-work-order).
+The baseline is commit `c7928874`, landmark `lm_1d5dcc7bc93fc2a9`. It demonstrates
+individual workflows. No model has earned a 10/10 benchmark score yet.
 
 ```
  user  <->  WorkspaceHub (Next.js, own canvas engine)  <-- board:* WS events / REST -->  board_service (store, versions)
@@ -489,7 +497,11 @@ Rebuilding one plate does not silently replace downstream assets.
 - The board content warning (`video_tools._board_says`, `THIN_BOARD` 4): filming an empty board
   is flagged.
 
-## 8. Measuring it - the promo gate
+## 8. Measuring creative work
+
+Use REQ-34 for independent scoring. The historical promo gate below exercises many
+boundaries in one task. Its prompts, reference outputs and assisted runs belong to
+development. Keep them out of held-out scoring and out of product logic.
 
 - `scripts/gates/workspace_hub_promo.py`: one prompt (+ the B1 hint), one thread
   `promo-gate-thread`, a new strand per run, a clean board, the owner's music. B runs only.

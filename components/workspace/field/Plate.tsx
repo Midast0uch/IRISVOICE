@@ -12,6 +12,7 @@
 import React, { memo, useEffect, useState } from 'react'
 import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/boardApi'
 import { boardApi } from '@/lib/workspace/boardApi'
+import ui from './Drawing.module.css'
 import { Drawing } from './Drawing'
 import { useBoardStore } from '@/stores/boardStore'
 import type { ZoomLevel } from './camera'
@@ -151,11 +152,24 @@ function PageFrame({ html, live }: { html: string; live: boolean }) {
   )
 }
 
-type ReelItem = { clip: string; in?: number; out: number; caption?: { headline?: string }; voice?: string }
+type CodeBinding = { code_plate?: string; code_version?: number }
+
+function SourceRevision({ projectId, binding }: { projectId: string; binding: CodeBinding }) {
+  const source = useBoardStore(s => s.boards[projectId]?.objects[binding.code_plate ?? ''])
+  if (!binding.code_plate) return null
+  const available = source?.kind === 'code' && !source.removed_at
+  const current = available && source.head_version === binding.code_version
+  return <span style={{ color: current ? 'inherit' : '#ffce88' }}>
+    {available ? source.title : 'Source unavailable'} · used v{binding.code_version ?? '?'}
+    {available && !current && <> · current v{source.head_version}</>}
+  </span>
+}
+
+type ReelItem = { clip: string; in?: number; out: number; caption?: { headline?: string }; voice?: string; graphic_source?: CodeBinding }
 
 /** A video plate's edit program (IRIS Reel, D14) as a timeline: one bar per item. */
-function ReelProgram({ body }: { body: string }) {
-  let prog: { reel?: number; items?: ReelItem[]; transition?: { kind?: string }; music?: { src?: string } | null } | null = null
+function ReelProgram({ body, projectId }: { body: string; projectId: string }) {
+  let prog: { reel?: number; items?: ReelItem[]; overlays?: ReelItem[]; transition?: { kind?: string }; music?: { src?: string } | null } | null = null
   try { prog = JSON.parse(body) } catch { prog = null }
   if (!prog || prog.reel !== 1) return <div className="ifr-text">{body || 'No video file yet.'}</div>
   const items = prog.items ?? []
@@ -173,13 +187,19 @@ function ReelProgram({ body }: { body: string }) {
         ))}
       </div>
       <div className="ifr-text" style={{ fontSize: 11.5, opacity: 0.8 }}>
-        {items.slice(0, 12).map((it, i) => <div key={i}>{i + 1}. {it.caption?.headline || it.clip.slice(0, 18)} · {lens[i].toFixed(1)} s{it.voice ? ' · voice' : ''}</div>)}
+        {items.slice(0, 12).map((it, i) => <div key={i}>{i + 1}. {it.caption?.headline}
+          {it.graphic_source?.code_plate
+            ? <>{it.caption?.headline && ' · '}<SourceRevision projectId={projectId} binding={it.graphic_source} /></>
+            : !it.caption?.headline && it.clip.slice(0, 18)}
+          {' · '}{lens[i].toFixed(1)} s{it.voice ? ' · voice' : ''}</div>)}
+        {Array.isArray(prog.overlays) && prog.overlays.slice(0, 12).map((it, i) => it.graphic_source?.code_plate &&
+          <div key={i}>Overlay {i + 1} · <SourceRevision projectId={projectId} binding={it.graphic_source} /></div>)}
       </div>
     </div>
   )
 }
 
-type DesignLayer = { id?: string; type?: string; text?: string; name?: string; blend?: string; hidden?: boolean; output_sha?: string }
+type DesignLayer = { id?: string; type?: string; text?: string; name?: string; blend?: string; hidden?: boolean; opacity?: number; output_sha?: string }
 
 /** True for an image plate's design program. B22 (2026-12-09): the test was a string prefix
  *  ('{"image"'); the program is written pretty-printed, so it fell through to the code view
@@ -200,39 +220,56 @@ function RenderPicture({ projectId, renderId, title, version }: { projectId: str
   if (!ro || !head?.blob) return null
   if (head.meta?.from_version && head.meta.from_version !== version) return <div>Preview out of date · export this revision</div>
   return <img alt={title} src={boardApi.blobUrl(projectId, head.blob.sha256)}
-    style={{ display: 'block', width: '100%', maxHeight: '62%', objectFit: 'contain', borderRadius: 8 }} />
+    style={{ display: 'block', width: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 8 }} />
 }
 
 /** An image plate's design program (T8.2): its picture and the layer stack, top layer first. */
 function DesignProgram({ body, projectId, o }: { body: string; projectId: string; o: BoardObject }) {
   const [solo, setSolo] = useState('')
-  let prog: { w?: number; h?: number; layers?: DesignLayer[]; code_version?:number; time?:number } | null = null
+  let prog: (CodeBinding & { w?: number; h?: number; layers?: DesignLayer[]; time?:number }) | null = null
   try { prog = JSON.parse(body) } catch { prog = null }
   if (!prog) return <div className="ifr-text">{body}</div>
   const layers = [...(prog.layers ?? [])].reverse()
   const outputs = layers.filter(l => /^[a-f0-9]{64}$/.test(l.output_sha || ''))
   const selected = outputs.find(l => l.id === solo)
   const renderId = (o.links ?? []).find((l) => l.kind === 'produced' && l.to.endsWith('-render'))?.to
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minHeight: '100%' }}>
-      {outputs.length > 0 && <div data-hit="plate-control" style={{display:'flex', gap:5, flexWrap:'wrap', fontSize:12}}>
-        <span>JS v{prog.code_version} · {prog.time}s</span>
-        {[{id:'',name:'Composite'}, ...outputs].map(l => <button key={l.id} aria-pressed={l.id===(selected?.id || '')}
-          style={{padding:'2px 7px',borderRadius:5,background:l.id===(selected?.id || '')?'#215e62':'#273446',cursor:'pointer'}}
-          onClick={() => setSolo(l.id || '')}>{l.name}</button>)}
-      </div>}
-      {selected?.output_sha ? <img src={boardApi.blobUrl(projectId,selected.output_sha)} alt={selected.name}
-        style={{width:'100%',maxHeight:'62%',objectFit:'contain',background:'#334155'}} />
-        : renderId ? <RenderPicture projectId={projectId} renderId={renderId} title={o.title} version={o.head_version} />
-        : outputs.length > 0 && <span>Inspect a source layer or export the composite.</span>}
-      <div className="ifr-kv"><span>canvas</span><b>{prog.w}x{prog.h}</b><span>layers</span><b>{layers.length}</b></div>
-      <div className="ifr-text" style={{ fontSize: 11.5, opacity: 0.85 }}>
-        {layers.slice(0, 14).map((l, i) => (
-          <div key={i} style={{ opacity: l.hidden ? 0.4 : 1 }}>{l.id} · {l.type}{l.name ? ` · ${l.name}` : ''}{l.text ? ` · "${l.text.slice(0, 28)}"` : ''}{l.blend && l.blend !== 'normal' ? ` · ${l.blend}` : ''}</div>
-        ))}
-      </div>
+  return <div className={ui.studio} data-hit="plate-control">
+    <div className={ui.tools}>
+      <strong>{prog.w} × {prog.h}</strong>
+      {outputs.length > 0 && <>
+        <i/><SourceRevision projectId={projectId} binding={prog} />
+        {prog.time != null && <output className={ui.push}>{prog.time} s</output>}
+      </>}
     </div>
-  )
+    <div className={ui.work}>
+      <div className={ui.main}>
+        <div className={ui.preview}>
+          {selected?.output_sha ? <img src={boardApi.blobUrl(projectId,selected.output_sha)} alt={selected.name} />
+            : renderId ? <RenderPicture projectId={projectId} renderId={renderId} title={o.title} version={o.head_version} />
+            : <span>Export this design to preview the composite.</span>}
+        </div>
+        <div className={ui.bar}>{selected ? 'Source layer · '+selected.name+' · before edits' : 'Composite · v'+o.head_version}</div>
+      </div>
+      <aside className={ui.inspector}>
+        <div className={ui.bar}><strong>Layers</strong>{layers.length}
+          {outputs.length>0 && <button className={ui.push} aria-pressed={!selected} onClick={() => setSolo('')}>Composite</button>}
+        </div>
+        <div className={ui.list}>
+          {layers.map((l,i) => {
+            const source = l.id && /^[a-f0-9]{64}$/.test(l.output_sha || '')
+            const label = l.name || l.text || l.id || l.type
+            const detail = [l.type,l.hidden && 'hidden',l.opacity!=null && Math.round(l.opacity*100)+'%',l.blend].filter(Boolean).join(' · ')
+            return <div key={l.id || i} className={ui.row} data-active={selected===l}>
+              {source ? <button aria-pressed={selected===l} title={'Isolate '+label} onClick={() => setSolo(selected===l?'':l.id!)}>
+                <img loading="lazy" src={boardApi.blobUrl(projectId,l.output_sha!)} alt=""/>
+                <span>{label}<small>{detail}</small></span>
+              </button> : <span title={l.id}>{label}<small>{detail}</small></span>}
+            </div>
+          })}
+        </div>
+      </aside>
+    </div>
+  </div>
 }
 
 function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardObject; inside: boolean; pageLive: boolean }) {
@@ -272,7 +309,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
         <video data-hit="plate-control" controls preload="metadata" playsInline src={boardApi.blobUrl(projectId, head.blob.sha256)}
           style={{ width: '100%', maxHeight: '100%', borderRadius: 8, background: '#000' }} />
       )
-      return <ReelProgram body={body} />
+      return <ReelProgram body={body} projectId={projectId} />
     case 'audio':
       if (head?.blob) return <audio data-hit="plate-control" controls preload="metadata" src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ width: '100%' }} />
       return <div className="ifr-text">{body || 'No audio file yet.'}</div>

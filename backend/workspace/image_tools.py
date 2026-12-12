@@ -104,6 +104,27 @@ def _check_layer(ctx, ly: Dict[str, Any]) -> None:
         raise BoardError("; ".join(e.replace("layers[0]", "layer") for e in errs))
 
 
+def _pixel_change(path: Path, png: bytes, width: int, height: int) -> Dict[str, Any]:
+    """Measure only changed PNG passes in source pixels, before masks and composition."""
+    from io import BytesIO
+
+    try:
+        from PIL import Image, ImageChops
+    except ImportError:
+        return {"status": "unavailable"}
+    try:
+        with Image.open(path, formats=["PNG"]) as old, Image.open(BytesIO(png), formats=["PNG"]) as new:
+            if old.size != new.size:
+                return {"status": "resized", "before": list(old.size), "after": list(new.size)}
+            if new.size != (width, height) or width * height > 4096 ** 2:
+                return {"status": "invalid size"}
+            with ImageChops.difference(old.convert("RGBA"), new.convert("RGBA")) as diff:
+                bounds = diff.getbbox(alpha_only=False)
+                return {"status": "changed" if bounds else "identical", "bounds_xyxy": bounds}
+    except (OSError, TypeError, ValueError, Image.DecompressionBombError):
+        return {"status": "unavailable"}
+
+
 def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     svc = get_board_service()
     op = str(params.get("op") or "")
@@ -133,14 +154,32 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             return _input_err(f"Code plate {source_id} at {t}s: {str(exc)[:500] or type(exc).__name__}")
         if op == "rebuild" and set(prog.get("outputs", [])) != set(frames):
             return _input_err("Output names changed. Use from_code for a new stack or keep the original names.")
+        changes = {"changed": [], "unchanged": [], "unbound": [], "unknown": []}
+        pixels = {}
         for name, png in frames.items():
+            linked = [l for l in prog["layers"] if l.get("output") == name and l["type"] == "image"]
+            if op == "rebuild" and not linked:
+                changes["unbound"].append(name)
+                continue
             sha = svc.put_blob(ctx.project_id, png, "image/png")["sha256"]
             media = vt._mname(sha)
             if op == "from_code":
                 prog["layers"].append(dict(id=_next_id(prog), type="image", name=name, w=1, h=1, output=name))
-            for layer in prog["layers"]:
-                if layer.get("output") == name and layer["type"] == "image":
-                    layer.update(src=media, output_sha=sha)
+                linked.append(prog["layers"][-1])
+            else:
+                previous = linked[0].get("output_sha")
+                if (not isinstance(previous, str) or not re.fullmatch("[0-9a-f]{64}", previous)
+                        or any(l.get("output_sha") != previous for l in linked)):
+                    changes["unknown"].append(name)
+                elif previous == sha:
+                    changes["unchanged"].append(name)
+                else:
+                    changes["changed"].append(name)
+                    pixels[name] = _pixel_change(svc.blob_path(ctx.project_id, previous), png, prog["w"], prog["h"])
+            for layer in linked:
+                layer.update(src=media, output_sha=sha)
+        if len(changes["unbound"]) == len(frames):
+            return _input_err("All generated layers were removed or replaced. Use from_code for a new design.")
         prog.update(time=t, code_version=src["head_version"], outputs=list(frames))
         create = op == "from_code"
         res = svc.upsert(ctx.project_id, kind="image", object_id=None if create else oid,
@@ -152,6 +191,10 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         if create:
             svc.link(ctx.project_id, source_id, target, "produced", by="agent", group=ctx.turn_id)
         return {"ok": True, "address": bt._addr(target), "version": res["version"], "branched": res["branched"],
+                **({"output_bytes": changes, "source_pixels": pixels,
+                    "next": ("Concurrent edit saved as a branch. Compare before using it." if res["branched"]
+                             else "Check changed source bounds (right and bottom exclusive) against intent. "
+                                  "Export and inspect the composite separately.")} if not create else {}),
                 "design": imagecomp.summary(prog), "code_version": prog["code_version"],
                 "media": {l["output"]: l["src"] for l in prog["layers"] if l.get("output") and l.get("src")}}
     if op == "create":

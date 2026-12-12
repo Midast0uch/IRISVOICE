@@ -166,6 +166,21 @@ def _sources(data: Dict[str, Any], root_id: str) -> Tuple[List[Dict[str, Any]], 
     return rows[:SOURCES_MAX], omitted, ids
 
 
+def code_source(binding: Dict[str, Any], objects: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """Compare the revision used with the live project. Never advance a binding on read."""
+    oid = binding.get("code_plate")
+    if not isinstance(oid, str) or not oid:
+        return {}
+    obj = objects.get(oid) or {}
+    current = obj.get("head_version") if obj.get("kind") == "code" and not obj.get("removed_at") else None
+    used = binding.get("code_version")
+    if type(used) is not int or used < 1:
+        used = None
+    status = ("unavailable" if current is None else "unknown" if used is None
+              else "current" if current == used else "changed")
+    return {"code_plate": oid, "code_version": used, "current_version": current, "status": status}
+
+
 def snapshot(project_id: str, *, turn_id: Optional[str] = None,
              root_id: Optional[str] = None) -> Dict[str, Any]:
     """Current composition state, derived on demand and never persisted."""
@@ -209,7 +224,9 @@ def snapshot(project_id: str, *, turn_id: Optional[str] = None,
         out["composition"] = {"id": root_id, "version": root.get("head_version"), **resolved}
         refs = _media(prog)
         out["media"] = refs[:MEDIA_MAX]
-        bindings = [{"group": group, "index": i, "sha256": row["graphic_source"].get("sha256")}
+        sources_by_id = {o["id"]: o for o in data["objects"] if o.get("kind") == "code"}
+        bindings = [{"group": group, "index": i, "sha256": row["graphic_source"].get("sha256"),
+                     **code_source(row["graphic_source"], sources_by_id)}
                     for group in ("items", "overlays") for i, row in enumerate(prog.get(group) or [])
                     if isinstance(row, dict) and isinstance(row.get("graphic_source"), dict)]
         if bindings:

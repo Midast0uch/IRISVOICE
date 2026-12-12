@@ -8,6 +8,73 @@
 > Read design.md "Constraints and solutions" (C1-C10) before any wave: every task keeps its guard.
 > Handoff context: MCM pin pin_bf7430dd2fe8 (master, 2026-12-06) and pin_4c635cb84df8 (Wave 0, 2026-12-07).
 
+<a id="creative-work-order"></a>
+## Current creative work order — 2026-12-12
+
+Read [REQ-33 and REQ-34](requirements.md#creative-priorities) and
+[D37](design.md#creative-verification) first. This order takes precedence over the
+older wave ordering for creative work. Keep the existing wave acceptance criteria.
+Use the project-local MCM server to retrieve the following decisions by title with
+`pin_search`. Verify the returned IDs. These are development records.
+
+| Pin | Search title and purpose |
+| --- | --- |
+| `pin_5474d12f4baa` | Workspace 10/10 priorities and the smaller-model hypothesis |
+| `pin_1d8887e9b4d4` | Workspace 10/10 benchmark protocol for independent Inkling runs |
+| `pin_2faf207d7e72` | Workspace 10/10 for code-driven creation and cross-plate interoperability |
+| `pin_83608c2ab689` | Workspace 10/10 for editability, iteration and autonomous verification |
+| `pin_58ddedc0949e` | Workspace 10/10 for illustration and transfer to other media |
+
+**Baseline.** Commit `c7928874` and landmark `lm_1d5dcc7bc93fc2a9` cover JS passes,
+HTML layers, SVG painting, Reel source bindings and textured GLB motion. Inspect
+`pin_523a9f75ec4d` and `pin_0c6842517799` for worked examples and failures.
+These are development examples. Neither model has a measured suite score yet.
+
+### Next implementation sequence
+
+- [x] T13.1 (P0, T10.2) Trace JS into image designs and Reel uses. Show bound vs current
+  versions, changed and missing sources, and changed vs preserved passes after rebuild.
+  Check a one-parameter edit, a deliberately unchanged pass, local correction, divergent
+  edit, reopen, undo and stale export. Never silently rebind a previous use.
+  - Live evidence on 2026-12-12, `pin_e2c9bf1bdda5`, board `iris-revisions-447`.
+    Changing one JS value changed Readout only. The source and exported composite
+    differed inside the same rectangle [96,237,596,454) and Grid stayed byte-identical.
+    Readout retained 81% opacity. Undo, redo, reopening and branching exposed the
+    correct versions. A stale base creates a branch **and advances the head**.
+    Removing the source reported it unavailable on both consumers while the original
+    Reel HTML remained readable. Restoring it exposed the revision difference again.
+  - Drawing and design plates were exercised at 1920 and 720 px window widths.
+    Drawing replay shows SVG child order in five steps per layer. It cannot recover
+    original stroke timestamps. Source isolation shows a pass before local edits.
+  - Applying a fade to Readout at design v4 showed “Preview out of date” until
+    export. Only the composite changed, within [194,237,596,454). The JS binding
+    stayed on v2 with v3 available. Preserve both checks in future repair loops.
+- [ ] T13.2 (P0, T11.1–3) Give small models a short source-level repair loop. On a real
+  defective output, inspect, locate, patch, compare and either verify or report the limit.
+  Record first-pass vs recovered success and evidence cost. Repeat for an interaction and audio.
+- [ ] T13.3 (P0, T12.1–3) Develop original illustration studies across multiple visual
+  approaches. Compare style, lighting and fine detail at final size. Transfer isolated layers
+  into motion and a new 3D view. Inspect alpha fringes, material response, contacts and timing.
+- [ ] T13.4 (P0, T12.4) Freeze the separate evaluation corpus, thresholds and review process.
+  Run the 240 attempts under REQ-34. Record failed and assisted runs. No claim of parity
+  from one production or a passing engineering suite.
+- [ ] T13.5 (transfer) Use new briefs to measure the effect on spatial rendering, animation,
+  cinematic decisions, sound and interactive output. Prioritize the largest measured failures
+  and retain verified reusable techniques. Repeat on unseen cases.
+
+### Eight areas that guide each iteration
+
+| Area | First useful change | Evidence required |
+| --- | --- | --- |
+| Professional rendering | Profile preview and final rendering, then improve light, materials, atmosphere and color where the image suffers. | Compare fixed views, cold/warm time, memory, cancellation and fallback output. |
+| Procedural assets | Expose editable parameters, seeds, variation and independent passes for repeated detail. | Change density or scale and verify that unrelated geometry stays fixed. |
+| Coherent art direction | Carry chosen medium, palette, lighting, texture scale and perspective into each receiving plate. | Compare isolated and assembled assets at the closest view. Justify deliberate contrast. |
+| Animation and physics | Preserve camera curves, rigging, secondary motion, contact and timing across exchange. | Check trajectories, deformation, sliding, collisions and audio synchronization in rendered frames. |
+| Visual intelligence and criticism | Inspect the weakest region, find its source and verify the correction against a control. | Measure defect localization, collateral changes and false success without hints. |
+| Blueprint preproduction | Compare candidate compositions, light studies, animatics and transition ideas before full production. | Record which evidence selected the direction and which expensive rework it avoided. |
+| Professional editing | Link selection to source, versions, parameter controls, comparison and undo in shared views. | A person and agent can revise the same object and recover previous states after reopening. |
+| Creative experience library | Save verified editable techniques and limitations with provenance and correction examples. | Demonstrate reuse on a different task without leaking a project or benchmark solution. |
+
 ## Wave 0 — Decisions and baseline
 - [x] T0.1 (OQ-2, OQ-4) DONE 2026-12-07: D19 xyflow, D20 comments wait + "send now" and the owner's
   one-conversation rule (new REQ-20): put the two open questions to the owner; write each answer into

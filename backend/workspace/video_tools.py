@@ -800,8 +800,9 @@ def _new_program(size: List[int], fps: int) -> Dict[str, Any]:
             "mix": {"loudness": -14}, "fade": {"in": 0.5, "out": 0.7}, "looks": {}}
 
 
-def _load(ctx: bt.BoardToolContext, oid: str):
-    data = get_board_service().read(ctx.project_id)
+def _load(ctx: bt.BoardToolContext, oid: str, *, data=None):
+    if data is None:
+        data = get_board_service().read(ctx.project_id)
     oid = bt._oid(oid, ctx)
     # An export / draft / render plate is the FILE an edit program made; the program is the
     # plate without the suffix. B6 (2026-12-08): video_review was given "obj:<id>-draft" and
@@ -1002,7 +1003,8 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         return {"ok": True, "address": bt._addr(res["object"]["id"]), "version": res["version"],
                 "program": _summary(ctx, prog)}
     oid = bt._oid(params.get("object_id"), ctx)
-    obj, prog = _load(ctx, oid)
+    snapshot = svc.read(ctx.project_id) if op == "source" else None
+    obj, prog = _load(ctx, oid, data=snapshot)
     items: List[Dict[str, Any]] = prog["items"]
 
     if op == "source":
@@ -1021,10 +1023,13 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             return _err("No verified source link for this rendered clip.")
         revision = revisions[source["sha256"]]
         if revision.get("code_plate") and "offset" not in params:
-            return {"ok": True, "source": source, "code_plate": revision["code_plate"],
-                    "code_version": revision["code_version"],
-                    "next": "Use board_open on the code plate. Compare the current version before editing. "
-                            "Use video_graphic object_id to refilm or offset=0 to read the archived HTML."}
+            from backend.workspace.composition import code_source
+            binding = code_source(revision, {o["id"]: o for o in snapshot["objects"]})
+            return {"ok": True, "source": source, **binding,
+                    "next": ("Source unavailable. Use offset=0 for the archived HTML."
+                             if binding.get("status") == "unavailable" else
+                             "Check intent before replacing this use. Use board_open on the code plate, "
+                             "video_graphic object_id to refilm or offset=0 for the archived HTML.")}
         file = svc.blob_path(ctx.project_id, source["sha256"])
         try:
             with file.open(encoding="utf-8", newline="") as stream:

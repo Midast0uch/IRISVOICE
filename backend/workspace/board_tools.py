@@ -266,8 +266,20 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         return _err(f"no plate {_addr(oid)} on this board")
     head = data["heads"].get(oid) or {}
     out = {"ok": True, **_plate(obj, head, excerpt=False), "meta": head.get("meta") or {}}
-    body = _text_head(ctx, head) if obj["kind"] in ("image", "model3d") else head.get("body")
+    body = _text_head(ctx, head) if obj["kind"] in ("image", "model3d", "code") else head.get("body")
     if isinstance(body, str):
+        if obj["kind"] == "image" and body.lstrip().startswith("{") and '"code_plate"' in body:
+            import json
+            from backend.workspace.composition import code_source
+
+            try:
+                program = json.loads(body)
+            except (ValueError, RecursionError):
+                program = {}
+            if program.get("image") == 1:
+                binding = code_source(program, {o["id"]: o for o in data["objects"]})
+                if binding:
+                    out["code_source"] = binding
         out["body"] = body
     elif head.get("blob"):
         out["file"] = head["blob"]

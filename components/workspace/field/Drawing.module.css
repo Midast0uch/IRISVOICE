@@ -1,0 +1,90 @@
+.studio {
+  --edge: #313b45;
+  --mint: #87e6cc;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 280px;
+  background: #181e26;
+  color: #dce4ea;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  overflow: hidden;
+  font: 13px/1.35 system-ui,sans-serif;
+  color-scheme: dark;
+}
+.studio.studio button, .studio select {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  border-radius:7px;
+  background:transparent;
+  padding:7px;
+  white-space:nowrap;
+  cursor:pointer;
+  color:inherit;
+  font:inherit;
+}
+.studio select { background:#29333e; min-width:0 }
+.studio button:hover { background:#303b47 }
+.studio button:disabled { opacity:.38; cursor:default }
+.studio :focus-visible { outline:2px solid var(--mint); outline-offset:-2px }
+.studio svg:not([role]) { width:17px; height:17px; stroke-width:1.7; flex:none }
+.preview { display:flex; align-items:center; justify-content:center; flex:1; min-height:0; background:#0e1319; padding:3% }
+.preview img { object-fit:contain; width:100%; height:100% }
+.row small { display:block; color:#a5b6c1; margin-top:2px }
+.row > span { padding:6px 10px }
+.row span { text-align:left }
+.tools, .bar, .timeline, .row {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  padding:7px 10px;
+}
+.tools { border-bottom:1px solid var(--edge); overflow:auto; flex:none }
+.tools i { height:22px; width:1px; background:var(--edge); margin:0 5px }
+.tools button[aria-pressed=true], .timeline button:first-child { background:var(--mint); color:#102721; font-weight:600 }
+.studio input { cursor:pointer; accent-color:var(--mint) }
+.studio input[type=color] { width:29px; height:32px; flex:none; background:none; border:none; padding:0 }
+.studio input[type=color]::-webkit-color-swatch { border:1px solid #ffffff55; border-radius:7px }
+.studio input[type=range] { min-width:32px; flex:1; height:5px }
+.tools input[type=range] { max-width:108px }
+.studio output { font-variant-numeric:tabular-nums; min-width:40px; white-space:nowrap; text-align:center }
+.push { margin-left:auto }
+.palette { display:flex; align-items:center; gap:6px; margin-left:8px }
+.studio .palette button { width:20px; height:20px; border-radius:50%; border:1px solid #ffffff42 }
+.palette button[aria-pressed=true] { outline:2px solid white; outline-offset:1px }
+@container (max-width:1020px) { .palette { display:none } }
+.work, .main { display:flex; flex:1; min-height:0; min-width:0 }
+.main { flex-direction:column }
+.viewport { flex:1; min-height:100px; overflow:auto; background:radial-gradient(#ffffff10 .85px,transparent 1px) 0 0 / 16px 16px,#0e1319 }
+.sheet { display:grid; place-items:center; container-type:size; padding:2.5%; box-sizing:border-box }
+.paper { position:relative; overflow:hidden; box-shadow:0 8px 28px #0006 }
+.bar { color:#afbbc7; font-size:12px; padding:5px 10px; flex:none }
+.bar strong { color:#edf2f7; font-size:14px }
+.bar button[aria-pressed=true] { color:var(--mint); background:#203c3a }
+.name, .row span, .timeline output { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.name { flex:1 }
+.timeline { border-top:1px solid var(--edge); gap:12px; padding:11px 14px; flex:none }
+.timeline output { max-width:28%; color:#bdc7d1 }
+.inspector { display:flex; flex-direction:column; width:clamp(210px,22%,300px); border-left:1px solid var(--edge); overflow:auto }
+.list { display:flex; flex-direction:column; flex:1; min-height:76px; overflow:auto; border-block:1px solid var(--edge); padding:6px }
+.row { gap:0; padding:2px; border-radius:7px; flex:none }
+.row[data-active=true] { background:#253e3f; color:var(--mint); box-shadow:inset 3px 0 var(--mint) }
+.row button:last-child { justify-content:flex-start; min-width:0; flex:1; padding:6px; gap:10px }
+.row img { background:repeating-conic-gradient(#39424c 0 25%, #303841 0 50%) 0 0/12px 12px; border-radius:4px; width:48px; height:34px; object-fit:contain; flex:none }
+.studio [role=alert], .studio [role=status] { color:#ffd59e; padding:6px 10px }
+@container (max-width:780px) {
+  .tools button span, .tools i, .timeline output { display:none }
+  .tools, .timeline { gap:3px; padding:5px }
+}
+@container (max-width:540px) {
+  .work { flex-direction:column; overflow:auto }
+  .inspector { width:100%; border:0; flex:none }
+  .main { min-height:240px; flex:none }
+  .list { max-height:160px }
+  .tools output { display:none }
+  .studio .tools button { padding:6px }
+}

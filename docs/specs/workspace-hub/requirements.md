@@ -1185,6 +1185,51 @@ coherent result, so that expressive parts do not lose timing, intent or lineage 
 2. A clean installation retains the integrated rendering path. Optional engines must demonstrate a measured capability gain, disclose availability and never require users to launch another application.
 3. Measure independent creation and revision on held-out tasks across media. Compare models at equal access and disclose quality, latency, resource use and intervention separately. Claims of parity require external evaluation.
 
+<a id="creative-priorities"></a>
+### REQ-33 — Four creative priorities (D37, P0)
+
+Owner decision, 2026-12-12. These outcomes set the order for creative work across
+REQ-26–32. Prioritize the slices of later waves needed to establish them now.
+Keep the existing correctness, accessibility, security and project isolation gates.
+
+| Priority | Acceptance evidence | Failure examples |
+| --- | --- | --- |
+| Code-driven creation | From a sparse brief, produce a useful editable source, identify a visible element's controlling parameter, change it and reproduce the result after reopening. Record seed, dependencies, time and render settings where relevant. | Only flattened pixels remain, a hidden external generator supplies the work, or a replay changes the subject. |
+| Cross-plate interoperability | Trace the exact producing revision through the receiving plate, export and reimport. Check transparency, color, units, coordinates, sound sync, textures and keyframes as applicable. Detect missing and changed inputs. | A render succeeds but a texture disappears, a clip silently changes source, or another project supplies data. |
+| Editability and iteration | Identify a defect, repair the smallest responsible source, rebuild affected uses and compare the same evidence. Preserve unrelated layers, masks, timing and user corrections through undo, redo, save, reopen and concurrent edits. | A correction disappears, a stale preview looks current, or an intentional older use is overwritten. |
+| 2D illustration quality | Produce original work in the appropriate medium. Inspect full-size detail, silhouette, light, perspective, edges, composition and fidelity to the brief, both alone and in the receiving composition. Meet the visual gate below. | The agent applies a generic style regardless of purpose, hides defects behind other layers, or needs a manual rescue. |
+
+An agent may use direct marks for precision or a missing capability. Prefer an editable
+parameter or native program for repeatable work. A person can still edit the result.
+Prove transfer separately in 3D, motion, cinematography, sound, interactive work and
+judgment. A precise change can still be a poor artistic decision.
+
+### REQ-34 — Independent benchmark and evidence (D37)
+
+This is the proposed scoring protocol. Freeze each suite before scoring. The earlier
+subjective ratings and the demonstrations in the project history do not count as scores.
+
+1. Freeze ten unseen cases for each REQ-33 priority, including non-promo work. Record
+   input assets, short brief, permitted tools, resource limits, output format, invariants,
+   observable changes, failure conditions, tolerances and viewing conditions in advance.
+   Keep development examples, solved prompts and review answers outside the evaluation context.
+2. Give Codex and Inkling 2 Mini identical access, assets and briefs in fresh isolated
+   projects. Run three independent attempts per case and model with matched seed schedules
+   and comparable resources. This yields 240 runs. Log exact model/profile, hardware,
+   revision, time, inference and tool usage, interventions, failure reasons and evidence.
+3. One case earns one point only when all three attempts meet every applicable criterion.
+   Autonomous retries consume the original run allowance. Assistance, missing evidence,
+   lost edits, false completion or a broken handoff cannot earn a pass. Retain failures.
+   Report points out of ten separately per model and priority, raw success counts,
+   first-pass success, recovery after failure and iteration cost. Mark unrun cases unmeasured.
+4. For visual work, use licensed or authorized professional references and three independent
+   reviewers blinded to model identity. At least two must judge the result ready to ship
+   at the agreed viewing conditions. An unresolved critical defect or brief violation vetoes
+   the pass. Archive individual judgments and locations of defects alongside objective checks.
+5. A 10/10 applies only to that suite and version. Use fresh briefs for generalization.
+   Measure whether smaller models improve at diagnosing and repairing defects without stronger
+   model help. Publish transfer results separately from the four P0 scores.
+
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).
 - A module store / downloading third-party modules from the internet (manifests are local for now).

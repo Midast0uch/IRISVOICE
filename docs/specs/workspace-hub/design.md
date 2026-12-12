@@ -750,6 +750,46 @@ Use editable paths, curves, masks, measured glyphs, parenting, constraints and d
 
 Profile authoring, browser startup, CPU simulation, GPU draw/readback, encoding, memory and cold start separately. Consider an optional headless Blender job only for demonstrated gaps with cancellation, resource limits, packaging and license review. Consider Rust only for a measured bottleneck. Keep the installed WebGL path and existing job boundaries.
 
+<a id="creative-verification"></a>
+### D37 — Creative verification across plates (REQ-33, REQ-34)
+
+**Runtime decision (2026-12-12).** Keep the browser renderer for DOM, Canvas and
+Three.js. Defer [Psychoscript](https://github.com/anomalyco/psychoscript#suspend-and-resume)
+until an interrupted multi-tool task shows a measurable problem with Workbench.
+Compare the same task, tool permissions and model across both paths. Measure model
+turns, elapsed time, recovery and duplicate writes after interruption. A suspended
+program needs compatible runtime state and stable call identities. Commit or
+restore scene and board revisions separately. A VM checkpoint cannot roll back a
+completed host operation. Never assume Blender host functions are installed.
+
+Use the existing Blueprint, board versions, composition snapshot, media index, Craft and
+library. Keep a single source of truth in the project. Resolve producing revisions from
+bindings. A graph link alone cannot prove which revision supplied a rendered asset.
+
+1. **Envision.** Identify the audience, intended change and invariants. Choose a technique
+   for the closest view and next use. For visually uncertain work, compare contrasting
+   small studies before a costly render. Keep alternatives optional on routine edits.
+2. **Create.** Use editable source, stable layer identities and deterministic parameters.
+   Store local corrections separately. Derive named outputs that other plates can consume.
+3. **Observe.** Inspect the assembled output and isolated passes. Compare the same
+   crop, angle, frame, sound interval, interaction or data value across revisions.
+4. **Diagnose and locate.** Ask what breaks the brief, what looks least credible,
+   what should stay fixed and what evidence would disprove the diagnosis. Follow the
+   selected use to its actual source, including the version used and current head.
+   Surface unavailable sources. An intentionally pinned earlier revision remains playable.
+5. **Correct and verify.** Change one cause. Compare expected changes and unaffected
+   controls, verify the exported artifact and reopen it. Stop on verified success or
+   report the remaining discrepancy and preserve the last useful revision. A hash change
+   establishes changed bytes only. A matching hash cannot establish artistic quality.
+6. **Remember.** Save reusable verified techniques with provenance, parameters, failure
+   examples and before/after evidence. Exclude held-out solutions and project-private data
+   from shared examples. MCM pins are engineering history only.
+
+The user and agent need the same facts. Give the agent compact revision and change
+information and the user readable source names, versions and isolated output previews.
+On a source change, show affected uses before replacing them. Handle a branched save as
+a competing revision. No automatic updates to unrelated placements or previous exports.
+
 ## Testing Strategy
 
 Organized per CLAUDE.md: `backend/tests/unit` (pure logic), `backend/tests/contract` (boundary pins),
