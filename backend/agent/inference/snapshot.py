@@ -20,9 +20,51 @@ key at all).
 from __future__ import annotations
 
 import logging
+from pathlib import PureWindowsPath
 from typing import Any, Dict
 
 logger = logging.getLogger(__name__)
+
+
+def get_local_model_manager():
+    from ..local_model_manager import get_local_model_manager as manager
+    return manager()
+
+
+def _resident_local(router):
+    """Repair missed load notifications before serializing the shared registry."""
+    from .provider import ProviderInstance, ProviderKind
+
+    mgr = get_local_model_manager()
+    # A subprocess exists before it passes the health check. Leave the last
+    # confirmed registry alone until the manager finishes the load.
+    lock = getattr(mgr, "_load_lock", None)
+    if lock is not None and lock.locked():
+        return None
+    if not mgr.is_loaded():
+        return False
+    path = getattr(mgr, "_current_model_path", None)
+    if not path or router is None:
+        return True
+    model = PureWindowsPath(path)
+    pid = f"local:{model.stem}"
+    inproc = getattr(mgr, "_llm", None) is not None
+    kind = ProviderKind.INPROCESS if inproc else ProviderKind.LOCAL_OPENAI
+    endpoint = "" if inproc else getattr(mgr, "ENDPOINT", "").rstrip("/").removesuffix("/v1")
+    vision = bool(getattr(mgr, "_current_vision_loaded", False))
+    for inst in router.registry.list():
+        if inst.id.startswith("local:") and inst.id != pid and inst.loaded:
+            router.remove_provider(inst.id)
+    current = router.registry.get(pid)
+    if not (current and current.loaded and current.model == model.name
+            and current.kind == kind and current.api_base_url == endpoint
+            and current.vision_loaded == vision):
+        router.add_provider(ProviderInstance(
+            id=pid, label=f"Local: {model.name}", kind=kind, model=model.name,
+            api_base_url=endpoint, loaded=True, vision_loaded=vision))
+    if inproc:
+        router.set_inprocess_manager(mgr)
+    return True
 
 # Keys that must NEVER reach the frontend from a provider entry, regardless
 # of what upstream code puts in a ProviderInstance.to_dict(). This is the
@@ -88,6 +130,11 @@ def build_inference_snapshot(router: Any) -> Dict[str, Any]:
     PROVIDER_PRESETS = all_provider_presets()
     PROVIDER_MODEL_CATALOG = merged_catalog()
 
+    try:
+        loaded = _resident_local(router)
+    except Exception as exc:
+        logger.warning("[inference-snapshot] local status unavailable: %r", exc)
+        loaded = None
     base = router.snapshot() if router is not None else {
         "providers": [], "role_bindings": [], "default_role": None,
     }
@@ -104,18 +151,9 @@ def build_inference_snapshot(router: Any) -> Dict[str, Any]:
     # Local model manager's live status, so the frontend knows when a
     # locally-loaded GGUF is available. Best-effort — a probe failure must
     # never block the rest of the snapshot from reaching the frontend.
-    try:
-        from ..local_model_manager import get_local_model_manager
-
-        mgr = get_local_model_manager()
-        loaded = mgr.is_loaded()
-        snap["local_model_loaded"] = loaded
-        snap["local_model_status"] = "loaded" if loaded else None
-        snap["local_model_message"] = ""
-    except Exception:
-        snap["local_model_loaded"] = None
-        snap["local_model_status"] = None
-        snap["local_model_message"] = ""
+    snap["local_model_loaded"] = loaded
+    snap["local_model_status"] = "loaded" if loaded else None
+    snap["local_model_message"] = ""
 
     # Swarm-defer seam flag (docs/specs/model-selection-authority T4b/REQ-2): the
     # timestamped intent recorded while swarm was active, or None. The swarm

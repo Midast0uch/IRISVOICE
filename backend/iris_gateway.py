@@ -2326,9 +2326,9 @@ class IRISGateway:
                 try:
                     cfg = load_config()
                     path = values.get("local_model_path", "")
-                    profile = values.get("local_model_profile", "balanced")
-                    ctx = int(values.get("local_model_ctx", 16384))
-                    gpu_layers = int(values.get("local_model_gpu_layers", -1))
+                    profile = values.get("local_model_profile") or cfg.inference.local_model_profile
+                    ctx = int(values.get("local_model_ctx", cfg.inference.local_model_ctx))
+                    gpu_layers = int(values.get("local_model_gpu_layers", cfg.inference.local_model_gpu_layers))
                     custom_p = values.get("local_model_custom_params")
                     models_dir = values.get("models_directory", "").strip()
 
@@ -10011,11 +10011,11 @@ class IRISGateway:
         # the profile saved in Agent > Local model, not a hard "balanced"
         # (2026-12-06: the surface always loaded "balanced" whatever the user
         # chose); "custom" brings its saved values.
-        if not profile:
+        if not profile or (profile == "custom" and "custom_params" not in payload):
             try:
                 _cfg_p = (await asyncio.to_thread(load_config)).inference
-                profile = _cfg_p.local_model_profile or "balanced"
-                if profile == "custom" and not custom_params:
+                profile = profile or _cfg_p.local_model_profile or "balanced"
+                if profile == "custom" and "custom_params" not in payload:
                     custom_params = dict(_cfg_p.local_model_custom_params or {})
             except Exception as _p_e:  # noqa: BLE001 - a load never fails on this
                 self._logger.warning(f"[Session: {session_id}] saved profile unreadable, using balanced: {_p_e}")

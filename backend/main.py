@@ -2975,13 +2975,20 @@ async def api_list_models():
         # seed its selection/order from the SAME fetch it already makes —
         # no extra round trip. Reading config never raises on a missing/empty
         # field (dataclass default is []), so this cannot break model listing.
+        settings = {}
         try:
-            ladder = (await _asyncio.to_thread(load_config)).inference.vision_fallback_ladder or []
+            from .agent.local_model_manager import CUSTOM_PARAM_KEYS
+            inference = (await _asyncio.to_thread(load_config)).inference
+            ladder = inference.vision_fallback_ladder or []
+            settings = {"profile": inference.local_model_profile,
+                        "custom_params": {k: v for k, v in inference.local_model_custom_params.items()
+                                          if k in CUSTOM_PARAM_KEYS}}
         except Exception:
             ladder = []
         return {
             "models": models,
             "models_dir": str(mgr.effective_models_dir),
+            **settings,
             "vision_fallback_ladder": ladder,
         }
     except Exception as e:
@@ -4046,12 +4053,13 @@ async def api_config_save(body: dict = {}):
         # ── local_model ───────────────────────────────────────────────────
         elif section_id == "local_model":
             path = values.get("local_model_path", "")
-            profile = values.get("local_model_profile", "balanced")
-            ctx = int(values.get("local_model_ctx", 16384))
-            gpu = int(values.get("local_model_gpu_layers", -1))
+            profile = values.get("local_model_profile") or cfg.inference.local_model_profile
+            ctx = int(values.get("local_model_ctx", cfg.inference.local_model_ctx))
+            gpu = int(values.get("local_model_gpu_layers", cfg.inference.local_model_gpu_layers))
             md = values.get("models_directory", "").strip()
 
-            cfg.inference.local_model_path = path
+            if path:
+                cfg.inference.local_model_path = path
             cfg.inference.local_model_profile = profile
             cfg.inference.local_model_ctx = ctx
             cfg.inference.local_model_gpu_layers = gpu

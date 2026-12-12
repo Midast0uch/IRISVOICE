@@ -126,6 +126,7 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
 
   // Determine active provider: user-selected provider in Provider Setup takes priority,
   // falling back to active brain binding or first preset.
+  const managed = (id: string) => id === "iris_local" || id.startsWith("local:");
   const activeProviderId = selectedProvider || brainBinding?.instance_id || provider_presets[0]?.id || "opencodego";
 
   // Every provider instance the backend actually knows about that can serve a
@@ -134,7 +135,7 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
   // building the dropdown from presets alone meant a model sitting in VRAM could
   // never be chosen as the Brain or Tool model.
   const chatProviders = providers.filter(
-    (p) => !p.purpose || p.purpose === "chat"
+    (p) => (!p.purpose || p.purpose === "chat") && (!managed(p.id) || (p.id !== "iris_local" && p.loaded))
   );
 
   // Build model options for Brain/Tool dropdowns.
@@ -176,7 +177,10 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
     };
 
     // 1. Add active provider's catalog models first
-    if (activeProviderId) {
+    for (const p of chatProviders) {
+      if (managed(p.id)) appendModelsForProvider(p.id);
+    }
+    if (activeProviderId && !managed(activeProviderId)) {
       appendModelsForProvider(activeProviderId);
     }
 
@@ -192,12 +196,12 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
 
   const modelOptions = buildModelOptions();
 
-  // Provider Setup dropdown: presets plus any registered chat provider that has
-  // no preset (again, the loaded local model), so it is reachable from here too.
+  // Local is configured in Models. Only the role dropdowns select weights.
   const providerSetupOptions = [
-    ...provider_presets.map((p) => ({ label: p.label, value: p.id })),
+    { label: "Local", value: "iris_local" },
+    ...provider_presets.filter(p => !managed(p.id)).map((p) => ({ label: p.label, value: p.id })),
     ...chatProviders
-      .filter((p) => !provider_presets.some((pp) => pp.id === p.id))
+      .filter((p) => !managed(p.id) && !provider_presets.some((pp) => pp.id === p.id))
       .map((p) => ({ label: p.label || p.id, value: p.id })),
   ];
 
@@ -311,7 +315,7 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
           </span>
           <div className="w-[180px] flex-shrink-0">
             <CustomDropdown
-              value={selectedProvider}
+              value={managed(selectedProvider) ? "iris_local" : selectedProvider}
               options={providerSetupOptions}
               onChange={(v) => { setSelectedProvider(v); setApiKey(""); setProviderMsg(null); }}
               glowColor={glowColor}
@@ -360,7 +364,11 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
           </div>
         )}
 
-        <div className="px-1 pt-1">
+        {managed(selectedProvider) ? (
+          <p className="px-1 pt-1 text-[10px] text-white/70">
+            Load a model in Models, then select it for Brain or Tool.
+          </p>
+        ) : <div className="px-1 pt-1">
           <button
             onClick={handleApplyProvider}
             disabled={!selectedProvider || (keyRequired && !apiKey) || providerStatus === "applied"}
@@ -374,7 +382,7 @@ const ModelInferenceSection = memo(function ModelInferenceSection({
             {providerStatus === "applied" ? `✓ Applied` : `Apply Provider`}
           </button>
           {providerMsg && <p className="text-[9px] text-white/50 mt-1">{providerMsg}</p>}
-        </div>
+        </div>}
 
         {/* ── User providers and models (both modes) ── */}
         {sendMessage && (

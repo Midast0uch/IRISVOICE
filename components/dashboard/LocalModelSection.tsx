@@ -145,17 +145,24 @@ export function LocalModelSection({ glowColor, values, sendMessage, updateField,
   const [error, setError] = useState('')
   const [busy, setBusy] = useState<'' | 'loading' | 'unloading'>('')
   const [showAll, setShowAll] = useState(false)
-  const [custom, setCustomState] = useState<CustomParams>(readCustom)
+  const [saved, setSaved] = useState<{ profile?: string; custom_params?: Record<string, any> }>({})
+  const [fallback] = useState(readCustom)
+  const params = values?.local_model_custom_params ?? saved.custom_params
+  const custom: CustomParams = params && Object.keys(params).length ? {
+    ...DEFAULT_CUSTOM,
+    ...Object.fromEntries(Object.keys(DEFAULT_CUSTOM).filter(k => k in params).map(k => [k, params[k]])),
+    kv: params.cache_type_k ?? DEFAULT_CUSTOM.kv,
+    flash: params.flash_attn ?? DEFAULT_CUSTOM.flash,
+  } : fallback
   // Saved with the section (Apply), so the Models surface's Load and a later session use the same values.
   const setCustom = (patch: Partial<CustomParams>) => {
     const nx = { ...custom, ...patch }
-    setCustomState(nx)
     try { window.localStorage.setItem(CUSTOM_KEY, JSON.stringify(nx)) } catch { /* private window: not remembered */ }
     updateField('local_model', 'local_model_custom_params', toParams(nx))
   }
 
   const status: string = values?.local_model_status || 'unloaded'
-  const profile: string = values?.local_model_profile || 'balanced'
+  const profile: string = values?.local_model_profile || saved.profile || 'balanced'
   const loaded = models?.find((m) => m.loaded) || null
   const selectedPath: string = values?.local_model_path || loaded?.path || ''
   const selected = models?.find((m) => m.path === selectedPath) || null
@@ -167,6 +174,7 @@ export function LocalModelSection({ glowColor, values, sendMessage, updateField,
       const res = await fetch('/api/models', { signal: ctl.signal })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
+      setSaved({ profile: data.profile, custom_params: data.custom_params })
       setModels(Array.isArray(data.models) ? data.models : [])
       setError('')
     } catch (e) {
@@ -191,7 +199,7 @@ export function LocalModelSection({ glowColor, values, sendMessage, updateField,
     if (!selected || !sendMessage) return
     // with_projector explicit: the WS default is text-only (docs/specs/vision-single-server)
     const payload: Record<string, unknown> = { model_path: selected.path, profile, with_projector: true }
-    if (profile === 'custom') payload.custom_params = toParams(custom)
+    if (profile === 'custom') payload.custom_params = params ?? toParams(custom)
     if (sendMessage('load_local_model', payload)) setBusy('loading')
     else setError('not connected to the backend')
   }

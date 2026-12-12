@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useIRISWebSocket } from './useIRISWebSocket';
 
 interface Provider {
@@ -283,7 +283,7 @@ export function useInferenceState() {
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail as { status?: string } | undefined;
-      if (detail?.status === 'loaded') {
+      if (detail?.status === 'loaded' || detail?.status === 'unloaded') {
         const versionAtFetch = wsBindingVersionRef.current;
         fetch('/api/inference/state')
           .then((res) => {
@@ -350,8 +350,12 @@ export function useInferenceState() {
     [sendMessage]
   );
 
+  // Both switchers show one provider name. Preserve instance IDs for routing.
+  const providers = useMemo(() => state.providers.map(p =>
+    p.id.startsWith('local:') ? { ...p, label: 'Local' } : p
+  ), [state.providers]);
   return {
-    providers: state.providers,
+    providers,
     role_bindings: state.role_bindings,
     default_role: state.default_role,
     provider_presets: state.provider_presets,

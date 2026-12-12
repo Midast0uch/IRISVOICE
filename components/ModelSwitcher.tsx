@@ -217,15 +217,13 @@ export default function ModelSwitcher({
       const roleLabel = ROLE_LABELS[role] || role
       const modelLabel = modelOverride || prov?.label || value
 
-      // Alert the user before applying the model change
-      const confirmed = window.confirm(
-        `Switch ${roleLabel} model to "${modelLabel}"?`
-      )
-      if (!confirmed) return
-
-      sendRoleBinding(role, value, modelOverride)
+      const previous = role_bindings.find((b) => b.role === role)
+      if (previous?.instance_id && !window.confirm(`Switch ${roleLabel} model to "${modelLabel}"?`)) return
+      // An instance selection follows its model. An explicit override belongs
+      // only to a catalog selection in the dashboard.
+      sendRoleBinding(role, value)
     },
-    [sendRoleBinding, providers]
+    [sendRoleBinding, providers, role_bindings]
   )
 
   const windowFor = (b?: { instance_id?: string; model_override?: string }) =>
