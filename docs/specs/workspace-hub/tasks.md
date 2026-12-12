@@ -322,6 +322,35 @@ Implementation detail and step order: `docs/specs/workspace-hub/composition-stat
 
 Keep T9.5 open. Each task ends at its observable gate. Do not add benchmark names, style defaults, a second planner, a new store or automatic retries.
 
+**Creative quality and review criteria** (2026-12-11)
+
+Judge the assembled artifact in its intended setting. A successful render, number of tools,
+style label or structural score cannot establish quality. For each relevant dimension, record
+the specific observation, where it occurred and whether it supports the intended effect.
+Leave unavailable evidence unverified. Omit dimensions that do not apply.
+
+| Dimension | Evidence to seek |
+| --- | --- |
+| Intent and clarity | What does someone notice first? Can they understand the action or make the next choice without a walkthrough? |
+| Distinctiveness | Identify one decision specific to this audience or subject. What meaning would disappear if it were removed? |
+| Hierarchy and precision | Inspect contrast, alignment, scale, legibility, edges and occlusion at actual use size, including the smallest important detail. |
+| Continuity and physical credibility | Follow the same object, state or idea through changes. Check contact, anatomy, inertia, perspective, light and cause and effect where relevant. |
+| Rhythm and restraint | Locate where attention stalls or moves too quickly. Check pauses, sound, emphasis and whether removing an element clarifies the work. |
+| Editability | Reopen the source, change a meaningful parameter, verify its dependents and confirm unrelated work survives. |
+
+During planning choose a distinctive direction and state the few relationships most at risk.
+At review, generate one question from the actual result, starting with a measured finding or
+an observed interaction if available. Compare the weakest place to the intended effect. Make
+one targeted correction, then inspect the same location and its neighbors. Keep the stronger
+version, or revert if it regresses. Stop when the brief is met or further changes lack
+evidence. Report outstanding uncertainty. A prompt alone does not prove the loop ran.
+
+**Implementation evidence so far** — A directly operated Workspace board produced an
+editable timeline with authored graphics, a filmed interaction, a tracked label, sound and
+a rendered scene. Live rehearsal exercised drag, resize, edit, comment, link, acceptance
+and undo against a private board copy. Blueprint now passes relationships and review
+questions into work steps. The unassisted comparison and rollback gates remain open.
+
 - [ ] T10.1 Source retention. Change video_graphic and _store, preserve source blob, actual media suffix, folder copies, effective settings and source link. Run test_board_tools_contract.py and test_video_inspect_contract.py. Exercise real opaque and alpha renders in an isolated project. Inspect bytes, reopen source and check quota, invalid path and folderless behavior. No migration of flattened files.
 - [ ] T10.2 Source revision. Bind uses to producing versions in board programs and composition.snapshot. Reopen after restart, distinguish identical pixels from different programs, revise one element, rerender only dependents and revert. No newest-by-default resolution.
 - [ ] T10.3 Capture coordinates. Correct Field.targets and capture metadata. Run stageTargets.contract.test.ts and type check. Verify actual captured corners with expanded, collapsed and hidden chrome, partial visibility and differing viewport sizes. No hand-tuned offsets.
@@ -332,6 +361,13 @@ Keep T9.5 open. Each task ends at its observable gate. Do not add benchmark name
 - [ ] T10.8 Integration after T10.1–7. Run a short unassisted interaction with attached graphics, sound and a revision. Inspect current output, attachments and source after reopening. Then run the full T9.5 unassisted and steer gates. Keep results distinct. Record standards and landmark only on verified live success.
 
 ## Wave 11 — P1, creative feedback and workspace (REQ-30–31)
+
+- [ ] Replay the same audience goal with two different examples through the production agent.
+  Save prompt, model profile, tool errors, retries, interventions and output revision. Require
+  zero operator edits to plans, calls, sources, timing and export. With sound muted, have a
+  fresh viewer identify the feature, action and result from the finished work. Record missed
+  claims with timestamps. Recheck after changing the example. A tool trace alone leaves
+  comprehension unverified. Keep assisted runs separate from this gate.
 
 - [ ] T11.1 Extend blueprint and brief projection with optional author-selected relationships. Run blueprint and graph-expansion contracts with sparse and structured work. Check constraints survive a split, fold-back and resume without truncation.
 - [ ] T11.2 After T10.6, adaptive review and repair. Inspect whole artifact, event windows, local geometry, motion and audio. Return evidence and uncertainty. Verify one source-local repair, unchanged siblings, regression rollback, unavailable vision and bounded stop. No generic questionnaire.

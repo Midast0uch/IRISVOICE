@@ -250,12 +250,12 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         logger.warning("[scene] render failed project=%s: %r", ctx.project_id, exc)
         return _err(f"render failed: {exc}")
     stored = vt._store(ctx, out, "video/quicktime" if transparent else "video/mp4", params.get("save_as"),
-                       "scene_render", {"scene": bt._addr(obj["id"]), "seconds": seconds})
+                       "scene_render", {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "seconds": seconds})
     frame = vt._tmp("scene_frame", ".png")
     try:
         from backend.workspace.media import ffmpeg as ff
 
-        ff.frame_png(str(out), seconds / 2, str(frame))
+        ff.frame_png(str(vt._media_path(ctx, stored["media"])), seconds / 2, str(frame))
     except Exception as exc:  # noqa: BLE001 - the clip stands without its preview frame
         logger.debug("[scene] preview frame failed: %r", exc)
     return {"ok": True, **stored, "seconds": seconds, "transparent": transparent,

@@ -36,7 +36,8 @@ logger = logging.getLogger(__name__)
 
 SHOT_MAX_S = 60.0
 LOAD_TIMEOUT_S = 150.0      # a cold Next dev server compiles the stage page first
-STAGE_ACTIONS = frozenset({"fit", "region", "frame", "zoom", "inside", "fill", "out", "select",
+REHEARSAL = frozenset({"drag", "resize", "connect", "edit", "comment", "accept", "undo", "run"})
+STAGE_ACTIONS = REHEARSAL | frozenset({"fit", "region", "frame", "zoom", "inside", "fill", "out", "select",
                            "thread", "xur", "narrate", "clear", "keel", "reveal", "pace", "pointer",
                            "click", "hidePointer", "pan"})
 _lock = threading.Lock()
@@ -57,6 +58,104 @@ class Stage:
         self.page = page
         self.cdp = cdp
         self.size = size
+        self.board = None
+        self.actions = []
+
+    async def _rehearse(self, do, arg):
+        """Use the actual board operations against a private copy for this browser only."""
+        from backend.workspace.board_service import BoardService
+
+        if self.board is None:
+            snap = await self.page.evaluate("() => window.__irisStage.snapshot()")
+            self.pid = snap["project_id"]
+            self.board = BoardService.rehearsal(snap)
+        board, pid = self.board, self.pid
+        before = board.read(pid)
+        opts = arg if isinstance(arg, dict) else {"target": arg}
+        target = opts.get("target")
+        obj = next((o for o in before["objects"] if o["id"] == target), None)
+        if not obj and do != "undo":
+            raise StageError(f"{do}: supply a current target plate id")
+        start = time.time()
+        if do in ("drag", "resize"):
+            handle = ".ifr-ph .ti" if do == "drag" else ".ifr-rz"
+            point = await self.page.evaluate("""([id,handle]) => {
+                const el = [...document.querySelectorAll('[data-plate]')].find(e=>e.dataset.plate===id)
+                const h = el?.querySelector(handle)
+                if (!h) return null
+                const r=h.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2
+                return h.contains(document.elementFromPoint(x,y)) ? [x,y] : null
+            }""", [target, handle])
+            if not point:
+                raise StageError(f"{do}: frame the plate so its handle is visible")
+            dx, dy = float(opts.get("dx", 0)), float(opts.get("dy", 0))
+            if not (abs(dx) <= 1 and abs(dy) <= 1 and (dx or dy)):
+                raise StageError("dx and dy are signed fractions of the viewport")
+            x, y = point
+            duration = min(5, max(.1, float(opts.get("seconds", .6))))
+            if not (0 <= x + dx*self.size[0] < self.size[0] and 0 <= y + dy*self.size[1] < self.size[1]):
+                raise StageError(f"{do}: destination outside the viewport, zoom out first")
+            self.layout_done.clear()
+            await self.act("select", [target])
+            await self.page.mouse.move(x, y)
+            await self.page.mouse.down()
+            try:
+                t0 = time.perf_counter()
+                while True:
+                    t = min(1., (time.perf_counter() - t0) / duration)
+                    u = t*t*(3-2*t)
+                    px, py = x + self.size[0]*dx*u, y + self.size[1]*dy*u
+                    await self.page.mouse.move(px, py)
+                    await self.act("pointer", [px/self.size[0], py/self.size[1]])
+                    if t >= 1:
+                        break
+                    await asyncio.sleep(1/60)
+            finally:
+                await self.page.mouse.up()
+            try:
+                await asyncio.wait_for(self.layout_done.wait(), 3)
+            except asyncio.TimeoutError as exc:
+                raise StageError(f"{do}: no layout change recorded for {target}") from exc
+        elif do == "connect":
+            board.link(pid, target, str(opts.get("to") or ""))
+        elif do == "comment":
+            thread = board.add_comment(pid, target, opts.get("text"))
+        elif do == "undo":
+            board.undo(pid)
+        elif do == "run":
+            if obj["kind"] != "page":
+                raise StageError("Only sandboxed page previews can run in rehearsal")
+            await self.act("inside", target)
+        else:
+            if do == "accept" and obj["kind"] not in ("task", "diff"):
+                raise StageError("accept requires a task or diff")
+            if do == "edit" and (not isinstance(opts.get("body"), str) or
+                                 obj["kind"] not in ("page", "note", "code", "document", "task")):
+                raise StageError("edit requires text body and an editable text plate")
+            board.upsert(pid, kind=obj["kind"], object_id=target, title=obj["title"],
+                         body=opts.get("body") if do == "edit" else None,
+                         status="learned" if do == "accept" else obj.get("status"))
+        after = board.read(pid)
+        await self.page.evaluate("snap => window.__irisStage.rehearse(snap)", after)
+        if do == "comment":
+            await self.act("thread", thread["id"])
+        await self.page.evaluate("() => new Promise(r => requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
+        boxes = await self.page.evaluate("id => window.__irisStage.targets([id])", target)
+        current = next((o for o in after["objects"] if o["id"] == target), None)
+        # Timestamps and revision counters can advance on a no-op. A preview
+        # opening alone cannot establish a change in the page's content.
+        if do == "undo":
+            changed = before["objects"] != after["objects"] or before["comments"] != after["comments"]
+        elif do == "comment":
+            changed = before["comments"] != after["comments"]
+        elif do == "edit":
+            changed = before["heads"][target].get("body") != after["heads"][target].get("body")
+        else:
+            field = {"connect": "links", "accept": "status", "drag": "layout", "resize": "layout"}.get(do)
+            changed = bool(field and obj.get(field) != current.get(field))
+        self.actions.append({"action": do, "target": target, "changed": changed,
+                             "visible": any(b["id"] == target for b in boxes),
+                             "start": start, "end": time.time()})
 
     async def act(self, do: str, arg: Any = None) -> None:
         if do == "wait":
@@ -64,6 +163,9 @@ class Stage:
             return
         if do not in STAGE_ACTIONS:
             raise StageError(f"unknown stage action {do!r}")
+        if do in REHEARSAL:
+            await self._rehearse(do, arg)
+            return
         ok = await self.page.evaluate(
             "([d, a]) => { const s = window.__irisStage; if (!s || !s[d]) return false; "
             "if (d === 'fit') s.fit(); else s[d](a); return true }", [do, arg])
@@ -74,6 +176,7 @@ class Stage:
         """Before a take: the camera pace, the clean screen (no header) and the first framing,
         reached at once so the clip opens on a settled picture."""
         if not chrome:
+            await self.act("keel", False)
             await self.page.evaluate("() => document.querySelector('.iris-field-root')?.classList.add('stage-clean')")
         await self.act("pace", 0.5)
         if isinstance(start, dict):
@@ -94,7 +197,8 @@ class Stage:
         return out_png
 
     async def record(self, steps: List[Dict[str, Any]], seconds: float, out_mp4: str, fps: int = 30,
-                     stop_evt: Optional[threading.Event] = None, max_s: float = SHOT_MAX_S) -> Dict[str, Any]:
+                     stop_evt: Optional[threading.Event] = None, max_s: float = SHOT_MAX_S,
+                     targets: Optional[List[str]] = None) -> Dict[str, Any]:
         """Film `seconds` of the stage while `steps` ([{at, do, arg}]) run on their times.
         With `stop_evt`: film until it is set (or `max_s`) - a recording of IRIS at work."""
         seconds = max(0.5, min(float(seconds), max_s))
@@ -102,11 +206,14 @@ class Stage:
         frames: List[tuple] = []
         loop = asyncio.get_running_loop()
 
+        first_paint = asyncio.Event()
+
         def on_frame(ev: Dict[str, Any]) -> None:
             n = len(frames)
             p = tmp / f"f{n:05d}.jpg"
             p.write_bytes(base64.b64decode(ev["data"]))
             frames.append((float(ev["metadata"].get("timestamp") or time.time()), p))
+            first_paint.set()
             loop.create_task(self.cdp.send("Page.screencastFrameAck", {"sessionId": ev["sessionId"]}))
 
         self.cdp.on("Page.screencastFrame", on_frame)
@@ -115,26 +222,33 @@ class Stage:
         tracks: List[Dict[str, Any]] = []
         t0 = time.perf_counter()
 
+        priority = list(dict.fromkeys(targets or []))[:16]
+
         async def sample_ui() -> None:
-            """The plate type and real plate screen boxes, twice a second (__irisStage)."""
+            tick = 0
             while True:
                 try:
-                    v = await self.page.evaluate(
-                        "() => (window.__irisStage && window.__irisStage.uiPx) ? window.__irisStage.uiPx() : null")
-                    if v is not None:
-                        ui_px.append(float(v))
-                    positions = await self.page.evaluate(
-                        "() => (window.__irisStage && window.__irisStage.targets) ? window.__irisStage.targets() : []")
-                    if positions:
-                        tracks.append({"t": round(time.perf_counter() - t0, 2), "targets": positions})
-                except Exception:  # noqa: BLE001 - a missed sample is not a failed take
-                    pass
-                await asyncio.sleep(0.5)
+                    sample = await self.page.evaluate("""([ids, measure]) => {
+                        const s = window.__irisStage
+                        return {t: (performance.timeOrigin+performance.now())/1000,
+                                targets: s.targets(ids), px: measure ? s.uiPx() : null}
+                    }""", [priority, tick % 5 == 0 or not priority])
+                    if sample["px"] is not None:
+                        ui_px.append(float(sample["px"]))
+                    if priority:
+                        sample["targets"] = [r for r in sample["targets"] if r["id"] in priority]
+                    tracks.append({"t": sample["t"], "targets": sample["targets"]})
+                except Exception as exc:
+                    logger.debug("[capture] sample missed take=%s: %s", tmp.name, exc)
+                tick += 1
+                await asyncio.sleep(.1 if priority else .5)
 
         sampler = asyncio.ensure_future(sample_ui())
         try:
             await self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92,
                                                         "maxWidth": w, "maxHeight": h, "everyNthFrame": 1})
+            await asyncio.wait_for(first_paint.wait(), 5)
+            t0 = time.perf_counter() - max(0, time.time() - frames[0][0])
             for st in sorted(steps, key=lambda s: float(s.get("at", 0))):
                 wait = float(st.get("at", 0)) - (time.perf_counter() - t0)
                 if wait > 0:
@@ -150,8 +264,12 @@ class Stage:
                     await asyncio.sleep(rest)
             await self.cdp.send("Page.stopScreencast")
             await asyncio.sleep(0.15)
+        except BaseException:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
         finally:
             sampler.cancel()
+            await asyncio.gather(sampler, return_exceptions=True)
             self.cdp.remove_listener("Page.screencastFrame", on_frame)
         try:
             if len(frames) < 2:
@@ -167,6 +285,12 @@ class Stage:
             ff.run(["-f", "concat", "-safe", "0", "-i", str(tmp / "list.ffconcat"),
                     "-vf", f"fps={fps},scale={w}:{h}:flags=lanczos,format=yuv420p", "-t", f"{seconds:.3f}",
                     *ff.video_encoder(), "-an", out_mp4], timeout=300, label="shot")
+            epoch = frames[0][0]
+            for sample in tracks:
+                sample["t"] = round(max(0, sample["t"] - epoch), 4)
+            actions = [{**event, "start": round(max(0, event["start"] - epoch), 4),
+                        "end": round(event["end"] - epoch, 4)}
+                       for event in self.actions if epoch < event["end"] <= epoch + seconds]
             ui = sorted(ui_px)
             return {"path": out_mp4, "frames": len(frames), "seconds": seconds,
                     "paint_fps": round(len(frames) / seconds, 1),
@@ -174,7 +298,7 @@ class Stage:
                     # screen. The take now reports the smallest type it showed (min, median).
                     "ui_px": ({"min": round(ui[0], 1), "p50": round(ui[len(ui) // 2], 1)} if ui else None),
                     # B25: SVG callouts need measured plate positions, not guessed coordinates.
-                    "tracks": tracks[-600:]}
+                    "tracks": tracks[:600], "actions": actions}
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -199,7 +323,22 @@ async def _with_stage(project_id: str, fn: Callable[[Stage], Awaitable[Any]], si
             await page.evaluate("() => window.__irisStage.fit()")
             await asyncio.sleep(1.6)                         # the camera settles, plates paint
             cdp = await ctx.new_cdp_session(page)
-            return await fn(Stage(page, cdp, size))
+            stage = Stage(page, cdp, size)
+            stage.layout_done = asyncio.Event()
+
+            async def isolate(route):
+                request = route.request
+                if request.method in ("GET", "OPTIONS", "HEAD"):
+                    await route.continue_()
+                    return
+                # Never pass a rehearsal mutation to the connected project.
+                if request.url.endswith("/layout") and stage.board is not None:
+                    stage.board.set_layout(stage.pid, request.post_data_json["changes"])
+                    stage.layout_done.set()
+                await route.fulfill(json={}, headers={"Access-Control-Allow-Origin": "*"})
+
+            await page.route("**/api/board/**", isolate)
+            return await fn(stage)
         finally:
             await browser.close()
 

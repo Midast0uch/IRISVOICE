@@ -283,6 +283,12 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                        "sizes and positions, easing, the transition in and out, sync points, the tool "
                        "parameters")
         p["details"] = details
+        if "relationships" in p:
+            relations = p["relationships"]
+            if not isinstance(relations, list) or len(relations) > 8 or any(
+                not isinstance(r, str) or not r.strip() or len(r) > 300 for r in relations
+            ):
+                fix.append(f"part {pid}: relationships are up to 8 short statements (300 characters each)")
         if _timed_piece and not any(_TIMED_RE.search(d) for d in details):
             first = details[0] if details else "no details"
             fix.append(f"part {pid}: timing - no in/out, hold or sync point in your details "
@@ -568,15 +574,28 @@ def _brief(bp: Dict[str, Any], address: str) -> str:
 
 
 def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=()) -> str:
+    from .craft import SELF_REVIEW
+
     det = "\n".join(f"- {d}" for d in p["details"])
+    if p.get("relationships"):
+        det += "\nPreserve and verify in the composed result:\n" + "\n".join(
+            f"- {r}" for r in p["relationships"])
     mine = [f for f in features or () if p["id"] in (f.get("part") if isinstance(f.get("part"), list)
                                                       else [str(f.get("part"))])]
     show = ("\nKey features this part SHOWS, each with its own moment:\n"
-            + "\n".join(f"- {f.get('feature')}: {f.get('how')}" for f in mine)) if mine else ""
+            + "\n".join(f"- {f.get('feature')}: {f.get('how')}" + "".join(
+                f" | {key}: {str(f[key])[:180]}" for key in ("before", "result", "caption", "transition") if f.get(key))
+                for f in mine)
+            + "\nShow the starting state, the action and what becomes possible because of it. "
+              "Keep the subject visible through the transition. Check the result without narration. "
+              "Label the action at the moment it happens when captions are requested.") if mine else ""
     return (f"Make blueprint part '{p['id']}' on the board ({p.get('media') or 'media'}): {p['make']}\n"
             f"Every detail, exactly:\n{det}{show}\nTools: {', '.join(p['tools'])}\nDone when: {p['check']}"
-            + ("\nThis part DELIVERS the result: export it and hand it to the user. Before you hand it "
-               "over, run board_blueprint op=diff on the video plate: no row may be missing, and every "
+            + ("\nInspect the result against these relationships. Repair the weakest mismatch at its source "
+               "and recheck the same evidence. Say what could not be observed." if p.get("relationships") else "")
+            + ("\n" + SELF_REVIEW if delivers or _REVIEW_TOOLS.intersection(p["tools"]) else "")
+            + ("\nThis part DELIVERS the result. Verify the final artifact before handing it over. "
+               "For a video plate run board_blueprint op=diff: no row may be missing, and every "
                "changed row needs a reason (repair the artifact, or write the blueprint again with the "
                "change). If the blueprint has acts, run each act's check as you finish that act."
                if delivers else "")
@@ -898,8 +917,11 @@ def _diff_video(bp: Dict[str, Any], obj: Dict[str, Any], prog: Dict[str, Any],
         raw = f.get("part") if f.get("part") is not None else f.get("parts")
         plist = [str(x) for x in (raw if isinstance(raw, list) else [raw])]
         bad = [x for x in plist if x not in parts]
-        row(f"feature '{str(f.get('feature'))[:32]}'", "a real part", ", ".join(plist) or "none",
-            "missing" if bad else "aligned", f"unknown part(s) {bad}" if bad else "")
+        row(f"feature '{str(f.get('feature'))[:32]}'", str(f.get("how") or "show the feature")[:240],
+            "planned in " + (", ".join(plist) or "no part"),
+            "missing" if bad else "unverifiable", f"unknown part(s) {bad}" if bad else
+            "A plan link cannot prove the viewer saw it. Inspect the action and result in the current cut "
+            "and cite the time range." + (f" Check caption: {str(f['caption'])[:180]}" if f.get("caption") else ""))
     wanted = _hexes(bp.get("design"))
     if wanted:
         body = json.dumps(prog, default=str).lower()

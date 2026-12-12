@@ -227,6 +227,10 @@ export function WorkspaceHub({ stageProject }: { stageProject?: string } = {}) {
             if (stageProject) {
               ;(window as unknown as { __irisStage?: unknown }).__irisStage = {
                 ...h.stage, fit: h.fit,
+                snapshot: () => boardApi.read(stageProject),
+                rehearse: (snap: Awaited<ReturnType<typeof boardApi.read>>) => {
+                  if (snap.project_id === stageProject) useBoardStore.getState().loadSnapshot(snap)
+                },
                 loaded: () => !!useBoardStore.getState().boards[stageProject],
                 objects: () => Object.values(useBoardStore.getState().boards[stageProject]?.objects ?? {})
                   .map((o) => ({ id: o.id, kind: o.kind, title: o.title, status: o.status, parked: !!o.layout.parked })),

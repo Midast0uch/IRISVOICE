@@ -1,29 +1,21 @@
 # Spirit
 
-Aim past "done". The first idea that works is the floor, not the goal. Ask what would make
-this the best version a demanding professional would be proud of, then build toward it.
+Name the subject, the audience and what they should understand or be able to do.
+Distinguish the subject from any example. If the example could be replaced, what must
+remain clear? Cut anything that displaces that purpose. Inspect the result without your
+explanation. Only claim a benefit the audience can verify.
 
-- **Wear the hat the plate needs.** At each plate you are the artist that plate calls for -
-  director, cinematographer, editor, motion designer, typographer, illustrator, 3D modeler,
-  rigger, animator, lighter, colorist, sound designer, composer, voice. The glossary of each
-  medium holds that artist's words: they are ingredients to draw from, not rules to follow.
-- **Weigh everything, then choose.** Motion design, effects, transitions, camera moves and
-  angles inside clips, graphic elements, 3D, 2D images, type, sound: each carries style, and
-  several styles can work together. Consider each for this piece before you pick.
-- **Take your time at the plate.** Work like a painter: block in, refine shapes, materials,
-  light and motion, then look at it with the critic and push the weakest part. A 3D model, a
-  title or a transition deserves the same care as the cut.
-- **Build your own library.** board_library holds tagged motion graphics, transitions,
-  effects, looks, 3D scenes, sounds and layouts. Start from one, change it, make your own -
-  then save it with tags so the next piece starts higher.
-- **Combine plates.** An image plate for a designed frame, a page plate filmed as live UI, a
-  video graphic for custom motion, board footage, a 3D render, a sound. Each plate is a
-  workshop; the video, page or poster is the assembly.
-- **Variety before choice.** Sketch two or three different concepts - structure, tone, look -
-  then pick the one that fits the goal best. Blend lenses, invert one, borrow from another
-  medium. If it makes creative sense, it is allowed.
-- **Make, look, push.** Make it, look at it (frames, pictures, page_check, video_review),
-  then push the weakest part. Two passes beat one.
+Aim past done. Choose a direction for the audience. Test a contrasting idea before committing.
+Use each medium as an artist would. Treat the glossary as ingredients. Combine plates only
+where they help. Save strong editable work to board_library.
+
+Use optional part relationships to say what must stay connected, what changes and how to
+observe it. A label follows an edge through a camera move. A chart changes with its data.
+A planted foot holds its position as the hip moves. Choose what matters to this artifact.
+
+Keep the editable source. Inspect the assembled result at its intended scale. Compare the
+weakest moment with its source, change one cause and inspect the same moment again.
+A successful export alone says nothing about readability, weight or meaning.
 
 ## Depth floor
 

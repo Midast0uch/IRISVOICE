@@ -464,6 +464,84 @@ def _ease(p: str, kind: str) -> str:
     return f"if(lt({p},0.5),2*({p})*({p}),1-pow(-2*({p})+2,2)/2)"
 
 
+def attachment_keys(program, shots, i, overlay, record):
+    """Resolve tracked coordinates after trim, retime, center crop and camera zoom."""
+    import math
+
+    link, shot, item = overlay["attach"], shots[i], program["items"][i]
+    if record.get("track_space") != "viewport" or not record.get("size"):
+        raise ProgramError("attachment needs a viewport track: film the target again")
+    if set(item.get("effects") or []) & {"punch", "drift", "shake"}:
+        raise ProgramError("attachment cannot follow procedural camera effects. Use explicit motion")
+    start = float(overlay.get("at", 0))
+    end = start + float(overlay["out"]) - float(overlay.get("in", 0))
+    lo = max(shot["start"], shots[i-1]["end"] if i else 0)
+    hi = min(shot["end"], shots[i+1]["start"] if i+1 < len(shots) else shot["end"])
+    if start < lo - .001 or end > hi + .001:
+        raise ProgramError(f"attachment must stay in the unblended interval {lo}..{hi}")
+    def pair(name, default):
+        v = link.get(name, default)
+        if not isinstance(v, list) or len(v) != 2 or not all(
+                isinstance(x, (int, float)) and math.isfinite(x) and
+                (-1 if name == "offset" else 0) <= x <= 1 for x in v):
+            raise ProgramError(f"attach.{name} needs two normalized coordinates")
+        return v
+
+    anchor = pair("anchor", [.5, .5])
+    pivot = pair("pivot", [.5, .5])
+    offset = pair("offset", [0, 0])
+    sw, sh = record["size"]
+    w, h = program["size"]
+    ratio = (sw / sh) / (w / h)
+    crop = (max(1, ratio), max(1, 1 / ratio))
+    speed = float(item.get("speed", 1))
+    motion = item.get("motion") or {}
+    left, right = motion.get("from") or {}, motion.get("to") or {}
+    rows = []
+    tracks = record.get("tracks") or []
+    for sample in tracks:
+        t = sample["t"]
+        local = (float(item["out"]) - t if item.get("reverse") else t - float(item.get("in", 0))) / speed
+        clock = shot["start"] + local
+        box = next((r["box"] for r in sample["targets"] if r["id"] == link.get("target")), None)
+        rows.append((clock - start, box, local))
+    rows.sort(key=lambda r: r[0])
+    # Include one sample bracketing each boundary. Never bridge a lost observation.
+    duration = end - start
+    rows = [r for j, r in enumerate(rows) if (j == 0 or rows[j-1][0] < duration)
+            and (j+1 == len(rows) or rows[j+1][0] > 0)]
+    if (not rows or rows[0][0] > .55/speed or rows[-1][0] < duration - .55/speed or
+            any(b[0]-a[0] > .75/speed for a,b in zip(rows, rows[1:]))):
+        raise ProgramError("missing track samples during attachment")
+    keys = {"x": [], "y": []}
+    for when, box, local in rows:
+        if not box:
+            raise ProgramError(f"attachment target lost at {when+start:.3f}s")
+        p = max(0., min(1., local / shot["length"]))
+        ease = motion.get("ease", "inout")
+        if ease == "in":
+            p *= p
+        elif ease == "out":
+            p = 1 - (1-p)**2
+        elif ease != "linear":
+            p = 2*p*p if p < .5 else 1-2*(1-p)**2
+        def value(k, default):
+            return float(left.get(k, default))*(1-p) + float(right.get(k, default))*p
+        zoom = max(1., min(10., value("zoom", 1)))
+        for axis, key in enumerate(("x", "y")):
+            point = box[axis] + anchor[axis]*(box[axis+2]-box[axis])
+            origin = max(0., min(1-1/zoom, value(key,.5)-.5/zoom))
+            screen = ((point-.5)*crop[axis]+.5-origin)*zoom
+            if 0 <= when <= duration and not 0 <= screen <= 1:
+                raise ProgramError(f"attachment anchor cropped at {when+start:.3f}s")
+            coord = screen + offset[axis] - pivot[axis]*float(overlay.get(("w","h")[axis],1))
+            line = keys[key]
+            if len(line) >= 2 and line[-1][1] == line[-2][1] == coord:
+                line.pop()
+            line.append([when, coord])
+    return keys
+
+
 def _keys_expr(keys: List[List[float]], var: str, scale: float = 1.0) -> str:
     """Piecewise-linear value over `var` from [[t, v], ...] (held before the first and after the last)."""
     ks = sorted(([float(k[0]), float(k[1]) * scale] for k in keys), key=lambda k: k[0])

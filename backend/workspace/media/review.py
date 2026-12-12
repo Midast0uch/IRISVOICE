@@ -29,23 +29,22 @@ FOOTAGE_TOOLS = {"board_film", "board_record", "video_import"}
 DESIGN_TOOLS = {"image_export", "video_graphic", "scene_render"}
 
 
+FEATURES_TARGET = 5  # structural breadth only, never verification
 ACCENT_SHARE = 0.35     # effects on more than this share of shots read as wallpaper
-FEATURES_TARGET = 5     # distinct features shown up close in a promo
 
 
 def _shot_len(it: Dict[str, Any]) -> float:
     return max(0.1, (float(it["out"]) - float(it.get("in", 0))) / max(0.05, float(it.get("speed", 1) or 1)))
 
 
-ALIVE_TOOLS = {"board_film", "board_record", "video_graphic", "video_card", "video_text", "scene_render"}
 
 
 def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total: float,
                    purpose: str = "promo", motion_probe=None) -> Dict[str, Any]:
-    """`motion_probe(clip, in, out) -> float | None`: a clip's own movement, used when the media
-    index does not know where the clip came from (clips made before the index existed)."""
+    """Structural suggestions only. Source probes cannot verify final-frame actions."""
     items = prog.get("items") or []
     layers = list(prog.get("layers") or [])
+    layers.extend({"type": "overlay", "src": ov.get("clip")} for ov in prog.get("overlays") or [])
     # old programs kept captions inside their shots: they are caption layers too
     layers += [{"type": "text", "from_caption": True, "on": it.get("id")} for it in (prog.get("items") or [])
                if it.get("caption")]
@@ -58,7 +57,8 @@ def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total
         notes.append({"area": area, "finding": finding, "push": provocation})
 
     if not n:
-        return {"scores": {}, "ambition": 0.0, "notes": [{"area": "shots", "finding": "no shots yet",
+        return {"scores": {}, "ambition": 0.0, "evidence": {"viewer_understanding": "unverified"},
+                "notes": [{"area": "shots", "finding": "no shots yet",
                                                           "push": "start from the strongest moment you can film"}]}
     lens = [_shot_len(it) for it in items]
 
@@ -72,35 +72,17 @@ def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total
         push("length", f"{total:.0f} s is short for a {purpose}", "is there a peak and a resolve, or does it stop early?")
 
     # life per shot: a move, an effect, footage that moves by itself, or an animated part
-    def _alive(it: Dict[str, Any]) -> bool:
-        if it.get("motion") or it.get("effects"):
-            return True
-        tool = index.get(it.get("clip", ""), {}).get("tool")
-        if tool:
-            return tool in ALIVE_TOOLS
-        if it.get("still") or motion_probe is None:
-            return False
-        m = motion_probe(it.get("clip"), float(it.get("in", 0)), float(it["out"]))
-        return m is not None and m > 0.004
-
-    alive = [_alive(it) for it in items]
-
-    # the hook
-    first = items[0]
-    hook = bool(alive[0] or any(l.get("on") == first.get("id") or float(l.get("at", 99) or 99) < 2.5
-                                for l in layers))
-    scores["hook"] = 1.0 if hook and lens[0] <= 4.0 else 0.4 if hook else 0.0
-    if scores["hook"] < 1:
-        push("hook", "the first shot does not grab in 2-3 s",
-             "open on motion or a bold claim - a punch-in on the best frame, a kinetic headline, a sound hit")
-
-    scores["motion"] = sum(alive) / n
-    still = [i for i, it in enumerate(items) if it.get("still") and not it.get("motion") and not it.get("effects")]
-    if scores["motion"] < .8:
-        push("motion", f"{n - sum(alive)} of {n} shots have no movement",
-             "film the board in motion (board_film / board_record), or give stills a push, drift or parallax")
-    if still:
-        push("motion", f"shots {still} are frozen stills", "a still should move: slow push, pan, or layered depth")
+    # Unknown is distinct from a measured hold. The exported composite has separate pixel evidence.
+    movement = []
+    for it in items:
+        m = motion_probe(it.get("clip"), float(it.get("in", 0)), float(it["out"])) if motion_probe else None
+        movement.append(None if m is None else bool(m > 0.004))
+    observed = [m for m in movement if m is not None]
+    if observed:
+        scores["motion"] = sum(observed) / len(observed)
+    if not observed or not all(observed):
+        push("motion", f"Source movement detected in {sum(observed)} shots, unknown for {n - len(observed)}",
+             "inspect the final composite around the intended actions. Keep deliberate holds")
 
     # rhythm
     cv = statistics.pstdev(lens) / max(1e-6, statistics.mean(lens)) if n > 1 else 0.0
@@ -118,10 +100,10 @@ def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total
     scores["layers"] = min(1.0, per_shot / 1.5) * (0.6 if caption_only else 1.0) * (1.0 if len(lay_types) > 1 else 0.7)
     if per_shot < 1:
         push("layers", f"{len(layers)} layers over {n} shots",
-             "add designed elements: callout shapes and arrows, kinetic words, a logo bug, glowing panels")
+             "A single overlay can span several shots. Check whether the viewer can follow the subject before adding anything.")
     if layers and len(lay_types) == 1:
         push("layers", f"only {next(iter(lay_types))} layers",
-             "mix kinds - an image-plate graphic, a shape that points, an html motion element")
+             "Inspect the composite for competing elements. Keep a consistent treatment where it helps recognition.")
     if caption_only:
         push("layers", "every layer is a caption", "let some layers be graphics that MOVE with the picture (keys)")
 
@@ -183,32 +165,69 @@ def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total
              "keep shake / flash / glitch for the 2-4 biggest moments (hook, drop, reveal, end); let the rest "
              "move with camera motion and cut on meaning, not on every beat")
 
-    # Features: what the footage shows UP CLOSE (board_film records the plates its moves
-    # stepped into or framed). A promo that never shows one feature at a time sells nothing.
-    shown = set()
-    for it in items:
+    # Instructions are intentions. Only retain observed state changes inside the used source range.
+    requested = {kind for it in items for kind in index.get(it.get("clip", ""), {}).get("shows", [])}
+    scores["features"] = min(1.0, len(requested) / FEATURES_TARGET)
+    from .reel import timeline
+    starts = timeline(prog)
+    actions = []
+    for i, it in enumerate(items):
         rec = index.get(it.get("clip", ""), {})
-        for k in (rec.get("shows") or []):
-            shown.add(str(k))
-    if purpose in ("promo", "explainer", "trailer", "social"):
-        scores["features"] = min(1.0, len(shown) / FEATURES_TARGET)
-        if len(shown) < FEATURES_TARGET:
-            push("features", f"{len(shown)} feature(s) shown up close ({sorted(shown) or 'none'})",
-                 "give each key feature its own moment: board_film inside / frame on that plate, let it act, "
-                 "name it with one callout - one take per feature")
+        for event in rec.get("actions") or []:
+            if (event.get("changed") and event.get("visible")
+                    and float(it.get("in", 0)) <= event["start"] < event["end"] <= float(it["out"])):
+                speed = max(.05, float(it.get("speed") or 1))
+                lo, hi = (float(it["out"]) - event["end"], float(it["out"]) - event["start"]) if it.get("reverse") else (
+                    event["start"] - float(it.get("in", 0)), event["end"] - float(it.get("in", 0)))
+                actions.append({**event, "shot": i, "output_s": [round(starts[i] + t / speed, 3) for t in (lo, hi)]})
+    actions.sort(key=lambda a: a["output_s"][0])
+    if actions and not (prog.get("subtitles") or "text" in lay_types):
+        push("features", "No separate caption track or text layer for recorded actions",
+             "Watch muted. Check embedded labels and overlays first. If the benefit is unclear, "
+             "name it at the action and hold through the result without covering the control.")
+    if not actions and any(t in FOOTAGE_TOOLS for t in tools):
+        push("features", "No visible state change verified in the used source intervals",
+             "check the subject before and after its action in the finished composition")
 
-    weights = {"hook": 1.2, "motion": 1.2, "content": 1.5, "features": 1.3, "layers": 1.0, "sources": 1.0,
+    weights = {"hook": 1.2, "motion": 1.2, "content": 1.5, "layers": 1.0, "sources": 1.0,
                "rhythm": .8, "transitions": .5, "sound": .8, "style": .7, "length": .8}
     used = {k: w for k, w in weights.items() if k in scores}
     amb = sum(scores[k] * w for k, w in used.items()) / sum(used.values())
     level = "rich" if amb >= .75 else "solid" if amb >= .5 else "generic"
     return {"scores": {k: round(v, 2) for k, v in scores.items()}, "ambition": round(amb, 2), "level": level,
-            "notes": notes}
+            "evidence": {"requested_kinds": sorted(requested), "source_motion": movement, "source_actions": actions[:32],
+                         "viewer_understanding": "unverified"}, "notes": notes}
 
 
-VISION_PROMPT = ("You are a demanding creative director. These are frames of a product video in time "
-                 "order. Name the three weakest moments and, for each, one bold change that would make "
-                 "it feel crafted and premium. Be specific about what you see. Short.")
+def focus_action(evidence):
+    actions = evidence.get("source_actions") or []
+    return next((a for a in actions if a.get("action") in ("edit", "accept", "connect")),
+                actions[0] if actions else None)
+
+
+def self_review(evidence, findings):
+    """Start with a specific observation. A lint is a lead, never a verdict."""
+    from ..craft import SELF_REVIEW
+
+    event = focus_action(evidence)
+    if event:
+        focus = (f"Inspect {event['output_s']} seconds in the finished cut around {event.get('action', 'the action')}. "
+                 "With sound off, can a newcomer tell which control changed what, and why? "
+                 "Check the caption and transition against the before and after frames. "
+                 "Could they remember only the example and miss the feature?")
+    elif findings:
+        first = findings[0]
+        clue = first["finding"] if isinstance(first, dict) else first.partition(" -> ")[0]
+        focus = f"Measured: {clue[:180]}. Does this help the intended effect or obscure it?"
+    else:
+        focus = "Which moment carries the idea without its caption? Check the moments on either side."
+    return focus + " " + SELF_REVIEW
+
+
+VISION_PROMPT = ("Review these frames in reading order. What do you notice first and what changes? "
+                 "Ask one question about the least clear moment. Cite the frame number and visible evidence. "
+                 "Suggest one precise edit and say what to preserve, or explain why the choice works. "
+                 "Do not infer sound or motion between samples. Be brief.")
 
 
 def vision_critique(sheet_png: str) -> Optional[str]:

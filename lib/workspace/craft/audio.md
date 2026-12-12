@@ -27,6 +27,11 @@ Hits, swells, textures and movement sounds that sell the picture.
 - **sweetener** - a small extra layer that adds shine. -> chime at gain_db -20 over a hit
 - **UI sound** - clicks, toggles, confirmations. -> video_sound tick, chime, swipe
 - **sync point** - the frame a sound is locked to. -> audio_add at = the exact time of the action
+- **dynamic SFX** - mark anticipation, contact and release against the visible action. Put
+  a quiet swipe before contact, a short tick on it and a pitched decay after it. Use only
+  the layers the action earns. Vary gain_db, pitch and space with distance and weight.
+  Compare music alone and the mix at low volume. Can you hear what changed without a cue
+  on every cut? -> video_sound, video_edit op=audio_add, video_inspect
 
 ### foley
 Human-made sound for the picture: steps, cloth, touch, objects. IRIS builds foley from noise and tones.

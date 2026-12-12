@@ -302,6 +302,11 @@ Where it will be watched decides its shape.
 - **square 1:1** - feeds. -> size square
 - **4k / UHD** - big screens. -> size 4k
 - **sound-off viewing** - captions carry the story. -> subtitle_add; text layers
+- **demonstration** - Ask what the viewer should know how to do. Follow an action from
+  its starting state through the control to the visible result. An example can distract
+  from the feature. Mute the cut and name what changed before reading the caption.
+  Check video_review action_frames for collisions, missing steps and late labels.
+  Follow the changed object into the next shot. Repair the source or timing and check again.
 - **hook window (first 1-2 s)** - thumbnail moment. -> a bold first frame with text
 - **loop format** - end matches start. -> same first and last frame
 - **duration norms** - social 10-30 s, promo 30-60 s, trailer 45-120 s. -> video_review purpose
@@ -413,6 +418,18 @@ exploded view, transparent render, hero object.
 Realized with: scene_edit shapes/models, lights, camera orbit, scene_render, layer text on top.
 
 ## Critique
+
+Check VFX at normal speed and on the frame of contact. Does light, occlusion or a
+particle trail follow the subject through a change of scale? Compare with the effect
+off. Keep it when it makes the cause or feeling clearer. For dynamic SFX use the audio
+notebook's sync points. Listen for the accent at contact and room for the tail.
+
+Watch the action without the explanation. If the claim disappears, show the operation and
+its consequence. Inspect before, contact and settle. Check the final crop with all layers on.
+Motion in the background can hide a static subject. A hold can be deliberate. For board
+interactions use board_film targets and real rehearsal actions. Preserve editable graphics
+with video_graphic and video_edit op=source. Replace only the affected use after revision.
+
 Run video_review, look at its contact sheet, and ask: Does the first second hook? Does every shot earn
 its time? Does each key feature get its own moment? Is each effect an accent with a reason, or the
 same trick on every shot? Is any frame empty or confusing? Can every word be read? Do the cuts and

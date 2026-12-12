@@ -55,7 +55,7 @@ def _decode(ffmpeg: str, path: str, fps: float, w: int, h: int, fmt: str):
     return a[: n * w * h * ch].reshape(n, h, w, ch).astype(np.float32) / 255.0
 
 
-def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0) -> Dict[str, Any]:
+def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0, prog=None) -> Dict[str, Any]:
     """Cuts, looks, flat area and duplicate frames from the exported file."""
     import numpy as np
 
@@ -107,6 +107,17 @@ def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0) -> Dict[str, A
         run = run + 1 if s else 0
         best = max(best, run)
     fps2 = min(30.0, native_fps or 30.0)
+    # Reuse decoded frames. Exclude transition overlaps and comparisons across a cut.
+    motion = []
+    if prog and prog.get("items"):
+        shots = _reel.resolve_composition(prog)["shots"]
+        for i, shot in enumerate(shots):
+            start = max(shot["start"], shots[i-1]["end"] if i else 0)
+            end = min(shot["end"], shots[i+1]["start"] if i+1 < len(shots) else shot["end"])
+            lo, hi = int(np.ceil(start * fps2)), int(np.floor(end * fps2)) - 1
+            part = same[lo:hi] if hi > lo and hi <= len(same) else None
+            motion.append({"shot": i, "changed_fraction": round(1 - float(part.mean()), 3)
+                           if part is not None and len(part) else None})
     # B19 reference study (2026-12-08): the references carry a real tonal range and a
     # bright field; B19 was near-black in every frame. A cut that changes almost nothing
     # is not a cut. Both are measured here, from the same decode.
@@ -151,7 +162,7 @@ def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0) -> Dict[str, A
         actor_frames = int(sum(1 for s in skin if s.mean() > 0.01))
     except Exception:  # noqa: BLE001
         actor_frames = None
-    return {"hard_cuts": len(merged), "cuts_per_min": round(len(merged) / max(secs, 1e-6) * 60, 1),
+    return {"shot_motion": motion, "hard_cuts": len(merged), "cuts_per_min": round(len(merged) / max(secs, 1e-6) * 60, 1),
             "cut_times_s": [round(c / 10.0, 1) for c in merged[:40]], "soft_changes": len(soft),
             "shots_measured": len(prints),
             "unique_looks": len(looks), "uniform_pct": round(uniform * 100, 1),
@@ -523,7 +534,7 @@ def lint(ffmpeg: str, export_path: str, prog: Dict[str, Any], source_frame=None,
     if ui_px is not None:
         m["ui_px"] = ui_px
     try:
-        m.update(frame_lints(ffmpeg, export_path, native_fps))
+        m.update(frame_lints(ffmpeg, export_path, native_fps, prog))
     except Exception as exc:  # noqa: BLE001 - a failed measurement is reported, not raised
         logger.warning("[lints] frame measurement failed path=%s: %r", export_path, exc)
         m["frame_error"] = str(exc)[:160]

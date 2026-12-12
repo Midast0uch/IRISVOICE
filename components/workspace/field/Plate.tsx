@@ -106,7 +106,24 @@ function diffText(head: BoardVersion): string {
 
 /** A sandboxed page (REQ-3 AC5, C6): no same-origin, no network, scripts only. */
 function PageFrame({ html, live }: { html: string; live: boolean }) {
-  if (!live) return <div className="ifr-text" style={{ opacity: 0.7 }}>Page · step inside to run it</div>
+  // Inactive plates can show their authored layout without executing the page.
+  // Parse in an inert template so refresh directives never enter the preview.
+  const preview = React.useMemo(() => {
+    if (live || !html || typeof document === 'undefined') return ''
+    const template = document.createElement('template')
+    template.innerHTML = html
+    template.content.querySelectorAll('script,meta,base,link,iframe,object,embed,title').forEach(el => el.remove())
+    // A script-only canvas has no static drawing. Keep the run affordance.
+    const markup = template.innerHTML
+    template.content.querySelectorAll('style').forEach(el => el.remove())
+    return template.content.textContent?.trim() || template.content.querySelector('img,svg') ? markup : ''
+  }, [html, live])
+  if (!live) {
+    if (!preview) return <div className="ifr-text">Interactive page · Step inside to run it</div>
+    return <iframe key="preview" title="Page preview" sandbox="" loading="lazy" tabIndex={-1}
+      srcDoc={`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><style>*{animation:none!important;transition:none!important}</style>${preview}`}
+      style={{ width: '100%', height: '100%', minHeight: 160, border: 0, borderRadius: 9, pointerEvents: 'none' }} />
+  }
   const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">`
   return (
     <iframe title="page" sandbox="allow-scripts" srcDoc={csp + html}

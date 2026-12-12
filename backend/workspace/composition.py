@@ -209,6 +209,12 @@ def snapshot(project_id: str, *, turn_id: Optional[str] = None,
         out["composition"] = {"id": root_id, "version": root.get("head_version"), **resolved}
         refs = _media(prog)
         out["media"] = refs[:MEDIA_MAX]
+        bindings = [{"group": group, "index": i, "sha256": row["graphic_source"].get("sha256")}
+                    for group in ("items", "overlays") for i, row in enumerate(prog.get(group) or [])
+                    if isinstance(row, dict) and isinstance(row.get("graphic_source"), dict)]
+        if bindings:
+            out["graphic_sources"] = bindings[:SOURCES_MAX]
+            omitted["graphic_sources"] = max(0, len(bindings) - SOURCES_MAX)
         omitted["media"] = max(0, len(refs) - MEDIA_MAX)
     except ValueError as exc:
         out["composition"] = {"id": root_id, "version": root.get("head_version"), "error": str(exc)}

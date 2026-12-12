@@ -73,7 +73,7 @@ def _size_of(value) -> Optional[List[int]]:
     return list(got) if got else parse_wh(value)
 ITEM_KEYS = ("in", "out", "still", "speed", "reverse", "motion", "color", "transition", "caption",
              "voice", "voice_at", "effects", "look")
-OVERLAY_KEYS = ("clip", "at", "in", "out", "still", "x", "y", "w", "h", "keys", "opacity", "fade_in", "fade_out")
+OVERLAY_KEYS = ("attach", "clip", "at", "in", "out", "still", "x", "y", "w", "h", "keys", "opacity", "fade_in", "fade_out")
 AUDIO_KEYS = ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out", "fx", "kind")
 
 
@@ -204,12 +204,23 @@ def media_index(ctx) -> Dict[str, Dict[str, Any]]:
     f = get_board_service().blob_path(ctx.project_id, "0" * 64).parent / "media_index.jsonl"
     out: Dict[str, Dict[str, Any]] = {}
     try:
-        for ln in f.read_text(encoding="utf-8").splitlines():
-            try:
-                rec = json.loads(ln)
-                out[rec["media"]] = rec
-            except (ValueError, KeyError):
-                continue
+        with f.open(encoding="utf-8") as records:
+            for ln in records:
+                try:
+                    rec = json.loads(ln)
+                    key = rec["media"]
+                    if not isinstance(key, str):
+                        continue
+                    variants = out.get(key, {}).get("source_revisions", {})
+                    src = rec.get("source")
+                    if isinstance(src, dict) and isinstance(src.get("sha256"), str):
+                        variants[src["sha256"]] = {k: rec.get(k) for k in
+                                                   ("size", "fps", "seconds", "alpha", "mime")}
+                    if variants:
+                        rec["source_revisions"] = variants
+                    out[key] = rec
+                except (ValueError, KeyError, TypeError):
+                    continue
     except OSError:
         pass
     return out
@@ -319,6 +330,8 @@ def _stage_arg(arg: Any, ctx: bt.BoardToolContext) -> Any:
                 if a.startswith(pre):
                     return a[len(pre):]
         return a
+    if isinstance(arg, dict):
+        return {k: one(v) if k in ("target", "to") else v for k, v in arg.items()}
     return [one(a) for a in arg] if isinstance(arg, list) else one(arg)
 
 
@@ -408,7 +421,8 @@ def _norm_moves(raw: Any, spacing: float = 2.0) -> List[Dict[str, Any]]:
         elif key in ("zoom_out", "zoomout"):
             name, arg = "zoom", arg if isinstance(arg, (int, float)) else 0.45
         else:
-            name = _MOVE_ALIASES.get(key, name)
+            # A thread id opens an existing comment. A structured request creates one.
+            name = "comment" if key == "comment" and isinstance(arg, dict) else _MOVE_ALIASES.get(key, name)
         out.append({"at": at, "do": name, "arg": arg})
         t = at
     return out
@@ -521,7 +535,10 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
 
     async def film(stage):
         await stage.prepare(params.get("start") or "fit", params.get("pace"), bool(params.get("chrome", True)))
-        return await stage.record(steps, seconds, str(out))
+        targets = params.get("targets") or []
+        if not isinstance(targets, list) or len(targets) > 16 or not all(isinstance(t, str) for t in targets):
+            raise BoardError("targets: up to 16 plate ids")
+        return await stage.record(steps, seconds, str(out), targets=_stage_arg(targets, ctx))
 
     if capture.recording_active():
         return _err("a board_record recording holds the stage: stop it first (board_record action=stop)")
@@ -530,10 +547,12 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     board_now = _board_content(ctx)
     stored = _store(ctx, out, "video/mp4", params.get("save_as"), "board_film",
                     {**board_now, **_shown(steps, ctx), "ui_px": info.get("ui_px"),
-                     "track_space": "viewport", "tracks": info.get("tracks") or []})
+                     "track_space": "viewport", "size": list(size), "actions": info.get("actions", []),
+                     "tracks": info.get("tracks") or []})
     res = _board_says({"ok": True, **stored, "seconds": round(seconds, 2), "paint_fps": info["paint_fps"],
                        **({"ui_px": info["ui_px"]} if info.get("ui_px") else {}),
-                       "track_space": "viewport", "tracks": info.get("tracks") or []}, board_now)
+                       "track_space": "viewport", "actions": info.get("actions", []),
+                       "tracks": info.get("tracks") or []}, board_now)
     if info.get("tracks"):
         res["tracking_note"] = ("tracks: [{t, targets: [{id, box]}] - each plate's real [x0,y0,x1,y1] "
                                 "relative to the full captured frame including chrome. Clipped edges can "
@@ -967,6 +986,32 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     obj, prog = _load(ctx, oid)
     items: List[Dict[str, Any]] = prog["items"]
 
+    if op == "source":
+        group = str(params.get("group") or "items")
+        if group not in ("items", "overlays"):
+            return _err("group must be items or overlays")
+        pos = int(params.get("index", 0))
+        if not 0 <= pos < len(prog[group]):
+            return _err(f"no {group} entry at {pos}")
+        entry = prog[group][pos]
+        source = entry.get("graphic_source")
+        if not source:
+            return _err("No source revision bound to this use. It may be flattened.")
+        revisions = media_index(ctx).get(entry.get("clip"), {}).get("source_revisions", {})
+        if not isinstance(source, dict) or str(source.get("sha256")) not in revisions:
+            return _err("No verified source link for this rendered clip.")
+        file = svc.blob_path(ctx.project_id, source["sha256"])
+        try:
+            with file.open(encoding="utf-8", newline="") as stream:
+                offset = max(0, int(params.get("offset", 0)))
+                stream.seek(offset)
+                html = stream.read(8192)
+                following = stream.tell()
+                more = bool(stream.read(1))
+        except (OSError, UnicodeError, OverflowError) as exc:
+            return _err(f"cannot read graphic source: {exc}")
+        return {"ok": True, "source": source, "html": html, "next_offset": following if more else None}
+
     if op in ("read", "storyboard", "preview"):
         # 2026-12-08 (B19/B20 study): the agent could only read the plate's raw body, cut at a
         # size limit, so it never saw the shot list as structure. This is the program's
@@ -1019,6 +1064,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             shots.append({"index": i, "id": it.get("id"), "start_s": starts[i] if i < len(starts) else None,
                           "seconds": round(length, 2), "clip": it.get("clip"),
                           "in": it.get("in"), "out": it.get("out"),
+                          "graphic_source": it.get("graphic_source"),
                           "look": it.get("look"),
                           "transition": (it.get("transition") or {}).get("kind")})
         keep = ("fps", "size", "background", "look", "looks", "transition", "fade", "mix", "music", "bpm", "beat_s")
@@ -1028,11 +1074,32 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 "shots": shots,
                 "layers": [{k: ly.get(k) for k in ("id", "type", "on", "at", "length", "text", "x", "y", "w", "h")
                             if ly.get(k) is not None} for ly in prog.get("layers") or []],
-                "overlays": [{k: ov.get(k) for k in ("id", "clip", "at", "in", "out", "x", "y", "w", "h")
+                "overlays": [{k: ov.get(k) for k in ("id", "clip", "graphic_source", "attach", "at", "in", "out", "x", "y", "w", "h")
                               if ov.get(k) is not None} for ov in prog.get("overlays") or []],
                 "audio": [{k: a.get(k) for k in ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out", "fx")
                            if a.get(k) is not None} for a in prog.get("audio") or []],
                 "subtitles": prog.get("subtitles") or []}
+
+    # Resolve once per batch. A rendered hash alone cannot identify its authored source.
+    index = None
+
+    def bind_source(entry, requested):
+        nonlocal index
+        entry.pop("graphic_source", None)
+        clip = entry["clip"]
+        if not clip.startswith("media:") and not requested:
+            return
+        if index is None:
+            index = media_index(ctx)
+        variants = index.get(clip, {}).get("source_revisions", {})
+        if not variants and not requested:
+            return
+        sha = requested or (next(iter(variants)) if len(variants) == 1 else None)
+        if not isinstance(sha, str) or sha not in variants:
+            raise BoardError(f"{clip}: choose source_sha256 from {list(variants)[:8]}")
+        if not svc.blob_path(ctx.project_id, sha).is_file():
+            raise BoardError(f"missing graphic source for {clip}: {sha}")
+        entry["graphic_source"] = {"sha256": sha, **variants[sha]}
 
     def apply(op: str, params: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         """One edit on `prog` in memory; an error result, or None when it applied."""
@@ -1065,6 +1132,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             pos = int(params["index"]) if params.get("index") is not None else len(items)
             it["id"] = _next_id(prog, "s")
             cap = it.pop("caption", None)
+            bind_source(it, params.get("source_sha256"))
             items.insert(max(0, min(pos, len(items))), it)
             if cap:
                 # the caption is its OWN text layer on this shot - movable, restylable, never baked in
@@ -1078,6 +1146,8 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             if params.get("clip"):
                 it["clip"] = str(params["clip"])
                 it["alpha"] = _has_alpha(ctx, it["clip"])
+            if params.get("clip") or params.get("source_sha256"):
+                bind_source(it, params.get("source_sha256"))
             if not it.get("still"):
                 length = _media_len(ctx, it["clip"])
                 if not 0 <= float(it.get("in", 0)) < float(it["out"]) <= length + 0.05:
@@ -1119,10 +1189,13 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             if still:
                 ov["still"] = True
             ov.update({k: params[k] for k in OVERLAY_KEYS if k in params and k not in ("clip",)})
+            bind_source(ov, params.get("source_sha256"))
             prog["overlays"].append(ov)
         elif op == "overlay_update":
             ov = prog["overlays"][idx(prog["overlays"])]
             ov.update({k: params[k] for k in OVERLAY_KEYS if k in params})
+            if "clip" in params or params.get("source_sha256"):
+                bind_source(ov, params.get("source_sha256"))
         elif op == "overlay_remove":
             prog["overlays"].pop(idx(prog["overlays"]))
         elif op == "audio_add":
@@ -1327,9 +1400,19 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
             if not cached:
                 graphics.append({"html": html, "seconds": L, "out": str(clip)})
             it["caption"] = str(clip)
+    attached = any(o.get("attach") for o in run["overlays"])
+    origins = media_index(ctx) if run["audio"] or attached else {}
+    shots = reel.resolve_composition(run)["shots"] if attached else []
     for ov in run["overlays"]:
         ov["clip"] = path(ov["clip"])
-    origins = media_index(ctx) if run["audio"] else {}
+        if ov.get("attach"):
+            link = ov["attach"]
+            shot = next((s for s in shots if isinstance(link, dict) and s["id"] == link.get("shot")), None)
+            if not shot:
+                raise BoardError("attach needs a current shot id and target")
+            i = shot["index"]
+            record = origins.get(prog["items"][i]["clip"], {})
+            ov["keys"] = reel.attachment_keys(run, shots, i, ov, record)
     for a in run["audio"]:
         # B25: TTS was added as free audio clips; ducking only listened to per-shot `vo`.
         # Preserve the clip's origin so narration joins the sidechain key without an extra agent step.
@@ -1521,7 +1604,7 @@ def _export_lints(ctx: bt.BoardToolContext, prog: Dict[str, Any], path: Path) ->
         return {}
     return {"findings": [f"{n['finding']} -> {n['fix']}" for n in (m.get("findings") or [])[:6]],
             "measured": {k: m.get(k) for k in ("hard_cuts", "unique_looks", "uniform_pct", "luma_median",
-                                                "tonal_range", "longest_take_pct", "min_text_px")}}
+                                                "tonal_range", "longest_take_pct", "min_text_px", "shot_motion", "longest_freeze_s")}}
 
 
 def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -1594,12 +1677,14 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
 
         rv = review.review_program(prog, media_index(ctx), check["duration"])
         critic = {"level": rv.get("level"), "ambition": rv.get("ambition"),
-                  "push_next": [f"{n['finding']} -> {n['push']}" for n in sorted(
+                  "evidence": rv.get("evidence"), "push_next": [f"{n['finding']} -> {n['push']}" for n in sorted(
                       rv.get("notes", []), key=lambda n: _CRITIC_ORDER.get(n["area"], 9))[:3]],
                   "more": "video_review for every note and the contact sheet"}
     except Exception as exc:  # noqa: BLE001 - an export never fails on its critic
         logger.debug("[video] critic skipped plate=%s: %s", oid, exc)
     lint_notes = _export_lints(ctx, prog, out)
+    if critic:
+        critic["self_review"] = review.self_review(rv["evidence"], lint_notes.get("findings"))
     if lint_notes.get("findings"):
         critic["lints"] = lint_notes["findings"]
     if lint_notes.get("measured"):
@@ -1747,35 +1832,33 @@ def video_review(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     except BoardError as exc:
         return _err(str(exc))
     total = reel.total_length(prog) if prog["items"] else 0.0
-    probed = {"n": 0}
-
-    def motion_probe(clip: Any, a: float, b: float) -> Optional[float]:
-        """A clip's own movement (75th percentile frame change, 3 fps, small gray frames)."""
-        if probed["n"] >= 16:
-            return None
-        probed["n"] += 1
-        try:
-            import numpy as np
-
-            src = _media_path(ctx, str(clip))
-            cp = subprocess.run([ff.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-ss", f"{a:.2f}",
-                                 "-t", f"{max(0.5, b - a):.2f}", "-i", str(src), "-vf",
-                                 "fps=3,scale=160:90,format=gray", "-f", "rawvideo", "-"], capture_output=True, timeout=60)
-            f = np.frombuffer(cp.stdout, dtype=np.uint8).reshape(-1, 90, 160).astype(np.float32) / 255
-            return float(np.percentile(np.abs(np.diff(f, axis=0)).mean(axis=(1, 2)), 75)) if len(f) > 1 else 0.0
-        except Exception:  # noqa: BLE001 - unknown stays unknown
-            return None
-
-    out = review.review_program(prog, media_index(ctx), total, str(params.get("purpose") or "promo"), motion_probe)
-    head = get_board_service().read(ctx.project_id)["heads"].get(f"{oid}-export") or {}
+    out = review.review_program(prog, media_index(ctx), total, str(params.get("purpose") or "promo"))
+    heads = get_board_service().read(ctx.project_id)["heads"]
+    head = next((h for suffix in ("export", "draft")
+                 if (h := heads.get(f"{oid}-{suffix}")) and h.get("blob")
+                 and h.get("meta", {}).get("from_version") == obj["head_version"]), {})
+    out["evidence"]["output"] = {"version": obj["head_version"], "hash": head["blob"]["sha256"],
+                                  "preset": head["meta"].get("preset")} if head else "no current render"
     if head.get("blob"):
         try:
             src = _media_path(ctx, _mname(head["blob"]["sha256"]))
             dur = max(1.0, ff.probe(str(src))["duration"])
-            sheet = _work_dir() / f"review_{oid.replace(':', '_')}_{int(time.time())}.png"
+            sheet = _work_dir() / f"review_{oid.replace(':', '_')}_{time.time_ns()}.png"
             ff.run(["-i", str(src), "-vf", f"fps=12/{dur:.2f},scale=480:-2,tile=4x3", "-frames:v", "1", str(sheet)],
                    timeout=120, label="contact sheet")
             out["contact_sheet"] = str(sheet)
+            # A regular contact sheet can miss a short interaction entirely.
+            event = review.focus_action(out["evidence"])
+            if event:
+                lo, hi = event["output_s"]
+                frames = out["action_frames"] = []
+                for phase, t in (("before", lo - .35), ("during", (lo + hi) / 2), ("after", hi + .5)):
+                    t = max(0., min(t, total - 2 / max(1, float(prog.get("fps") or 30))))
+                    try:
+                        path = sheet.with_name(f"{sheet.stem}_{phase}.png")
+                        frames.append({"phase": phase, "t": t, "image_path": ff.frame_png(str(src), t, str(path))})
+                    except ff.MediaError as exc:
+                        frames.append({"phase": phase, "t": t, "error": str(exc)[:180]})
             # pixel lints (owner 2026-12-08): countable facts on the real frames and program
             from backend.workspace.media import lints
 
@@ -1790,7 +1873,9 @@ def video_review(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     else:
         out["frames"] = "export it (video_export draft=true is quick) to also review the frames"
     out["ok"] = True
-    out["spirit"] = "aim past done: push the weakest area first, then review again"
+    out["self_review"] = review.self_review(
+        out["evidence"], out.get("lints", {}).get("findings")) if out.get("contact_sheet") else out.get(
+        "frames", "Inspect the current render directly before judging it.")
     return out
 
 

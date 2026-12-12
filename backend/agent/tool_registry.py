@@ -721,8 +721,13 @@ def _board_tool_specs() -> List[ToolSpec]:
             "taste (opening, pacing, palette, type, motion, texture, framing, sound, twist) and a lens per "
             "medium - recorded for the lineage. op=write: the blueprint {goal, audience, concept, design "
             "(the shared system: palette with hex, type with sizes, motion with easing and timing, sound, "
-            "camera ... whatever the goal needs), taste, alternatives:[2-3 concepts weighed], features:[{feature, "
-            "part, how - one moment per key feature, for a piece about a product}], parts:[{id, make, media, tools, details:[concrete "
+            "camera ... whatever the goal needs). For visual work give design.looks at least two named objects "
+            "such as {detail:{background:'#121827',framing:'close'}, overview:{background:'#FAFAF7',framing:'wide'}}. "
+            "Set each part's look to a name and use both. Give exploration one concrete sentence per key "
+            "(motion_design, effects, transitions, camera, elements, three_d, images_2d, type, sound, library), "
+            "including why a dimension may not fit. Include taste, alternatives:[2-3 concepts weighed], features:[{feature, "
+            "part, how, before?, result?, caption?, transition? - one moment per key feature. Distinguish what "
+            "the audience should understand from the example used to demonstrate it}], parts:[{id, make, media, tools, relationships?:[what stays connected or changes and how to observe it], details:[concrete "
             "specifics - exact words, seconds, hex colours, sizes, positions, easing, transitions, sync "
             "points, tool parameters], check, after:[part ids]}], deliver: the part id that hands it over}. "
             "It is checked against a detail standard (a fix list comes back when a part is vague), stored "
@@ -852,13 +857,16 @@ def _board_tool_specs() -> List[ToolSpec]:
             "(obj:..), zoom (0.22 far .. 1.6 near), pan ([dx, dy] screen fractions), inside (obj:..), fill (obj:..), out, select ([obj:..]), "
             "thread (thread:..), xur (obj:..), narrate (text), keel (true/false), pace (camera speed: 0.03 "
             "slow cinematic .. 0.16 normal .. 0.4 snappy), pointer (obj:.. or [x,y] 0..1: a demo cursor "
-            "glides there), click, hidePointer, clear, wait. start = the first framing (a move or "
+            "glides there), click (pointer only), hidePointer, clear, wait. Rehearsal actions use a private board: "
+            "drag/resize {target,dx,dy,seconds} signed viewport fractions, edit {target,body}, comment {target,text}, "
+            "connect {target,to}, accept (review status), undo, run (sandboxed page only). start = the first framing (a move or "
             "{do,arg}), chrome=false hides the header. Give camera moves about 1.5-3 s each. The film shows what is "
             "ON the board: an empty region films as empty field (board_read empty_regions) - put the plates you "
             "want to show there first (board_add), or record yourself building them (board_record). Returns tracks: "
             "real plate [x0,y0,x1,y1] boxes in 0..1 screen space over time - use them for SVG callouts/traces, "
             "not guessed coordinates. pointer with an object id follows the plate"),
             parameters={"seconds": {"type": "number", "description": "Clip length, 1-60"},
+                        "targets": {"type": "array", "items": {"type": "string"}, "description": "Track these plate ids at higher frequency for attachments, up to 16", **o},
                         "moves": {"type": "array", "items": {"type": "object", "properties": {
                                       "at": {"type": "number", "description": "Seconds into the clip"},
                                       "do": {"type": "string", "description": "The move: fit, region, frame, reveal, zoom, inside, fill, out, select, thread, xur, narrate, keel, pace, pointer, click, hidePointer, clear, wait"},
@@ -994,6 +1002,10 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "size": {"type": "string", "description": "create/settings: landscape, vertical, square, 4k", **o},
                         "fps": {"type": "integer", "description": "create/settings: frames per second", **o},
                         "clip": {"type": "string", "description": "A media: clip, image or graphic", **o},
+                        "attach": {"type": "object", "description": "overlay_add/update: {shot: shot id, target: tracked plate id, anchor:[u,v], pivot:[u,v], offset:[dx,dy]}. Normalized subject point, overlay point and output fractions. Set at and length inside the shot.", **o},
+                        "source_sha256": {"type": "string", "description": "Bind video_graphic source.sha256 on clip add/update, including overlays. For revisions use op=source, edit HTML, video_graphic then replace only that use.", **o},
+                        "group": {"type": "string", "description": "op=source: items or overlays, with index, reads original HTML", **o},
+                        "offset": {"type": "integer", "description": "op=source: next_offset from previous page", **o},
                         "src": {"type": "string", "description": "audio_add: a media: sound", **o},
                         "index": {"type": "integer", "description": "Item / overlay / audio / subtitle position", **o},
                         "to": {"type": "integer", "description": "move: new position", **o},

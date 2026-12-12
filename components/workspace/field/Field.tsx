@@ -63,7 +63,7 @@ export interface FieldHandle {
     /** The smallest plate type on screen, in px (what a film's viewer can read); null when none */
     uiPx: () => number | null
     /** Real plate rectangles in stage-normalised coordinates, for SVG overlays and traces. */
-    targets: () => { id: string; box: [number, number, number, number] }[]
+    targets: (priority?: string[]) => { id: string; box: [number, number, number, number] }[]
   }
 }
 
@@ -577,6 +577,8 @@ export function Field(props: Props) {
     const hit = hitAt(e.target)
     const owner = ownerAt(hit, inputState, space.current)
     if (owner === 'control' || owner === 'module' || owner === 'none' || owner === 'keel') return
+    // Selected header text otherwise starts a native HTML drag and cancels the plate gesture.
+    if (owner === 'plate-move' || owner === 'plate-resize') e.preventDefault()
     drag.current = { owner, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(),
       plateId: hit.plateId, started: false, cam0: { ...cam.current }, hit, marquee: owner === 'field' && e.shiftKey && !hit.plateId }
     // No pointer capture yet: a capture would retarget the click and double-click to
@@ -956,7 +958,7 @@ export function Field(props: Props) {
             })
           return Number.isFinite(min) ? Math.round(min * 10) / 10 : null
         },
-        targets: () => {
+        targets: (priority = []) => {
           // B25 (2026-12-10): post-render callouts were positioned by eye and cut across plates.
           // Give the agent the REAL screen boxes, so an SVG trace can follow the same transform.
           const root = fieldRef.current?.getBoundingClientRect()
@@ -970,6 +972,10 @@ export function Field(props: Props) {
             const id = el.dataset.plate
             if (id) out.push({ id, box: normalizeScreenBox(r, viewport) })
           })
+          if (out.length > 16 && priority.length) {
+            const wanted = new Set(priority)
+            out.sort((a, b) => Number(wanted.has(b.id)) - Number(wanted.has(a.id)))
+          }
           return out.slice(0, 16)
         },
       },

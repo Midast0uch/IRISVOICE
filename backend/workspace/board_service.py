@@ -130,6 +130,21 @@ class BoardService:
         self._blob_budget = blob_budget_bytes
         self._boards: Dict[str, _BoardState] = {}
         self._boards_lock = threading.Lock()
+        self._rehearsal = False
+
+    @classmethod
+    def rehearsal(cls, snapshot: Dict[str, Any]) -> "BoardService":
+        """A private copy of the stage's loaded heads. No emitter, history or disk writes."""
+        service = cls()
+        service._rehearsal = True
+        pid = snapshot["project_id"]
+        data = _empty_board(pid)
+        data["objects"] = {o["id"]: o for o in snapshot["objects"]}
+        data["versions"] = {oid: [v] if v else [] for oid, v in snapshot["heads"].items()}
+        data["comments"] = {c["id"]: c for c in snapshot["comments"]}
+        data["rev"] = snapshot["rev"]
+        service._boards[pid] = _BoardState(data)
+        return service
 
     # ── wiring ──────────────────────────────────────────────────────────────
     def set_emitter(self, emit: Optional[Callable[[str, Dict[str, Any]], None]]) -> None:
@@ -203,7 +218,7 @@ class BoardService:
 
     # ── save (coalesced, one lane per board) ────────────────────────────────
     def _schedule_save(self, project_id: str, st: _BoardState) -> None:
-        if st.save_pending:
+        if self._rehearsal or st.save_pending:
             return
         st.save_pending = True
         ok = durability_queue.lane(f"board:{project_id}").submit(
@@ -310,7 +325,7 @@ class BoardService:
                 "before": before, "after": after}
 
     def _store_body(self, project_id: str, st: _BoardState, body: str) -> Dict[str, Any]:
-        if len(body) <= INLINE_BODY_MAX:
+        if self._rehearsal or len(body) <= INLINE_BODY_MAX:
             return {"body": body}
         return {"blob": self._put_blob_locked(project_id, st, body.encode("utf-8"),
                                               "text/plain; charset=utf-8")}
@@ -430,7 +445,8 @@ class BoardService:
             elif blob is not None:
                 content = {"blob": dict(blob)}
             vers = data["versions"].setdefault(oid, [])
-            head = vers[-1] if vers else None
+            # Undo can leave newer versions in history. Compare against the visible one.
+            head = next((v for v in reversed(vers) if v["n"] == existing["head_version"]), None) if existing else None
             same = (head is not None and content
                     and head.get("body") == content.get("body")
                     and (head.get("blob") or {}).get("sha256") == (content.get("blob") or {}).get("sha256")

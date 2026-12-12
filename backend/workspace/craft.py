@@ -23,6 +23,15 @@ from typing import Any, Dict, List, Optional
 
 CRAFT_DIR = Path(__file__).resolve().parents[2] / "lib" / "workspace" / "craft"
 OUT_MAX = 6000                 # chars returned by one craft_guide call
+
+SELF_REVIEW = (
+    "Inspect the actual result at use size. Ask yourself one question specific to its weakest point. "
+    "What stands out first? What could someone misunderstand without my explanation? "
+    "Which choice makes this distinctive, and what could I remove without loss? "
+    "Cite one observable detail and its location. Preserve what works. "
+    "Fix the cause and compare the same spot again, or explain why to keep it. "
+    "Mark anything you could not inspect as unverified."
+)
 SPIRIT_MAX = 2400              # the shared stance (_spirit.md); studio + variety joined 2026-12-08
 _TURNS_MAX = 200               # turns whose lens reads are remembered (bounded)
 
@@ -103,6 +112,23 @@ def guide(medium: str, lens: Optional[str] = None, turn_id: Optional[str] = None
     if medium not in media():
         return {"ok": False, "error": f"medium is one of {media()}"}
     d = _parse(medium)
+    query = (topic or lens or "").strip().lower()
+    families = d["dims"] if topic else d["lenses"]
+    if query and query not in families:
+        # Match ordinary descriptions against the existing notebook. Never invent a tool or lens.
+        terms = set(re.findall(r"[a-z0-9]{3,}", query)) - {"the", "and", "how", "make", "with", "for"}
+        matches = []
+        for mode, entries in (("topic", d["dims"]), ("lens", d["lenses"])):
+            for name, body in entries.items():
+                line = max(body.splitlines() or [""], key=lambda l: sum(t in l.lower() for t in terms))
+                score = sum(3 if t in name else int(t in line.lower()) for t in terms)
+                if score:
+                    matches.append((score, mode, name, line[:220]))
+        if matches:
+            return {"ok": True, "medium": medium, "query": query,
+                    "matches": [{mode: name, "example": line}
+                                for _, mode, name, line in sorted(matches, reverse=True)[:4]],
+                    "next": "Use the returned topic or lens name for the full entry."}
     if topic:
         key = topic.strip().lower()
         if key not in d["dims"]:
@@ -130,6 +156,8 @@ def guide(medium: str, lens: Optional[str] = None, turn_id: Optional[str] = None
            "library": "board_library op=list kind=<motion|transition|effect|look|text|scene3d|sound|layout>",
            "next": ("craft_guide topic=<glossary family> for its terms in full; lens=<name> for a style in "
                     "full; several lenses can work together; blend, invert or invent as the work needs")}
+    # The overview lists every family. Save the detailed lens guidance for a lens read.
+    out["spirit"] = out["spirit"].split("## Depth floor", 1)[0].strip()
     total = sum(len(str(v)) for v in out.values())
     if total > OUT_MAX:
         out["toolbox"] = out["toolbox"][: max(400, len(out["toolbox"]) - (total - OUT_MAX))]
