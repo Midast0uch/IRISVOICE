@@ -224,7 +224,7 @@ async def _shot(page, **kw) -> bytes:
 
 
 async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: int, size, transparent: bool,
-                          code_plate: bool = False) -> None:
+                          code_plate: bool = False, inspection=None) -> None:
     await _fresh(page, html_text)
     if code_plate and not await page.evaluate("typeof window.render === 'function'"):
         raise ValueError(await page.evaluate("window.__sceneError || 'Define window.render(t) on the code plate'"))
@@ -237,20 +237,34 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
     except Exception:  # noqa: BLE001 - fonts are a nicety
         pass
     n = int(round(seconds * fps))
+    lossless_input = transparent or inspection is not None
+    checks = {round(i*(n-1)/12) for i in range(13)} if inspection is not None else set()
     if transparent:
         enc = ["-c:v", "png", "-pix_fmt", "rgba"]            # alpha kept (MOV + PNG, LGPL)
     else:
         enc = [*ff.video_encoder()]
     proc = subprocess.Popen(
         [ff.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", str(fps),
-         "-c:v", "png" if transparent else "mjpeg", "-i", "-",
+         "-c:v", "png" if lossless_input else "mjpeg", "-i", "-",
          "-vf", f"scale={size[0]}:{size[1]}" + ("" if transparent else ",format=yuv420p"), *enc, "-an", out],
         stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         for i in range(n):
             await asyncio.wait_for(page.evaluate(_STEP_JS, i / fps), timeout=45)
-            if transparent:
-                proc.stdin.write(await _shot(page, type="png", omit_background=True))
+            if lossless_input:
+                frame = await _shot(page, type="png", omit_background=transparent)
+                if i in checks:
+                    try:
+                        view = await page.evaluate("window.__textureView()")
+                        score = (view.get("peak") or {}).get("pixels_per_texel", 0)
+                        best = (inspection.get("peak") or {}).get("pixels_per_texel", 0)
+                        if score > best or (not best and i == round((n-1)/2)):
+                            inspection.update(view, frame=i, time=i/fps, reference=frame)
+                        inspection["frames_checked"] = inspection.get("frames_checked", 0) + 1
+                    except Exception as exc:  # Inspection cannot invalidate a usable render.
+                        inspection["unavailable"] = str(exc)[:160]
+                        checks.clear()
+                proc.stdin.write(frame)
             else:
                 proc.stdin.write(await _shot(page, type="jpeg", quality=93))
         proc.stdin.close()
@@ -266,7 +280,7 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
 
 
 async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1080), fps: int = 30,
-                         transparent: bool = True, gl: bool = False, code_plate: bool = False) -> None:
+                         transparent: bool = True, gl: bool = False, code_plate: bool = False, inspection=None) -> None:
     """Film an HTML page frame by frame. CSS animations and transitions are stepped
     exactly (Web Animations API); a page may also define window.render(t). With
     `transparent`, the page background is see-through and the clip keeps alpha
@@ -286,7 +300,7 @@ async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1
             else:
                 await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
             await _render_graphic(page, html_text if gl or code_plate else with_motion_kit(html_text),
-                                  seconds, out, fps, size, transparent, code_plate)
+                                  seconds, out, fps, size, transparent, code_plate, inspection)
         finally:
             await browser.close()
 

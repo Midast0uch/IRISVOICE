@@ -31,6 +31,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List
 
+TEXTURE_FIELDS = ("image", "height_map", "normal_map", "roughness_map")
 SHAPES = ("box", "sphere", "cylinder", "cone", "torus", "torusknot", "plane", "capsule", "ring",
           "icosahedron", "dodecahedron", "octahedron", "text", "image", "model", "character", "creature")
 CHAR_CLIPS = ("idle", "walk", "run", "wave", "point", "talk", "cheer", "sit")
@@ -111,6 +112,13 @@ def validate(prog: Dict[str, Any]) -> List[str]:
         ids.add(o.get("id"))
         if o.get("shape") not in SHAPES:
             errs.append(f"{path}.shape: one of {list(SHAPES)}")
+        for field in ("normal_map", "roughness_map"):
+            if o.get(field) and (o.get("shape") in ("model", "character", "creature", "text", "image") or
+                                 not str(o[field]).startswith(("media:", "data:image/"))):
+                errs.append(f"{path}.{field}: use a map on a mesh primitive")
+        strength = o.get("normal_strength", 1)
+        if type(strength) not in (int, float) or not 0 <= strength <= 10:
+            errs.append(f"{path}.normal_strength: number 0..10")
         if o.get("height_map"):
             if o.get("shape") != "plane" or not str(o["height_map"]).startswith(("media:", "data:image/")):
                 errs.append(f"{path}.height_map: use a grayscale image on a plane")
@@ -906,7 +914,17 @@ for (const o of P.objects || []) {
     tex.needsUpdate = true; tex.colorSpace = THREE.SRGBColorSpace;
   }
   const geo = (o.shape === 'text' && !o.size) ? new THREE.PlaneGeometry(aspect * (o.height || 0.6), o.height || 0.6) : geometry(o);
-  const mesh = new THREE.Mesh(geo, material(o, tex));
+  const mat = material(o, tex);
+  // Data textures stay linear. Color conversion would bend even a neutral normal.
+  for (const [key, channel] of [['normal_map','normalMap'],['roughness_map','roughnessMap']]) {
+    if (!o[key]) continue;
+    const data = new THREE.Texture(window.__pictures.get(o[key]));
+    data.needsUpdate = true;
+    mat[channel] = data;
+    if (channel === 'normalMap') mat.normalScale.setScalar(o.normal_strength ?? 1);
+    else mat.roughness = o.material?.roughness ?? 1;
+  }
+  const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true; mesh.receiveShadow = true;
   nodes[o.id] = mesh;
 }
@@ -1007,6 +1025,66 @@ window.render = (t) => {
   const fov = sample((C.keys || {}).fov, t, 'inout'); if (fov !== null) { cam.fov = fov; cam.updateProjectionMatrix(); }
   cam.lookAt(...(sample((C.keys || {}).target, t, 'inout') || C.target || [0, 0, 0]));
   renderer.render(scene, cam);
+};
+// Estimate magnification in output pixels per source texel at the actual camera.
+// Sample the projected mesh, including displacement. This does not test occlusion.
+window.__textureView = () => {
+  const mapped = [];
+  for (const o of P.objects || []) {
+    const mat=nodes[o.id]?.material;
+    for (const [field,tex] of [['color',mat?.map],['normal',mat?.normalMap],['roughness',mat?.roughnessMap]]) {
+      if (tex?.image && nodes[o.id].geometry?.attributes.uv) mapped.push({o,field,tex});
+    }
+  }
+  let peak = null, samples = 0;
+  const pv = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  const a = new THREE.Vector3(), b = a.clone(), c = a.clone(), p = a.clone();
+  const du = a.clone(), dv = a.clone(), q = new THREE.Vector4();
+  const budget = Math.max(1, Math.floor(8192 / Math.max(1, mapped.length)));
+  for (const {o,field,tex} of mapped) {
+    const mesh = nodes[o.id], geo = mesh.geometry, pos = geo.attributes.position, uv = geo.attributes.uv;
+    if (!uv || mesh.material.opacity <= 0 || !mesh.visible) continue;
+    const mvp = new THREE.Matrix4().multiplyMatrices(pv, mesh.matrixWorld);
+    const img = tex.image, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    const tw=w*tex.repeat.x, th=h*tex.repeat.y;
+    const count = (geo.index || pos).count / 3;
+    const index = i => geo.index ? geo.index.getX(i) : i;
+    const steps = Math.max(1, Math.min(32, Math.floor(Math.sqrt(budget / count))));
+    const e=mvp.elements;
+    const project = (d,k,s) => ((e[k]-s*e[3])*d.x+(e[k+4]-s*e[7])*d.y+(e[k+8]-s*e[11])*d.z)/q.w;
+    const stride=Math.max(1, count/budget);
+    for (let i=0; i<Math.min(count,budget); i++) {
+      // Vary the offset to avoid repeatedly sampling the same columns of a grid.
+      const j=Math.floor((i+(i*0.61803398875)%1)*stride);
+      const i0=index(3*j), i1=index(3*j+1), i2=index(3*j+2);
+      a.fromBufferAttribute(pos,i0);
+      b.fromBufferAttribute(pos,i1).sub(a);
+      c.fromBufferAttribute(pos,i2).sub(a);
+      const u1=(uv.getX(i1)-uv.getX(i0))*tw, v1=(uv.getY(i1)-uv.getY(i0))*th;
+      const u2=(uv.getX(i2)-uv.getX(i0))*tw, v2=(uv.getY(i2)-uv.getY(i0))*th;
+      const det=u1*v2-u2*v1;
+      if (!det) continue;
+      du.copy(b).multiplyScalar(v2/det).addScaledVector(c,-v1/det);
+      dv.copy(c).multiplyScalar(u1/det).addScaledVector(b,-u2/det);
+      for (let x=0; x<steps; x++) for (let y=0; x+y<steps; y++) {
+        p.copy(a).addScaledVector(b,(x+1/3)/steps).addScaledVector(c,(y+1/3)/steps);
+        q.set(p.x,p.y,p.z,1).applyMatrix4(mvp);
+        if (Math.max(Math.abs(q.x),Math.abs(q.y),Math.abs(q.z)) > q.w || q.w<=0) continue;
+        const X=q.x/q.w, Y=q.y/q.w;
+        // Differentiate the perspective divide along both texture axes.
+        const project = (d,k,s) => ((e[k]-s*e[3])*d.x+(e[k+4]-s*e[7])*d.y+(e[k+8]-s*e[11])*d.z)/q.w;
+        const ux=project(du,0,X)*W/2, uy=project(du,1,Y)*H/2;
+        const vx=project(dv,0,X)*W/2, vy=project(dv,1,Y)*H/2;
+        const A=ux*ux+uy*uy, B=vx*vx+vy*vy, C=ux*vx+uy*vy;
+        const scale=Math.sqrt((A+B+Math.hypot(A-B,2*C))/2);
+        if (!Number.isFinite(scale)) continue;
+        samples++;
+        if (!peak || scale>peak.pixels_per_texel) peak={object_id:o.id, field, source:[w,h],
+          pixels_per_texel:scale, xy:[Math.min(W-1,Math.floor((X+1)*W/2)),Math.min(H-1,Math.floor((1-Y)*H/2))]};
+      }
+    }
+  }
+  return {mapped:mapped.length, samples, peak};
 };
 window.__exportScene = async (fmt) => {
   const E = window.__EXPORTERS[fmt];
@@ -1144,7 +1222,7 @@ window.__LOADED = {{}};
 try {{
   const objs = (window.__PROG.objects || []);
   window.__pictures = new Map();
-  for (const o of objs) for (const ref of [o.image, o.height_map]) {{
+  for (const o of objs) for (const ref of [o.image, o.height_map, o.normal_map, o.roughness_map]) {{
     if (!ref || window.__pictures.has(ref)) continue;
     const img = new Image();
     img.src = ref;

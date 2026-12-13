@@ -267,6 +267,11 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         return _err(f"no plate {_addr(oid)} on this board")
     head = data["heads"].get(oid) or {}
     out = {"ok": True, **_plate(obj, head, excerpt=False), "meta": head.get("meta") or {}}
+    if obj["kind"] == "model3d":
+        preview = (obj.get("view_state") or {}).get("scene_preview")
+        if isinstance(preview, dict) and preview.get("inspection"):
+            out["inspection"] = {**preview["inspection"], "scene_version": preview.get("version"),
+                                 "current": preview.get("version") == obj["head_version"]}
     # A single board snapshot keeps the evidence coherent even outside code mode.
     if obj["kind"] in ("image", "video"):
         from backend.workspace import video_tools as vt
@@ -293,6 +298,7 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     if isinstance(body, str):
         if obj["kind"] == "model3d" and "_source" in body:
             import json
+            from backend.workspace.media.scene3d import TEXTURE_FIELDS
 
             try:
                 scene = json.loads(body)
@@ -302,7 +308,7 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
             for part in parts if isinstance(parts, list) else ():
                 if not isinstance(part, dict):
                     continue
-                for key in ("image", "height_map"):
+                for key in TEXTURE_FIELDS:
                     binding = part.get(key + "_source")
                     if not isinstance(binding, dict) or not isinstance(binding.get("plate"), str):
                         continue

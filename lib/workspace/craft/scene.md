@@ -64,6 +64,13 @@ Soft forms: flow, volume and the long curve of a shape.
   textures before delivery. If the design changed, inspect the affected layer,
   re-export it, then use scene_edit update with base_version and set the affected
   field to the export plate again. Render the same camera and compare the change.
+- **Surface detail**. Mesh primitives accept normal_map and roughness_map as
+  image_export plate addresses or media. Generate matching UV passes at the
+  intended scale. Use tangent-space RGB normals (+Y, neutral 128/128/255)
+  and normal_strength (default 1). Roughness uses green from smooth black to
+  matte white, multiplied by material.roughness (defaults to 1 with a map).
+  Keep both data maps linear. Inspect a moving highlight at grazing angles.
+  Normals affect lighting, so check the silhouette separately.
 - **displacement** moves actual vertices on a plane. Use a grayscale PNG as height_map,
   separate unlit pigment as image and relief for local Z depth. Black stays at zero,
   white reaches relief, alpha scales displacement. Start with 128 segments, then
@@ -208,6 +215,15 @@ The twelve principles and the words of a moving shot. Weight, easing and timing 
   -> seconds equal one cycle; spin turns 1; keys end at start value
 - **turntable** - the model turns on a plate for review.
   -> camera orbit {turns 1, radius, height}; or spin on the hero
+- **Camera detail check**. Render at delivery size. Read scene_render inspection,
+  or reopen the plate and check inspection.current. Look at image_path at native
+  size near peak.xy. A peak above one means a texture pixel can span several
+  output samples along one direction. Check visibility first. A hidden surface,
+  stylized texture or soft background may need no correction. For unwanted
+  stretching, regenerate detail at the needed scale or revise mapping and shot.
+  Compare Render 1:1 and Encoded 1:1. Detail missing in both needs source work.
+  Inspect other frames for shimmer, silhouette, depth, material response and
+  motion. A low average RGB error alone cannot establish visual quality.
 - **idle** - a small life while a character waits. -> clip idle; blink via face_keys
 - **acting** - a pose and face that carry a thought. -> expression, face_keys, eyeline, a held pose
 - **lip sync** - the mouth matches the speech.

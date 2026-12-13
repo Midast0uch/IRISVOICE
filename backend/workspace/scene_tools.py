@@ -27,7 +27,8 @@ _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scal
                 "height", "image", "spin", "float", "keys", "ease", "src", "format", "fit", "clip", "anim_speed",
                 "build", "head", "hair", "colors", "rig", "bones", "clips", "clips_def", "blend_keys",
                 "skin", "clothes", "expression", "face_keys", "face", "face_colors", "length", "segments",
-                "arms", "retarget", "surface", "face_scale", "height_map", "relief")
+                "arms", "retarget", "surface", "face_scale", "height_map", "relief",
+                "normal_map", "roughness_map", "normal_strength")
 # a model file's format from its first bytes (a media: blob has no extension)
 _MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
 
@@ -115,7 +116,7 @@ def _scene_page(ctx, prog):
     objects = []
     pictures = {}
     for obj in prog["objects"]:
-        for key in ("image", "height_map"):
+        for key in scene3d.TEXTURE_FIELDS:
             ref = str(obj.get(key) or "")
             if not ref.startswith("media:"):
                 continue
@@ -133,7 +134,7 @@ def _textures(ctx, item, changes, data):
     """Pin the pixels and remember explicit plate references. Never infer ownership from identical hashes."""
     from backend.workspace import video_tools as vt
 
-    for key in ("image", "height_map"):
+    for key in scene3d.TEXTURE_FIELDS:
         if key not in changes:
             continue
         ref = changes[key]
@@ -233,7 +234,7 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                     if item.get("id") == target:
                         if coll == "objects":
                             item.update({k: v for k, v in changes.items()
-                                         if k not in ("image_source", "height_map_source")})
+                                         if not (k.endswith("_source") and k[:-7] in scene3d.TEXTURE_FIELDS)})
                             _textures(ctx, item, changes, data)
                         else:
                             item.update(changes)
@@ -294,25 +295,34 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     except BoardError as exc:
         return _err(str(exc))
     still_at = params.get("still_at")
+    inspection = {"size": list(size), "status": "review_required"}
 
     def attach(stored, **info):
         # Rendering can outlive the source revision. The media remains usable
         # even if the preview cannot be attached to the current scene.
         stored["scene_version"] = obj["head_version"]
+        peak = inspection.get("peak")
+        inspection["guidance"] = (
+            "Inspect the marked view for texture stretch. Increase source detail or adjust framing if unintended."
+            if peak and peak["pixels_per_texel"] > 1 else
+            "No projected image sample. Inspect the frame manually." if not peak else
+            "Check lighting, materials and motion manually.")
+        inspection["scope"] = "Sampled image maps in the camera frustum. Occlusion and artistic intent are not measured."
+        stored["inspection"] = inspection
         try:
             sha = vt._media_path(ctx, stored["media"]).name
             if info.get("transparent"):
                 sha = get_board_service().put_blob(ctx.project_id, frame.read_bytes(), "image/png")["sha256"]
-                info = {"still_at": seconds / 2}
+                info = {"still_at": inspection.get("time", seconds / 2)}
             stored["preview_current"] = get_board_service().set_scene_preview(
-                ctx.project_id, obj["id"], obj["head_version"], dict(sha=sha, **info))
+                ctx.project_id, obj["id"], obj["head_version"], dict(sha=sha, inspection=inspection, **info))
         except (OSError, BoardError) as exc:
             stored["preview_error"] = str(exc)
 
     try:
         if still_at is not None:
             out = vt._tmp("scene_still", ".png")
-            vt._run_async(_still(page, float(still_at), str(out), size))
+            inspection.update(vt._run_async(_still(page, float(still_at), str(out), size)))
             keep = vt._work_dir() / f"scene_{obj['id']}_{int(time.time() * 1000)}.png"
             keep.write_bytes(out.read_bytes())          # _store moves `out` into the board's media
             stored = vt._store(ctx, out, "image/png", params.get("save_as"), "scene_render",
@@ -322,26 +332,44 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                     "note": "one frame of the scene; read image_path to look at it"}
         out = vt._tmp("scene", ".mov" if transparent else ".mp4")
         vt._run_async(scenes.render_graphic(page, seconds, str(out), size=size, fps=int(prog.get("fps") or 30),
-                                            transparent=transparent, gl=True))
+                                            transparent=transparent, gl=True, inspection=inspection))
     except Exception as exc:  # noqa: BLE001 - a failed render is a readable result
         logger.warning("[scene] render failed project=%s: %r", ctx.project_id, exc)
         return _err(f"render failed: {exc}")
     stored = vt._store(ctx, out, "video/quicktime" if transparent else "video/mp4", params.get("save_as"),
                        "scene_render", {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "seconds": seconds})
     frame = vt._tmp("scene_frame", ".png")
+    reference = inspection.pop("reference", None)
     try:
         from backend.workspace.media import ffmpeg as ff
+        clip = str(vt._media_path(ctx, stored["media"]))
+        if reference:
+            import io
+            from PIL import Image, ImageChops, ImageStat
 
-        ff.frame_png(str(vt._media_path(ctx, stored["media"])), seconds / 2, str(frame))
+            # Frame indices avoid seek rounding on the last frame.
+            ff.run(["-i", clip, "-vf", f"select=eq(n\\,{inspection['frame']})",
+                    "-frames:v", "1", str(frame)], timeout=60, label="scene inspection")
+            with Image.open(io.BytesIO(reference)) as raw, Image.open(frame) as decoded:
+                if raw.size != decoded.size:
+                    raise ValueError("Decoded dimensions differ from render")
+                diff = ImageChops.difference(raw.convert("RGB"), decoded.convert("RGB"))
+                inspection["mean_absolute_rgb_error_255"] = [round(v, 3) for v in ImageStat.Stat(diff).mean]
+            svc = get_board_service()
+            inspection["before_sha"] = svc.put_blob(ctx.project_id, reference, "image/png")["sha256"]
+            inspection["after_sha"] = svc.put_blob(ctx.project_id, frame.read_bytes(), "image/png")["sha256"]
+        else:
+            ff.frame_png(clip, seconds / 2, str(frame), width=size[0])
     except Exception as exc:  # noqa: BLE001 - the clip stands without its preview frame
-        logger.debug("[scene] preview frame failed: %r", exc)
+        inspection["comparison_error"] = str(exc)[:180]
+        logger.debug("[scene] project=%s preview frame failed: %r", ctx.project_id, exc)
     attach(stored, seconds=seconds, transparent=transparent)
     return {"ok": True, **stored, "seconds": seconds, "transparent": transparent,
             **({"image_path": str(frame)} if frame.exists() else {}),
-            "next": "video_edit op=add clip=<media> (a shot) or op=layer_add type=clip src=<media> (a layer)"}
+            "next": "Inspect image_path and inspection before delivery. Use video_edit op=add clip=<media> for a shot."}
 
 
-async def _still(page_html: str, t: float, out: str, size) -> None:
+async def _still(page_html: str, t: float, out: str, size) -> Dict[str, Any]:
     from playwright.async_api import async_playwright
 
     from backend.workspace.media import chromium
@@ -358,6 +386,10 @@ async def _still(page_html: str, t: float, out: str, size) -> None:
                 raise RuntimeError(f"scene failed to load: {err}")
             await page.evaluate(f"window.render({float(t)})")
             await page.screenshot(path=out, type="png")
+            try:
+                return dict(await page.evaluate("window.__textureView()"), time=t, frames_checked=1)
+            except Exception as exc:
+                return {"unavailable": str(exc)[:160], "time": t}
         finally:
             await browser.close()
 

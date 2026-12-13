@@ -131,6 +131,23 @@ These are development examples. Neither model has a measured suite score yet.
 - [ ] T13.3 (P0, T12.1–3) Develop original illustration studies across multiple visual
   approaches. Compare style, lighting and fine detail at final size. Transfer isolated layers
   into motion and a new 3D view. Inspect alpha fringes, material response, contacts and timing.
+  - 2026-12-12 · P0 follow-up pin_7e05eabe5630, handoff pin_7cb4b4aed610.
+    Treat the original terrain flythrough as a rejected draft. Scene renders
+    now use PNG input, sample up to 13 camera views and retain the render and
+    decoded image at the highest observed texture magnification. Reopen the
+    scene and check inspection.current before comparing the two at 1:1.
+    The projection measures local stretch in the view frustum. It can include
+    occluded surfaces and miss short events. It cannot approve an artistic result.
+  - Live iris-atlas-452 v14. Two 960 × 600 renders flagged the same color
+    texture at (945, 286) at 1.50 s, 10.85 output pixels per texel along
+    the most magnified direction. Frame mean absolute RGB errors were
+    0.927, 1.336 and 1.350 on a 0–255 scale. Source detail needs review.
+    In iris-glaze-457, separate roughness and tangent normal plates altered
+    the same mesh under fixed light. The transparent clip comparison measured
+    zero RGB error on the chosen frame. Alpha still requires separate review.
+    Next verify visibility and temporal defects, distinguish delivery from
+    draft previews and require verified repairs. Complete material, environment
+    and art direction work before resubmitting a terrain study.
   - 2026-12-12 · Development evidence in iris-atlas-452 and iris-material-453,
     pin_c6c9e1f3c4ab. Pelagia separates water and animated bell geometry.
     Reusing the motion material at 960 × 684 yielded 366,899 transparent,

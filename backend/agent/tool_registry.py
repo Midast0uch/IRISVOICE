@@ -762,6 +762,8 @@ def _board_tool_specs() -> List[ToolSpec]:
             "on mesh primitives like sphere, box and cylinder). image and height_map accept image_export's plate "
             "address to pin pixels and track revisions. Check board_open textures. To refresh, export the updated "
             "design then scene_edit op=update set the same field to the new export plate. "
+            "On mesh primitives normal_map (tangent-space RGB, normal_strength 0..10) and roughness_map "
+            "(green channel multiplied by material roughness) also take image_export plates or media. "
             "On shape=plane use height_map (grayscale media), "
             "relief (local Z units, default .2), segments (2..512) for editable displacement. "
             "Use a separate unlit pigment map as image. model: src (a media: name or "
@@ -809,7 +811,9 @@ def _board_tool_specs() -> List[ToolSpec]:
         ToolSpec(name="scene_render", description=(
             "Film a 3D scene plate frame-exact: a clip (mp4, or a transparent mov to lay over video) or one "
             "still (still_at seconds -> PNG). Returns a media name for video_edit (a shot) or layer_add "
-            "(type clip / image) and a picture to look at."),
+            "(type clip / image) and an inspection frame. Check inspection.peak for sampled texture "
+            "magnification at xy and time, then examine image_path. Unmeasured detail needs manual review. "
+            "board_open reports whether inspection still matches the scene."),
             parameters={"object_id": {"type": "string", "description": "The scene plate"},
                         "seconds": {"type": "number", "description": "Length (default: the scene's)", **o},
                         "still_at": {"type": "number", "description": "One picture at this time instead of a clip", **o},

@@ -608,7 +608,8 @@ function TextureRevision({projectId,binding,label}:{projectId:string; binding:Te
 function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject; body:string; inside:boolean}) {
   const [source,setSource] = useState(false)
   const [selection,select] = useState('')
-  type Part = {id:string; shape?:string; type?:string; position?:number[]; rotation?:number[]; height_map?:string; image?:string; relief?:number; segments?:number; image_source?:TextureSource; height_map_source?:TextureSource}
+  const [proof,setProof] = useState<'before'|'after'|''>('')
+  type Part = {id:string; shape?:string; type?:string; position?:number[]; rotation?:number[]; height_map?:string; image?:string; relief?:number; segments?:number; image_source?:TextureSource; height_map_source?:TextureSource; normal_map_source?:TextureSource; roughness_map_source?:TextureSource}
   let p: {scene:number; w:number; h:number; fps:number; objects:Part[]; lights:Part[]; camera?:{fov?:number}}
   try {
     p=JSON.parse(body)
@@ -616,10 +617,18 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
   } catch { return <Lines text={body || 'No scene source available'} numbered max={inside?2000:40} inspect={inside}/> }
   const parts=[...p.objects,...p.lights].filter(item=>typeof item?.id==='string')
   const part=parts.find(v=>v.id===selection) ?? parts[0]
-  const preview=o.view_state?.scene_preview as {version:number; sha:string; still_at?:number; seconds?:number}|undefined
+  const preview=o.view_state?.scene_preview as {version:number; sha:string; still_at?:number; seconds?:number;
+    inspection?: {before_sha?:string; after_sha?:string; frames_checked?:number; time?:number; unavailable?:string; comparison_error?:string;
+      peak?:{object_id:string; field?:string; pixels_per_texel:number; xy:[number,number]; source:[number,number]}}}|undefined
   const url=preview && /^[a-f0-9]{64}$/.test(preview.sha) && preview.version===o.head_version
     ? boardApi.blobUrl(projectId,preview.sha) : ''
   const count=`${p.objects.length} object${p.objects.length===1?'':'s'} · ${p.lights.length} light${p.lights.length===1?'':'s'}`
+  const review=inside && url ? preview?.inspection : undefined
+  const peak=review?.peak
+  const sha=proof==='before'?review?.before_sha:review?.after_sha
+  const inspectUrl=proof && sha && /^[a-f0-9]{64}$/.test(sha) ? boardApi.blobUrl(projectId,sha) : ''
+  const [x,y]=peak?.xy ?? [Number(p.w)/2,Number(p.h)/2]
+  const offset=(size:number,at:number)=>`clamp(min(0px, 100% - ${size}px), 50% - ${at}px, max(0px, 100% - ${size}px))`
   return <div className={ui.studio} data-hit="plate-control">
     <div className={ui.tools}>
       <strong>Scene · v{o.head_version}</strong>
@@ -630,20 +639,43 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
     <div className={ui.work}>
       <div className={ui.main}>
         <div className={ui.preview}>
-          {url ? preview?.seconds ? <video key={url} src={url} controls playsInline preload="metadata"/> :
+          {inspectUrl ? <div className={ui.examine} role="img" aria-label={`Native size detail at ${x}, ${y}`}>
+            <div style={{position:'absolute',width:Number(p.w),height:Number(p.h),backgroundImage:`url("${inspectUrl}")`,
+              left:offset(Number(p.w),x),top:offset(Number(p.h),y)}}>
+              {peak && <i style={{left:Number(x),top:Number(y)}}/>}
+            </div>
+          </div> :
+            url ? preview?.seconds ? <video key={url} src={url} controls playsInline preload="metadata"/> :
             <img src={url} alt={o.title}/> : <span>{preview?'Scene changed · render again':'Render the scene to see the camera view'}</span>}
         </div>
+        {review?.before_sha && review.after_sha && <div className={ui.bar}>
+          <button aria-pressed={!proof} onClick={()=>setProof('')}>Playback</button>
+          <button aria-pressed={proof==='before'} onClick={()=>setProof('before')}>Render 1:1</button>
+          <button aria-pressed={proof==='after'} onClick={()=>setProof('after')}>Encoded 1:1</button>
+          <output>{Number(review.time).toFixed(2)} s</output>
+        </div>}
         <div className={ui.bar}>{count} · {Number(p.camera?.fov??40)}° FOV
           {url && <output className={ui.push}>{preview?.seconds?'Clip':'Frame'} · {Number(preview?.seconds??preview?.still_at)} s</output>}
         </div>
       </div>
       <aside className={ui.inspector}>
         <div className={ui.bar}><strong>Scene contents</strong></div>
+        {review && <div className={ui.telemetry}>
+          <strong>Detail review · {review.frames_checked ?? 0} frames</strong>
+          {peak ? <>
+            <div>{String(peak.object_id)} · {peak.field} · {peak.source.join(' × ')}</div>
+            <div style={{color:peak.pixels_per_texel>1?'#ffce88':undefined}}>{Number(peak.pixels_per_texel).toFixed(2)} px per texture pixel</div>
+            <div>Check ({x}, {y}) · may be occluded</div>
+          </> : <div>No image map sampled</div>}
+          {(review.unavailable || review.comparison_error) && <div>Incomplete inspection</div>}
+        </div>}
         <div className={ui.list}>{parts.map(item=><div key={item.id} className={ui.row} data-active={part===item}>
           <button onClick={()=>select(item.id)} aria-pressed={part===item}>
             <span>{item.id}<small>{String(item.shape??item.type)}{item.image?' · mapped':''}{item.height_map?' · relief':''}</small>
               {item.image_source?.plate && <TextureRevision projectId={projectId} binding={item.image_source} label="Color"/>}
               {item.height_map_source?.plate && <TextureRevision projectId={projectId} binding={item.height_map_source} label="Height"/>}
+              {item.normal_map_source?.plate && <TextureRevision projectId={projectId} binding={item.normal_map_source} label="Normal"/>}
+              {item.roughness_map_source?.plate && <TextureRevision projectId={projectId} binding={item.roughness_map_source} label="Roughness"/>}
             </span>
           </button>
         </div>)}</div>
