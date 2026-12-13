@@ -58,8 +58,17 @@ Soft forms: flow, volume and the long curve of a shape.
 - **gesture** - the loose first line of energy in a form.
   -> a rig pose or a character clip first, details after
 - **volume** - a form that reads as thick, not flat. -> a key light plus a shadow side; a rim light
-- **displacement** - real surface bumps from a height map.
-  -> no engine support; use texture scale or a normal-style pattern; library kind scene3d
+- **Revision control**. Use the plate address returned by image_export for image
+  and height_map to preserve an exact frame with its source versions. A media
+  name alone keeps the snapshot without tracking the design. Check board_open
+  textures before delivery. If the design changed, inspect the affected layer,
+  re-export it, then use scene_edit update with base_version and set the affected
+  field to the export plate again. Render the same camera and compare the change.
+- **displacement** moves actual vertices on a plane. Use a grayscale PNG as height_map,
+  separate unlit pigment as image and relief for local Z depth. Black stays at zero,
+  white reaches relief, alpha scales displacement. Start with 128 segments, then
+  compare a grazing view at 256 or 512. Check a side view and GLB bounds.
+  A plane cannot represent undercuts or the back of a solid. Use modeled geometry for those.
 - **fur and hair cards** - flat strips that imitate hair.
   -> creature skin texture fur; character hair short|long|bun
 - **creature surface** - one skinned surface on a rig. -> shape creature, surface sculpt (default) or parts

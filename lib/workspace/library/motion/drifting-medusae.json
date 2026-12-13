@@ -1,0 +1,32 @@
+{
+  "id": "drifting-medusae",
+  "kind": "motion",
+  "name": "Translucent filament study",
+  "description": "A luminous marine illustration combines a stippled canopy, radial canals, flexible folds and drifting filaments over deep water.",
+  "tags": [
+    "illustration",
+    "filaments",
+    "procedural",
+    "organic",
+    "ocean",
+    "jellyfish",
+    "bioluminescence",
+    "translucency"
+  ],
+  "styles": [
+    "luminous",
+    "natural history"
+  ],
+  "media": [
+    "image",
+    "video"
+  ],
+  "tool": "board_add",
+  "params": {
+    "kind": "code",
+    "title": "Translucent filaments",
+    "body": "// Pelagia | bioluminescent tissue and current\nconst {width:W,height:H}=iris,noise=iris.noise(83),pi=Math.PI,{sin,cos,abs,pow,sqrt}=Math\nconst bg=iris.paint('Twilight',(u,v,x,y)=>{\n let s=noise(u*4,v*1.3,5),k=Math.exp(-2.1*v-2.4*(u-.4)**2),beam=noise((u-.16*v)*20,v,4),b=k*(s+.35*beam+.16)\n return [4+b*6,10+60*b,24+73*b+3*noise(x,y)]\n})\nlet seed=49\nfunction r(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}\nfunction dot(c,x,y,d,col){\n c.fillStyle=col;c.beginPath();c.arc(x,y,d,0,2*pi);c.fill()\n}\nfunction glow(c,x,y,d,rgb,alpha){\n let g=c.createRadialGradient(x,y,0,x,y,d)\n g.addColorStop(0,'rgba('+rgb+','+alpha+')');g.addColorStop(1,'rgba('+rgb+',0)')\n dot(c,x,y,d,g)\n}\nfor(let i=0;i<3900;i++){\n let x=r()*W,y=r()*H,d=pow(r(),8)*2+.2\n if(i%13===0)glow(bg,x,y,2+d*5,'127,235,221',.09)\n dot(bg,x,y,d*.55,'rgba(160,240,252,'+(.06+r()*.28)+')')\n}\nconst medusa=iris.layer('Bell and oral arms'),c=medusa.getContext('2d')\nfunction curve(pts,width,color){\n c.beginPath();for(const [x,y] of pts)c.lineTo(x,y)\n c.strokeStyle=color;c.lineWidth=width;c.stroke()\n}\nfunction animal(x,y,scale,angle,t){\n c.save();c.translate(x,y);c.rotate(angle);c.scale(scale,scale)\n c.globalCompositeOperation='lighter'\n const pulse=sin(t*2.3),R=235+13*pulse,B=210-9*pulse\n const point=(a,b)=>[R*sin(b)*cos(a),-B*cos(b)+R*.29*sin(b)*sin(a)+7*cos(24*a)*pow(sin(b),9)]\n glow(c,0,-82,320,'33,153,222',.28)\n // Rim filaments advect with depth, with their roots constrained to the bell.\n for(let j=0;j<105;j++){\n  let a=r()*pi*2,[x0,y0]=point(a,pi*.5),len=130+570*r(),bend=90*(r()-.5),f=r()*6,d=r()\n  let pts=[]\n  for(let i=0;i<=105;i++){\n   let u=i/105,h=u*len\n   pts.push([x0*(1-.26*u)+u*bend+u*55*sin(h/125-t+f*.25)+13*sin(h/37+f-t)*u,y0+h])\n  }\n  curve(pts,.28+d*.94,'rgba(122,209,242,'+(.04+d*.28)+')')\n }\n for(let j=0;j<8;j++){\n  const x0=(j-3.5)*27,len=280+r()*270,a=j*3.17\n  for(let k=0;k<48;k++){\n   let pts=[],offset=k/47-.5\n   for(let i=0;i<=325;i++){\n    let u=i/325,h=u*len,phase=12*u+a-t,span=52*(1-.82*u)*(.9+.3*cos(26*u+a)),fold=sin(phase*4+sin(phase*2)*2+offset*4)\n    pts.push([x0+u*40*sin(phase*.56)+span*(offset*cos(phase)+.26*fold)+3*sin(180*u+a+offset*3),h-45+span*.25*offset*sin(phase)+4*fold])\n   }\n   curve(pts,k%12===0?1.7:.78,k%12===0?'rgba(255,186,127,.26)':'rgba(255,121,69,.078)')\n  }\n }\n // A translucent dome with radial canals, scallops and cells.\n let shell=c.createRadialGradient(-65,-166,12,0,-70,R)\n shell.addColorStop(0,'rgba(135,226,255,.47)');shell.addColorStop(.46,'rgba(40,177,244,.28)');shell.addColorStop(.89,'rgba(30,80,209,.18)');shell.addColorStop(1,'rgba(80,213,255,.5)')\n c.beginPath();c.ellipse(0,0,R,B,0,pi,2*pi);c.ellipse(0,0,R,R*.29,0,0,pi);c.fillStyle=shell;c.fill()\n for(let j=0;j<144;j++){\n  let a=j*pi/72,pts=[]\n  for(let i=0;i<=90;i++){\n   let b=.04+(pi/2-.04)*i/90\n   pts.push(point(a+.015*sin(11*b+j*.52)+.008*cos(20*b+2*a),b))\n  }\n  curve(pts,j%6===0?1.6:.55,j%6===0?'rgba(95,215,255,.46)':'rgba(107,202,242,.17)')\n }\n for(let j=0;j<15000;j++){\n  let a=r()*2*pi,b=Math.acos(r()),[px,py]=point(a,b)\n  let f=noise(px/31,py/30,4)\n  dot(c,px,py,r()*1.65+.12,'rgba(151,224,246,'+(.014+f*f*.40)+')')\n }\n for(let j=0;j<4;j++){\n  let a=j*pi*.5+.75\n  let x=cos(a)*80,y=-96+37*sin(a)\n  glow(c,x,y,70,'255,87,45',.48)\n  for(let k=0;k<35;k++){\n   let pts=[]\n   for(let i=0;i<=90;i++){let b=pi*2*i/90,l=28+9*sin(b*2)+k*.54\n    pts.push([x+l*cos(b),y+l*sin(b)*.64+2*sin(11*b+k*.15)])}\n   curve(pts,.9,'rgba(255,134,55,.12)')\n  }\n }\n for(let j=0;j<14;j++){\n  let pts=[]\n  for(let i=0;i<=600;i++){\n   let a=pi*2*i/600,[px,py]=point(a,pi*.5-.006*j)\n   pts.push([px,py+2*sin(a*80+j*.18)])}\n  curve(pts,1.1,'rgba(91,209,253,.23)')\n }\n c.restore()\n}\nwindow.render=t=>{\n seed=89\n c.clearRect(0,0,W,H)\n c.save();const fit=Math.min(W/1440,H/1024);c.translate((W-1440*fit)/2,(H-1024*fit)/2);c.scale(fit,fit)\n animal(1130,440-12*sin(t),.43,.45,t+1)\n animal(200,245-16*sin(t),.27,-.28,t+2)\n animal(646+20*cos(t),350-23*sin(t*1.2),1.33,-.34,t)\n c.restore()\n}"
+  },
+  "notes": "Use image_edit from_code at 1440x1024 and video_graphic with the same object_id and size. Change the stroke family, pose count, seed and palette. Keep the roots on the moving rim. Look for temporal sparkle in speckles and trace the same tip across frames. Inspect the isolated animal over both white and black. The displacement is artistic, not a simulated fluid.",
+  "version": 1
+}

@@ -27,7 +27,7 @@ _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scal
                 "height", "image", "spin", "float", "keys", "ease", "src", "format", "fit", "clip", "anim_speed",
                 "build", "head", "hair", "colors", "rig", "bones", "clips", "clips_def", "blend_keys",
                 "skin", "clothes", "expression", "face_keys", "face", "face_colors", "length", "segments",
-                "arms", "retarget", "surface", "face_scale")
+                "arms", "retarget", "surface", "face_scale", "height_map", "relief")
 # a model file's format from its first bytes (a media: blob has no extension)
 _MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
 
@@ -71,8 +71,9 @@ def _err(msg: str, **extra: Any) -> Dict[str, Any]:
     return {"ok": False, "error": msg, **extra}
 
 
-def _load(ctx, oid: str):
-    data = get_board_service().read(ctx.project_id)
+def _load(ctx, oid: str, data=None):
+    if data is None:
+        data = get_board_service().read(ctx.project_id)
     oid = bt._oid(oid, ctx)
     obj = next((o for o in data["objects"] if o["id"] == oid), None)
     if obj is None or obj["kind"] != "model3d":
@@ -107,29 +108,60 @@ def _picture(ctx, ref: str) -> str:
 def _scene_page(ctx, prog):
     from backend.workspace import video_tools as vt
 
+    # Source edits can bypass scene_edit. Check the mesh budget before allocation.
+    errors = scene3d.validate(prog)
+    if errors:
+        raise BoardError("; ".join(errors[:8]))
     objects = []
     pictures = {}
     for obj in prog["objects"]:
-        ref = str(obj.get("image") or "")
-        if ref.startswith("media:"):
+        for key in ("image", "height_map"):
+            ref = str(obj.get(key) or "")
+            if not ref.startswith("media:"):
+                continue
             if ref not in pictures:
                 data = vt._media_path(ctx, ref).read_bytes()
                 mime = ("image/jpeg" if data.startswith(b"\xff\xd8") else "image/webp" if data[8:12] == b"WEBP"
                         else "image/svg+xml" if data.lstrip().startswith(b"<svg") else "image/png")
                 pictures[ref] = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
-            obj = dict(obj, image=pictures[ref])
+            obj = {**obj, key: pictures[ref]}
         objects.append(obj)
     return scene3d.html(dict(prog, objects=objects), _models(ctx, prog))
 
 
-def _object(ctx, raw: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str, Any]:
+def _textures(ctx, item, changes, data):
+    """Pin the pixels and remember explicit plate references. Never infer ownership from identical hashes."""
+    from backend.workspace import video_tools as vt
+
+    for key in ("image", "height_map"):
+        if key not in changes:
+            continue
+        ref = changes[key]
+        item.pop(key + "_source", None)
+        if str(ref).startswith("obj:"):
+            head = data["heads"].get(ref) or {}
+            blob = head.get("blob") or {}
+            if not blob.get("sha256") or blob.get("mime") not in ("image/png", "image/jpeg", "image/webp"):
+                raise BoardError(f"{key} needs an exported picture on this board. Use image_export then its plate.")
+            meta = head.get("meta") or {}
+            binding = {"plate": ref, "version": head["n"]}
+            program = (meta.get("lineage") or {}).get("program") or ""
+            design, _, revision = program.rpartition("@v")
+            if design and revision == str(meta.get("from_version")) and ref.startswith(design + "-render"):
+                binding.update(design=design, design_version=meta["from_version"], layer=meta.get("layer"))
+            item[key + "_source"] = binding
+            item[key] = vt._mname(blob["sha256"])
+        else:
+            item[key] = _picture(ctx, ref) if ref else ref
+
+
+def _object(ctx, raw: Dict[str, Any], prog: Dict[str, Any], data) -> Dict[str, Any]:
     o = {k: raw[k] for k in _OBJECT_KEYS if k in raw}
     if not o.get("id"):
         n = int(prog.get("next_id", 1) or 1)
         prog["next_id"] = n + 1
         o["id"] = f"o{n}"
-    if o.get("image"):
-        o["image"] = _picture(ctx, o["image"])
+    _textures(ctx, o, raw, data)
     if o.get("shape") == "model":
         if not o.get("src"):
             raise BoardError(f"model {o['id']}: src - the model file (a media: name or a path); formats "
@@ -143,10 +175,12 @@ def _save(ctx, oid: str, obj: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str,
     if errs:
         raise BoardError("; ".join(errs[:8]))
     res = get_board_service().upsert(ctx.project_id, object_id=oid, kind="model3d", title=obj["title"],
-                                     body=json.dumps(prog), by="agent", group=ctx.turn_id)
+                                     body=json.dumps(prog), base_version=obj["head_version"], by="agent", group=ctx.turn_id)
     return {"ok": True, "address": bt._addr(oid), "version": res["version"],
             "objects": [o["id"] for o in prog["objects"]], "rigs": [r.get("id") for r in prog["rigs"]],
-            "next": "scene_render to film it (seconds, still_at for one picture, transparent for a layer)"}
+            "branched": res["branched"],
+            "next": ("Concurrent edit saved as a branch. Compare versions before continuing." if res["branched"]
+                     else "scene_render to film it (seconds, still_at for one picture, transparent for a layer)")}
 
 
 def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -155,6 +189,7 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     svc = get_board_service()
     op = str(params.get("op") or "")
     try:
+        data = svc.read(ctx.project_id)
         if op == "create":
             title = str(params.get("title") or "").strip()
             if not title:
@@ -165,23 +200,25 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             prog = scene3d.new_program(size[0], size[1], float(params.get("seconds") or 4),
                                        str(params.get("background") or "#0b0e14"))
             for raw in params.get("objects") or []:
-                prog["objects"].append(_object(ctx, raw, prog))
+                prog["objects"].append(_object(ctx, raw, prog, data))
             errs = scene3d.validate(prog)
             if errs:
                 return _err("; ".join(errs[:8]))
             res = svc.upsert(ctx.project_id, kind="model3d", title=title, body=json.dumps(prog), by="agent",
                              source={"turn_id": ctx.turn_id}, group=ctx.turn_id,
-                             layout=placement.place_new(svc.read(ctx.project_id)["objects"], "model3d"))
+                             layout=placement.place_new(data["objects"], "model3d"))
             return {"ok": True, "address": bt._addr(res["object"]["id"]), "version": res["version"],
                     "lights": [li["id"] for li in prog["lights"]],
                     "next": "scene_edit op=add objects=[{shape, size, material, position, keys ...}], then scene_render"}
         oid = bt._oid(params.get("object_id"), ctx)
-        obj, prog = _load(ctx, oid)
+        obj, prog = _load(ctx, oid, data)
+        if params.get("base_version") not in (None, obj["head_version"]):
+            return _err(f"Scene is now v{obj['head_version']}. Reopen before editing.")
         if op == "add":
             batch = params.get("objects") or ([params.get("object")] if params.get("object") else [])
             for raw in batch:
                 if isinstance(raw, dict):
-                    prog["objects"].append(_object(ctx, raw, prog))
+                    prog["objects"].append(_object(ctx, raw, prog, data))
             for li in params.get("lights") or []:
                 prog["lights"].append(dict(li, id=li.get("id") or f"light{len(prog['lights']) + 1}"))
             for rg in params.get("rigs") or []:
@@ -190,13 +227,16 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 return _err("add needs objects=[...], lights=[...] or rigs=[...]")
         elif op == "update":
             target = str(params.get("id") or "")
-            changes = params.get("set") or {k: v for k, v in params.items() if k not in ("op", "object_id", "id")}
+            changes = params.get("set") or {k: v for k, v in params.items() if k not in ("op", "object_id", "id", "base_version")}
             for coll in ("objects", "lights", "rigs"):
                 for item in prog[coll]:
                     if item.get("id") == target:
-                        if coll == "objects" and changes.get("image"):
-                            changes = dict(changes, image=_picture(ctx, changes["image"]))
-                        item.update(changes)
+                        if coll == "objects":
+                            item.update({k: v for k, v in changes.items()
+                                         if k not in ("image_source", "height_map_source")})
+                            _textures(ctx, item, changes, data)
+                        else:
+                            item.update(changes)
                         break
                 else:
                     continue
@@ -254,6 +294,21 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     except BoardError as exc:
         return _err(str(exc))
     still_at = params.get("still_at")
+
+    def attach(stored, **info):
+        # Rendering can outlive the source revision. The media remains usable
+        # even if the preview cannot be attached to the current scene.
+        stored["scene_version"] = obj["head_version"]
+        try:
+            sha = vt._media_path(ctx, stored["media"]).name
+            if info.get("transparent"):
+                sha = get_board_service().put_blob(ctx.project_id, frame.read_bytes(), "image/png")["sha256"]
+                info = {"still_at": seconds / 2}
+            stored["preview_current"] = get_board_service().set_scene_preview(
+                ctx.project_id, obj["id"], obj["head_version"], dict(sha=sha, **info))
+        except (OSError, BoardError) as exc:
+            stored["preview_error"] = str(exc)
+
     try:
         if still_at is not None:
             out = vt._tmp("scene_still", ".png")
@@ -261,7 +316,8 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
             keep = vt._work_dir() / f"scene_{obj['id']}_{int(time.time() * 1000)}.png"
             keep.write_bytes(out.read_bytes())          # _store moves `out` into the board's media
             stored = vt._store(ctx, out, "image/png", params.get("save_as"), "scene_render",
-                               {"scene": bt._addr(obj["id"]), "still_at": float(still_at)})
+                               {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "still_at": float(still_at)})
+            attach(stored, still_at=float(still_at))
             return {"ok": True, **stored, "image_path": str(keep),
                     "note": "one frame of the scene; read image_path to look at it"}
         out = vt._tmp("scene", ".mov" if transparent else ".mp4")
@@ -279,6 +335,7 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         ff.frame_png(str(vt._media_path(ctx, stored["media"])), seconds / 2, str(frame))
     except Exception as exc:  # noqa: BLE001 - the clip stands without its preview frame
         logger.debug("[scene] preview frame failed: %r", exc)
+    attach(stored, seconds=seconds, transparent=transparent)
     return {"ok": True, **stored, "seconds": seconds, "transparent": transparent,
             **({"image_path": str(frame)} if frame.exists() else {}),
             "next": "video_edit op=add clip=<media> (a shot) or op=layer_add type=clip src=<media> (a layer)"}
@@ -346,7 +403,7 @@ def scene_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     out = vt._tmp("scene_export", f".{fmt}")
     out.write_bytes(data)
     stored = vt._store(ctx, out, scene3d.EXPORT_MIME[fmt], params.get("save_as"), "scene_export",
-                       {"scene": bt._addr(obj["id"]), "format": fmt})
+                       {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "format": fmt})
     # _store moves the temp file into the board's media; hand back where the file now lives
     return {"ok": True, **stored, "format": fmt, "bytes": len(data),
             "path": stored.get("file") or str(vt._media_path(ctx, stored["media"]))}

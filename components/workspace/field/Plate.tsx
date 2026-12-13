@@ -68,7 +68,7 @@ export function useHead(projectId: string, o: BoardObject): { head: BoardVersion
   const head = useBoardStore((s) => s.boards[projectId]?.heads[o.id])
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
-  const needsSource = (o.kind === 'image' || o.kind === 'page' || o.kind === 'code') &&
+  const needsSource = (o.kind === 'image' || o.kind === 'page' || o.kind === 'code' || o.kind === 'model3d') &&
     head?.blob?.mime === 'text/plain; charset=utf-8' && head.body === undefined
   useEffect(() => {
     if (!needsSource || !head?.blob) return
@@ -418,7 +418,14 @@ function MediaReview({ src, video, bytes }: { src:string; video:boolean; bytes?:
   </div>
 }
 
-type DesignLayer = { id?: string; type?: string; text?: string; name?: string; blend?: string; hidden?: boolean; opacity?: number; output_sha?: string }
+type DesignLayer = { id?: string; type?: string; text?: string; name?: string; blend?: string; hidden?: boolean; opacity?: number; output_sha?: string; effects?:Record<string,number> }
+// Match imagecomp._filter_css order. Spatial filters need the final-size renderer.
+const colorFilters = ['brightness','contrast','saturate','hue','grayscale','sepia','invert']
+function colorPreview(effects:DesignLayer['effects']) {
+  return colorFilters.filter(k=>effects?.[k]!=null).map(k=>k==='hue'
+    ? `hue-rotate(${Number(effects?.hue)}deg)` : `${k}(${Number(effects?.[k])})`).join(' ')
+}
+const layerBlends = ['normal','multiply','screen','overlay','lighten','darken','add','difference','color-dodge','soft-light','hard-light']
 
 /** True for an image plate's design program. B22 (2026-12-09): the test was a string prefix
  *  ('{"image"'); the program is written pretty-printed, so it fell through to the code view
@@ -443,52 +450,211 @@ function RenderPicture({ projectId, renderId, title, version }: { projectId: str
 }
 
 /** An image plate's design program (T8.2): its picture and the layer stack, top layer first. */
-function DesignProgram({ body, projectId, o }: { body: string; projectId: string; o: BoardObject }) {
+function DesignProgram({ body, projectId, o, inside }: { body: string; projectId: string; o: BoardObject; inside:boolean }) {
   const [solo, setSolo] = useState('')
-  let prog: (CodeBinding & { w?: number; h?: number; layers?: DesignLayer[]; time?:number }) | null = null
+  const [compare,setCompare] = useState('')
+  const [split,setSplit] = useState(50)
+  const [backdrop,setBackdrop] = useState('')
+  const [draft,setDraft] = useState<DesignLayer|null>(null)
+  const [saving,setSaving] = useState(false)
+  const [message,setMessage] = useState('')
+  let prog: (CodeBinding & { w?: number; h?: number; layers?: DesignLayer[]; time?:number; bg?:unknown }) | null = null
   try { prog = JSON.parse(body) } catch { prog = null }
   if (!prog) return <div className="ifr-text">{body}</div>
   const layers = [...(prog.layers ?? [])].reverse()
   const outputs = layers.filter(l => /^[a-f0-9]{64}$/.test(l.output_sha || ''))
   const selected = outputs.find(l => l.id === solo)
+  const reference = selected && outputs.find(l => l.id === compare && l.id !== solo)
   const renderId = (o.links ?? []).find((l) => l.kind === 'produced' && l.to.endsWith('-render'))?.to
+  // Limit live CSS compositing to aligned full-canvas code outputs.
+  // Transformed and masked designs retain the renderer's preview.
+  const aligned = inside && outputs.length===layers.length && outputs.length>0 && prog.bg==='transparent' &&
+    layers.every(l=>Object.entries(l).every(([key,v])=>
+      ['name','type','id','src','output','output_sha','opacity','blend','hidden'].includes(key) ||
+      (key==='effects' && Object.keys(v??{}).every(k=>colorFilters.includes(k))) ||
+      (['w','h','scale'].includes(key)&&v===1) || (['x','y'].includes(key)&&v===.5) || (key==='rotation'&&v===0)))
+  const save = async () => {
+    if (!draft || !prog || saving) return
+    setSaving(true)
+    setMessage('')
+    try {
+      const next={...prog,layers:prog.layers?.map(l=>l.id===draft.id?draft:l)}
+      const result=await boardApi.upsert(projectId,{object_id:o.id,kind:o.kind,title:o.title,
+        base_version:o.head_version,body:JSON.stringify(next),by:'user'})
+      if (!result.object || !result.version) setMessage('Save unconfirmed. Your changes are still in preview.')
+      else if (result.branched) setMessage('Saved as a branch. Compare versions before continuing.')
+      else {
+        const store=useBoardStore.getState()
+        if (store.boards[projectId]?.objects[o.id]?.head_version===o.head_version) {
+          store.applyEvent({type:'board:object_upserted',project_id:projectId,object:result.object,rev:result.rev})
+        }
+        setDraft(null);setSolo('');setMessage('Saved v'+result.version)
+      }
+    } catch (err) {setMessage((err as Error).message)}
+    finally {setSaving(false)}
+  }
+  const live = aligned && (draft || !selected)
   return <div className={ui.studio} data-hit="plate-control">
     <div className={ui.tools}>
       <strong>{prog.w} × {prog.h}</strong>
       {outputs.length > 0 && <>
         <i/><SourceRevision projectId={projectId} binding={prog} />
-        <div className={ui.readout}>{selected ? 'Isolated layer' : 'Composite'}</div>
+        {selected && !draft && outputs.length>1 && <select aria-label="Compare source layers" value={reference?.id??''}
+          onChange={e=>setCompare(e.target.value)}>
+          <option value="">Isolate</option>
+          {outputs.filter(l=>l.id!==solo).map(l=><option key={l.id} value={l.id}>Compare with {l.name || l.id}</option>)}
+        </select>}
+        {(selected || live) && <select aria-label="Transparency backdrop" value={backdrop} onChange={e=>setBackdrop(e.target.value)}>
+          <option value="">Grid</option><option value="#fff">White</option><option value="#000">Black</option>
+        </select>}
+        <div className={ui.readout}>{draft ? 'Layer preview' : reference ? 'Split view' : selected ? 'Isolated layer' : 'Composite'}</div>
         {prog.time != null && <output className={ui.push}>{prog.time} s</output>}
       </>}
     </div>
     <div className={ui.work}>
       <div className={ui.main}>
         <div className={ui.preview}>
-          {selected?.output_sha ? <img src={boardApi.blobUrl(projectId,selected.output_sha)} alt={selected.name} />
+          {live ? <div className={ui.proof} style={{...(backdrop?{background:backdrop}:{})}}>
+            <div style={{position:'absolute',inset:0,isolation:'isolate'}}>
+              {prog.layers?.map(orig=>{
+                const l=orig.id===draft?.id && draft ? draft : orig
+                return l.hidden ? null : <img key={l.id} src={boardApi.blobUrl(projectId,l.output_sha!)} alt={l.name}
+                  style={{opacity:l.opacity??1,filter:colorPreview(l.effects),mixBlendMode:(l.blend==='add'?'plus-lighter':l.blend??'normal') as React.CSSProperties['mixBlendMode']}}/>
+              })}
+            </div>
+          </div> : selected?.output_sha ? <div className={ui.proof} style={backdrop?{background:backdrop}:undefined}>
+            <img src={boardApi.blobUrl(projectId,selected.output_sha)} alt={selected.name}
+              style={reference ? {clipPath:`inset(0 ${100-split}% 0 0)`}:undefined}/>
+            {reference?.output_sha && <>
+              <img src={boardApi.blobUrl(projectId,reference.output_sha)} alt={reference.name}
+                style={{clipPath:`inset(0 0 0 ${split}%)`}}/>
+              <i style={{left:split+'%'}}/>
+            </>}
+          </div>
             : renderId ? <RenderPicture projectId={projectId} renderId={renderId} title={o.title} version={o.head_version} />
             : <span>Export this design to preview the composite.</span>}
         </div>
-        <div className={ui.bar}>{selected ? 'Source layer · '+selected.name+' · before edits' : 'Composite · v'+o.head_version}</div>
+        {live ? <div className={ui.bar}>{draft?'Unsaved layer preview':'Live composite · v'+o.head_version}</div> : reference ? <div className={ui.timeline}>
+          <span className={ui.name}>{selected?.name}</span>
+          <input type="range" aria-label="Source comparison divider" value={split} onChange={e=>setSplit(Number(e.target.value))}/>
+          <span className={ui.name}>{reference.name}</span>
+        </div> : <div className={ui.bar}>{selected ? 'Source layer · '+selected.name+' · before edits' : 'Composite · v'+o.head_version}</div>}
       </div>
       <aside className={ui.inspector}>
         <div className={ui.bar}><strong>Layers</strong>{layers.length}
-          {outputs.length>0 && <button className={ui.push} aria-pressed={!selected} onClick={() => setSolo('')}>Composite</button>}
+          {outputs.length>0 && <button disabled={!!draft} className={ui.push} aria-pressed={!selected} onClick={() => {setSolo('');setCompare('')}}>Composite</button>}
         </div>
         <div className={ui.list}>
           {layers.map((l,i) => {
             const source = l.id && /^[a-f0-9]{64}$/.test(l.output_sha || '')
             const label = l.name || l.text || l.id || l.type
-            const detail = [l.type,l.hidden && 'hidden',l.opacity!=null && Math.round(l.opacity*100)+'%',l.blend].filter(Boolean).join(' · ')
+            const detail = [l.type,l.hidden && 'hidden',l.opacity!=null && Math.round(l.opacity*100)+'%',l.blend,l.effects && Object.keys(l.effects).join(', ')].filter(Boolean).join(' · ')
             return <div key={l.id || i} className={ui.row} data-active={selected===l}>
-              {source ? <button aria-pressed={selected===l} title={'Isolate '+label} onClick={() => setSolo(selected===l?'':l.id!)}>
+              {source ? <button disabled={!!draft} aria-pressed={selected===l} title={'Isolate '+label} onClick={() => setSolo(selected===l?'':l.id!)}>
                 <img loading="lazy" src={boardApi.blobUrl(projectId,l.output_sha!)} alt=""/>
                 <span>{label}<small>{detail}</small></span>
               </button> : <span title={l.id}>{label}<small>{detail}</small></span>}
             </div>
           })}
         </div>
+        {aligned && selected && !draft && <button onClick={()=>{setDraft({...selected});setMessage('')}}>Adjust layer</button>}
+        {draft && <fieldset className={ui.adjust} disabled={saving}>
+          <legend>{draft.name}</legend>
+          <label><input type="checkbox" checked={!draft.hidden} onChange={e=>setDraft({...draft,hidden:!e.target.checked})}/> Visible</label>
+          <label>Opacity · {Math.round((draft.opacity??1)*100)}%
+            <input aria-label="Layer opacity" type="range" min="0" max="100" value={Math.round((draft.opacity??1)*100)}
+              onChange={e=>setDraft({...draft,opacity:Number(e.target.value)/100})}/>
+          </label>
+          <select aria-label="Blend mode" value={draft.blend??'normal'} onChange={e=>setDraft({...draft,blend:e.target.value})}>
+            {layerBlends.map(b=><option key={b}>{b}</option>)}
+          </select>
+          {Object.entries({hue:'Hue',saturate:'Saturation',brightness:'Brightness',contrast:'Contrast'}).map(([key,label])=>{
+            const hue=key==='hue'
+            const value=hue?Number(draft.effects?.hue??0):Math.round((draft.effects?.[key]??1)*100)
+            return <label key={key}>{label} · {value}{hue?'°':'%'}
+              <input aria-label={label} type="range" min={Math.min(hue?-180:0,value)} max={Math.max(hue?180:200,value)}
+                value={value} onChange={e=>{
+                  const n=Number(e.target.value)
+                  const effects={...draft.effects,[key]:hue?n:n/100}
+                  if (n===(hue?0:100)) delete effects[key]
+                  setDraft({...draft,effects:Object.keys(effects).length?effects:undefined})
+                }}/>
+            </label>
+          })}
+          <div className={ui.bar}><button onClick={()=>setDraft(null)}>Cancel</button>
+            <button className={ui.push} onClick={save}>{saving?'Saving…':'Apply'}</button></div>
+        </fieldset>}
+        {message && <div role="status">{message}</div>}
       </aside>
     </div>
+  </div>
+}
+
+type TextureSource = {plate:string; version:number; design?:string; design_version?:number; layer?:string}
+
+function TextureRevision({projectId,binding,label}:{projectId:string; binding:TextureSource; label:string}) {
+  const render = useBoardStore(s => s.boards[projectId]?.objects[binding.plate])
+  const design = useBoardStore(s => s.boards[projectId]?.objects[binding.design ?? ''])
+  const missing = !render || render.removed_at || (binding.design && (!design || design.removed_at))
+  const status = missing ? 'Source unavailable' :
+    design && design.head_version !== binding.design_version ? 'Design changed · v'+design.head_version :
+    render.head_version !== binding.version ? 'New export · v'+render.head_version : ''
+  return <small data-texture="" style={{color:status?'#ffce88':undefined}}>
+    {label} · {String(binding.layer || design?.title || render?.title || 'Image')} · export v{Number(binding.version)}
+    {status && <> · {status}</>}
+  </small>
+}
+
+function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject; body:string; inside:boolean}) {
+  const [source,setSource] = useState(false)
+  const [selection,select] = useState('')
+  type Part = {id:string; shape?:string; type?:string; position?:number[]; rotation?:number[]; height_map?:string; image?:string; relief?:number; segments?:number; image_source?:TextureSource; height_map_source?:TextureSource}
+  let p: {scene:number; w:number; h:number; fps:number; objects:Part[]; lights:Part[]; camera?:{fov?:number}}
+  try {
+    p=JSON.parse(body)
+    if (p.scene!==1 || !Array.isArray(p.objects) || !Array.isArray(p.lights)) throw Error()
+  } catch { return <Lines text={body || 'No scene source available'} numbered max={inside?2000:40} inspect={inside}/> }
+  const parts=[...p.objects,...p.lights].filter(item=>typeof item?.id==='string')
+  const part=parts.find(v=>v.id===selection) ?? parts[0]
+  const preview=o.view_state?.scene_preview as {version:number; sha:string; still_at?:number; seconds?:number}|undefined
+  const url=preview && /^[a-f0-9]{64}$/.test(preview.sha) && preview.version===o.head_version
+    ? boardApi.blobUrl(projectId,preview.sha) : ''
+  const count=`${p.objects.length} object${p.objects.length===1?'':'s'} · ${p.lights.length} light${p.lights.length===1?'':'s'}`
+  return <div className={ui.studio} data-hit="plate-control">
+    <div className={ui.tools}>
+      <strong>Scene · v{o.head_version}</strong>
+      <output>{Number(p.w)} × {Number(p.h)} · {Number(p.fps)} fps</output>
+      <button className={ui.push} aria-pressed={source} onClick={()=>setSource(!source)}>{source?'View scene':'Source'}</button>
+    </div>
+    {source ? <Lines text={body} numbered max={2000} inspect/> :
+    <div className={ui.work}>
+      <div className={ui.main}>
+        <div className={ui.preview}>
+          {url ? preview?.seconds ? <video key={url} src={url} controls playsInline preload="metadata"/> :
+            <img src={url} alt={o.title}/> : <span>{preview?'Scene changed · render again':'Render the scene to see the camera view'}</span>}
+        </div>
+        <div className={ui.bar}>{count} · {Number(p.camera?.fov??40)}° FOV
+          {url && <output className={ui.push}>{preview?.seconds?'Clip':'Frame'} · {Number(preview?.seconds??preview?.still_at)} s</output>}
+        </div>
+      </div>
+      <aside className={ui.inspector}>
+        <div className={ui.bar}><strong>Scene contents</strong></div>
+        <div className={ui.list}>{parts.map(item=><div key={item.id} className={ui.row} data-active={part===item}>
+          <button onClick={()=>select(item.id)} aria-pressed={part===item}>
+            <span>{item.id}<small>{String(item.shape??item.type)}{item.image?' · mapped':''}{item.height_map?' · relief':''}</small>
+              {item.image_source?.plate && <TextureRevision projectId={projectId} binding={item.image_source} label="Color"/>}
+              {item.height_map_source?.plate && <TextureRevision projectId={projectId} binding={item.height_map_source} label="Height"/>}
+            </span>
+          </button>
+        </div>)}</div>
+        {part && <div className={ui.telemetry}>
+          <strong>{part.id}</strong>
+          {Array.isArray(part.position) && <div>XYZ　{part.position.map(Number).join(' / ')}</div>}
+          {Array.isArray(part.rotation) && <div>Rotation　{part.rotation.map(Number).join('° / ')}°</div>}
+          {part.height_map && <div>Depth　{Number(part.relief??.2)} · {(Number(part.segments??128)+1)**2} vertices</div>}
+        </div>}
+      </aside>
+    </div>}
   </div>
 }
 
@@ -516,7 +682,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
       return <div className="ifr-text">{inside ? body : body.slice(0, 1200)}</div>
     case 'image':
     case 'diagram':
-      if (isDesignProgram(body)) return <DesignProgram body={body} projectId={projectId} o={o} />
+      if (isDesignProgram(body)) return <DesignProgram key={o.head_version} body={body} projectId={projectId} o={o} inside={inside} />
       if (body.trimStart().startsWith('<svg') && body.includes('data-layer=')) return <Drawing projectId={projectId} o={o} body={body} />
       if (head?.blob) return <img alt={o.title} src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ maxWidth: '100%', borderRadius: 8 }} />
       if (body.startsWith('data:image/')) return <img alt={o.title} src={body} style={{ maxWidth: '100%', borderRadius: 8 }} />
@@ -536,6 +702,8 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
         bytes={inside || (head.blob.mime==='audio/wav' && head.blob.bytes<=2*1024*1024) ? head.blob.bytes : undefined}
         src={boardApi.blobUrl(projectId,head.blob.sha256)}/>
       return <div className="ifr-text">{body || 'No audio file yet.'}</div>
+    case 'model3d':
+      return <SceneProgram projectId={projectId} o={o} body={body} inside={inside}/>
     case 'page':
       // On the stage (a film) a page also runs when the camera is close to it or it is selected:
       // B22 filmed "Open it - and it runs" over an empty page plate. Bounded: never at the far level.

@@ -112,6 +112,16 @@ These are development examples. Neither model has a measured suite score yet.
     - A separate 210,544-byte page failed to return its full source before the
       blob read fix. Afterward a targeted edit retained the large payload and
       both browser sizes passed. Malformed replacements left v2 unchanged.
+  - 2026-12-12 · Development run 454 failed (pin_bd2602989fa4). At the
+    720 s harness limit an empty text layer had created v2 and the PNG still
+    referenced v1. The requested layer was unchanged. Reject empty batches,
+    unsupported fields in place of edits, invalid filters and stale base versions.
+    Tool success, a newer head and a current export each need an independent
+    check of the requested outcome.
+    Retry 455 used the same prompt, profile and byte-identical initial PNG.
+    The reply after 412.24 s identified both layers and acknowledged incomplete
+    work. Source, design and export stayed at v1. Count as a failure. The desktop
+    was also compiling the UI during the run, so timing is descriptive only.
   - Remaining gate. Pass verified revision and check evidence into later steps,
     avoid redundant exploration and investigate inconsistent first phone clicks.
     Require autonomous post-edit verification and a completed reply.
@@ -121,6 +131,28 @@ These are development examples. Neither model has a measured suite score yet.
 - [ ] T13.3 (P0, T12.1–3) Develop original illustration studies across multiple visual
   approaches. Compare style, lighting and fine detail at final size. Transfer isolated layers
   into motion and a new 3D view. Inspect alpha fringes, material response, contacts and timing.
+  - 2026-12-12 · Development evidence in iris-atlas-452 and iris-material-453,
+    pin_c6c9e1f3c4ab. Pelagia separates water and animated bell geometry.
+    Reusing the motion material at 960 × 684 yielded 366,899 transparent,
+    255,509 partially covered and 34,232 opaque pixels on the isolated subject.
+    Inspect edges on white and black in the design plate. Check the 30 fps
+    motion study for continuity when replayed at different times.
+  - The Narrows separates elevation, pigment and sunlight. Relighting changed
+    sunlight alone. The first relief render exposed shadow stripes. Adjusting
+    shadow bias improved the moving view. The exported grid has 263,169 vertices.
+    Inspect grazing angles, silhouette detail and lighting against the original.
+    A height field cannot describe overhangs. Use authored meshes for those.
+    Both studies are editable library examples. Neither is a held-out attempt.
+  - Shared editing policy (pin_c39293d445e4). A local model run can reveal
+    general defects. Spend the implementation effort on the common tools.
+    A human edit at v2 on iris-material-453 retained 68% opacity and screen
+    blending through an agent rebuild at v3. Both source hashes stayed fixed.
+    Use a real browser for saves. The recording stage isolates board mutations.
+  - Pass image_export plate addresses to scene_edit for revision tracking.
+    Keep the exact color and height pixels until an explicit update. Both the
+    inspector and board_open should surface upstream changes. A design revision
+    marks all of its bound passes for review, even if some pixels stayed the same.
+    Raw media references remain independent snapshots.
 - [ ] T13.4 (P0, T12.4) Freeze the separate evaluation corpus, thresholds and review process.
   Run the 240 attempts under REQ-34. Record failed and assisted runs. No claim of parity
   from one production or a passing engineering suite.

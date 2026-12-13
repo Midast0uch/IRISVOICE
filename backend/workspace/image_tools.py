@@ -139,6 +139,8 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                     "code_plate": oid, "layers": []}
         else:
             obj, prog = _load(ctx, oid)
+            if params.get("base_version") not in (None, obj["head_version"]):
+                return _input_err(f"Design is now v{obj['head_version']}. Reopen before rebuilding.")
         source_id = prog.get("code_plate")
         snapshot = svc.read(ctx.project_id)
         src = next((o for o in snapshot["objects"] if o["id"] == source_id and o["kind"] == "code"), None)
@@ -156,7 +158,7 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             return _input_err("Output names changed. Use from_code for a new stack or keep the original names.")
         changes = {"changed": [], "unchanged": [], "unbound": [], "unknown": []}
         pixels = {}
-        for name, png in frames.items():
+        for name, (png, hidden) in frames.items():
             linked = [l for l in prog["layers"] if l.get("output") == name and l["type"] == "image"]
             if op == "rebuild" and not linked:
                 changes["unbound"].append(name)
@@ -164,7 +166,8 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             sha = svc.put_blob(ctx.project_id, png, "image/png")["sha256"]
             media = vt._mname(sha)
             if op == "from_code":
-                prog["layers"].append(dict(id=_next_id(prog), type="image", name=name, w=1, h=1, output=name))
+                prog["layers"].append(dict(id=_next_id(prog), type="image", name=name, w=1, h=1, output=name,
+                                           **({"hidden": True} if hidden else {})))
                 linked.append(prog["layers"][-1])
             else:
                 previous = linked[0].get("output_sha")
@@ -246,6 +249,8 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 "design": imagecomp.summary(prog)}
     oid = bt._oid(params.get("object_id"), ctx)
     obj, prog = _load(ctx, oid)
+    if params.get("base_version") not in (None, obj["head_version"]):
+        return _input_err(f"Design is now v{obj['head_version']}. Reopen before editing.")
 
     def find(lid: Any) -> int:
         lid = str(lid or "").removeprefix("layer:")
@@ -259,6 +264,9 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             if len(prog["layers"]) >= LAYERS_MAX:
                 raise BoardError(f"at most {LAYERS_MAX} layers")
             ly = {k: p[k] for k in LAYER_KEYS if k in p and p[k] is not None}
+            if not ly or "layer" in p:
+                raise BoardError("Supply new layer fields. For an existing layer use op='layer_update' "
+                                 "with layer and changed fields in the same object.")
             ly.setdefault("type", "text")
             _check_layer(ctx, ly)
             ly["id"] = _next_id(prog)
@@ -268,6 +276,9 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 prog["layers"].append(ly)
         elif op == "layer_update":
             k = find(p.get("layer"))
+            if "body" in p or "code" in p or not any(key in p for key in LAYER_KEYS):
+                raise BoardError("Give the changed fields beside layer, e.g. opacity=0.8 or effects={'hue': 30}. "
+                                 "Use board_open for inspection. Change body only on the source via board_update.")
             ly = {**prog["layers"][k], **{kk: p[kk] for kk in LAYER_KEYS if kk in p}}
             ly = {kk: v for kk, v in ly.items() if v is not None}
             if "src" in p or ly.get("type") != "image":
@@ -286,6 +297,8 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             src.update({kk: p[kk] for kk in ("x", "y") if kk in p})
             prog["layers"].append(src)
         elif op == "settings":
+            if not p.get("size") and "bg" not in p:
+                raise BoardError("settings changes size or bg. Use board_open(object_id=address) to inspect.")
             if p.get("size"):
                 wh = _canvas_size(p["size"])
                 if wh is None:
@@ -295,11 +308,14 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             if "bg" in p:
                 prog["bg"] = p["bg"]
         else:
-            raise BoardError("op is create, layer_add, layer_update, layer_remove, layer_move, layer_duplicate "
-                             "or settings")
+            raise BoardError("Use board_open(object_id=address) to inspect layers and code_source. "
+                             "image_edit op is create, from_code, rebuild, layer_add, layer_update, "
+                             "layer_remove, layer_move, layer_duplicate or settings")
 
     try:
         if isinstance(params.get("layers"), list):          # many edits in ONE call, one version
+            if not params["layers"]:
+                return _input_err("Supply at least one layer operation.")
             for i, el in enumerate(params["layers"]):
                 if not isinstance(el, dict):
                     return _input_err(f"layers[{i}] must be an object")
@@ -315,8 +331,10 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     if errs:
         return _input_err("this edit would break the design: " + "; ".join(errs))
     res = svc.upsert(ctx.project_id, object_id=oid, kind="image", title=obj["title"], body=imagecomp.dumps(prog),
-                     by="agent", group=ctx.turn_id)
-    return {"ok": True, "address": bt._addr(oid), "version": res["version"], "design": imagecomp.summary(prog)}
+                     base_version=obj["head_version"], by="agent", group=ctx.turn_id)
+    return {"ok": True, "address": bt._addr(oid), "version": res["version"], "branched": res["branched"],
+            "changed": res["version"] != obj["head_version"],
+            "design": imagecomp.summary(prog)}
 
 
 def _export_dir() -> Path:
@@ -399,11 +417,13 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     delta["to_design"] = obj["head_version"]
     res = svc.upsert(ctx.project_id, object_id=exp_id, kind="image", title=title,
                      blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"], "export_pixels": delta,
+                                                           **({"layer": layer} if layer else {}),
                                                            "lineage": vt._lineage(ctx, oid, obj, prog)},
                      by="agent", source={"turn_id": ctx.turn_id}, group=ctx.turn_id,
                      layout=None if lay else placement.place_new(svc.read(ctx.project_id)["objects"], "image"))
     svc.link(ctx.project_id, oid, exp_id, "produced", by="agent", group=ctx.turn_id)
-    vt._index(ctx, vt._mname(blob["sha256"]), "image_export", {"design": bt._addr(oid)})
+    vt._index(ctx, vt._mname(blob["sha256"]), "image_export",
+              {"design": bt._addr(oid), "from_version": obj["head_version"], **({"layer": layer} if layer else {})})
     if params.get("save_as") and ctx.project_root:
         try:
             dest = vt._save_path(ctx, params["save_as"])

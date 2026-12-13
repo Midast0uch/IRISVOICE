@@ -596,7 +596,9 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
         return _err("html is required: a full page whose CSS animations (or window.render(t)) draw the graphic")
     seconds = max(0.2, min(float(params.get("seconds") or 4), scenes.GRAPHIC_MAX_S))
     transparent = bool(params.get("transparent", True))
-    size = SIZES.get(str(params.get("size") or "landscape"), SIZES["landscape"])
+    size = _size_of(params.get("size"))
+    if size is None:
+        return _err("Choose landscape, vertical, square, 4k or a frame size such as 1440x1024 (256..4096).")
     out = _tmp("graphic", ".mov" if transparent else ".mp4")
     mime = "video/quicktime" if transparent else "video/mp4"
     requested = Path(str(params.get("save_as") or Path("iris-media") / out.name))

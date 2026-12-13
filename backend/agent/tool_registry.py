@@ -759,7 +759,12 @@ def _board_tool_specs() -> List[ToolSpec]:
             "icosahedron|dodecahedron|octahedron|text|image|model|character|creature, size, material: {color, metalness, roughness, "
             "emissive, emissive_intensity, opacity, wireframe, flat}, position, rotation (degrees), scale, "
             "parent, text (text panel), image (image_export media or file, unlit on image panels or a lit texture "
-            "on mesh primitives like sphere, box and cylinder), model: src (a media: name or "
+            "on mesh primitives like sphere, box and cylinder). image and height_map accept image_export's plate "
+            "address to pin pixels and track revisions. Check board_open textures. To refresh, export the updated "
+            "design then scene_edit op=update set the same field to the new export plate. "
+            "On shape=plane use height_map (grayscale media), "
+            "relief (local Z units, default .2), segments (2..512) for editable displacement. "
+            "Use a separate unlit pigment map as image. model: src (a media: name or "
             "file - glb, gltf, fbx, obj, stl, ply, dae, usdz, 3mf; format when the name has no extension), fit "
             "(scale its largest side to this), clip (an animation name or index it plays), anim_speed; character: a "
             "rigged figure - height (1.8), build slim|regular|strong, head (scale), hair none|short|long|bun, colors "
@@ -783,6 +788,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             parameters={"op": {"type": "string", "enum": ["create", "add", "update", "remove", "camera", "settings"],
                                "description": "What to do"},
                         "object_id": {"type": "string", "description": "The scene plate (not for create)", **o},
+                        "base_version": {"type": "integer", "description": "Scene revision read. Reopen if stale. Stop on a branch.", **o},
                         "title": {"type": "string", "description": "create: the plate title", **o},
                         "size": {"type": "string", "description": "landscape, vertical, square, 4k or WxH", **o},
                         "seconds": {"type": "number", "description": "the scene's length", **o},
@@ -905,7 +911,7 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "object_id": {"type": "string", "description": "JS code plate with window.render(t), iris.layer and THREE. Create the renderer once and reuse it.", **o},
                         "seconds": {"type": "number", "description": "Length, up to 30"},
                         "transparent": {"type": "boolean", "description": "See-through background (default true)", **o},
-                        "size": {"type": "string", "enum": ["landscape", "vertical", "square"], "description": "Frame shape", **o}},
+                        "size": {"type": "string", "description": "Match the plate with even WxH (256..4096), landscape, vertical, square or 4k", **o}},
             required=["seconds"], long_running=True, **ro),
         ToolSpec(name="video_text", description=(
             "Animated text with a see-through background, ready to overlay. style: headline, kinetic (word "
@@ -1081,7 +1087,9 @@ def _board_tool_specs() -> List[ToolSpec]:
         ToolSpec(name="image_edit", description=(
             "For procedural art board_add kind=code with JavaScript window.render=t=>{const c=iris.layer('Sky'); "
             "/* draw with c.getContext('2d') or new THREE.WebGLRenderer({canvas:c,alpha:true,preserveDrawingBuffer:true}) */}. "
-            "Then image_edit op=from_code object_id=code plate size=landscape time=seconds. One canvas per name, "
+            "For painted detail const n=iris.noise(7); iris.paint('Ink',(u,v)=>[255*n(u*8,v*8,5),40,80,255]) "
+            "uses normalized coordinates and RGB(A) bytes. Then image_edit op=from_code object_id=code plate "
+            "size=landscape time=seconds. One canvas per name, "
             "iris.width/height, offline Three.js. Edit the source then op=rebuild object_id=image plate to keep transforms. "
             "A layered design plate (a poster, banner, thumbnail, social post, slide, mockup) - like a "
             "Photoshop/Figma frame. op=create (title, size: square, portrait, story, landscape, poster, banner, "
@@ -1099,6 +1107,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             "call. Each edit is a version the user can undo."),
             parameters={"op": {"type": "string", "description": "The edit"},
                         "object_id": {"type": "string", "description": "Design, source HTML page for create, or JS plate for from_code", **o},
+                        "base_version": {"type": "integer", "description": "Design revision before an edit or rebuild. Reopen if stale. Stop on a branch.", **o},
                         "time": {"type": "number", "description": "from_code or rebuild frame in seconds", **o},
                         "title": {"type": "string", "description": "create: the title", **o},
                         "size": {"description": "create/settings: a size name or [w, h]", **o},

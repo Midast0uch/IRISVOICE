@@ -130,7 +130,7 @@ _BOARD_PREFIXES = (
     "music", "soundtrack", "audio", "voiceover", "voice-over", "narrat", "trailer", "montage",
     "animat", "scene", "keyframe", "subtitle", "caption", "b-roll", "reel", "teaser", "motion",
     "poster", "banner", "thumbnail", "flyer", "mockup", "landing", "craft", "verdict",
-    "3d", "render", "turntable", "rig",
+    "3d", "render", "turntable", "rig", "illustrat", "heightmap", "displacement", "painting",
 )
 
 
@@ -155,10 +155,11 @@ def board_relevant(goal: str) -> bool:
 def board_repair_brief(task: str) -> str:
     """Keep a targeted correction on the existing artifact and its verification tools."""
     if not re.match(r"(?i)^\s*(?:(?:please|can you|could you|would you|help me)\s+)*"
-                    r"(?:fix|repair|debug|correct|troubleshoot|diagnose|verify|check)\b", task or ""):
+                    r"(?:fix|repair|debug|correct|troubleshoot|diagnose|verify|check|change|adjust|recolou?r|"
+                    r"tweak|retouch|edit|update|replace)\b", task or ""):
         return ""
     if not board_relevant(task) or not re.search(r"(?i)\b(?:whiteboard|board|plates?|workspace|reel|cut|timeline|render|design|animation|"
-                     r"layers?|illustration|poster|mix|composition|footage|promo)\b", task):
+                     r"layers?|illustration|painting|poster|mix|composition|footage|promo)\b", task):
         return ""
     if re.search(r"(?i)\b(?:redesign|reimagine|rebrand|rebuild|"
                  r"(?:make|create|build|produce|design)\s+(?:a|an|another|new)\b)", task):
@@ -176,6 +177,16 @@ def board_repair_brief(task: str) -> str:
                  "After a write, check the saved result before trying another edit. "
                  "For clicks, run page_check with click and observe CSS selectors, expected_text and sizes. "
                  "Check each interaction.passed and problems against the saved version. No external browser is needed.")
+    if re.search(r"(?i)\b(image|illustration|drawing|painting|layers?|poster|png)\b", task):
+        note += (" For a layered picture use one edit-and-check step. Use board_read then board_open on "
+                 "the existing design, not its render or a library example. For a whole-layer color change "
+                 "use image_edit(op='layer_update', layer=name, effects={'hue': degrees}) keeping prior filters. "
+                 "For procedural changes open code_source.code_plate, patch only the relevant JS with "
+                 "board_update(object_id=code, base_version=v, edits=[{'old':old,'new':new}]), "
+                 "then image_edit op=rebuild on the image. "
+                 "Check output_bytes.changed and unchanged against the request, inspect source_pixels and "
+                 "export that image with image_export. Compare export_pixels and actual appearance. "
+                 "Do not recreate the design or flatten it.")
     return note
 
 
@@ -184,6 +195,12 @@ def board_repair_brief(task: str) -> str:
 # tool, so the code never learned tools.video_beats existed - it wrote its own beat
 # tracker, needed librosa, hit the 512 MB worker cap and spent ~5 min of the turn.
 _BOARD_NEED = (
+    (("3d", "mesh", "terrain", "heightmap", "displacement", "relief", "turntable"),
+     ("scene_edit", "scene_render", "board_library")),
+    (("glb", "gltf", "usdz", "stl"), ("scene_export",)),
+    (("illustrat", "painting", "painted", "procedural", "texture", "drawing", "pigment"),
+     ("image_edit", "image_export", "board_library", "board_add", "craft_guide")),
+    (("library", "preset"), ("board_library",)),
     # the craft notebook first: style and quality words open it (D29)
     (("style", "look", "lens", "promo", "vlog", "podcast", "cinematic", "trailer", "apple", "google",
       "creative", "professional", "polish", "aesthetic", "brand", "music-video", "gaming"), ("craft_guide",)),
@@ -210,6 +227,12 @@ def board_tools_for_goal(goal: str, allowed, limit: int = 5) -> frozenset:
     """The board/media tools a step's code should know about, by the words of its goal."""
     toks = [t.strip(",.?!:;()[]\"'").lower() for t in (goal or "").split()]
     picked: list = []
+    if any(t.startswith(("image", "illustrat", "drawing", "painting", "layer", "poster")) for t in toks) and any(
+        t.startswith(("edit", "repair", "fix", "patch", "rebuild", "update", "chang", "adjust", "recolor", "recolour",
+                      "locate", "inspect", "existing", "read", "find", "open")) for t in toks
+    ):
+        picked.extend(n for n in ("board_open", "board_update", "image_edit", "image_export", "board_read")
+                      if n in allowed)
     if any(t.startswith(("page", "website", "html", "button", "interaction")) for t in toks) and any(
         t.startswith(("edit", "repair", "fix", "patch", "correct", "update", "chang")) for t in toks
     ):

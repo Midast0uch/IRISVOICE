@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import html as _html
 import json
+import math
 from typing import Any, Dict, List
 
 from backend.workspace.media import layers as lay
@@ -115,6 +116,24 @@ def validate(program: Dict[str, Any]) -> List[str]:
             errs.append(f"{p}.type: one of {list(lay.LAYER_TYPES)}")
         if ly.get("blend") and ly["blend"] not in BLENDS_CSS:
             errs.append(f"{p}.blend: one of {list(BLENDS_CSS)}")
+        if ly.get("effects") is not None:
+            effects = ly["effects"]
+            if not isinstance(effects, dict):
+                errs.append(f"{p}.effects: give a map such as {{'hue': 30}}")
+            else:
+                for key, value in effects.items():
+                    if key not in ("blur", "brightness", "contrast", "saturate", "hue", "grayscale", "sepia",
+                                   "invert", "shadow", "glow"):
+                        errs.append(f"{p}.effects.{key}: unknown filter. Use hue in degrees for a color shift.")
+                        continue
+                    if value is None:
+                        continue
+                    try:
+                        amount = float(value)
+                    except (ValueError, TypeError, OverflowError):
+                        amount = math.nan
+                    if not math.isfinite(amount) or (key != "hue" and amount < 0):
+                        errs.append(f"{p}.effects.{key}: use a finite number, nonnegative except for hue")
         if ly.get("type") == "shape" and ly.get("shape") and ly["shape"] not in lay.SHAPES:
             errs.append(f"{p}.shape: one of {list(lay.SHAPES)}")
         m = (ly.get("mask") or {}).get("shape")
@@ -127,7 +146,46 @@ def validate(program: Dict[str, Any]) -> List[str]:
 
 _CODE_RUNTIME = """(() => {
 const layers = new Map()
-window.iris = {width:innerWidth, height:innerHeight, layer(name) {
+window.iris = {width:innerWidth, height:innerHeight,
+// Coordinate-based value noise. Sampling order and frame rate cannot change a mark.
+noise(seed=0) {
+  if(!Number.isSafeInteger(seed)) throw Error('Use an integer noise seed')
+  function hash(x,y) {
+    let h=Math.imul(x,0x1f123bb5)^Math.imul(y,0x5f356495)^seed
+    h=Math.imul(h^(h>>>16),0x7feb352d)
+    h=Math.imul(h^(h>>>15),0x846ca68b)
+    return ((h^(h>>>16))>>>0)/4294967295
+  }
+  return (x,y,octaves=1)=>{
+    if(!Number.isInteger(octaves)||octaves<1||octaves>10) throw Error('Use 1 to 10 noise octaves')
+    let value=0,weight=1,total=0
+    for(let i=0;i<octaves;i++){
+      const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b
+      const f=u*u*(3-2*u),g=v*v*(3-2*v)
+      const lo=hash(a,b)*(1-f)+hash(a+1,b)*f,hi=hash(a,b+1)*(1-f)+hash(a+1,b+1)*f
+      value+=weight*(lo+(hi-lo)*g)
+      total+=weight
+      weight*=.5
+      x=x*2+17
+      y=y*2-31
+    }
+    return value/total
+  }
+},
+paint(name,sample) {
+  const canvas=iris.layer(name),ctx=canvas.getContext('2d')
+  if(!ctx) throw Error(name+' already uses WebGL. Use a separate paint layer.')
+  const {width:w,height:h}=canvas,frame=ctx.createImageData(w,h),pixels=frame.data
+  for(let y=0,i=0;y<h;y++) for(let x=0;x<w;x++){
+    const c=sample((x+.5)/w,(y+.5)/h,x,y)
+    if(!c || !Number.isFinite(c[0]+c[1]+c[2]+(c[3]??255)))
+      throw Error(name+' needs [r,g,b] or [r,g,b,a] at '+x+','+y)
+    pixels[i++]=c[0]; pixels[i++]=c[1]; pixels[i++]=c[2]; pixels[i++]=c[3]??255
+  }
+  ctx.putImageData(frame,0,0)
+  return ctx
+},
+layer(name) {
   if (typeof name !== 'string' || !name.trim() || name.length>80) throw Error('Give the layer a short name')
   if (layers.has(name)) return layers.get(name)
   if (layers.size >= 16 || (layers.size+1)*innerWidth*innerHeight > 33554432)
@@ -144,7 +202,7 @@ window.collectLayers=async t=>{
   return [...layers].map(([name,c])=>{
     if(c.width!==iris.width || c.height!==iris.height)
       throw Error(name+' must use iris.width and iris.height')
-    return [name,c.toDataURL('image/png').split(',')[1]]
+    return [name,c.toDataURL('image/png').split(',')[1],c.hidden]
   })
 }
 })()"""
@@ -187,11 +245,11 @@ async def code_layers(source: str, w: int, h: int, t: float):
             if not layers or len(layers) > 16:
                 raise ValueError("Draw into iris.layer('name') canvases in window.render(t)")
             result = {}
-            for name, encoded in layers:
+            for name, encoded, hidden in layers:
                 data = base64.b64decode(encoded, validate=True)
                 if not data.startswith(b"\x89PNG\r\n\x1a\n"):
                     raise ValueError(f"Invalid layer {name}")
-                result[name] = data
+                result[name] = (data, hidden)
             return result
         finally:
             await br.close()

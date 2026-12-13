@@ -269,23 +269,51 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     out = {"ok": True, **_plate(obj, head, excerpt=False), "meta": head.get("meta") or {}}
     # A single board snapshot keeps the evidence coherent even outside code mode.
     if obj["kind"] in ("image", "video"):
+        from backend.workspace import video_tools as vt
         renders = []
         for link in obj.get("links") or []:
             target = link.get("to")
-            if link.get("kind") != "produced" or target not in (oid+"-render", oid+"-draft", oid+"-export"):
+            if link.get("kind") != "produced" or not target:
+                continue
+            if target not in (oid+"-render", oid+"-draft", oid+"-export") and not target.startswith(oid+"-render-"):
                 continue
             version = data["heads"].get(target) or {}
             meta = version.get("meta") or {}
             used = meta.get("from_version")
-            if not version.get("blob") or (meta.get("lineage") or {}).get("program") != f"{_addr(oid)}@v{used}":
+            sha = (version.get("blob") or {}).get("sha256")
+            if not sha or (meta.get("lineage") or {}).get("program") != f"{_addr(oid)}@v{used}":
                 continue
             renders.append({"address": _addr(target), "version": version["n"], "from_version": used,
+                            "media": vt._mname(sha),
                             "current": used == obj["head_version"],
-                            **{k: meta[k] for k in ("export_pixels", "loudness_lufs", "duration", "preset") if k in meta}})
+                            **{k: meta[k] for k in ("layer", "export_pixels", "loudness_lufs", "duration", "preset") if k in meta}})
         if renders:
             out["renders"] = renders
     body = _text_head(ctx, head) if obj["kind"] in ("image", "model3d", "code", "page") else head.get("body")
     if isinstance(body, str):
+        if obj["kind"] == "model3d" and "_source" in body:
+            import json
+
+            try:
+                scene = json.loads(body)
+            except (ValueError, RecursionError):
+                scene = None
+            parts = scene.get("objects") if isinstance(scene, dict) else None
+            for part in parts if isinstance(parts, list) else ():
+                if not isinstance(part, dict):
+                    continue
+                for key in ("image", "height_map"):
+                    binding = part.get(key + "_source")
+                    if not isinstance(binding, dict) or not isinstance(binding.get("plate"), str):
+                        continue
+                    render = data["heads"].get(binding["plate"]) or {}
+                    design = data["heads"].get(str(binding.get("design"))) or {}
+                    current = bool(render) and render.get("n") == binding.get("version")
+                    if binding.get("design"):
+                        current = current and bool(design) and design.get("n") == binding.get("design_version")
+                    out.setdefault("textures", []).append({
+                        "id": part.get("id"), "field": key, **binding, "current": current,
+                        "latest_render": render.get("n"), "latest_design": design.get("n")})
         if obj["kind"] == "image" and body.lstrip().startswith("{") and '"code_plate"' in body:
             import json
             from backend.workspace.composition import code_source

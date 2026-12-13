@@ -101,6 +101,7 @@ def validate(prog: Dict[str, Any]) -> List[str]:
     objs = prog.get("objects") or []
     if len(objs) > OBJECTS_MAX:
         errs.append(f"objects: at most {OBJECTS_MAX}")
+    relief_vertices = 0
     for i, o in enumerate(objs):
         path = f"objects[{i}]"
         if not o.get("id"):
@@ -110,6 +111,17 @@ def validate(prog: Dict[str, Any]) -> List[str]:
         ids.add(o.get("id"))
         if o.get("shape") not in SHAPES:
             errs.append(f"{path}.shape: one of {list(SHAPES)}")
+        if o.get("height_map"):
+            if o.get("shape") != "plane" or not str(o["height_map"]).startswith(("media:", "data:image/")):
+                errs.append(f"{path}.height_map: use a grayscale image on a plane")
+            n = o.get("segments", 128)
+            depth = o.get("relief", .2)
+            if type(n) is not int or not 2 <= n <= 512:
+                errs.append(f"{path}.segments: integer 2..512")
+            else:
+                relief_vertices += (n + 1) ** 2
+            if type(depth) not in (int, float) or not -100 <= depth <= 100:
+                errs.append(f"{path}.relief: displacement in scene units, -100..100")
         for k in ("position", "rotation", "scale"):
             if k in o and not _vec(o[k]):
                 errs.append(f"{path}.{k}: [x, y, z]")
@@ -179,6 +191,8 @@ def validate(prog: Dict[str, Any]) -> List[str]:
             errs.append(f"rigs[{i}].ik.target: [x, y, z] or keys [[t, [x, y, z]], ...]")
         if r.get("angles") and not _keys_ok(r["angles"], len(bones)):
             errs.append(f"rigs[{i}].angles: [[t, [one angle per bone in degrees]], ...]")
+    if relief_vertices > 1_100_000:
+        errs.append("Height maps exceed 1.1 million vertices. Reduce segments.")
     return errs
 
 
@@ -228,7 +242,23 @@ function geometry(o) {
     case 'cone': return new THREE.ConeGeometry(s[0] || 0.5, s[1] || 1, 48);
     case 'torus': return new THREE.TorusGeometry(s[0] || 0.6, s[1] || 0.2, 32, 96);
     case 'torusknot': return new THREE.TorusKnotGeometry(s[0] || 0.5, s[1] || 0.16, 200, 24);
-    case 'plane': case 'image': case 'text': return new THREE.PlaneGeometry(s[0] || 2, s[1] || 1.2);
+    case 'plane': case 'image': case 'text': {
+      const n = o.height_map ? (o.segments ?? 128) : 1;
+      const geo = new THREE.PlaneGeometry(s[0] || 2, s[1] || 1.2, n, n);
+      if (!o.height_map) return geo;
+      // PlaneGeometry and Canvas both start at the top left. Displace actual
+      // vertices so grazing views, normals, shadows and exported geometry agree.
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = n+1;
+      const ctx = cv.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(window.__pictures.get(o.height_map), 0, 0, n+1, n+1);
+      const px = ctx.getImageData(0, 0, n+1, n+1).data;
+      const pos = geo.attributes.position, depth = o.relief ?? .2;
+      for (let i=0; i<pos.count; i++) pos.setZ(i, depth * px[4*i] * px[4*i+3] / 65025);
+      geo.computeVertexNormals();
+      return geo;
+    }
     case 'capsule': return new THREE.CapsuleGeometry(s[0] || 0.35, s[1] || 0.8, 8, 24);
     case 'ring': return new THREE.RingGeometry(s[0] || 0.4, s[1] || 0.7, 64);
     case 'icosahedron': return new THREE.IcosahedronGeometry(s[0] || 0.7, s[1] || 0);
@@ -895,7 +925,14 @@ for (const l of P.lights || []) {
   else L = new THREE.SpotLight(c, i * 10, 0, (l.angle || 30) * D2R, 0.3, 2);
   if (l.position) L.position.set(...l.position);
   if (L.target && l.target) { L.target.position.set(...l.target); scene.add(L.target); }
-  if (l.shadow && L.shadow) { L.castShadow = true; L.shadow.mapSize.set(1024, 1024); }
+  if (l.shadow && L.shadow) {
+    L.castShadow = true;
+    L.shadow.mapSize.set(1024, 1024);
+    // Account for the PCF footprint on double-sided relief at grazing angles.
+    const c = L.shadow.camera;
+    if (c.isOrthographicCamera && P.objects.some(o => o.height_map))
+      L.shadow.normalBias = 2*(c.right-c.left)/L.shadow.mapSize.x;
+  }
   scene.add(L);
 }
 const rigs = [];
@@ -1107,12 +1144,12 @@ window.__LOADED = {{}};
 try {{
   const objs = (window.__PROG.objects || []);
   window.__pictures = new Map();
-  for (const o of objs) {{
-    if (!o.image || window.__pictures.has(o.image)) continue;
+  for (const o of objs) for (const ref of [o.image, o.height_map]) {{
+    if (!ref || window.__pictures.has(ref)) continue;
     const img = new Image();
-    img.src = o.image;
+    img.src = ref;
     await img.decode();
-    window.__pictures.set(o.image, img);
+    window.__pictures.set(ref, img);
   }}
   if (objs.some(o => o.shape === 'creature')) window.__BGU = await import('three/addons/utils/BufferGeometryUtils.js');
   if (objs.some(o => o.shape === 'creature' && o.surface !== 'parts')) window.__MC = await import('three/addons/objects/MarchingCubes.js');

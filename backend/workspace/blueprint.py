@@ -600,7 +600,10 @@ def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=()) -> 
         det += ("\nChoose the technique for the final viewing distance and next plate. Keep editable layers. "
                 "For repeatable detail use JavaScript and Three.js on a code plate, image_edit from_code then "
                 "rebuild (craft_guide medium=image topic=code-to-layers). "
-                "Pass image_export media to image panels or a saved texture path to a 3D tool. "
+                "For textured work, compare two small light or material studies first. "
+                "If the silhouette needs depth, separate pigment from grayscale elevation. "
+                "Pass named layer media as image and height_map on a scene_edit plane. "
+                "Keep vector edges for type and marks. "
                 "Does the assembled frame match in lighting, edge softness, texture scale and perspective? "
                 "Inspect a close view and a changed camera angle where applicable.")
     if p.get("relationships"):

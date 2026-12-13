@@ -579,6 +579,21 @@ class BoardService:
             obj["view_state"] = dict(view_state)
             return self._commit(project_id, st, None)
 
+    def set_scene_preview(self, project_id: str, object_id: str, version: int, preview: Dict[str, Any]) -> bool:
+        """Attach the last rendered view without editing the scene or replacing a newer head."""
+        st = self._state(project_id)
+        with st.lock:
+            self._writable(st)
+            obj = self._obj(st, object_id)
+            if obj["kind"] != "model3d" or obj["head_version"] != version:
+                return False
+            obj["view_state"]["scene_preview"] = dict(preview, version=version)
+            rev = self._commit(project_id, st, None)
+            snap = copy.deepcopy(obj)
+        self._emit("board:object_upserted", {"project_id": project_id, "object": snap,
+                                            "version": version, "rev": rev})
+        return True
+
     VERDICTS = frozenset({"good", "mixed", "bad"})
 
     def set_verdict(self, project_id: str, object_id: str, verdict: str, note: str = "",

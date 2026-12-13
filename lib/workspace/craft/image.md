@@ -9,9 +9,41 @@ design. Save a reusable look, text style, effect or layout to the library (board
 
 ### code-to-layers
 Choose code for repeatable detail, physical light or animation. Plan each output for its next plate.
+For editable studies, board_library op=get id=stratified-coast demonstrates displacement.
+Use drifting-medusae for fine translucent edges and motion. Call the item's tool with
+its params, then use the code address with image_edit. Adapt the technique to the brief.
 
 - **Procedural modeling** uses parameters to repeat forms -> Three.js geometry on a code plate.
 - **Render pass** isolates a visual contribution -> one iris.layer canvas per pass.
+- **Procedural painting** uses a repeatable field to control value, pigment or opacity.
+  Keep the seed fixed while revising one property. Use precise paths for silhouettes,
+  letterforms and marks. Reserve noise for structure that benefits from variation.
+
+       const noise = iris.noise(17)
+       const field = (u,v) => noise(6*u,6*v,5)
+       window.render = t => {
+         iris.paint('Height',(u,v) => {
+           const z = 255*field(u,v)
+           return [z,z,z]
+         })
+         iris.paint('Pigment',(u,v) => {
+           const a=field(u,v)
+           return [36+145*a,52+83*a,79+31*a]
+         })
+       }
+
+  Coordinates u,v run from the top left to bottom right. Optional third and fourth
+  arguments are integer pixel x,y. Return RGB or RGBA bytes. The callback replaces
+  the layer and returns its 2D context for paths and highlights. Noise returns 0 to 1
+  with 1 to 10 octaves. Start small, then inspect at final size. Cache static passes
+  outside render for motion. Set `iris.layer('Height').hidden=true` to retain the
+  height data while excluding it from the first composite and motion footage.
+  A rebuild preserves the designer's current visibility choices.
+  Use from_code's media by name directly for raw passes. Use image_export layer for
+  transformed passes. On a scene_edit plane pass Pigment as image and Height as
+  height_map, with relief in scene units. Avoid painted shadows on relit surfaces.
+  Rebuild and explicitly update the receiving object's changed media. Verify in
+  a new view and compare unchanged outputs against the previous revision.
 - **Alpha matte** keeps the silhouette independent -> image_export layer to PNG.
 - **Texture mapping** wraps an image around geometry -> scene_edit object image on a mesh.
 - **Match lighting** aligns key direction, warmth and shadow softness -> inspect scene_render stills.
@@ -21,22 +53,22 @@ Choose code for repeatable detail, physical light or animation. Plan each output
 1. Use board_add kind=code. Put plain JavaScript in body. Three.js is preloaded as THREE.
    Give each independently editable element a stable iris.layer(name) canvas. For example
 
+       const c = iris.layer('Sky').getContext('2d')
+       c.fillStyle = '#ffdbaf'
+       c.fillRect(0, 0, iris.width, iris.height)
+       const renderer = new THREE.WebGLRenderer({
+         canvas: iris.layer('Object'), alpha: true, antialias: true, preserveDrawingBuffer: true
+       })
+       const scene = new THREE.Scene()
+       const camera = new THREE.PerspectiveCamera(40, iris.width/iris.height, .1, 100)
+       camera.position.z = 5
+       const mesh = new THREE.Mesh(new THREE.TorusGeometry(1,.18,48,128),
+         new THREE.MeshStandardMaterial({color:0xba4622, roughness:.45}))
+       const key = new THREE.DirectionalLight(0xffe5cc, 3)
+       key.position.set(-2,3,4)
+       scene.add(mesh, key, new THREE.HemisphereLight(0xfff5e7,0x594849,1))
        window.render = t => {
-         const c = iris.layer('Sky').getContext('2d')
-         c.fillStyle = '#ffdbaf'
-         c.fillRect(0, 0, iris.width, iris.height)
-         const renderer = new THREE.WebGLRenderer({
-           canvas: iris.layer('Object'), alpha: true, antialias: true, preserveDrawingBuffer: true
-         })
-         const scene = new THREE.Scene()
-         const camera = new THREE.PerspectiveCamera(40, iris.width/iris.height, .1, 100)
-         camera.position.z = 5
-         const mesh = new THREE.Mesh(new THREE.TorusGeometry(1,.18,48,128),
-           new THREE.MeshStandardMaterial({color:0xba4622, roughness:.45}))
          mesh.rotation.y = t * .6
-         const key = new THREE.DirectionalLight(0xffe5cc, 3)
-         key.position.set(-2,3,4)
-         scene.add(mesh, key, new THREE.HemisphereLight(0xfff5e7,0x594849,1))
          renderer.render(scene,camera)
        }
 
