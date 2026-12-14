@@ -100,6 +100,21 @@ These observations cover local rendering and API behavior. Check the actual
 plate at narrow and wide sizes, keyboard navigation, clean installation,
 transparent motion export and additional materials separately. T14.2 is open.
 
+### Local HDR lighting · 2026-12-14
+
+Use **Import a panorama** on a scene, or set `environment` to a project
+`.hdr` file or existing board media. The source keeps the full board hash.
+Switch to scene lights or studio for a comparison. An imported file stays in
+the project's media even if the preview is closed. This path accepts 2:1 RGBE
+images up to 4096 × 2048 and 32 MiB. Lighting is separate from the background.
+
+In `D:/IRIS/scratch/iris-light-451`, a procedural 512 × 256 panorama lit the
+same 800 × 500 copper object. Preview, render and a second render with only
+the board reference returned PNG prefix `7b675b3d41ad`. Studio and scene lights
+retained their previous hashes. Missing media and paths outside the project
+were refused. Asset catalog access, lighting transfer on model export, exposure
+and panorama rotation remain open.
+
 ## Operational findings
 
 - Renderer target recorded locally as RTX 3070, 8 GB. Confirm the actual renderer

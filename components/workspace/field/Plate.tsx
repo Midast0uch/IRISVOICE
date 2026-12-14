@@ -609,7 +609,9 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
   const [source,setSource] = useState(false)
   const [selection,select] = useState('')
   const [proof,setProof] = useState<'before'|'after'|''>('')
-  const [trial,setTrial] = useState<'none'|'studio'|null>(null)
+  const [trial,setTrial] = useState<string|null>(null)
+  const [imported,setImported] = useState<{ref:string;name:string}|null>(null)
+  const [uploading,setUploading] = useState(false)
   const [frame,setFrame] = useState('')
   const [saving,setSaving] = useState(false)
   const [notice,setNotice] = useState('')
@@ -635,6 +637,25 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
   } catch { return <Lines text={body || 'No scene source available'} numbered max={inside?2000:40} inspect={inside}/> }
   const parts=[...p.objects,...p.lights].filter(item=>typeof item?.id==='string')
   const current=p.environment ?? 'none'
+  const label=(mode:string)=>mode==='none'?'Scene lights':mode==='studio'?'Studio':
+    mode===imported?.ref ? imported.name : 'Saved panorama'
+  const lightingModes=['none','studio']
+  if (current.startsWith('media:')) lightingModes.push(current)
+  if (imported && imported.ref!==current) lightingModes.push(imported.ref)
+  const tryLight=(mode:string)=>{
+    if (mode===trial) return
+    setNotice('');setFrame('');setTrial(mode)
+  }
+  const importLight=async(file:File)=>{
+    setNotice('');setUploading(true)
+    try {
+      const ref=await boardApi.importPanorama(projectId,file)
+      setImported({ref,name:file.name})
+      tryLight(ref)
+    } catch (err) {setNotice((err as Error).message)}
+    finally {setUploading(false)}
+  }
+  const busy=saving || uploading || (!!trial && !frame)
   const saveLighting=async()=>{
     if (!trial || !frame || saving || trial===current) return
     setSaving(true)
@@ -673,7 +694,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
     <div className={ui.work}>
       <div className={ui.main}>
         <div className={ui.preview}>
-          {trial ? frame ? <img src={frame} alt={`First frame with ${trial==='studio'?'studio reflections':'scene lights only'}`}/> :
+          {trial ? frame ? <img src={frame} alt={`First frame with ${label(trial)}`}/> :
             <span role="status">Lighting the first frame…</span> :
           inspectUrl ? <div className={ui.examine} role="img" aria-label={`Native size detail at ${x}, ${y}`}>
             <div style={{position:'absolute',width,height,backgroundImage:`url("${inspectUrl}")`,
@@ -682,7 +703,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
             </div>
           </div> :
             url ? preview?.seconds ? <video key={url} src={url} controls playsInline preload="metadata"/> :
-            <img src={url} alt={o.title}/> : <span>{preview?'Scene changed · render again':'Render the scene to see the camera view'}</span>}
+            <img src={url} alt={o.title}/> : <span>{preview?'Scene changed. ':''}{inside?'Choose lighting to preview the first frame.':'Open the scene to preview it.'}</span>}
         </div>
         {trial && <div className={ui.bar} role="status">First frame · {trial===current?'Saved lighting':'Unsaved preview'}
           <button className={ui.push} disabled={saving} onClick={()=>{setTrial(null);setFrame('');setNotice('')}}>Close preview</button>
@@ -700,14 +721,20 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
       <aside className={ui.inspector}>
         <div className={ui.bar}><strong>Scene contents</strong></div>
         {inside && <section className={ui.lighting} aria-label="Lighting preview">
-          <strong>Lighting · {current==='studio'?'Studio':'Scene lights'}</strong>
-          <span>Compare the first frame. Studio adds soft reflections to shiny surfaces and keeps your background.</span>
-          <div>{(['none','studio'] as const).map(mode=>
-            <button key={mode} disabled={saving || (!!trial && !frame)} aria-pressed={trial===mode}
-              onClick={()=>{if (trial!==mode) {setNotice('');setFrame('');setTrial(mode)}}}>
-              {mode==='studio'?'Studio':'Scene lights'}
+          <strong>Lighting · {label(current)}</strong>
+          <span>Compare the first frame. Studio adds soft reflections. A panorama lights the scene from all sides. Both keep your background.</span>
+          <div>{lightingModes.map(mode=>
+            <button key={mode} disabled={busy} aria-pressed={trial===mode} onClick={()=>tryLight(mode)}>
+              {label(mode)}
             </button>)}</div>
-          {trial && trial!==current && frame && <button disabled={saving} onClick={saveLighting}>
+          <details>
+            <summary>Import a panorama</summary>
+            <p>Choose a 2:1 .hdr file up to 4096 × 2048 and 32 MiB. A copy stays in this project.</p>
+            <input type="file" accept=".hdr" aria-label="Import HDR panorama" disabled={busy}
+              onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file) void importLight(file)}}/>
+            {uploading && <span role="status">Copying panorama…</span>}
+          </details>
+          {trial && trial!==current && frame && <button disabled={busy} onClick={saveLighting}>
             {saving?'Saving…':'Save lighting as new version'}
           </button>}
           {notice && <span role="alert">{notice}</span>}

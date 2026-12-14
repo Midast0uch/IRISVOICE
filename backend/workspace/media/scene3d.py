@@ -28,6 +28,7 @@ solves the chain to reach a moving target every frame (cyclic coordinate descent
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -86,8 +87,9 @@ def validate(prog: Dict[str, Any]) -> List[str]:
     errs: List[str] = []
     if prog.get("scene") != 1:
         errs.append("scene: 1")
-    if prog.get("environment", "none") not in ("none", "studio"):
-        errs.append("environment: none or studio")
+    env = prog.get("environment", "none")
+    if env not in ("none", "studio") and not re.fullmatch(r"media:[a-f0-9]{64}", str(env)):
+        errs.append("environment: none, studio or a board HDR panorama")
     if not (0.1 <= float(prog.get("seconds") or 0) <= SECONDS_MAX):
         errs.append(f"seconds: 0.1..{SECONDS_MAX:.0f}")
     cam = prog.get("camera") or {}
@@ -219,28 +221,35 @@ renderer.setSize(W, H, false);
 renderer.shadowMap.enabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
-if (P.environment === 'studio') {
+if (P.environment === 'studio' || window.__PANORAMA) {
   try {
-    const {RoomEnvironment} = await import('three/addons/environments/RoomEnvironment.js');
-    const room = new RoomEnvironment(renderer);
     const pmrem = new THREE.PMREMGenerator(renderer);
+    let source;
     try {
-      // The room supplements the authored key and fill. Lower both the point
-      // source and the luminous panels two stops to preserve highlight detail.
-      for (const item of room.children) {
-        if (item.isLight) item.intensity *= 0.25;
-        if (item.material?.isMeshBasicMaterial) item.material.color.multiplyScalar(0.25);
+      let target;
+      if (window.__PANORAMA) {
+        const {RGBELoader} = await import('three/addons/loaders/RGBELoader.js');
+        source = await new RGBELoader().loadAsync(window.__PANORAMA);
+        target = pmrem.fromEquirectangular(source);
+      } else {
+        const {RoomEnvironment} = await import('three/addons/environments/RoomEnvironment.js');
+        source = new RoomEnvironment(renderer);
+        // The room supplements the authored key and fill. Lower both the point
+        // source and the luminous panels two stops to preserve highlight detail.
+        for (const item of source.children) {
+          if (item.isLight) item.intensity *= 0.25;
+          if (item.material?.isMeshBasicMaterial) item.material.color.multiplyScalar(0.25);
+        }
+        target = pmrem.fromScene(source, 0.04);
       }
-      // Generate once per scene. Keep the lighting separate from the visible backdrop.
-      const target = pmrem.fromScene(room, 0.04);
       scene.environment = target.texture;
       window.addEventListener('pagehide', () => target.dispose(), {once:true});
     } finally {
-      room.dispose();
+      source?.dispose();
       pmrem.dispose();
     }
   } catch (e) {
-    window.__sceneError = 'Studio lighting unavailable. Switch environment to none. ' + String(e);
+    window.__sceneError = 'Lighting unavailable. Switch environment to none. ' + String(e);
   }
 }
 if (P.background !== 'transparent') scene.background = new THREE.Color(P.background || '#0b0e14');
@@ -1348,7 +1357,7 @@ async def route(r) -> None:
         await r.abort()
 
 
-def html(prog: Dict[str, Any], models: Dict[str, str] = None) -> str:
+def html(prog: Dict[str, Any], models: Dict[str, str] = None, *, panorama: str = "") -> str:
     """The page that renders the program: an ES module graph (three r160 + the loaders and
     exporters it needs) served from ORIGIN by `route`; window.__sceneReady turns true once
     every model is loaded."""
@@ -1396,5 +1405,5 @@ try {{
             f"<script type='importmap'>{imports}</script></head><body><canvas id='c' "
             f"width='{int(prog['w'])}' height='{int(prog['h'])}'></canvas>"
             f"<script>window.__PROG={data};window.__MODELS={json.dumps(models or {})};"
-            f"window.__sceneReady=false;</script>"
+            f"window.__PANORAMA={json.dumps(panorama)};window.__sceneReady=false;</script>"
             f"<script type='module'>{boot}\n{_RUNTIME}</script></body></html>")

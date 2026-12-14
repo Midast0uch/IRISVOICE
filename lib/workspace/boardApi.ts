@@ -225,8 +225,16 @@ export const boardApi = {
   viewReport: (p: string, report: Record<string, unknown>) => call('POST', `${base(p)}/view_report`, report),
   blobUrl: (p: string, sha256: string) => `${base(p)}/blobs/${sha256}`,
   // A preview is transient. Never replay it through the offline edit queue.
-  lightingPreview: async (p: string, id: string, version: number, environment: 'none' | 'studio', signal: AbortSignal) => {
-    const res = await fetch(`${base(p)}/objects/${encodeURIComponent(id)}/lighting_preview?version=${version}&environment=${environment}`,
+  importPanorama: async (p: string, file: File) => {
+    if (!file.name.toLowerCase().endsWith('.hdr') || file.size > 32*1024*1024)
+      throw new Error('Choose a .hdr panorama up to 32 MiB.')
+    const res = await fetch(`${base(p)}/blobs`, {method:'POST',headers:{'Content-Type':'image/vnd.radiance'},body:file})
+    const blob = await res.json()
+    if (!res.ok || !/^[a-f0-9]{64}$/.test(blob?.sha256)) throw new Error(blob?.error || 'Could not import this panorama.')
+    return 'media:'+blob.sha256
+  },
+  lightingPreview: async (p: string, id: string, version: number, environment: string, signal: AbortSignal) => {
+    const res = await fetch(`${base(p)}/objects/${encodeURIComponent(id)}/lighting_preview?version=${version}&environment=${encodeURIComponent(environment)}`,
       {method:'POST', signal})
     if (!res.ok) throw new Error((await res.json().catch(()=>null))?.error || 'Lighting preview unavailable.')
     if (res.headers.get('content-type')?.split(';')[0] !== 'image/png') throw new Error('No preview image received.')

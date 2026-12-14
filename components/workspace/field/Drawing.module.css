@@ -130,7 +130,9 @@
   background:linear-gradient(125deg,color-mix(in oklab,var(--accent) 5%,var(--ink-2)),var(--ink-2) 140px);
 }
 .inspector>.bar:first-child { min-height:44px }
-.lighting { display:grid; gap:9px; padding:12px; border-block:1px solid var(--edge); font-size:13px; line-height:1.5 }
+.lighting { display:grid; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; gap:9px; padding:12px; border-block:1px solid var(--edge); font-size:13px; line-height:1.5 }
+.lighting summary { cursor:pointer; color:var(--accent); padding:5px 0 }
+.lighting input { width:100%; font-size:12px }
 .lighting span { color:var(--secondary); overflow-wrap:anywhere }
 .lighting>div { display:flex; flex-wrap:wrap; gap:4px }
 .studio .lighting button { flex:1; background:var(--ink-4); white-space:normal; min-height:36px }

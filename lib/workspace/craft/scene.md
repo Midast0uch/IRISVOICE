@@ -299,7 +299,11 @@ Light is the mood. Three lights make almost any object read.
   -> spot behind at an angle, a cool color
 - **ambient light** - flat light with no direction. -> lights ambient, intensity 0.2-0.5
 - **HDRI** - an image of a whole environment used as light.
-  -> custom HDR files are not yet supported. Use a hemisphere for sky/ground or studio for indoor reflections.
+  -> scene_edit create or settings environment="assets/room.hdr" or a local media: reference.
+  Use an authorized 2:1 Radiance panorama up to 4096 × 2048 and 32 MiB. The saved scene
+  references a project copy by hash. This changes light and reflections, never the visible background.
+  Check the same still_at with environment="none" and with the panorama. Look for clipped highlights
+  and color shifts. If missing, report it before switching to studio. GLB exchange needs separate lighting.
 - **IBL** - image-based lighting for real reflections.
   -> scene_edit create or settings environment="studio" adds room reflections without changing the backdrop.
   Render a still, then change only environment with base_version and repeat at the same still_at and size.

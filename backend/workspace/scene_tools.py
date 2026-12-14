@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict
@@ -107,6 +108,45 @@ def _picture(ctx, ref: str) -> str:
     return vt._mname(vt._media_path(ctx, str(ref)).name)
 
 
+def _panorama(ctx, ref: str) -> Path:
+    """Only project HDR files and this board's media can supply environment light."""
+    from backend.workspace import video_tools as vt
+
+    try:
+        if ref.startswith("media:"):
+            path = vt._media_path(ctx, ref)
+        elif ctx.project_root and ref.lower().endswith(".hdr"):
+            path = vt._save_path(ctx, ref)
+        else:
+            raise BoardError("environment: use none, studio, a project .hdr file or board media")
+        length = path.stat().st_size
+        if length > 32 * 1024 * 1024:
+            raise BoardError("Choose a smaller HDR panorama (32 MiB maximum).")
+        # Bound decoded size before RGBELoader allocates pixels, including on raw source edits.
+        with path.open("rb") as stream:
+            header = stream.read(4096)
+        size = re.search(rb"(?m)^\s*-Y\s+(\d+)\s+\+X\s+(\d+)[ \t]*\r?\n", header)
+        if (not size or not header.startswith((b"#?RADIANCE", b"#?RGBE"))
+                or b"FORMAT=32-bit_rle_rgbe" not in header[:size.start()]
+                or length < size.end() + 4):
+            raise BoardError("Choose a Radiance .hdr panorama with RGBE pixels.")
+        height, width = map(int, size.groups())
+        if not 16 <= width <= 4096 or width != height * 2:
+            raise BoardError("Use a 2:1 panorama, up to 4096 × 2048 pixels.")
+        if not ref.startswith("media:"):
+            blob = get_board_service().put_blob(ctx.project_id, path.read_bytes(), "image/vnd.radiance")
+            path = get_board_service().blob_path(ctx.project_id, blob["sha256"])
+        return path
+    except OSError as exc:
+        raise BoardError("Cannot read this HDR file. Check the project copy.") from exc
+
+
+def _lighting(ctx, value) -> str:
+    if value in ("none", "studio"):
+        return value
+    return "media:" + _panorama(ctx, str(value)).name
+
+
 def _scene_page(ctx, prog):
     from backend.workspace import video_tools as vt
 
@@ -128,7 +168,9 @@ def _scene_page(ctx, prog):
                 pictures[ref] = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
             obj = {**obj, key: pictures[ref]}
         objects.append(obj)
-    return scene3d.html(dict(prog, objects=objects), _models(ctx, prog))
+    env = prog.get("environment", "none")
+    panorama = scene3d.serve_url(_panorama(ctx, env), "") if env.startswith("media:") else ""
+    return scene3d.html(dict(prog, objects=objects), _models(ctx, prog), panorama=panorama)
 
 
 def _textures(ctx, item, changes, data):
@@ -202,10 +244,10 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 return _err("size is landscape, vertical, square, 4k or WxH like 1920x1080")
             prog = scene3d.new_program(size[0], size[1], float(params.get("seconds") or 4),
                                        str(params.get("background") or "#0b0e14"))
-            if "environment" in params:
-                prog["environment"] = params["environment"]
             for raw in params.get("objects") or []:
                 prog["objects"].append(_object(ctx, raw, prog, data))
+            if "environment" in params:
+                prog["environment"] = _lighting(ctx, params["environment"])
             errs = scene3d.validate(prog)
             if errs:
                 return _err("; ".join(errs[:8]))
@@ -260,7 +302,9 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             prog["camera"] = {**(prog.get("camera") or {}),
                               **{k: params[k] for k in ("fov", "position", "target", "orbit", "keys") if k in params}}
         elif op == "settings":
-            for k in ("seconds", "background", "environment", "fog", "ground", "fps"):
+            if "environment" in params:
+                prog["environment"] = _lighting(ctx, params["environment"])
+            for k in ("seconds", "background", "fog", "ground", "fps"):
                 if k in params:
                     prog[k] = params[k]
             if params.get("size"):
