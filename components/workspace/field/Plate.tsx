@@ -336,11 +336,14 @@ function SourceRevision({ projectId, binding }: { projectId: string; binding: Co
   </span>
 }
 
-type ReelItem = { clip: string; in?: number; out: number; caption?: { headline?: string }; voice?: string; graphic_source?: CodeBinding }
+type ReelItem = { clip: string; reverse?:boolean; color?:{grade?:string}; in?: number; out: number; caption?: { headline?: string }; voice?: string; graphic_source?: CodeBinding }
 
 /** A video plate's edit program (IRIS Reel, D14) as a timeline: one bar per item. */
 function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: string; o:BoardObject; inside:boolean }) {
   const [spatial,setSpatial]=useState(false)
+  const [draftItems,edit]=useState<ReelItem[]>()
+  const [saving,busy]=useState(false)
+  const [notice,say]=useState('')
   const findRender = (suffix:string) => o.links?.find(l => l.kind==='produced' && l.to===o.id+suffix)?.to
   const finalId = inside && findRender('-export') || ''
   const draftId = inside && findRender('-draft') || ''
@@ -348,19 +351,35 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
   const draft = useBoardStore(s => s.boards[projectId]?.objects[draftId])
   const {head: exported} = useHead(projectId,final && !final.removed_at ? final : {id:'',head_version:0} as BoardObject)
   const {head: preview} = useHead(projectId,draft && !draft.removed_at ? draft : {id:'',head_version:0} as BoardObject)
-  const film = [exported,preview].find(v => v?.blob && v.meta?.from_version === o.head_version)
+  const film = draftItems ? undefined : [exported,preview].find(v => v?.blob && v.meta?.from_version === o.head_version)
   const player = React.useRef<HTMLVideoElement>(null)
   const [index, setIndex] = useState(0)
   let prog: { reel?: number; items?: ReelItem[]; overlays?: ReelItem[]; transition?: { kind?: string }; music?: { src?: string; gain_db?:number } | null; mix?:{loudness?:number}; audio?:unknown[] } | null = null
   try { prog = JSON.parse(body) } catch { prog = null }
   if (!prog || prog.reel !== 1) return <div className="ifr-text">{body || 'No video file yet.'}</div>
-  const items = Array.isArray(prog.items) ? prog.items : []
+  const items = draftItems ?? (Array.isArray(prog.items) ? prog.items : [])
   if (!items.length) return <div className="ifr-text">No clips yet. Add a video or animation to start this cut.</div>
   const labels = items.map((it,i) => it.caption?.headline || (it.graphic_source ? 'Graphic ' : 'Clip ') + (i+1))
   const lens = items.map(it => Math.max(0, it.out - (it.in ?? 0)))
   const total = lens.reduce((a,b) => a+b,0)
   const current = Math.min(index,items.length-1)
   const item = items[current]
+  const change=(patch:Partial<ReelItem>)=>{
+    player.current?.pause()
+    edit(items.map((v,i)=>i===current?{...v,...patch}:v))
+  }
+  const save=async()=>{
+    if(!draftItems||saving)return
+    busy(true);say('')
+    try {
+      const result=await boardApi.upsert(projectId,{object_id:o.id,kind:o.kind,title:o.title,by:'user',
+        base_version:o.head_version,expected_head:o.head_version,body:JSON.stringify({...prog,items:draftItems})})
+      const store=useBoardStore.getState()
+      if(store.boards[projectId]?.objects[o.id]?.head_version===o.head_version)
+        store.applyEvent({type:'board:object_upserted',project_id:projectId,object:result.object,rev:result.rev})
+    } catch(err){say((err as Error).message)}
+    finally{busy(false)}
+  }
   const select = (i:number) => {
     setIndex(i)
     const starts = film?.meta?.shot_starts
@@ -369,6 +388,11 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
   if(!inside)return <div className="ifr-text"><strong>{items.length} shots / {total.toFixed(2)} s of source</strong>
     {labels.slice(0,10).map((label,i)=><div key={i}>{i+1}. {label}</div>)}</div>
   return <Studio projectId={projectId} o={o} label="Reel" icon={<Clapperboard/>}
+    dirty={!!draftItems}
+    actions={draftItems&&<>
+      <button disabled={saving} onClick={()=>{edit(undefined);say('')}}>Discard</button>
+      <button disabled={saving} className={s.primary} onClick={save}>Save cut</button>
+    </>}
     target={labels[current]} anchor={{type:'part',value:{shot:current+1,name:labels[current]}}}
     leftTitle="Shots" left={<Navigator placeholder="Find a shot or caption" active={String(current)} onSelect={id=>select(Number(id))}
       items={items.map((it,i)=>({id:String(i),name:(i+1)+'. '+labels[i],detail:lens[i].toFixed(2)+' s',icon:it.voice?<Mic/>:<Clapperboard/>}))}/>}
@@ -381,6 +405,16 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
     rightTitle="Shot details" right={
         <div className={s.section}>
           <strong>{labels[current]}</strong>
+          <label>Color grade
+            <select disabled={saving} value={item.color?.grade??'none'}
+              onChange={e=>change({color:{...item.color,grade:e.target.value}})}>
+              {['none','teal_orange','warm','cool','mono','vintage','punch','film','neon','soft'].map(grade=>
+                <option key={grade} value={grade}>{grade.replace('_',' ')}</option>)}
+            </select>
+          </label>
+          <button disabled={saving} aria-pressed={!!item.reverse} onClick={()=>change({reverse:!item.reverse})}>Reverse shot</button>
+          {draftItems&&<small>Save the cut and render a new preview to see edits.</small>}
+          {notice&&<p role="alert">{notice}</p>}
           <p>Source in / out</p>{(item.in ?? 0).toFixed(2)} – {item.out.toFixed(2)} s
           <p>Source</p>
           {item.graphic_source?.code_plate ? <SourceRevision projectId={projectId} binding={item.graphic_source} /> : item.clip}
@@ -413,7 +447,7 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
       }}
       aria-label="Current cut" preload="metadata" playsInline controls/> :
       <div hidden={spatial} className={s.slate}><small>Shot {current+1} / {lens[current].toFixed(2)} s</small>
-        <strong>{labels[current]}</strong><p>Storyboard only. No current render.</p></div>}
+        <strong>{labels[current]}</strong><p>{draftItems?'Unsaved cut. Preview after rendering.':'Storyboard only. No current render.'}</p></div>}
   </Studio>
 }
 
@@ -421,6 +455,8 @@ function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string
   const [spatial,setSpatial]=useState(false)
   const player = React.useRef<HTMLMediaElement | null>(null)
   const [duration, setDuration] = useState(0)
+  const [rate,setRate]=useState(1)
+  const [captureError,captureNotice]=useState('')
   const [at, setAt] = useState(0)
   const [start, setStart] = useState(0)
   const [end, setEnd] = useState<number | null>(null)
@@ -467,6 +503,7 @@ function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string
     onLoadedMetadata:(e:React.SyntheticEvent<HTMLMediaElement>) => {
       if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration)
     },
+    onRateChange:(e:React.SyntheticEvent<HTMLMediaElement>)=>setRate(e.currentTarget.playbackRate),
     onTimeUpdate:(e:React.SyntheticEvent<HTMLMediaElement>) => {
       const el=e.currentTarget
       if (loop && !el.paused && (el.currentTime>=stop || el.currentTime<start)) seek(start)
@@ -532,8 +569,59 @@ function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string
       <button onClick={() => { setStart(0); setEnd(null); setLoop(false) }}>Reset</button>
     </div>
   )
+  const capture=()=>{
+    const el=player.current
+    if(!(el instanceof HTMLVideoElement))return
+    el.pause()
+    captureNotice('')
+    if(el.readyState<2||el.seeking){captureNotice('Wait for the frame to load.');return}
+    const canvas=document.createElement('canvas')
+    canvas.width=el.videoWidth
+    canvas.height=el.videoHeight
+    const name=o.title+'-'+el.currentTime.toFixed(3)+'.png'
+    try{
+      const ctx=canvas.getContext('2d')
+      if(!ctx)throw Error()
+      ctx.drawImage(el,0,0)
+      canvas.toBlob(blob=>{
+        if(!blob){captureNotice('Frame unavailable.');return}
+        const link=document.createElement('a')
+        link.download=name
+        link.href=URL.createObjectURL(blob)
+        try{link.click()}finally{setTimeout(()=>URL.revokeObjectURL(link.href),1000)}
+      },'image/png')
+    }catch{captureNotice('Frame unavailable.')}
+  }
+  const range=<div className={s.section}>
+    <strong>Selection / {(stop-start).toFixed(3)} s</strong>
+    {(['In','Out'] as const).map(k=>{
+      const value=k==='In'?start:stop
+      return <label key={k}>{k} (seconds)
+        <input key={value} type="number" step="any" disabled={duration<.1} min={k==='In'?0:start+.1}
+          max={k==='In'?stop-.1:duration} defaultValue={value}
+          onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
+          onBlur={e=>{
+            const input=e.currentTarget,v=input.valueAsNumber
+            if(!Number.isFinite(v)||!input.validity.valid){input.value=String(value);return}
+            if(k==='In')setStart(v)
+            else setEnd(v)
+            seek(v)
+          }}/>
+      </label>
+    })}
+    <button disabled={!duration} onClick={()=>{seek(start);setLoop(true);void player.current?.play().catch(()=>setLoop(false))}}>Play selection on loop</button>
+    <label>Playback speed
+      <select value={rate} onChange={e=>{if(player.current)player.current.playbackRate=+e.target.value}}>
+        {[.25,.5,.75,1,1.25,1.5,2].map(v=><option key={v} value={v}>{v}x</option>)}
+      </select>
+    </label>
+    {video&&<button disabled={!duration} onClick={capture}>Save current frame as PNG</button>}
+    {captureError&&<small role="alert">{captureError}</small>}
+    <small>These controls affect playback only.</small>
+  </div>
   if(!inside)return <div data-hit="plate-control" className={ui.studio}>{media}{controls}</div>
   return <Studio projectId={projectId} o={o} label={video?'Video':'Audio'} icon={video?<Clapperboard/>:<AudioLines/>}
+    right={range} rightTitle="Review range"
     anchor={{type:'timecode',value:start}} target={'Range '+start.toFixed(2)+' to '+stop.toFixed(2)+' s'}
     tools={<>{duration>0&&<DepthButton active={spatial} label="Jog" onClick={()=>setSpatial(!spatial)}/>}<output>{at.toFixed(2)} / {duration.toFixed(2)} s</output></>}
     footer={<span>{loop?'Loop':'Range'} / {(stop-start).toFixed(2)} s</span>}
@@ -892,7 +980,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
         <video data-hit="plate-control" controls preload="metadata" playsInline src={boardApi.blobUrl(projectId, head.blob.sha256)}
           style={{ width: '100%', maxHeight: '100%', borderRadius: 8, background: '#000' }} />
       )
-      return <ReelProgram body={body} projectId={projectId} o={o} inside={inside} />
+      return <ReelProgram key={JSON.stringify([projectId,o.id,o.head_version])} body={body} projectId={projectId} o={o} inside={inside} />
     case 'audio':
       if (head?.blob) return <MediaReview projectId={projectId} o={o} inside={inside} key={head.blob.sha256} video={false}
         bytes={inside || (head.blob.mime==='audio/wav' && head.blob.bytes<=2*1024*1024) ? head.blob.bytes : undefined}
