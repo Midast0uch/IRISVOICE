@@ -136,3 +136,13 @@
 .studio .timeline input { flex:1; min-width:45px }
 .studio .timeline button { flex-shrink:0 }
 .studio .timeline>div { overflow-x:auto }
+.picture { display:flex; flex:1; overflow:auto; padding:20px }
+.picture img { margin:auto; flex:none; object-fit:contain; max-width:100%; max-height:100% }
+.studio .prose { margin:0 auto; width:min(100%,72ch); min-width:0; font:16px/1.75 var(--sans); color:var(--fg); padding:clamp(12px,3cqw,45px) 8px }
+.prose [data-line] { min-height:1.75em; border-radius:5px }
+.section a { color:var(--accent); text-decoration:underline; text-underline-offset:3px }
+.tools output { white-space:nowrap; color:var(--quiet); font:11px var(--mono) }
+.studio .prose [data-heading] { font-weight:600; font-size:1.22em; line-height:1.3; color:var(--accent); min-height:0 }
+.studio .prose [data-heading="1"] { font-size:1.7em; letter-spacing:-.025em; color:var(--fg) }
+.studio .prose [data-line] { cursor:text }
+.studio .prose [data-line]:has(+[data-heading]) { min-height:1.3em }

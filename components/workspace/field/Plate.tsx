@@ -12,7 +12,7 @@
 import React, { memo, useEffect, useState } from 'react'
 import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/boardApi'
 import { boardApi } from '@/lib/workspace/boardApi'
-import { Box, Lightbulb, Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
+import { FileText, ImageIcon, Box, Lightbulb, Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
 import ui from './Drawing.module.css'
 import { Studio, Navigator } from './Studio'
 import { ImageStudio } from './ImageStudio'
@@ -107,10 +107,12 @@ export function useHead(projectId: string, o: BoardObject): { head: BoardVersion
   return { head: needsSource ? undefined : head, error, retry: () => setTick((t) => t + 1) }
 }
 
-function Lines({ text, numbered, max = 60, inspect=false }: { text: string; numbered: boolean; max?: number; inspect?:boolean }) {
+function Lines({ text, numbered, max = 60, inspect=false, context }: { context?:{projectId:string;o:BoardObject;issue?:string}; text: string; numbered: boolean; max?: number; inspect?:boolean }) {
   const [query,setQuery] = useState('')
   const [match,setMatch] = useState(0)
-  const [wrap,setWrap] = useState(false)
+  const prose=!!context && ['document','note','pdf','task'].includes(context.o.kind)
+  const [wrap,setWrap] = useState(prose)
+  const [line,setLine] = useState<number>()
   const active = React.useRef<HTMLDivElement>(null)
   const lines = React.useMemo(() => text.split('\n',max+1),[text,max])
   const hits = React.useMemo(() => {
@@ -118,22 +120,37 @@ function Lines({ text, numbered, max = 60, inspect=false }: { text: string; numb
     return term ? lines.slice(0,max).flatMap((l,i) => l.toLowerCase().includes(term) ? [i] : []) : []
   },[lines,query,max])
   const index = hits.length ? match % hits.length : 0
-  const selected = hits[index]
+  const selected = query?hits[index]:line
+  const showOutline=!!context
+  const outline=React.useMemo(()=>{
+    if(!showOutline)return []
+    const rows=[]
+    for(let i=0;i<Math.min(max,lines.length) && rows.length<200;i++){
+      const name=lines[i].trim()
+      if(name && (!rows.length || /^(?:#+\s|@@|diff --git|(?:export\s+)?(?:async\s+)?(?:def|function|class|interface|type|const)\s|[A-Z][^:]{1,50}:$)/.test(name) || i%40===0 || (prose && !lines[i-1]?.trim())))
+        rows.push({id:String(i),name:name.slice(0,100),detail:'Line '+(i+1)})
+    }
+    return rows
+  },[showOutline,lines,max,prose])
   useEffect(() => {
     if (inspect && selected!==undefined) active.current?.scrollIntoView({block:'center',inline:'nearest'})
   },[inspect,selected])
   const content = (
-    <pre className="ifr-code" style={wrap ? {whiteSpace:'pre-wrap',overflowWrap:'anywhere'} : undefined}>
+    <pre className={prose?s.prose:"ifr-code"} onClick={context?e=>{
+      const row=(e.target as Element).closest('[data-line]')
+      if(row && !window.getSelection()?.toString()){setQuery('');setLine(Number(row.getAttribute('data-line')))}
+    }:undefined} style={wrap ? {width:'100%',whiteSpace:'pre-wrap',overflowWrap:'anywhere'} : undefined}>
       {lines.slice(0,max).map((l, i) => {
         const cls = l.startsWith('+') ? 'a' : l.startsWith('-') ? 'd' : undefined
-        return <div key={i} className={cls} ref={selected===i ? active : undefined} data-match={selected===i || undefined}>{numbered && <span className="ln">{i + 1}</span>}{l || ' '}</div>
+        const heading=prose && /^(#{1,3})\s+(.+)$/.exec(l)
+        return <div key={i} data-heading={heading?heading[1].length:undefined} data-line={i} className={cls} ref={selected===i ? active : undefined} data-match={selected===i || undefined}>{numbered && <span className="ln">{i + 1}</span>}{heading?heading[2]:l || ' '}</div>
       })}
+      {prose && lines.length>max && <div>{text.slice(lines.slice(0,max).join('\n').length+1)}</div>}
     </pre>
   )
   if (!inspect) return content
-  return <div className={ui.studio} data-hit="plate-control">
-    <div className={ui.tools}>
-      <input type="search" aria-label="Find in displayed lines" placeholder="Find in source" value={query}
+  const controls=<>
+      <input type="search" aria-label="Find in displayed lines" placeholder={prose?"Find in text":"Find in source"} value={query}
         onChange={e => { setQuery(e.target.value); setMatch(0) }}
         onKeyDown={e => {
           if (e.key==='Enter' && hits.length) setMatch((index + (e.shiftKey ? -1 : 1) + hits.length)%hits.length)
@@ -142,11 +159,40 @@ function Lines({ text, numbered, max = 60, inspect=false }: { text: string; numb
       <button title="Previous matching line" disabled={!hits.length} onClick={() => setMatch((index+hits.length-1)%hits.length)}><ChevronLeft/></button>
       <button title="Next matching line" disabled={!hits.length} onClick={() => setMatch((index+1)%hits.length)}><ChevronRight/></button>
       <button aria-pressed={wrap} onClick={() => setWrap(!wrap)}>Wrap</button>
-      <div className={ui.readout}>{selected===undefined ? 'Source' : 'Line '+(selected+1)}</div>
-    </div>
+  </>
+  const readout=(lines.length>max ? (prose?'Search covers first ':'Showing first ')+max+' lines' : lines.length+' lines')+' / Read only'
+  if(!context)return <div className={ui.studio} style={{width:'100%'}} data-hit="plate-control">
+    <div className={ui.tools}>{controls}</div>
     <div className={ui.source}>{content}</div>
-    <div className={ui.bar}>{lines.length>max ? 'Showing first '+max+' lines' : lines.length+' lines'}　/　Read only</div>
+    <div className={ui.bar}>{readout}</div>
   </div>
+  const {o,projectId}=context
+  const raw=['cad','frame','animation'].includes(o.kind)
+  const label=o.kind==='pdf'?'PDF text':o.kind[0].toUpperCase()+o.kind.slice(1)
+  return <Studio projectId={projectId} o={o} label={label} icon={prose?<FileText/>:<Code2/>}
+    target={selected===undefined?o.title:'Line '+(selected+1)}
+    anchor={selected===undefined?undefined:{type:'line',value:selected+1}}
+    tools={controls} leftTitle="Outline"
+    left={<Navigator items={outline} placeholder="Find a section" active={String(selected)}
+      onSelect={id=>{setQuery('');setLine(Number(id))}}/>}
+    rightTitle="Selection" right={<section className={s.section}>
+      <strong>{selected===undefined?o.title:'Line '+(selected+1)}</strong>
+      <p>{selected===undefined?'Choose a section, find text or click a line to attach a request.':lines[selected]?.slice(0,600)}</p>
+      {raw && <p>Raw data only. The {o.kind} editor is unavailable.</p>}
+      {o.status && <small>{o.status}</small>}{context.issue && <p>{context.issue}</p>}
+      {o.links?.length>0 && <><strong>Related plates</strong>{o.links.map(({to,kind})=>
+        <PlateLink key={kind+to} projectId={projectId} id={to} kind={kind}/>)}</>}
+    </section>}
+    footer={<span>{readout}</span>}>
+    <div className={ui.source}>{content}</div>
+  </Studio>
+}
+
+function PlateLink({projectId,id,kind}:{projectId:string;id:string;kind:string}){
+  const linked=useBoardStore(state=>state.boards[projectId]?.objects[id])
+  if(!linked||linked.removed_at)return <small>{kind} / unavailable</small>
+  return <a href={'/workspace/plate?'+new URLSearchParams({project:projectId,object:id})} target="_blank" rel="noopener">
+    {linked.title} / v{linked.head_version}<small> {kind}</small></a>
 }
 
 function diffText(head: BoardVersion): string {
@@ -685,6 +731,22 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
   </Studio>
 }
 
+function Picture({o,projectId,src}:{o:BoardObject;projectId:string;src:string}){
+  const [scale,setScale]=useState(0)
+  const [size,setSize]=useState<number[]>()
+  const [error,setError]=useState(false)
+  return <Studio label={o.kind==='diagram'?'Diagram':'Image'} icon={<ImageIcon/>} o={o} projectId={projectId}
+    tools={<>{[0,1,2,4].map(value=><button key={value} aria-pressed={scale===value}
+      onClick={()=>setScale(value)}>{value?value*100+'%':'Fit'}</button>)}</>}
+    footer={size?<span>{size.join(' x ')} px</span>:null}>
+    <div className={s.picture} tabIndex={0}>
+      {error?<span role="alert">This image could not be displayed.</span>:<img src={src} alt={o.title}
+        style={scale && size?{width:size[0]*scale,maxWidth:'none',maxHeight:'none'}:undefined}
+        onLoad={e=>setSize([e.currentTarget.naturalWidth,e.currentTarget.naturalHeight])} onError={()=>setError(true)}/>}
+    </div>
+  </Studio>
+}
+
 function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardObject; inside: boolean; pageLive: boolean }) {
   const { head, error, retry } = useHead(projectId, o)
   if (error) {
@@ -694,28 +756,39 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
     return <div className="ifr-progress" aria-label="loading"><i /></div>      // REQ-21 AC3: progress on the plate
   }
   const body = head?.body ?? ''
+  const reader=(text:string,issue?:string)=><Lines key={o.id+':'+o.head_version} text={text} numbered={o.kind==='code'}
+    max={2000}
+    inspect context={{o,projectId,issue}}/>
   switch (o.kind) {
     case 'code':
     case 'file':
     case 'data':
     case 'terminal':
+      if(inside)return reader(body)
       return <Lines text={body} numbered={o.kind === 'code'} max={inside ? 2000 : 40} inspect={inside}/>
     case 'diff':
+      if(inside && head)return reader(diffText(head))
       return head ? <Lines text={diffText(head)} numbered={false} max={inside ? 2000 : 24} inspect={inside} /> : null
     case 'note':
+      if(inside)return reader(body)
       return <div className="ifr-voice">{body}</div>
     case 'document':
     case 'pdf':
+      if(inside && body)return reader(body)
+      if(inside)return <div className="ifr-text">No readable text for this revision.</div>
       return <div className="ifr-text">{inside ? body : body.slice(0, 1200)}</div>
     case 'image':
     case 'diagram':
       if (isDesignProgram(body)) return <DesignProgram key={projectId+o.id+o.head_version} body={body} projectId={projectId} o={o} inside={inside && head?.n===o.head_version} />
       if (inside && head?.n===o.head_version && body.trimStart().startsWith('<svg') && body.includes('data-layer=')) return <Drawing projectId={projectId} o={o} body={body} />
-      if (head?.blob) return <img alt={o.title} src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ maxWidth: '100%', borderRadius: 8 }} />
-      if (body.startsWith('data:image/')) return <img alt={o.title} src={body} style={{ maxWidth: '100%', borderRadius: 8 }} />
-      // an SVG body draws as a picture (an <img> runs no script: safe without the sandbox frame)
-      if (body.trimStart().startsWith('<svg')) return <img alt={o.title} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(body)}`} style={{ maxWidth: '100%', borderRadius: 8 }} />
-      return <Lines text={body} numbered={false} max={inside ? 2000 : 40} />
+      // SVG stays in an image element so embedded scripts cannot run.
+      {
+        const src=head?.blob?boardApi.blobUrl(projectId,head.blob.sha256):body.startsWith('data:image/')?body:
+          body.trimStart().startsWith('<svg')?'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(body):''
+        if(!src)return inside?reader(body):<Lines text={body} numbered={false} max={40}/>
+        if(!inside)return <img alt={o.title} src={src} style={{maxWidth:'100%',borderRadius:8}}/>
+        return <Picture key={o.id+o.head_version} o={o} projectId={projectId} src={src}/>
+      }
     case 'video':
       if (inside && head?.blob) return <MediaReview projectId={projectId} o={o} inside={inside} key={head.blob.sha256} video src={boardApi.blobUrl(projectId,head.blob.sha256)}/>
       // T5.1 first slice: the player (seek works: the blob route answers Range requests)
@@ -740,6 +813,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
       const goal = taskSummary(brief) || plateTitle(o)
       const reason = o.status === 'review' || o.status === 'missing' ? head?.meta?.reason : null
       const issue = typeof reason === 'string' ? reason.trim() : ''
+      if(inside)return reader(brief,issue)
       return <div className="ifr-text" style={{ overflowWrap: 'anywhere' }}>
         <strong>{goal === 'Task details' ? plateTitle(o) : goal}</strong>
         {issue && <div>{taskSummary(issue)}</div>}
@@ -751,6 +825,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
       </div>
     }
     default:
+      if(inside && body)return reader(body)
       // REQ-2 edge case: a kind whose module is not installed shows its raw data.
       return (
         <div>
