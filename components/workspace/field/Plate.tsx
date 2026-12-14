@@ -10,6 +10,7 @@
  * controls = the control itself.
  */
 import React, { memo, useEffect, useState } from 'react'
+import { SceneLens, type Program } from './SceneLens'
 import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/boardApi'
 import { boardApi } from '@/lib/workspace/boardApi'
 import { Table2, FileText, ImageIcon, Box, Lightbulb, Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
@@ -602,6 +603,7 @@ const surfaceChoices: [string,Surface][] = [
 ]
 
 function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject; body:string; inside:boolean}) {
+  const [live,setLive]=useState(true)
   const [spatial,setSpatial]=useState(false)
   const [source,setSource] = useState(false)
   const [selection,select] = useState('')
@@ -710,6 +712,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
         </div>
   )
   if (!inside) return viewport
+  if (live) return <SceneLens key={o.head_version} projectId={projectId} o={o} original={p as unknown as Program} review={()=>setLive(false)}/>
   const choose=(id:string)=>{if(saving)return;if(finish && finish.part!==id)closePreview();select(id);setPanel('Object')}
   return <Studio projectId={projectId} o={o} label="Scene" icon={<Box/>} dirty={!!trial && changed}
     target={part?.id} anchor={part?{type:'part',value:{id:part.id}}:undefined}
@@ -722,6 +725,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
         <p>{Number(p.w)} x {Number(p.h)} px / {Number(p.fps)} fps</p><small>{count}</small></section>
     </>}
     tools={<>
+      <button disabled={busy||!!trial} onClick={()=>setLive(true)}>Live studio</button>
       <button aria-pressed={!source&&!spatial} onClick={()=>{setSource(false);setSpatial(false)}}>Scene</button>
       <DepthButton active={spatial&&!source} label="Orbit" onClick={()=>{setSource(false);setSpatial(!spatial||source)}}/>
       <button aria-pressed={source} onClick={()=>setSource(true)}><Code2/>Source</button>

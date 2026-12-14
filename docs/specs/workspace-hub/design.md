@@ -1004,3 +1004,34 @@ Live gates (each phase): Mode B UI drive in the browser pane (board, comments, m
 evals for the agent-facing tools (`evals/run_evals.py` on tasks that produce artifacts), reply_s not
 regressed vs baseline; plus the Mode B UX pass of REQ-21 AC7 (screenshots against concept v2, the UX
 budgets above). REQ-12: clean-profile install test.
+
+## Scene plate interaction and review
+
+Open a saved scene in Design. The orbit camera, eclipse, guide rings, selection and
+inspection lighting belong to the viewer. They must stay out of production renders.
+Focus frames the selected root. Tour passes close to that root and returns to the
+whole scene. Drag interrupts the flight. Camera can explicitly adopt an orbit pose
+for a static shot. Render review remains the check for lighting, deformation and
+the exported frame. A successful geometry load alone proves none of those.
+
+Object IDs are shared by layer selection, transform keys, behavior links and comments.
+A surface pick adds a child mesh path, zero-based triangle and material slot, world
+point and paused time to the part anchor. These indices are local to the inspected
+revision. Re-pick after remeshing. Design edits the object, never silently edits a
+single triangle. Motion writes the scene's existing vector keys and chain angles.
+
+Agents and the Interact inspector can reuse the same scene JSON. For example,
+with scene objects named switch and platform, set the interactions field to
+
+```json
+[{"source":"switch","when":"click","target":"platform","property":"position",
+  "axis":"y","amount":1.5,"delay":0.1,"seconds":0.8}]
+```
+
+Each link adds an eased offset to the current pose in Test. Multiple links can
+share a source or target. Use click, start or near (distance in scene units),
+position, rotation (degrees) or scale, and x, y or z. Timing is in seconds.
+Use existing IDs, nonnegative delay and distance and positive duration. The plate
+accepts up to 128 links. Test is local and reversible. Stop restores authored poses.
+These links are preview behavior only. Game runtime export, arbitrary logic nodes,
+topology editing and full character animation review remain separate capabilities.
