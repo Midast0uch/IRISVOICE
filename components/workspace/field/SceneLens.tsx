@@ -107,7 +107,7 @@ export function SceneLens({o,projectId,original,review}:{o:BoardObject;projectId
   const choose=(id:string)=>{pick({id});view.current?.reset()}
   const update=(interactions:Rule[])=>{run(false);set({...p,interactions})}
   const design=tab==='Design',motion=tab==='Motion'
-  const inspector=<fieldset disabled={saving} className={s.panel}>
+  const inspector=<fieldset disabled={saving} className={s.panel+' '+ui.section}>
     {part&&(motion||design)&&<>
       <strong>{part.id}</strong>
       {hit.triangle!=null&&<section>
@@ -220,7 +220,7 @@ export function SceneLens({o,projectId,original,review}:{o:BoardObject;projectId
   return <Studio label="Scene" icon={<Box/>} projectId={projectId} o={o} dirty={dirty}
     target={title} anchor={part?{type:'part',value:{...hit,name:title,...(!playing&&{time})}}:undefined}
     leftTitle="Scene layers" left={<Navigator active={hit.id} onSelect={choose} items={p.objects.map(part=>({id:part.id,name:part.id,detail:part.shape,icon:<Layers3/>}))}/>}
-    rightTitle={tab} right={inspector}
+    rightTitle={tab+' inspector'} right={inspector}
     tools={['Design','Scene','Motion','Interact','Camera'].map(v=><button key={v} data-inspect aria-pressed={tab===v}
       onClick={()=>{mode(v);run(false);lock(false)}}>{v}</button>)}
     actions={dirty?<><button disabled={saving} onClick={()=>{set(base);edit(undefined);run(false);say('')}}>Discard</button>

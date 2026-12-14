@@ -1,22 +1,13 @@
-.viewport { position:absolute; inset:0; overflow:hidden; background:radial-gradient(ellipse at 51% 48%,#17315577,transparent 73%); container-type:size }
+.viewport { position:absolute; inset:0; overflow:hidden; background:linear-gradient(167deg,#060b1580,#182c455c 54%,#040814cc); container-type:size }
 .viewport canvas { width:100%; height:100%; position:absolute; inset:0; cursor:grab; touch-action:none }
 .viewport canvas:active { cursor:grabbing }
-.eclipse,.base,.dock,.status { position:absolute; left:50%; transform:translate(-50%,-50%) }
-.eclipse { width:min(78cqw,78cqh); aspect-ratio:1; top:46%; border-radius:50%;
-  background:radial-gradient(circle at 52% 52%,#060c1aa8 45%,#0d1d3866 66%,#599bd080 70%,#bbfaff);
-  box-shadow:0 -2px 2px #dafeff,0 -6px 20px #69caffaa,0 -28px 90px #2982e467,inset 0 4px 32px #74d2ff66;
-  mask-image:linear-gradient(#000 28%,transparent 85%) }
-.eclipse:before { content:''; position:absolute; inset:-5%; border:1px solid #78d2ff47; border-radius:inherit }
-.base { top:78%; width:84%; aspect-ratio:1; border-radius:50%; transform:translate(-50%,-50%) scaleY(.21);
-  border:2px solid #84dbff99; box-shadow:0 0 34px #47cfff77,inset 0 0 32px #59bcff77,0 0 0 2cqw #448cff09;
-  background:radial-gradient(circle,#388dc425 37%,#0c203632 63%,#5ac8ff66 64%,transparent 64.5%) }
-.base:after { content:''; position:absolute; inset:-5%; border-radius:inherit; background:repeating-conic-gradient(#89dfff99 0 .28deg,transparent .3deg 3deg); mask-image:radial-gradient(circle,transparent 64%,black 64%) }
+.dock,.status { position:absolute; left:50%; transform:translate(-50%,-50%) }
 .readout { position:absolute; top:18px; left:18px; font:10px var(--mono); color:var(--beam); letter-spacing:.15em; pointer-events:none }
 .status { top:48%; padding:14px; background:#080f20eb; border:1px solid var(--aura); border-radius:12px; text-align:center; overflow-wrap:anywhere; max-height:60%; overflow:auto }
 .dock { bottom:12px; transform:translateX(-50%); display:flex; max-width:98%; min-width:0; padding:4px 8px; overflow-x:auto;
   background:#081222dd; border:1px solid var(--aura); border-radius:20px 6px; box-shadow:0 6px 24px #0006,inset 0 1px #b2faff30 }
 .transport,.line { display:flex; align-items:center; gap:10px; justify-content:space-between }
-.transport { padding:3px 16px; color:var(--beam); font:11px var(--mono); white-space:nowrap }
+.transport { padding:3px 16px 3px 48px; color:var(--beam); font:11px var(--mono); white-space:nowrap }
 .panel,.panel section { display:grid; gap:9px; min-width:0; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere }
 .panel { padding:14px; border:none }
 .panel section { border-top:1px solid var(--edge); padding-top:10px; margin-top:4px }

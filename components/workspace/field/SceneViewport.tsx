@@ -43,11 +43,13 @@ export default function SceneViewport(props:Props){
     const vertex=new T.Vector3()
     let facet:{mesh:T.Mesh;indices:number[];id:string}|undefined
     let home=new T.Sphere(new T.Vector3(),1)
+    let composition=home
     const fired=new Map<Rule,number>()
-    let testing=false,shot=false,aspect=1
+    let testing=false,shot=false,aspect=1,outline=false
     function dispose(root:T.Object3D){
       const resources=new Set<{dispose:()=>void}>()
       root.traverse(node=>{
+        if(node instanceof T.DirectionalLight)resources.add(node.shadow)
         if(node instanceof T.SkinnedMesh)resources.add(node.skeleton)
         if(!(node instanceof T.Mesh || node instanceof T.Line))return
         resources.add(node.geometry)
@@ -59,9 +61,9 @@ export default function SceneViewport(props:Props){
       resources.forEach(r=>r.dispose())
     }
     function invalidate(){if(!raf&&!disposed)raf=requestAnimationFrame(draw)}
-    function frame(id?:string,tour=false){
+    function frame(id?:string,tour=false,initial=home){
       const obj=id&&roots.get(id)
-      const focus=obj?new T.Box3().setFromObject(obj).getBoundingSphere(new T.Sphere()):home
+      const focus=obj?new T.Box3().setFromObject(obj).getBoundingSphere(new T.Sphere()):initial
       if(focus.radius<=0)return
       flight={at:performance.now(),start:camera.position.clone(),target:controls.target.clone(),focus,tour}
       invalidate()
@@ -113,7 +115,7 @@ export default function SceneViewport(props:Props){
         shot=p.shot
         controls.enabled=!shot
         flight=undefined
-        if(!shot){camera.fov=38;frame()}
+        if(!shot){camera.fov=38;frame(undefined,false,composition)}
       }
       camera.aspect=shot?program.w/program.h:aspect
       if(shot){
@@ -133,9 +135,9 @@ export default function SceneViewport(props:Props){
         const u=T.MathUtils.clamp((now-at)/(tour?7200:680),0,1)
         const enter=smooth(Math.min(1,u*(tour?3:1)))
         const leave=tour?smooth(Math.max(0,(u-.68)/.32)):0
-        const angle=.55+(tour?u*2*Math.PI:0)
-        const d=T.MathUtils.lerp(focus.radius*(tour?2.35:3.55),home.radius*3.65,leave)/Math.min(1,camera.aspect)
-        const dest=focus.center.clone().lerp(home.center,leave)
+        const angle=.26+(tour?u*2*Math.PI:0)
+        const d=T.MathUtils.lerp(focus.radius*(tour?2.35:3.55),composition.radius*3.55,leave)/Math.min(1,camera.aspect)
+        const dest=focus.center.clone().lerp(composition.center,leave)
         controls.target.copy(target).lerp(dest,enter)
         camera.position.copy(start).lerp(dest.add(new T.Vector3(Math.sin(angle),.31+.13*Math.sin(angle),Math.cos(angle)).multiplyScalar(d)),enter)
         if(u<1)invalidate()
@@ -144,7 +146,7 @@ export default function SceneViewport(props:Props){
       camera.updateProjectionMatrix()
       if(!shot)controls.update()
       const obj=roots.get(p.selected)
-      box.visible=!!obj&&!flight&&!testing&&!shot&&!facet
+      box.visible=outline&&!!obj&&!flight&&!testing&&!shot&&!facet
       if(box.visible)box.box.setFromObject(obj!)
       if(facet&&facet.id!==p.selected)facet=undefined
       face.visible=!!facet&&!shot&&!flight&&!testing
@@ -220,19 +222,36 @@ export default function SceneViewport(props:Props){
           ;(joints[i]??=[])[j]=n
         }
         if(n instanceof T.Light)n.visible=false
+        if(n instanceof T.Mesh){
+          n.castShadow=n.receiveShadow=true
+          for(const m of [n.material].flat())if(m instanceof T.MeshStandardMaterial)m.envMapIntensity=.42
+        }
       })
       scene.add(result.scene,box,face)
       const pmrem=new T.PMREMGenerator(renderer),room=new RoomEnvironment()
       try{env=pmrem.fromScene(room);scene.environment=env.texture}finally{pmrem.dispose();room.dispose()}
-      const rim=new T.DirectionalLight(0x72ceff,3),warm=new T.DirectionalLight(0xffdaae,1.7)
-      rim.position.set(-4,3,-4)
-      warm.position.set(4,4,2)
+      const rim=new T.DirectionalLight(0x82caff,1.1),warm=new T.DirectionalLight(0xfff3e2,2.25)
+      rim.position.set(3,1,-4)
       scene.add(rim,warm)
       const bounds=new T.Box3()
       roots.forEach(n=>bounds.expandByObject(n))
       for(const chain of joints)if(chain?.[0])bounds.expandByObject(chain[0])
       if(!bounds.isEmpty())home=bounds.getBoundingSphere(new T.Sphere())
       home.radius=Math.max(home.radius,.1)
+      // Only actual scene surfaces receive the studio shadow.
+      renderer.shadowMap.enabled=true
+      renderer.shadowMap.type=T.PCFSoftShadowMap
+      warm.castShadow=true
+      const radius=home.radius
+      warm.target.position.copy(home.center)
+      warm.position.set(-1.65,2,.35).multiplyScalar(radius).add(home.center)
+      scene.add(warm.target)
+      const shadow=warm.shadow
+      shadow.mapSize.set(1024,1024)
+      shadow.normalBias=.0007*radius
+      shadow.bias=-.0001
+      Object.assign(shadow.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:radius,far:5*radius})
+      shadow.camera.updateProjectionMatrix()
       camera.near=Math.min(.01,home.radius/500)
       camera.far=Math.max(1000,home.radius*150)
       resize()
@@ -241,9 +260,19 @@ export default function SceneViewport(props:Props){
       observer.observe(el)
       el.addEventListener('pointerdown',start)
       el.addEventListener('pointerup',pick)
-      view.current={frame,camera:()=>({position:camera.position.toArray(),target:controls.target.toArray(),fov:camera.fov}),reset:()=>{fired.clear();facet=undefined;invalidate()}}
+      view.current={frame,camera:()=>({position:camera.position.toArray(),target:controls.target.toArray(),fov:camera.fov}),reset:()=>{fired.clear();facet=undefined;outline=true;invalidate()}}
       redraw.current=invalidate
-      frame()
+      // Frame the subjects when a broad, thin support dominates the bounds.
+      // All always fits the entire scene, including that support.
+      const subjects=new T.Box3()
+      for(const root of roots.values()){
+        const b=new T.Box3().setFromObject(root)
+        const size=b.getSize(new T.Vector3())
+        const support=b.min.y<=bounds.min.y+.01*radius && size.y<.05*radius && Math.min(size.x,size.z)>radius
+        if(!support)subjects.union(b)
+      }
+      composition=!joints.length&&!subjects.isEmpty()?subjects.getBoundingSphere(new T.Sphere()):home
+      frame(undefined,false,composition)
       ready(true)
       message('')
     }
@@ -264,7 +293,6 @@ export default function SceneViewport(props:Props){
     }
   },[url,version,view,ready])
   return <div className={s.viewport}>
-    <div className={s.eclipse}/><div className={s.base}/>
     <canvas aria-label="Live scene" ref={canvas}/>
     {status&&<div className={s.status} role="status">{status}</div>}
   </div>

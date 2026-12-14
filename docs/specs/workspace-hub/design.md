@@ -1007,10 +1007,10 @@ budgets above). REQ-12: clean-profile install test.
 
 ## Scene plate interaction and review
 
-Open a saved scene in Design. The orbit camera, eclipse, guide rings, selection and
-inspection lighting belong to the viewer. They must stay out of production renders.
+Open a saved scene in Design. The orbit camera, selection and
+inspection lighting belong to the viewer. They must stay out of production renders. Keep the starfield quiet. Cast shadows on authored surfaces only. Avoid decorative discs and platforms behind the model.
 Focus frames the selected root. Tour passes close to that root and returns to the
-whole scene. Drag interrupts the flight. Camera can explicitly adopt an orbit pose
+subject framing. All fits the entire scene including the floor. Drag interrupts the flight. Camera can explicitly adopt an orbit pose
 for a static shot. Render review remains the check for lighting, deformation and
 the exported frame. A successful geometry load alone proves none of those.
 
