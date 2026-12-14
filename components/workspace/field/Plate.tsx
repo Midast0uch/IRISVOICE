@@ -180,19 +180,10 @@ function Lines({ text, numbered, max = 60, inspect=false, context }: { context?:
       <p>{selected===undefined?'Choose a section, find text or click a line to attach a request.':lines[selected]?.slice(0,600)}</p>
       {raw && <p>Raw data only. The {o.kind} editor is unavailable.</p>}
       {o.status && <small>{o.status}</small>}{context.issue && <p>{context.issue}</p>}
-      {o.links?.length>0 && <><strong>Related plates</strong>{o.links.map(({to,kind})=>
-        <PlateLink key={kind+to} projectId={projectId} id={to} kind={kind}/>)}</>}
     </section>}
     footer={<span>{readout}</span>}>
     <div className={ui.source}>{content}</div>
   </Studio>
-}
-
-function PlateLink({projectId,id,kind}:{projectId:string;id:string;kind:string}){
-  const linked=useBoardStore(state=>state.boards[projectId]?.objects[id])
-  if(!linked||linked.removed_at)return <small>{kind} / unavailable</small>
-  return <a href={'/workspace/plate?'+new URLSearchParams({project:projectId,object:id})} target="_blank" rel="noopener">
-    {linked.title} / v{linked.head_version}<small> {kind}</small></a>
 }
 
 function diffText(head: BoardVersion): string {
@@ -261,7 +252,7 @@ function SourceRevision({ projectId, binding }: { projectId: string; binding: Co
   const available = source?.kind === 'code' && !source.removed_at
   const current = available && source.head_version === binding.code_version
   return <span style={{ color: current ? 'inherit' : '#ffce88' }}>
-    {available ? source.title : 'Source unavailable'} · used v{binding.code_version ?? '?'}
+    {available ? <a target="_blank" rel="noopener" href={'/workspace/plate?'+new URLSearchParams({project:projectId,object:source.id})}>{source.title}</a> : 'Source unavailable'} · used v{binding.code_version ?? '?'}
     {available && !current && <> · current v{source.head_version}</>}
   </span>
 }
@@ -516,6 +507,7 @@ function TextureRevision({projectId,binding,label}:{projectId:string; binding:Te
     render.head_version !== binding.version ? 'New export · v'+render.head_version : ''
   return <small data-texture="" style={{color:status?'#ffce88':undefined}}>
     {label} · {String(binding.layer || design?.title || render?.title || 'Image')} · export v{Number(binding.version)}
+    {!missing && <a target="_blank" rel="noopener" href={'/workspace/plate?'+new URLSearchParams({project:projectId,object:binding.design||binding.plate})}> Open source</a>}
     {status && <> · {status}</>}
   </small>
 }

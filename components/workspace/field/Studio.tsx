@@ -1,7 +1,8 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Maximize2, Minimize2, PanelLeft, PanelRight, Search, Sparkles, X } from 'lucide-react'
+import { useBoardStore } from '@/stores/boardStore'
+import { History, ArrowUp, Maximize2, Minimize2, PanelLeft, PanelRight, Search, Sparkles, X } from 'lucide-react'
 import { boardApi, type BoardObject, type CommentThread } from '@/lib/workspace/boardApi'
 import s from './Studio.module.css'
 
@@ -45,7 +46,10 @@ function Ask({projectId,o,target,anchor,dirty}:Context & {dirty?:boolean}) {
     if (!text.trim() || busy || dirty) return
     setBusy(true)
     try {
-      const thread=await boardApi.comment(projectId,o.id,text.trim(),anchor)
+      const thread=await boardApi.comment(projectId,o.id,text.trim(),anchor,false,o.head_version)
+      const store=useBoardStore.getState()
+      if(!store.boards[projectId]?.comments[thread.id])
+        store.applyEvent({type:'board:comment_added',project_id:projectId,thread})
       setStatus('Comment saved on v'+thread.version+' for the next IRIS turn.')
       setText('')
     } catch(err) {setStatus((err as Error).message)}
@@ -62,7 +66,48 @@ function Ask({projectId,o,target,anchor,dirty}:Context & {dirty?:boolean}) {
   </div>
 }
 
+function Review({projectId,o,onClose}:Context & {onClose:()=>void}){
+  const board=useBoardStore(state=>state.boards[projectId])
+  const dialog=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{dialog.current?.showModal()},[])
+  const threads=Object.values(board?.comments??{}).filter(t=>t.object_id===o.id)
+  const outgoing=o.links??[]
+  const incoming=Object.values(board?.objects??{}).filter(item=>!item.removed_at && item.id!==o.id &&
+    item.links?.some(link=>link.to===o.id) && !outgoing.some(link=>link.to===item.id))
+  return <dialog ref={dialog} className={s.review} aria-label="Plate review" onClose={onClose}
+    onKeyDown={e=>e.stopPropagation()}>
+    <div className={s.heading}><strong>{o.title} / v{o.head_version}</strong>
+      <button aria-label="Close review" onClick={()=>dialog.current?.close()}><X/></button></div>
+    <section className={s.section}>
+      <strong>Related plates</strong>
+      {!outgoing.length&&!incoming.length&&<p>No linked plates.</p>}
+      {[...outgoing,...incoming.map(item=>({to:item.id,kind:'linked here'}))].map(({to,kind})=>{
+        const item=board?.objects[to]
+        if(!item||item.removed_at)return <small key={kind+to}>{kind} / unavailable</small>
+        return <a key={kind+to} target="_blank" rel="noopener" href={'/workspace/plate?'+new URLSearchParams({project:projectId,object:to})}>
+          {item.title} / v{item.head_version} <small>{item.kind} / {kind}</small></a>
+      })}
+    </section>
+    <section className={s.section}>
+      <strong>Requests and comments</strong>
+      {!threads.length&&<p>Use Ask IRIS to attach a request to your selection.</p>}
+      {threads.map(t=>{
+        const value=t.anchor.value
+        const part=value && typeof value==='object'?value as Record<string,unknown>:undefined
+        const location=part?String(part.name??part.view??part.id??t.anchor.type):
+          value==null?'Plate':t.anchor.type==='timecode'?Number(value).toFixed(2)+' s':t.anchor.type+' '+String(value)
+        return <details open={t.version===o.head_version && t.state!=='resolved'} key={t.id}>
+          <summary>{location} / v{t.version} / {t.state}</summary>
+          {typeof part?.pixels==='number' && <small>{part.pixels.toLocaleString()} shared pixels</small>}
+          {t.messages.map((message,i)=><p key={i}><strong>{message.by==='agent'?'IRIS':'You'}</strong> {message.text}</p>)}
+        </details>
+      })}
+    </section>
+  </dialog>
+}
+
 export function Studio({label,icon,left,leftTitle='Layers',right,rightTitle='Inspector',tools,actions,footer,timeline,children,...context}:Props) {
+  const [review,setReview]=useState(false)
   const [leftOpen,toggleLeft]=useState(true)
   const [rightOpen,toggleRight]=useState(true)
   const [drawer,setDrawer]=useState<'left'|'right'|null>(null)
@@ -93,6 +138,7 @@ export function Studio({label,icon,left,leftTitle='Layers',right,rightTitle='Ins
       <div className={s.brand}>{icon}<strong>{label}</strong><small>v{context.o.head_version}</small></div>
       <div className={s.tools} onClick={e=>{if((e.target as Element).closest("[data-inspect]")){toggleRight(true);if(narrow)setDrawer("right")}}}>{tools}</div>
       <div className={s.actions}>{actions}
+        <button title="Related plates and comments" aria-label="Plate review" onClick={()=>setReview(true)}><History/></button>
         {left && <button aria-label={leftTitle} title={leftTitle} ref={leftToggle} aria-expanded={showLeft} onClick={()=>narrow?setDrawer(showLeft?null:'left'):toggleLeft(!leftOpen)}><PanelLeft/></button>}
         {right && <button aria-label={rightTitle} title={rightTitle} ref={rightToggle} aria-expanded={showRight} onClick={()=>narrow?setDrawer(showRight?null:'right'):toggleRight(!rightOpen)}><PanelRight/></button>}
         <button title="Focus view" aria-label="Focus view" ref={clean} onClick={()=>view(true)}><Maximize2/></button>
@@ -114,6 +160,7 @@ export function Studio({label,icon,left,leftTitle='Layers',right,rightTitle='Ins
         <div className={s.scroll}>{right}</div>
       </aside>}
     </div>
+    {review && <Review {...context} onClose={()=>setReview(false)}/>}
     {timeline && <div hidden={focus} className={s.timeline}>{timeline}</div>}
   </div>
 }

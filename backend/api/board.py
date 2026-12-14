@@ -212,7 +212,7 @@ async def add_comment(project_id: str, request: Request):
     b = await _json(request)
     return await _call(get_board_service().add_comment, project_id, str(b.get("object_id")),
                        str(b.get("text") or ""), anchor=b.get("anchor"),
-                       send_now=bool(b.get("send_now")))
+                       send_now=bool(b.get("send_now")), expected_head=b.get("expected_head"))
 
 
 @router.post("/{project_id}/comments/{thread_id}/reply")

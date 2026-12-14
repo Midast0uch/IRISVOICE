@@ -733,7 +733,7 @@ class BoardService:
     # ── comments (REQ-5) ────────────────────────────────────────────────────
     def add_comment(self, project_id: str, object_id: str, text: str, *,
                     anchor: Optional[Dict[str, Any]] = None, by: str = "user",
-                    send_now: bool = False) -> Dict[str, Any]:
+                    send_now: bool = False, expected_head: Optional[int] = None) -> Dict[str, Any]:
         """Open a thread. It waits for the project's next turn unless send_now (D20)."""
         text = (text or "").strip()
         if not text:
@@ -745,6 +745,8 @@ class BoardService:
         with st.lock:
             self._writable(st)
             obj = self._obj(st, object_id)
+            if expected_head is not None and obj["head_version"] != expected_head:
+                raise BoardError("This plate changed. Reopen it and check the selection before commenting.")
             tid = _new_id("c")
             thread = {"id": tid, "object_id": object_id, "version": obj["head_version"],
                       "anchor": anchor, "state": "open", "delivered": False,

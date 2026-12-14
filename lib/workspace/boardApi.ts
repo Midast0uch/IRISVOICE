@@ -212,8 +212,8 @@ export const boardApi = {
   undo: (p: string) => call<{ entries: number; rev: number }>('POST', `${base(p)}/undo`),
   redo: (p: string) => call<{ entries: number; rev: number }>('POST', `${base(p)}/redo`),
 
-  comment: (p: string, objectId: string, text: string, anchor?: CommentThread['anchor'], sendNow = false) =>
-    call<CommentThread>('POST', `${base(p)}/comments`, { object_id: objectId, text, anchor, send_now: sendNow }),
+  comment: (p: string, objectId: string, text: string, anchor?: CommentThread['anchor'], sendNow = false, expectedHead?:number) =>
+    call<CommentThread>('POST', `${base(p)}/comments`, { object_id: objectId, text, anchor, send_now: sendNow, expected_head: expectedHead }),
   reply: (p: string, threadId: string, text: string) =>
     call<CommentThread>('POST', `${base(p)}/comments/${encodeURIComponent(threadId)}/reply`, { text }),
   resolve: (p: string, threadId: string) =>
