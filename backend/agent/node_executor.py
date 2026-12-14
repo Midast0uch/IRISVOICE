@@ -1192,6 +1192,7 @@ class WorkspaceRepair:
     changed: bool = False
     best: float = 180.0
     desired: int = 0
+    refuted: int = 0
     evidence: str = ""
     hint: str = "Identify a unique existing plate before editing."
 
@@ -1214,6 +1215,10 @@ class WorkspaceRepair:
                          re.search(r"(?<!\w)" + re.escape(o["title"]) + r"(?!\w)", self.task, re.I)]
                 plates = named or plates
             if len(plates) != 1:
+                # Name the candidates so the user can pick one. Never guess.
+                listed = ", ".join(f"{o.get('title') or 'Untitled'} ({bt._addr(o['id'])})" for o in plates[:6])
+                self.hint = (f"Several {self.kind} plates match: {listed}. Name the one to repair."
+                             if plates else f"No {self.kind} plate on this board matches the request.")
                 return
             obj = plates[0]
             oid = obj["id"]
@@ -1291,6 +1296,34 @@ class WorkspaceRepair:
             logger.exception("[repair] project=%s cannot confirm heads", self.project)
             return False
 
+    def settle(self):
+        """Turn end without a verified repair: restore or disclose.
+
+        A version that a check measured and refuted is a regression. Restore
+        the original only while that version is still the head, so a newer
+        user or agent edit is never overwritten. History keeps the attempt.
+        """
+        if not self.target or not self.edited or self.current():
+            return ""
+        try:
+            from backend.workspace import board_tools as bt
+            svc = bt.get_board_service()
+            heads = svc.read(self.project)["heads"]
+            oid = next((k for k in heads if bt._addr(k) == self.target), None)
+            head = (heads.get(oid) or {}).get("n") or self.edited
+            if oid and self.refuted == self.edited and head == self.edited:
+                svc.restore_version(self.project, oid, self.version, by="agent")
+                note = (f"The check failed on {self.target} v{self.edited}, so I restored v{self.version}. "
+                        f"The attempt stays in the version history.")
+            else:
+                note = (f"{self.target} v{head} is unverified. The last verified version is v{self.version}.")
+        except Exception:
+            logger.exception("[repair] project=%s cannot settle %s", self.project, self.target)
+            note = f"{self.target} v{self.edited} is unverified. The last verified version is v{self.version}."
+        logger.info("[repair] project=%s settle: %s", self.project, note)
+        self.hint = note + " " + self.hint
+        return note
+
     def observe(self, name, params, raw):
         """Called on the node worker, never on the gateway's event loop."""
         if not self.target or not isinstance(raw, dict) or _failed(raw):
@@ -1340,11 +1373,15 @@ class WorkspaceRepair:
             if not (data.get("version") == self.edited and expected and expected in self.task
                     and sizes.issubset(checks or {})
                     and checks and all(checks.values()) and not data.get("problems")):
+                # A requested interaction that ran on this version and failed refutes it.
+                if data.get("version") == self.edited and expected in self.task and checks and not all(checks.values()):
+                    self.refuted = self.edited
                 return False
             if re.search(r"(?i)\b(keep|preserve|unchanged)\b", self.task):
                 from bs4 import BeautifulSoup
                 if (BeautifulSoup(self.original, "html.parser").get_text(" ", strip=True)
                         != BeautifulSoup(plate["body"], "html.parser").get_text(" ", strip=True)):
+                    self.refuted = self.edited
                     return False
             self.evidence = f"Clicking {params.get('click')} showed “{expected}” on {', '.join(checks)}."
         else:
@@ -1362,6 +1399,8 @@ class WorkspaceRepair:
                 old, new = json.loads(self.original), json.loads(plate["body"])
                 if (not goal or not data.get("verified") or level is None or abs(level - float(goal[1])) > 0.5
                         or old.pop("mix", None) == new.pop("mix", None) or old != new):
+                    if goal and level is not None and (abs(level - float(goal[1])) > 0.5 or old != new):
+                        self.refuted = self.edited
                     return False
                 self.evidence = f"The export measured {level} LUFS. Only the mix settings changed."
             self.render, self.render_version = render["address"], render["version"]
@@ -1402,6 +1441,9 @@ class WorkspaceRepair:
         from backend.workspace.board_service import get_board_service
         from PIL import Image, ImageChops
         layer = self._changed_layer(body)
+        if layer is None and self.baseline:
+            # The edit touched a protected layer, several layers or the frame.
+            self.refuted = self.edited
         if not layer or not self.baseline or not data.get("image_path"):
             return False
         base = get_board_service().blob_path(self.project, self.baseline)
@@ -1427,10 +1469,19 @@ class WorkspaceRepair:
             # Nearest 30-degree color wheel sector. Blue and magenta
             # must not qualify as violet just because pixels changed.
             if distance > 15:
+                self.refuted = self.edited
                 return False
             siblings = [l.get("name") or l["id"] for l in json.loads(body)["layers"] if l["id"] != layer["id"]]
+            # Hue alone accepts dark amber for "orange". State the measured color
+            # so the reader judges lightness and saturation; never claim them.
+            from collections import Counter
+            small, small_mask = b.convert("RGB").resize((96, 96)), mask.resize((96, 96))
+            flat = lambda im: getattr(im, "get_flattened_data", im.getdata)()  # noqa: E731 - Pillow 14 rename
+            common = Counter(c for c, m in zip(flat(small), flat(small_mask)) if m)
+            color = "#%02x%02x%02x" % common.most_common(1)[0][0] if common else "unmeasured"
             self.evidence = (f"The PNG check found a change on {layer.get('name') or layer['id']}. "
-                             f"The dominant hue of changed pixels went from {self._hue(a, mask)}° to {peak}°.")
+                             f"The dominant hue of changed pixels went from {self._hue(a, mask)}° to {peak}°. "
+                             f"Most common changed color: {color}. Hue is checked; lightness is not.")
             if siblings:
                 self.evidence += f" The saved layer data for {', '.join(siblings)[:240]} stayed unchanged."
             return True

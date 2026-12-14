@@ -2151,6 +2151,8 @@ class DerRunMixin:
             verified = outcome != "cancelled" and _repair.current()
             if not verified:
                 self._incomplete_turn_id = _turn_id
+                if outcome != "cancelled":
+                    _repair.settle()        # worker thread, as current() above
             self._der_stamp_session_exit(verified)
             _emit_terminal_event()
             return _repair.hint if verified else "I couldn't verify the requested repair. " + _repair.hint

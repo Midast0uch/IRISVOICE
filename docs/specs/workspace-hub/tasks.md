@@ -106,6 +106,15 @@ These are development examples. Neither model has a measured suite score yet.
 - [ ] T13.2 (P0, T11.1–3) Give small models a short source-level repair loop. On a real
   defective output, inspect, locate, patch, compare and either verify or report the limit.
   Record first-pass vs recovered success and evidence cost. Repeat for an interaction and audio.
+  - 2026-12-14 · Same-tree replay on `382d8820` (`repair-447/iris-453-*`): all five
+    known cases ok. Pelagia 137.3 and 133.0 s, Night desk 151.8 s, Pavilion 111.8 s,
+    Studio ident 144.6 s reply_s. Independent ffmpeg read −18.0 LUFS. Pavilion's Wall
+    measured (143,92,0), hue 39° but dark amber: hue alone over-claimed “orange”, so
+    the reply now states the measured color. An unclear target (`iris-454-ambig`,
+    two posters) ended as an error in 43.4 s naming both plates, with no edit. A
+    refuted head is restored at turn end only while still current (contract
+    `test_workspace_repair_contract.py`). Open: lightness/saturation targets,
+    multiple requested edits in one turn, unseen subjects.
   - 2026-12-13 · Five Inkling development runs on the same repair build, before
     the later code-image creation changes. In `repair-447/iris-451-*`, both
     Pelagia replays reached v2 (228.88 and 199.47 s), 280° for 282° requested,
