@@ -548,6 +548,12 @@ _TAG_WORDS = {"heading": ("<h1", "<h2", "<h3"), "button": ("<button",), "image":
               "picture": ("<img", "<picture"), "link": ("<a ",), "form": ("<form",),
               "list": ("<ul", "<ol"), "table": ("<table",), "video": ("<video",), "input": ("<input",)}
 PLATES_CHECKED = 4
+# A fact about what the page DOES (a click, a fit, a check) is not proven by its words in the
+# body (live iris-476: "a notice that shows Seat reserved after the button is clicked" was
+# covered by presence, no click was measured, and the reply said the click worked).
+_BEHAVIOR_FACT_RE = re.compile(
+    r"\b(?:click|tap|press|hover|submit|drag|toggle|scroll|fit|check|verify|verifie|test)"
+    r"(?:s|es|d|ed|ing|ped|ping|ted|ting|ged|ging)?\b", re.IGNORECASE)  # not "testimonial"
 
 
 def plate_content_facts(required, plates, project_id) -> Dict[str, bool]:
@@ -556,9 +562,9 @@ def plate_content_facts(required, plates, project_id) -> Dict[str, bool]:
     report-fact evidence looks only at tool output, where the page body never appears).
 
     A fact is present when at least 60% of its own terms appear in a written plate's current
-    body (first 5 letters, so "clicked" meets "click"; page words map to tags: heading <h1>).
-    Presence only - correctness stays with measured checks. Returns True entries only, so
-    it never blocks other evidence."""
+    body (first 5 letters; page words map to tags: heading <h1>). Presence only: a fact about
+    behavior or a check (click, fit, scroll, check) gets no credit here - its evidence is a
+    measured check. Returns True entries only, so it never blocks other evidence."""
     import math
 
     from backend.workspace import board_tools as bt
@@ -579,7 +585,7 @@ def plate_content_facts(required, plates, project_id) -> Dict[str, bool]:
     for body in bodies:
         words = {w[:5] for w in re.findall(r"[a-z0-9]+", body)}
         for fact in required or ():
-            if out.get(fact):
+            if out.get(fact) or _BEHAVIOR_FACT_RE.search(fact):
                 continue
             terms = _distinctive_terms(fact)
             if not terms:

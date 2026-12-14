@@ -144,7 +144,12 @@ def test_parts_present_in_a_written_plate_are_evidence_and_absent_ones_are_not(t
     facts = ["a heading", "a Reserve button", "a notice that shows Seat reserved after the button is clicked",
              'the line "Desk opens at 8 pm"', "a pricing table with three plans"]
     present = plate_content_facts(facts, [page], "shop")
-    assert set(present) == set(facts[:4]) and all(present.values())
+    # Live iris-476: the click fact is behavior - its words in the body are not evidence
+    # (no click was measured and the reply said it worked). Only a measured check covers it.
+    assert set(present) == {facts[0], facts[1], facts[3]} and all(present.values())
+    assert plate_content_facts(["It must fit a phone without sideways scrolling",
+                                "Check it on phone and desktop", "a testimonials section"],
+                               [page], "shop") == {}, "fit and check facts need a measurement"
     assert plate_content_facts(facts, [page], "nowhere") == {}, "an unreadable board gives no credit"
 
 

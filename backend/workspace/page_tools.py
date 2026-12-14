@@ -280,7 +280,8 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                  f"{len(v['errors'])} script error(s)" if v["errors"] else "no script errors"]
         if click:
             parts.append(f"click on {click} showed \"{expected}\"" if v["interaction"]["passed"]
-                         else f"click on {click} did not show \"{expected}\"")
+                         # the expected words only on a pass: a failed click is never evidence
+                         else f"click on {click} did not show the expected text")
         lines.append(f"{v['size']}: " + ", ".join(parts))
     return {"output": "; ".join(lines), "ok": True, "version": obj["head_version"], "interactions": interactions,
             "problems": problems, "views": views, "accessibility": issues,
