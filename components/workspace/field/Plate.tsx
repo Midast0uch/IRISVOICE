@@ -15,7 +15,7 @@ import { boardApi } from '@/lib/workspace/boardApi'
 import { FileText, ImageIcon, Box, Lightbulb, Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
 import ui from './Drawing.module.css'
 import { Studio, Navigator } from './Studio'
-import { ImageStudio } from './ImageStudio'
+import { Composite, ImageStudio } from './ImageStudio'
 import s from './Studio.module.css'
 import { Drawing } from './Drawing'
 import { useBoardStore } from '@/stores/boardStore'
@@ -327,7 +327,7 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
       <div className={s.line}><strong>Source sequence</strong><output>{total.toFixed(2)} s</output></div>
     <div className={ui.strip} aria-label="Clips in sequence">
       {items.map((it,i) => <button key={i} aria-pressed={i===current} title={labels[i]}
-        style={{flex:Math.max(.1,lens[i])}} onClick={() => select(i)}>{String(i+1).padStart(2,'0')}</button>)}
+        style={{flex:Math.max(.1,lens[i])}} onClick={() => select(i)}>{String(i+1).padStart(2,'0')}<span>{labels[i]}</span></button>)}
     </div>
     </div>}>
     {film?.blob ? <video className={s.film} ref={player} src={boardApi.blobUrl(projectId,film.blob.sha256)}
@@ -462,7 +462,14 @@ function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string
     anchor={{type:'timecode',value:start}} target={'Range '+start.toFixed(2)+' to '+stop.toFixed(2)+' s'}
     tools={<output>{at.toFixed(2)} / {duration.toFixed(2)} s</output>}
     footer={<span>{loop?'Loop':'Range'} / {(stop-start).toFixed(2)} s</span>}
-    timeline={controls}>{media}</Studio>
+    timeline={<div className={s.transport}>
+      <div className={s.track}>
+        <div style={{left:(duration?start/duration*100:0)+'%',width:(duration?(stop-start)/duration*100:0)+'%'}}/>
+        <input type="range" aria-label="Playback position" min={0} max={duration} step={.01} disabled={!duration}
+          value={at} onChange={e=>seek(+e.target.value)}/>
+      </div>
+      {controls}
+    </div>}>{media}</Studio>
 }
 
 /** True for an image plate's design program. B22 (2026-12-09): the test was a string prefix
@@ -493,7 +500,7 @@ function DesignProgram({ body, projectId, o, inside }: { body: string; projectId
   if (inside) return <ImageStudio projectId={projectId} o={o} program={prog} revision={<SourceRevision projectId={projectId} binding={prog}/>}/>
   const renderId=o.links?.find(l=>l.kind==='produced' && l.to.endsWith('-render'))?.to
   return <div className={ui.studio}>
-    <div className={ui.preview}>{renderId ? <RenderPicture projectId={projectId} renderId={renderId} title={o.title} version={o.head_version}/> : 'Open to preview design'}</div>
+    <div className={ui.preview}><Composite program={prog} projectId={projectId}>{renderId ? <RenderPicture projectId={projectId} renderId={renderId} title={o.title} version={o.head_version}/> : 'Open to preview design'}</Composite></div>
     <div className={ui.bar}>{prog.w} × {prog.h} · {prog.layers.length} layers</div>
   </div>
 }

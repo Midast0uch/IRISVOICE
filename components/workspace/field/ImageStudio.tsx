@@ -27,6 +27,25 @@ function transform(l:Layer) {
   return 'translate('+((l.x??.5)-.5)*100+'% ,'+((l.y??.5)-.5)*100+'%) rotate('+(l.rotation??0)+'deg) scale('+(l.scale??1)+')'
 }
 
+function Passes({layers,projectId,imgs,loaded}:{layers:Layer[];projectId:string;imgs?:Map<string,HTMLImageElement>;loaded?:(id:string)=>void}){
+  return <div className={s.passes}>{layers.map(l=><img key={l.id} src={boardApi.blobUrl(projectId,l.output_sha!)} alt={nameOf(l)}
+              ref={img=>{if(img)imgs?.set(l.id,img);else imgs?.delete(l.id)}}
+              onLoad={()=>loaded?.(l.id)}
+              style={{visibility:l.hidden?'hidden':undefined,transform:transform(l),opacity:l.opacity??1,
+                filter:filters.filter(k=>l.effects?.[k]!=null).map(k=>k==='hue'?'hue-rotate('+l.effects?.hue+'deg)':k+'('+l.effects?.[k]+')').join(' '),
+                mixBlendMode:(l.blend==='add'?'plus-lighter':l.blend??'normal') as React.CSSProperties['mixBlendMode']}}/>)}</div>
+}
+
+const aligned=(p:Design)=>p.bg==='transparent' && p.layers.every(canPaint)
+
+export function Composite({program,projectId,children}:{program:Design;projectId:string;children:React.ReactNode}){
+  if(!aligned(program))return <>{children}</>
+  const ratio=program.w/program.h
+  return <div className={s.mini}><div className={s.art} style={{width:'min(100%, '+ratio*100+'cqh)',aspectRatio:ratio}}>
+    <Passes layers={program.layers} projectId={projectId}/>
+  </div></div>
+}
+
 export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:BoardObject;program:Design;revision:React.ReactNode}) {
   const {w,h}=program
   const [active,select]=useState('')
@@ -58,14 +77,26 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
   const id=selected?.id
   const peers=layers.filter(l=>l.id!==id && !l.hidden)
   const peer=peers.find(l=>l.id===other)??peers[0]
-  const live=program.bg==='transparent' && program.layers.every(canPaint)
+  const live=aligned(program)
   const url=(l:Layer)=>boardApi.blobUrl(projectId,l.output_sha!)
   const key=JSON.stringify(edits)
   const result=render?.key===key ? render : undefined
   const measure=tab==='Edges' && result?.measure
   const source=tab==='Source' && selected && hasSource(selected)
-  const ref=source && other && peer && hasSource(peer) ? peer : null
+  const ref=source ? peers.find(l=>l.id===other && hasSource(l)) : null
   const pixels=zoom || fit
+  function inspectOverlap(box:number[]){
+    const port=viewport.current
+    if(!port)return
+    const [x,y,right,bottom]=box
+    const scale=Math.max(1,Math.min(8,(port.clientWidth-60)/(right-x),(port.clientHeight-110)/(bottom-y)))
+    setZoom(scale)
+    requestAnimationFrame(()=>{
+      if(!art.current)return
+      port.scrollTo(art.current.offsetLeft+(x+right)*scale/2-port.clientWidth/2,
+        art.current.offsetTop+(y+bottom)*scale/2-port.clientHeight/2+25)
+    })
+  }
   useEffect(()=>{
     const port=viewport.current
     if(!port)return
@@ -98,9 +129,9 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
     if(x1>x0)setBounds([x0/W,y0/H,(x1-x0)/W,(y1-y0)/H])
   },[id,loaded,live,w,h,selected?.hidden,tab])
   function resetView(){
-    abort.current?.abort();setBusy('');setError('');setRender(prev=>prev?.measure?undefined:prev);setBefore(false)
+    abort.current?.abort();setBusy('');setError('');setRender(prev=>live||prev?.measure?undefined:prev);setBefore(false)
   }
-  function pick(value:string){select(value);setOther('');resetView()}
+  function pick(value:string){select(value);setOther('');if(tab==='Source'&&!layers.some(l=>l.id===value&&hasSource(l)))setTab('Edit');resetView()}
   function push(next:Edits){
     setWorking(undefined)
     setHistory(old=>{
@@ -179,7 +210,7 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
     change({x:d.fromX+Math.round((e.clientX-d.x)*w/box.width)/w,y:d.fromY+Math.round((e.clientY-d.y)*h/box.height)/h},d.id,true)
   }
   function nudge(e:React.KeyboardEvent){
-    if(!selected || source || !['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key))return
+    if(!selected || before || source || !['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key))return
     e.preventDefault();e.stopPropagation()
     const amount=e.shiftKey?10:1
     if(e.key==='ArrowLeft'||e.key==='ArrowRight')change({x:(selected.x??.5)+(e.key==='ArrowLeft'?-amount:amount)/w})
@@ -197,9 +228,9 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
     <label key={label}><span className={s.line}>{label}<output>{value}{unit}</output></span>
       <input type="range" aria-label={label} min={Math.min(value,min)} max={Math.max(value,max)} value={value}
         onChange={e=>change(patch(+e.target.value),id,true)}
-        onPointerUp={()=>{if(working)push(working)}} onBlur={()=>{if(working)push(working)}} onKeyUp={()=>{if(working)push(working)}}/>
+        onPointerCancel={()=>setWorking(undefined)} onPointerUp={()=>{if(working)push(working)}} onBlur={()=>{if(working)push(working)}} onKeyUp={()=>{if(working)push(working)}}/>
     </label>
-  return <Studio projectId={projectId} o={o} dirty={dirty} target={nameOf(selected)} anchor={{type:'part',value:{id,name:nameOf(selected),version:o.head_version}}}
+  return <Studio projectId={projectId} o={o} dirty={dirty} target={nameOf(selected)} anchor={{type:'part',value:{id,name:nameOf(selected),version:o.head_version,...(measure?{against:peer.id,pixels:measure.pixels,bounds:measure.bounds_xyxy}:{})}}}
     icon={<Layers3/>} label="Image" leftTitle="Layers" rightTitle="Inspector"
     tools={<>
       <button aria-label="Undo draft edit" title="Undo draft edit" disabled={saving||history.at===0} onClick={()=>step(-1)}><Undo2/></button>
@@ -243,7 +274,8 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
             {measure&&<div className={s.stats} role="status"><strong>{measure.pixels.toLocaleString()} shared pixels</strong>
               <p>In front · {nameOf(measure.front===id?selected:peer)}</p>
               {measure.bounds_xyxy?<p>Bounds · {measure.bounds_xyxy.join(', ')} px</p>:<p>No shared area at this opacity.</p>}
-              <button onClick={resetView}>Clear overlay</button></div>}
+              {measure.bounds_xyxy&&<button onClick={()=>inspectOverlap(measure.bounds_xyxy!)}>Zoom to overlap</button>}
+              <button onClick={()=>{resetView();setZoom(0)}}>Clear overlay</button></div>}
           </>}
         </>}
       </div>
@@ -276,12 +308,7 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
         {source?<><img alt={nameOf(selected)} src={url(selected)} style={{clipPath:ref?'inset(0 '+(100-split)+'% 0 0)':undefined}}/>
           {ref&&<><img src={url(ref)} alt={nameOf(ref)} style={{clipPath:'inset(0 0 0 '+split+'%)'}}/><i className={s.splitLine} style={{left:split+'%'}}/></>}</>:
           <>
-            {live&&<div className={s.passes}>{visible.map(l=><img key={l.id} src={url(l)} alt={nameOf(l)}
-              ref={img=>{if(img)imgs.current.set(l.id,img);else imgs.current.delete(l.id)}}
-              onLoad={()=>{if(id===l.id)setLoaded(n=>n+1)}}
-              style={{visibility:l.hidden?'hidden':undefined,transform:transform(l),opacity:l.opacity??1,
-                filter:filters.filter(k=>l.effects?.[k]!=null).map(k=>k==='hue'?'hue-rotate('+l.effects?.hue+'deg)':k+'('+l.effects?.[k]+')').join(' '),
-                mixBlendMode:(l.blend==='add'?'plus-lighter':l.blend??'normal') as React.CSSProperties['mixBlendMode']}}/>)}</div>}
+            {live&&<Passes layers={visible} projectId={projectId} imgs={imgs.current} loaded={layer=>{if(layer===id)setLoaded(n=>n+1)}}/>}
             {preview?<img alt={measure?'Highlighted overlap':'Rendered composite'} src={preview}/>:!live&&<span className={s.placeholder}>Preview the design to see the full composite.</span>}
             {bounds && !before && !preview && !selected.hidden && tab==='Edit' && <div className={s.extent} style={{transform:transform(selected)}}>
               <i style={{left:bounds[0]*100+'%',top:bounds[1]*100+'%',width:bounds[2]*100+'%',height:bounds[3]*100+'%'}}/></div>}
@@ -293,7 +320,7 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
       {dirty?<><button disabled={!!busy} title="Discard edits" aria-label="Discard edits" onClick={reset}><X/></button>
         {live&&<button aria-pressed={before} title="Compare saved version" onClick={()=>{setBefore(!before);setTab('Edit')}}>Before</button>}
         <button disabled={!!busy} onClick={()=>{setTab('Edit');void review('render')}}>Preview</button>
-        <button disabled={!!busy} className={s.primary} onClick={()=>void review('save')}><Check/>Apply</button></>:
+        <button disabled={!!busy||before||!!source||(!live&&!preview)} className={s.primary} onClick={()=>void review('save')}><Check/>Apply</button></>:
       <><strong>{nameOf(selected)}</strong><span className={s.mono}>{source?'Source':measure?'Overlap':preview?'Rendered':live?'Composite':'Design'}</span>
         <button title="Render at output size" disabled={!!busy} onClick={()=>{setTab('Edit');void review('render')}}>Preview</button></>}
     </div>
