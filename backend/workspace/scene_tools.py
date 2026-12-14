@@ -279,6 +279,8 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 for item in prog[coll]:
                     if item.get("id") == target:
                         if coll == "objects":
+                            if isinstance(changes.get("material"), dict):
+                                changes = {**changes, "material": {**(item.get("material") or {}), **changes["material"]}}
                             item.update({k: v for k, v in changes.items()
                                          if not (k.endswith("_source") and k[:-7] in scene3d.TEXTURE_FIELDS)})
                             _textures(ctx, item, changes, data)
@@ -510,7 +512,8 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
             "next": "Inspect image_path and inspection before delivery. Use video_edit op=add clip=<media> for a shot."}
 
 
-def lighting_preview(project_id: str, object_id: str, version: int, environment: str) -> bytes:
+def lighting_preview(project_id: str, object_id: str, version: int, environment: str,
+                     part: str = "", roughness=None, clearcoat=None) -> bytes:
     """Preview frame zero without writing a revision, preview binding or media asset."""
     from tempfile import TemporaryDirectory
     from backend.workspace.video_tools import _run_async
@@ -528,6 +531,15 @@ def lighting_preview(project_id: str, object_id: str, version: int, environment:
         scale = min(1, 960 / max(w, h))
         size = max(1, round(w * scale)), max(1, round(h * scale))
         prog.update(environment=environment, w=size[0], h=size[1])
+        if roughness is not None or clearcoat is not None:
+            item = next((o for o in prog["objects"] if o.get("id") == part), None)
+            if not item or item.get("shape") in ("model", "image", "text", "character", "creature"):
+                raise BoardError("Select a mesh primitive to preview its surface.")
+            material = item.setdefault("material", {})
+            if roughness is not None:
+                material["roughness"] = roughness
+            if clearcoat is not None:
+                material["clearcoat"] = clearcoat
         page = _scene_page(ctx, prog)
         with TemporaryDirectory() as folder:
             path = Path(folder) / "preview.png"

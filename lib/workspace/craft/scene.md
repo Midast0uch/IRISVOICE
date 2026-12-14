@@ -255,8 +255,12 @@ What a thing is made of, told by how it holds light. Limited palettes read as de
 - **roughness** - how scattered the reflection is; low is glossy.
   -> material roughness 0.05 mirror, 0.5 plastic, 0.9 chalk
 - **metalness** - metal or non-metal. -> material metalness 0.9 metal, 0 plastic
+- **clear coat** - a second reflective layer over a mesh material. Use scene_edit update
+  set={material:{clearcoat:1,clearcoat_roughness:0.12}}. Both values range from 0 to 1.
+  Material updates preserve unmentioned fields. Use clearcoat:0 to remove the layer.
+  Compare the same still_at and lighting. Check that base color, maps and other objects survive.
 - **normal map** - a texture that fakes small bumps.
-  -> no map upload; use texture wood, leather, fabric, scales; library kind scene3d
+  -> mesh normal_map accepts board media or an exported image plate. Control relief with normal_strength.
 - **bump and height** - a gray map that raises the surface.
   -> texture patterns with scale; imported glb keeps its maps
 - **ambient occlusion** - soft dark where surfaces meet. -> shadow true on key and ground; hemisphere fill

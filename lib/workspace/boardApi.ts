@@ -233,8 +233,11 @@ export const boardApi = {
     if (!res.ok || !/^[a-f0-9]{64}$/.test(blob?.sha256)) throw new Error(blob?.error || 'Could not import this panorama.')
     return 'media:'+blob.sha256
   },
-  lightingPreview: async (p: string, id: string, version: number, environment: string, signal: AbortSignal) => {
-    const res = await fetch(`${base(p)}/objects/${encodeURIComponent(id)}/lighting_preview?version=${version}&environment=${encodeURIComponent(environment)}`,
+  lightingPreview: async (p: string, id: string, version: number, environment: string, signal: AbortSignal,
+                          finish?: {part:string; roughness?:number; clearcoat?:number}) => {
+    const query = new URLSearchParams({version:String(version),environment})
+    if (finish) for (const [field,value] of Object.entries(finish)) query.set(field,String(value))
+    const res = await fetch(`${base(p)}/objects/${encodeURIComponent(id)}/lighting_preview?${query}`,
       {method:'POST', signal})
     if (!res.ok) throw new Error((await res.json().catch(()=>null))?.error || 'Lighting preview unavailable.')
     if (res.headers.get('content-type')?.split(';')[0] !== 'image/png') throw new Error('No preview image received.')

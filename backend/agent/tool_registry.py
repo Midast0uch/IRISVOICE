@@ -767,6 +767,8 @@ def _board_tool_specs() -> List[ToolSpec]:
             "(green channel multiplied by material roughness) also take image_export plates or media. "
             "detail_repeat (0 off, up to 64 tiles per UV axis) adds procedural grain, cavity shading "
             "and missing normal/roughness maps. Set normal_strength for relief. "
+            "On mesh primitives material roughness, metalness, clearcoat and clearcoat_roughness are 0..1. "
+            "Update only changed material fields, e.g. set:{material:{clearcoat:1}} preserves the base color. "
             "On shape=plane use height_map (grayscale media), "
             "relief (local Z units, default .2), segments (2..512) for editable displacement. "
             "Use a separate unlit pigment map as image. model: src (a media: name or "

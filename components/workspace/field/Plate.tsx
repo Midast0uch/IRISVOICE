@@ -605,11 +605,17 @@ function TextureRevision({projectId,binding,label}:{projectId:string; binding:Te
   </small>
 }
 
+type Surface = {roughness?:number; clearcoat?:number}
+const surfaceChoices: [string,Surface][] = [
+  ['Matte',{roughness:.85,clearcoat:0}], ['Polish',{roughness:.16,clearcoat:0}], ['Clear coat',{clearcoat:1}],
+]
+
 function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject; body:string; inside:boolean}) {
   const [source,setSource] = useState(false)
   const [selection,select] = useState('')
   const [proof,setProof] = useState<'before'|'after'|''>('')
   const [trial,setTrial] = useState<string|null>(null)
+  const [finish,setFinish] = useState<Surface & {part:string}>()
   const [imported,setImported] = useState<{ref:string;name:string}|null>(null)
   const [uploading,setUploading] = useState(false)
   const [frame,setFrame] = useState('')
@@ -619,49 +625,55 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
     if (!trial || !inside) return
     const controller = new AbortController()
     let url = ''
-    boardApi.lightingPreview(projectId,o.id,o.head_version,trial,controller.signal).then(blob=>{
+    boardApi.lightingPreview(projectId,o.id,o.head_version,trial,controller.signal,finish).then(blob=>{
       if (!controller.signal.aborted) {
         url = URL.createObjectURL(blob)
         setFrame(url)
       }
     }).catch(err=>{
-      if (!controller.signal.aborted) {setNotice(err.message);setTrial(null)}
+      if (!controller.signal.aborted) {setNotice(err.message);setTrial(null);setFinish(undefined)}
     })
     return ()=>{controller.abort();if (url) URL.revokeObjectURL(url)}
-  },[trial,inside,projectId,o.id,o.head_version])
-  type Part = {id:string; shape?:string; type?:string; position?:number[]; rotation?:number[]; height_map?:string; image?:string; relief?:number; segments?:number; image_source?:TextureSource; height_map_source?:TextureSource; normal_map_source?:TextureSource; roughness_map_source?:TextureSource}
+  },[trial,finish,inside,projectId,o.id,o.head_version])
+  type Part = {id:string; shape?:string; type?:string; material?:{roughness?:number; clearcoat?:number}; position?:number[]; rotation?:number[]; height_map?:string; image?:string; relief?:number; segments?:number; image_source?:TextureSource; height_map_source?:TextureSource; normal_map_source?:TextureSource; roughness_map_source?:TextureSource}
   let p: {scene:number; w:number; h:number; fps:number; objects:Part[]; lights:Part[]; camera?:{fov?:number}; environment?:string}
   try {
     p=JSON.parse(body)
     if (p.scene!==1 || !Array.isArray(p.objects) || !Array.isArray(p.lights)) throw Error()
   } catch { return <Lines text={body || 'No scene source available'} numbered max={inside?2000:40} inspect={inside}/> }
   const parts=[...p.objects,...p.lights].filter(item=>typeof item?.id==='string')
-  const current=p.environment ?? 'none'
+  const current=typeof p.environment==='string' ? p.environment : 'none'
   const label=(mode:string)=>mode==='none'?'Scene lights':mode==='studio'?'Studio':
     mode===imported?.ref ? imported.name : 'Saved panorama'
   const lightingModes=['none','studio']
   if (current.startsWith('media:')) lightingModes.push(current)
   if (imported && imported.ref!==current) lightingModes.push(imported.ref)
-  const tryLight=(mode:string)=>{
-    if (mode===trial) return
-    setNotice('');setFrame('');setTrial(mode)
+  const tryLight=(mode:string, change?:typeof finish)=>{
+    if (mode===trial && change===finish) return
+    setNotice('');setFrame('');setFinish(change);setTrial(mode)
   }
   const importLight=async(file:File)=>{
     setNotice('');setUploading(true)
     try {
       const ref=await boardApi.importPanorama(projectId,file)
       setImported({ref,name:file.name})
-      tryLight(ref)
+      tryLight(ref,finish)
     } catch (err) {setNotice((err as Error).message)}
     finally {setUploading(false)}
   }
   const busy=saving || uploading || (!!trial && !frame)
   const saveLighting=async()=>{
-    if (!trial || !frame || saving || trial===current) return
+    if (!trial || !frame || saving || (trial===current && !finish)) return
     setSaving(true)
     try {
+      const next={...p}
+      if (trial!==current) next.environment=trial
+      if (finish) {
+        const {part,...values}=finish
+        next.objects=p.objects.map(item=>item.id===part ? {...item,material:{...item.material,...values}} : item)
+      }
       const result=await boardApi.upsert(projectId,{object_id:o.id,kind:o.kind,title:o.title,by:'user',
-        base_version:o.head_version,expected_head:o.head_version,body:JSON.stringify({...p,environment:trial})})
+        base_version:o.head_version,expected_head:o.head_version,body:JSON.stringify(next)})
       const store=useBoardStore.getState()
       if (store.boards[projectId]?.objects[o.id]?.head_version===o.head_version)
         store.applyEvent({type:'board:object_upserted',project_id:projectId,object:result.object,rev:result.rev})
@@ -669,6 +681,8 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
     finally {setSaving(false)}
   }
   const part=parts.find(v=>v.id===selection) ?? parts[0]
+  const editable=part?.shape && !['text','image','model','character','creature'].includes(part.shape)
+  const closePreview=()=>{setTrial(null);setFinish(undefined);setFrame('');setNotice('')}
   const preview=o.view_state?.scene_preview as {version:number; sha:string; still_at?:number; seconds?:number;
     inspection?: {before_sha?:string; after_sha?:string; frames_checked?:number; time?:number; unavailable?:string; comparison_error?:string;
       stage?:string; size?:[number,number]; depth_size?:[number,number]; depth_rejected?:number; alpha_changed_pixels?:number;
@@ -705,8 +719,8 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
             url ? preview?.seconds ? <video key={url} src={url} controls playsInline preload="metadata"/> :
             <img src={url} alt={o.title}/> : <span>{preview?'Scene changed. ':''}{inside?'Choose lighting to preview the first frame.':'Open the scene to preview it.'}</span>}
         </div>
-        {trial && <div className={ui.bar} role="status">First frame · {trial===current?'Saved lighting':'Unsaved preview'}
-          <button className={ui.push} disabled={saving} onClick={()=>{setTrial(null);setFrame('');setNotice('')}}>Close preview</button>
+        {trial && <div className={ui.bar} role="status">First frame · {trial===current && !finish?'Saved settings':'Unsaved preview'}
+          <button className={ui.push} disabled={saving} onClick={closePreview}>Close preview</button>
         </div>}
         {!trial && review?.before_sha && review.after_sha && <div className={ui.bar}>
           <button aria-pressed={!proof} onClick={()=>setProof('')}>Playback</button>
@@ -721,10 +735,10 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
       <aside className={ui.inspector}>
         <div className={ui.bar}><strong>Scene contents</strong></div>
         {inside && <section className={ui.lighting} aria-label="Lighting preview">
-          <strong>Lighting · {label(current)}</strong>
-          <span>Compare the first frame. Studio adds soft reflections. A panorama lights the scene from all sides. Both keep your background.</span>
+          <strong>Lighting · {label(trial ?? current)}</strong>
+          <span>Studio adds soft reflections. A panorama lights the scene from all sides. Both keep your background.</span>
           <div>{lightingModes.map(mode=>
-            <button key={mode} disabled={busy} aria-pressed={trial===mode} onClick={()=>tryLight(mode)}>
+            <button key={mode} disabled={busy} aria-pressed={trial===mode} onClick={()=>tryLight(mode,finish)}>
               {label(mode)}
             </button>)}</div>
           <details>
@@ -734,13 +748,27 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
               onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file) void importLight(file)}}/>
             {uploading && <span role="status">Copying panorama…</span>}
           </details>
-          {trial && trial!==current && frame && <button disabled={busy} onClick={saveLighting}>
-            {saving?'Saving…':'Save lighting as new version'}
+          {editable && <>
+            <strong>Surface · {part.id}</strong>
+            <span>Matte softens reflections. Polish sharpens them. Clear coat adds a glossy layer.</span>
+            <div>
+              {surfaceChoices.map(([name,values])=>{
+                const active=finish?.part===part.id && finish.clearcoat===values.clearcoat && finish.roughness===values.roughness
+                const saved=(part.material?.clearcoat??0)===values.clearcoat &&
+                  (values.roughness===undefined || part.material?.roughness===values.roughness)
+                return <button key={name} disabled={busy} aria-pressed={finish ? active : saved}
+                  onClick={()=>{if (!active) tryLight(trial??current,saved?undefined:{part:part.id,...values})}}>{name}</button>
+              })}
+            </div>
+            {finish && <button disabled={busy} onClick={()=>tryLight(trial??current)}>Compare saved surface</button>}
+          </>}
+          {trial && (trial!==current || finish) && frame && <button disabled={busy} onClick={saveLighting}>
+            {saving?'Saving…':finish?'Save as new version':'Save lighting as new version'}
           </button>}
           {notice && <span role="alert">{notice}</span>}
         </section>}
         {!trial && review && <div className={ui.telemetry}>
-          <strong>Detail review · {review.frames_checked ?? 0} frames</strong>
+          <strong>Detail review · {review.frames_checked ?? 0} {review.frames_checked===1?'frame':'frames'}</strong>
           {review.stage && <div>{review.stage} · {width} × {height} · visual review required</div>}
           {peak ? <>
             <div>{String(peak.object_id)} · {peak.field} · {peak.source.join(' × ')}</div>
@@ -754,7 +782,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
           {(review.unavailable || review.comparison_error) && <div>Incomplete inspection</div>}
         </div>}
         <div className={ui.list}>{parts.map(item=><div key={item.id} className={ui.row} data-active={part===item}>
-          <button onClick={()=>select(item.id)} aria-pressed={part===item}>
+          <button disabled={saving} onClick={()=>{if (finish && finish.part!==item.id) closePreview();select(item.id)}} aria-pressed={part===item}>
             <span>{item.id}<small>{String(item.shape??item.type)}{item.image?' · mapped':''}{item.height_map?' · relief':''}</small>
               {item.image_source?.plate && <TextureRevision projectId={projectId} binding={item.image_source} label="Color"/>}
               {item.height_map_source?.plate && <TextureRevision projectId={projectId} binding={item.height_map_source} label="Height"/>}

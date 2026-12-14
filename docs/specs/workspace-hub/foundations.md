@@ -115,6 +115,28 @@ retained their previous hashes. Missing media and paths outside the project
 were refused. Asset catalog access, lighting transfer on model export, exposure
 and panorama rotation remain open.
 
+### Surface revision and live controls · 2026-12-14
+
+Mesh primitives support Matte, Polish and Clear coat on the scene plate.
+Agent material patches merge named fields so changing the finish preserves
+color, textures and metalness. Compare at the same frame with unchanged light.
+Clear coat uses Three.js MeshPhysicalMaterial. Zero returns to the standard
+material. Imported models, unlit panels and rigged bodies retain their own
+materials. Check material transfer separately on each model export format.
+
+In the local Next.js plate against a scratch board API, keyboard activation
+previewed Studio and Matte at 1140 × 700. Clear coat was compared, saved and
+reopened on v3 at 390 × 780. Importing the same panorama and previewing Polish
+then closing retained v3. The full app WebSocket and simultaneous clients
+were outside this check. The first cold Next.js requests timed out before the
+page compiled. Subsequent requests used the same cache and completed.
+
+In a second two-object scene, agent tools changed clearcoat alone on a green
+sphere. Preview and saved PNG matched at `eb2dc57f145e`. The changed region
+was [169,136,400,364), clear of the other sphere. After reloading from disk the
+original color, roughness and metalness remained. Removing clear coat restored
+`3f07270404f7` exactly. Values outside 0–1 were rejected.
+
 ## Operational findings
 
 - Renderer target recorded locally as RTX 3070, 8 GB. Confirm the actual renderer

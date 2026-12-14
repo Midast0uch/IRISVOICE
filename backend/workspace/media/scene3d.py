@@ -148,7 +148,16 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 errs.append(f"{path}.keys.{k}: [[t, value], ...]")
         if o.get("shape") == "text" and not str(o.get("text") or "").strip():
             errs.append(f"{path}.text: the words on the panel")
-        tex = (o.get("material") or {}).get("texture")
+        material = o.get("material") or {}
+        if not isinstance(material, dict):
+            errs.append(f"{path}.material: expected an object")
+            continue
+        for key in ("roughness", "metalness", "clearcoat", "clearcoat_roughness"):
+            if key in material and (type(material[key]) not in (float, int) or not 0 <= material[key] <= 1):
+                errs.append(f"{path}.material.{key}: expected 0..1")
+        if material.get("clearcoat") and o.get("shape") in ("model", "image", "text", "character", "creature"):
+            errs.append(f"{path}.material.clearcoat: use a mesh primitive")
+        tex = material.get("texture")
         if tex and tex not in TEXTURES:
             errs.append(f"{path}.material.texture: one of {list(TEXTURES)}")
         if o.get("shape") == "creature":
@@ -314,6 +323,11 @@ function geometry(o) {
   }
   return new THREE.BoxGeometry(1, 1, 1);
 }
+function finish(base, m) {
+  if (!m.clearcoat) return new THREE.MeshStandardMaterial(base);
+  return new THREE.MeshPhysicalMaterial({...base, clearcoat:m.clearcoat,
+    clearcoatRoughness:m.clearcoat_roughness ?? 0.12});
+}
 function material(o, tex) {
   const m = o.material || {};
   if (!tex && m.texture && m.texture !== 'plain') return surface(m, m.color);
@@ -322,14 +336,14 @@ function material(o, tex) {
     transparent: (m.opacity ?? 1) < 1 || !!tex || !!(o.keys && o.keys.opacity), opacity: m.opacity ?? 1,
     wireframe: !!m.wireframe, flatShading: !!m.flat, side: ['plane', 'image', 'text', 'ring'].includes(o.shape) ? THREE.DoubleSide : THREE.FrontSide};
   if (tex && o.shape !== 'image' && o.shape !== 'text') {
-    return new THREE.MeshStandardMaterial({...base, map:tex, alphaTest:0.01, transparent: (m.opacity ?? 1) < 1});
+    return finish({...base, map:tex, alphaTest:0.01, transparent: (m.opacity ?? 1) < 1}, m);
   }
   if (tex) {
     // a text or image panel shows its own colours: unlit, so the lights never grey it out
     return new THREE.MeshBasicMaterial({map: tex, transparent: true, opacity: m.opacity ?? 1,
       side: THREE.DoubleSide, toneMapped: false});
   }
-  return new THREE.MeshStandardMaterial(base);
+  return finish(base, m);
 }
 const nodes = {};
 // ── surfaces: procedural textures for any material (owner: "detail to texture of all kinds") ──
@@ -420,8 +434,8 @@ function surface(spec, fallback) {
   const kind = spec.texture || spec.kind || 'plain';
   const color = spec.color || fallback || '#999999';
   const rough = {metal: .35, leather: .55, skin: .55, marble: .25, scales: .4}[kind] ?? .75;
-  const m = new THREE.MeshStandardMaterial({color: kind === 'plain' ? color : '#ffffff', roughness: spec.roughness ?? rough,
-    metalness: spec.metalness ?? (kind === 'metal' ? .85 : 0), side: THREE.DoubleSide});
+  const m = finish({color: kind === 'plain' ? color : '#ffffff', roughness: spec.roughness ?? rough,
+    metalness: spec.metalness ?? (kind === 'metal' ? .85 : 0), side: THREE.DoubleSide}, spec);
   if (kind !== 'plain') m.map = makeTexture({kind, color, color2: spec.color2, color3: spec.color3, scale: spec.scale, seed: spec.seed});
   return m;
 }
