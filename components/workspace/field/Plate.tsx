@@ -10,6 +10,8 @@
  * controls = the control itself.
  */
 import React, { memo, useEffect, useState } from 'react'
+import { AudioScope, AudioContours, useAudioMix } from './AudioScope'
+import audioStyles from './AudioScope.module.css'
 import { SceneLens, type Program } from './SceneLens'
 import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/boardApi'
 import { boardApi } from '@/lib/workspace/boardApi'
@@ -451,9 +453,12 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
   </Studio>
 }
 
-function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string;o:BoardObject;inside:boolean; src:string; video:boolean; bytes?:number }) {
+function MediaReview({ src, video, bytes,projectId,o,inside,meta }: {meta?:Record<string,unknown>;projectId:string;o:BoardObject;inside:boolean; src:string; video:boolean; bytes?:number }) {
   const [spatial,setSpatial]=useState(false)
   const player = React.useRef<HTMLMediaElement | null>(null)
+  const mix=useAudioMix(projectId,o,player,meta)
+  const [effects,inspect]=useState(true)
+  const source=mix.src||src
   const [duration, setDuration] = useState(0)
   const [rate,setRate]=useState(1)
   const [captureError,captureNotice]=useState('')
@@ -467,10 +472,13 @@ function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string
   const [volume, setVolume] = useState(1)
   const [muted, setMuted] = useState(false)
   useEffect(() => {
+    if(!video){setAt(0);setDuration(0);setWave('');setError(false);setPlaying(false)}
+  },[source,video])
+  useEffect(() => {
     if (video || !bytes || bytes > 16*1024*1024 || !duration || duration>180) return
     const ctrl = new AbortController()
     async function draw() {
-      const response = await fetch(src,{signal:ctrl.signal})
+      const response = await fetch(source,{signal:ctrl.signal})
       if (!response.ok) return
       const data = await response.arrayBuffer()
       if (ctrl.signal.aborted) return
@@ -485,23 +493,27 @@ function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string
         }
       }
       const top = Math.max(.001,...peaks)
-      setWave(Array.from(peaks,(v,x) => {
-        const h = Math.round(v/top*95)
-        return 'M'+x+' '+(100-h)+'v'+Math.max(1,2*h)
-      }).join(''))
+      // Use one measured envelope for all contour lines so every crest stays on its timestamp.
+      setWave('M'+Array.from(peaks,(v,x)=>x+' '+(-54*v/top).toFixed(1)).join('L')+'H720')
     }
     void draw().catch(() => { if (!ctrl.signal.aborted) setWave('') })
     return () => ctrl.abort()
-  }, [bytes, duration, src, video])
+  }, [bytes, duration, source, video])
   const stop = end ?? duration
   const seek = (t:number) => {
     const el = player.current
     if (el) el.currentTime = Math.max(0, Math.min(t, duration))
   }
   const props = {
-    src, controls:video, preload:'metadata', onError:() => setError(true),
+    src:source, controls:video, preload:'metadata', onError:() => setError(true),
     onLoadedMetadata:(e:React.SyntheticEvent<HTMLMediaElement>) => {
-      if (Number.isFinite(e.currentTarget.duration)) setDuration(e.currentTarget.duration)
+      const length=e.currentTarget.duration
+      if(Number.isFinite(length)){
+        setDuration(length)
+        if(start>=length-.1){setStart(0);setEnd(null)}
+        else if(stop>length)setEnd(null)
+      }
+      e.currentTarget.playbackRate=rate
     },
     onRateChange:(e:React.SyntheticEvent<HTMLMediaElement>)=>setRate(e.currentTarget.playbackRate),
     onTimeUpdate:(e:React.SyntheticEvent<HTMLMediaElement>) => {
@@ -519,23 +531,14 @@ function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string
     },
   }
   const media=<div className={ui.studio} style={{width:'100%',minHeight:0}}>
-    <div className={ui.preview}>
+    <div className={ui.preview} style={!video&&inside?{padding:0,background:"transparent"}:undefined}>
       {video ? <video {...props} ref={el => { player.current=el }} playsInline /> :
-        <div className={ui.sound}>
-          {wave && <div className={ui.wave}>
-            <div className={ui.ruler} aria-hidden="true">
-              {[0,.25,.5,.75,1].map(f => <span key={f}>{(duration*f).toFixed(2)} s</span>)}
-            </div>
-            <svg viewBox="0 0 720 200" preserveAspectRatio="none" role="img" aria-label="Relative audio peaks">
-              <rect x={start/duration*720} width={(stop-start)/duration*720} height="200" fill="var(--tint)"/>
-              <path d={wave} stroke="var(--accent)" strokeWidth=".72"/>
-              <path d={'M'+(at/duration*720)+' 0v200'} stroke="var(--fg)" strokeWidth="1.5"/>
-            </svg>
-            <input aria-label="Seek waveform" type="range" min={0} max={duration} step={.01} value={at}
-              onChange={e => seek(+e.target.value)}/>
-          </div>}
+        <div className={ui.sound+(inside?' '+audioStyles.stage:'')}>
+          {inside&&<AudioScope player={player} playing={playing}/>}
+          {mix.notice&&<div role="alert">{mix.notice}</div>}
+          {wave&&duration>0&&<AudioContours path={wave} duration={duration} start={start} stop={stop} at={at} seek={seek}/>}
           <audio {...props} ref={el => { player.current=el }} muted={muted} />
-          <div className={ui.transport}>
+          <div className={ui.transport+' '+audioStyles.transport}>
             <button title={playing?'Pause audio':'Play audio'} disabled={error} onClick={() => {
               if (playing) player.current?.pause()
               else void player.current?.play().catch(() => setError(true))
@@ -621,9 +624,14 @@ function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string
   </div>
   if(!inside)return <div data-hit="plate-control" className={ui.studio}>{media}{controls}</div>
   return <Studio projectId={projectId} o={o} label={video?'Video':'Audio'} icon={video?<Clapperboard/>:<AudioLines/>}
-    right={range} rightTitle="Review range"
+    dirty={mix.dirty} actions={!video&&mix.actions}
+    right={!video&&effects?mix.inspector:range} rightTitle={!video&&effects?'Mix inspector':'Review range'}
     anchor={{type:'timecode',value:start}} target={'Range '+start.toFixed(2)+' to '+stop.toFixed(2)+' s'}
-    tools={<>{duration>0&&<DepthButton active={spatial} label="Jog" onClick={()=>setSpatial(!spatial)}/>}<output>{at.toFixed(2)} / {duration.toFixed(2)} s</output></>}
+    tools={<>{!video&&<>
+      <button data-inspect aria-pressed={effects} onClick={()=>inspect(true)}>Effects</button>
+      <button data-inspect aria-pressed={!effects} onClick={()=>inspect(false)}>Range</button>
+      <small>{mix.label}</small>
+    </>}{duration>0&&<DepthButton active={spatial} label="Jog" onClick={()=>setSpatial(!spatial)}/>}<output>{at.toFixed(2)} / {duration.toFixed(2)} s</output></>}
     footer={<span>{loop?'Loop':'Range'} / {(stop-start).toFixed(2)} s</span>}
     timeline={<div className={s.transport}>
       <div className={s.track}>
@@ -982,7 +990,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
       )
       return <ReelProgram key={JSON.stringify([projectId,o.id,o.head_version])} body={body} projectId={projectId} o={o} inside={inside} />
     case 'audio':
-      if (head?.blob) return <MediaReview projectId={projectId} o={o} inside={inside} key={head.blob.sha256} video={false}
+      if (head?.blob) return <MediaReview projectId={projectId} o={o} inside={inside} key={JSON.stringify([projectId,o.id,o.head_version,inside])} video={false} meta={head.meta}
         bytes={inside || (head.blob.mime==='audio/wav' && head.blob.bytes<=2*1024*1024) ? head.blob.bytes : undefined}
         src={boardApi.blobUrl(projectId,head.blob.sha256)}/>
       return <div className="ifr-text">{body || 'No audio file yet.'}</div>
