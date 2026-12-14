@@ -1336,7 +1336,8 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
             defects = from_tool("page_check", params, out) if out.get("ok") else []
             problems = list(out.get("problems") or [])
             summary = (f"engine check v{out.get('version')} phone, desktop: "
-                       + (f"{len(problems)} problem(s): {'; '.join(problems[:3])}" if problems else "no layout or script problems")
+                       + (f"{len(problems)} problem(s): {'; '.join(problems[:3])}" if problems
+                          else "no script errors and no sideways scrolling on phone or desktop")
                        + "; interactions not tested by the engine") if out.get("ok") else f"engine check failed: {out.get('error')}"
             added.append({"tool": "page_check", "target": f"{plate} (auto)", "ok": bool(out.get("ok")),
                           "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary})

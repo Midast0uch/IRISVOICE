@@ -146,3 +146,17 @@ def test_parts_present_in_a_written_plate_are_evidence_and_absent_ones_are_not(t
     present = plate_content_facts(facts, [page], "shop")
     assert set(present) == set(facts[:4]) and all(present.values())
     assert plate_content_facts(facts, [page], "nowhere") == {}, "an unreadable board gives no credit"
+
+
+def test_a_list_tail_does_not_swallow_the_next_sentences():
+    """Live iris-473: the last list item took in "It must fit a phone ..." and "Check it on
+    phone and desktop", so the fact had too many terms to match and stayed open. A lead-in
+    sentence followed by its question stays one fact (test_goal_fact_whole_question_contract)."""
+    from backend.agent.goal_contract import extract_required
+
+    facts = extract_required('Create a one-screen landing page for Night desk on the Workspace board: a heading, '
+                             'the line "Desk opens at 8 pm", a Reserve button, and a notice that shows Seat reserved '
+                             'after the button is clicked. It must fit a phone without sideways scrolling. '
+                             'Check it on phone and desktop.')
+    assert facts[-3:] == ("a notice that shows Seat reserved after the button is clicked",
+                          "It must fit a phone without sideways scrolling", "Check it on phone and desktop")

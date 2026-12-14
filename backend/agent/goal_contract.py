@@ -40,6 +40,9 @@ _YEAR_RE = re.compile(r"(?<![\d.,])(?:1[0-9]|20)\d{2}(?![\d.,]\d)")
 
 _ENUM_PREFIX_RE = re.compile(r"^\s*(?:\d+[.)]\s+|\(\d+\)\s*|[-*•]\s+)")
 _SPLIT_RE = re.compile(r"\s*(?:\n+|;+|\s+\d+[.)]\s+|\s*\(\d+\)\s*)\s*")
+# A sentence end inside an item: a lowercase letter, digit or closing quote, then . ! or ?,
+# then a capitalised word. "8 p.m." and "v2.1" do not end a sentence.
+_SENTENCE_END_RE = re.compile(r"(?<=[a-z0-9\"')\]])[.!?]\s+(?=[A-Z][a-z])")
 _WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]{3,}")
 _AND_RE = re.compile(r"\s+and\s+", re.IGNORECASE)
 # The lead-in is one clause: no sentence end before the colon ("...main.py.
@@ -425,6 +428,11 @@ def extract_required(request: str) -> Tuple[str, ...]:
             if (len(_joined) > 1 or len(_subs) > 1) and all(len(_s) >= 8 for _s in _joined):
                 _subs = _joined
                 _items = _subs
+        # The LAST item of a list must not swallow the sentences after it (live iris-473:
+        # "a notice ... clicked. It must fit a phone ... Check it on phone and desktop" was
+        # ONE fact). Only a split list: a lead-in sentence + its question stays one fact.
+        if len(_items) > 1:
+            _items = _items[:-1] + [_s.strip() for _s in _SENTENCE_END_RE.split(_items[-1]) if _s.strip()]
         for _item in _items:
             # Split "A and B" only when both sides carry substance, so a single
             # "research X and summarize" ask is not torn into fragments.
