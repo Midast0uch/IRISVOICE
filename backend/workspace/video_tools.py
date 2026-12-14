@@ -1738,7 +1738,9 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                 "fix": problems} if problems else {}),
             "render_seconds": round(took, 1), "check": check, **({"critic": critic} if critic else {}),
             **({"problems": problems} if problems else
-               {"verified": "duration, audio, loudness and picture checked; look at check.frames to judge the look"})}
+               # Name only what the checks measured. The look, motion and meaning stay unjudged (T10.6).
+               {"verified": "duration, audio stream, loudness and no long black picture measured; "
+                            "look, motion and meaning are unjudged - inspect check.frames"})}
 
 
 def _program_sheet(ctx, prog: Dict[str, Any], cols: int = 4, width: int = 320,

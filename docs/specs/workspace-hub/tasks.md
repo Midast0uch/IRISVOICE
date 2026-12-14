@@ -636,6 +636,13 @@ questions into work steps. The unassisted comparison and rollback gates remain o
 - [ ] T10.4 After T10.3, align capture timestamps, prioritize requested targets and resolve attachments in Reel. Replay moving, cropped, retimed and overlapping layers. Record pixel error distribution, missing spans, latency and collision cases. No interpolation across cuts.
 - [ ] T10.5 Isolate rehearsal. Snapshot in stage, exercise actual selection, drag and resize first, then connect, edit, run, comment, accept and undo. Compare before/action/after and project hashes on success, abort and exception. No writes to the live board or external systems.
 - [ ] T10.6 Review truth. Inspect review_program, _shown, lints, export and review callers. Separate planned richness from observed outcomes. Compare static output from a motion-capable tool, decorated static subjects, genuine state changes, intentional holds and unavailable probes. No pass from tool origin. Run board, video and blueprint contracts.
+  - 2026-12-14 audit: `_shown` and `features` keep instructed content apart from observed
+    actions; motion stays unknown without a probe; lints measure decoded pixels and a freeze
+    is advice, not a verdict. `video_export` claimed "picture checked" for a black-frame
+    check only; it now names what it measured and leaves look, motion and meaning
+    unjudged. 115 board, reel, lint, inspect and blueprint contracts pass. Still open: the
+    critic's `level` (rich/solid/generic) weighs source kinds by tool origin, and the five
+    comparison cases above have no recorded run.
 - [ ] T10.7 Delivery. Trace two interrupted runs and a successful control from recorded events. Identify the exact terminating branch, fix only a demonstrated cause, then replay the same sparse tasks. Measure first-pass completion, reply_s, failed calls and repeated work. Verify resume after a user edit. No blanket budget increase.
 - [ ] T10.8 Integration after T10.1–7. Run a short unassisted interaction with attached graphics, sound and a revision. Inspect current output, attachments and source after reopening. Then run the full T9.5 unassisted and steer gates. Keep results distinct. Record standards and landmark only on verified live success.
 
