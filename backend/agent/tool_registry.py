@@ -696,13 +696,17 @@ def _board_tool_specs() -> List[ToolSpec]:
             required=["thread_id", "text"], **ro),
         ToolSpec(name="board_comment", description=(
             "Leave a note or a question for the user on a plate."),
-            parameters={"object_id": addr, "text": {"type": "string", "description": "The note"}},
+            parameters={"object_id": addr, "text": {"type": "string", "description": "The note"},
+                        "anchor": {"type": "object", "description": "Where on the plate: {type: region|line|timecode|part|frame, value}", **o},
+                        "version": {"type": "integer", "description": "The plate version the note is about (refused if it moved on)", **o}},
             required=["object_id", "text"], **ro),
         ToolSpec(name="board_snapshot", description=(
             "Save a named snapshot of the board, restore one, or undo/redo the last board change."),
-            parameters={"action": {"type": "string", "enum": ["save", "restore", "undo", "redo", "list"], "description": "What to do"},
+            parameters={"action": {"type": "string", "enum": ["save", "restore", "undo", "redo", "list", "restore_version"], "description": "What to do"},
                         "name": {"type": "string", "description": "save: a name", **o},
-                        "snapshot_id": {"type": "string", "description": "restore: the snapshot id", **o}},
+                        "snapshot_id": {"type": "string", "description": "restore: the snapshot id", **o},
+                        "object_id": {"type": "string", "description": "restore_version: the plate", **o},
+                        "version": {"type": "integer", "description": "restore_version: the version to bring back", **o}},
             required=["action"], **ro),
         # ── media on the board (video_tools.py): small steps the agent combines ──
         ToolSpec(name="board_library", description=(

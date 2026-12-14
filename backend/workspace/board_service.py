@@ -444,6 +444,10 @@ class BoardService:
             if expected_head is not None and (not existing or existing.get("removed_at")
                                               or existing["head_version"] != expected_head):
                 raise BoardError(f"{oid} changed since v{expected_head}. Reopen before repairing.")
+            # Parity with layout (2026-12-14 map): the agent never writes a new version
+            # onto a plate the user is holding; it waits until they let go.
+            if existing and by == "agent" and self._held_by(st, oid):
+                raise BoardError(f"{oid} is held by the {self._held_by(st, oid)}; wait until they let go")
             before = {oid: copy.deepcopy(existing)} if existing else {oid: None}
             content: Dict[str, Any] = {}
             if body is not None:
@@ -513,6 +517,8 @@ class BoardService:
             obj = self._obj(st, object_id)
             if not any(v["n"] == n for v in st.data["versions"].get(object_id, [])):
                 raise BoardError(f"object {object_id} has no version {n}")
+            if by == "agent" and self._held_by(st, object_id):
+                raise BoardError(f"{object_id} is held by the {self._held_by(st, object_id)}; wait until they let go")
             before = {object_id: copy.deepcopy(obj)}
             obj["head_version"] = n
             obj["updated_at"] = _now()

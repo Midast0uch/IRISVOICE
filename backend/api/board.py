@@ -98,25 +98,13 @@ async def versions(project_id: str, object_id: str):
 async def upsert(project_id: str, request: Request):
     b = await _json(request)
     body = b.get("body")
-    if b.get("kind") in ("image", "video") and isinstance(body, str) and '"obj:' in body:
-        # D40: a plate reference written by the user saves pinned, as an agent edit does.
-        def _pinned() -> str:
-            import json
-            from backend.workspace import plateref
-
-            try:
-                prog = json.loads(body)
-            except (ValueError, RecursionError):
-                return body
-            if not plateref.pin_program(project_id, prog):
-                return body
-            if b.get("kind") == "image":
-                from backend.workspace.media import imagecomp
-                return imagecomp.dumps(prog)
-            return json.dumps(prog, indent=1)
+    if b.get("kind") in ("image", "video", "model3d") and isinstance(body, str):
+        # Parity with the agent's tools: the same validation, and plate references
+        # (D40) save pinned. Whole-body saves from the studios used to skip both.
+        from backend.workspace.board_tools import user_body
 
         try:
-            body = await asyncio.to_thread(_pinned)
+            body = await asyncio.to_thread(user_body, project_id, str(b.get("kind")), body)
         except BoardError as exc:
             return _err(exc)
     return await _call(

@@ -20,6 +20,7 @@ bringing in another plate. Scores are signals for the agent, never a gate.
 """
 from __future__ import annotations
 
+import logging
 import statistics
 from typing import Any, Dict, List, Optional
 
@@ -230,6 +231,9 @@ VISION_PROMPT = ("Review these frames in reading order. What do you notice first
                  "Do not infer sound or motion between samples. Be brief.")
 
 
+VISION_UNAVAILABLE = 0   # counted, never silent (CLAUDE.md hidden failures rule 4)
+
+
 def vision_critique(sheet_png: str) -> Optional[str]:
     """Ask the live vision model about the contact sheet; None when no vision model is free."""
     try:
@@ -239,5 +243,9 @@ def vision_critique(sheet_png: str) -> Optional[str]:
         with open(sheet_png, "rb") as fh:
             text = client.analyze_screen(fh.read(), VISION_PROMPT)
         return str(text or "").strip()[:1500] or None
-    except Exception:  # noqa: BLE001 - the critic works without vision
+    except Exception as exc:  # noqa: BLE001 - the critic works without vision, but says so
+        global VISION_UNAVAILABLE
+        VISION_UNAVAILABLE += 1
+        logging.getLogger(__name__).info("[review] vision critique unavailable (%d so far): %r",
+                                         VISION_UNAVAILABLE, exc)
         return None

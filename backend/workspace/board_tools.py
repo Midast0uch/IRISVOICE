@@ -406,6 +406,60 @@ def import_path(path: str, project_root: Optional[str]) -> "Path":
                      f"Copy it into one of them, or add its folder to {IMPORT_DIRS_ENV}.")
 
 
+def user_body(project_id: str, kind: str, body: Any) -> Any:
+    """A whole program body saved by the user (POST /objects) passes the same checks the
+    agent's tools run, and its plate references save pinned (parity map 2026-12-14: the
+    image studio, Reel cut, lighting, scene trial and drawing saves skipped validation).
+    Returns the body to store; raises BoardError with the validator's words."""
+    import json
+
+    if not isinstance(body, str) or kind not in ("image", "video", "model3d"):
+        return body
+    text = body.lstrip()
+    if kind == "image" and text.startswith("<svg"):
+        from xml.etree import ElementTree
+        try:
+            svg = ElementTree.fromstring(body)
+            _, _, w, h = map(float, str(svg.attrib["viewBox"]).replace(",", " ").split())
+            if not (1 <= w <= 8192 and 1 <= h <= 8192):
+                raise ValueError
+        except (KeyError, ValueError, ElementTree.ParseError) as exc:
+            raise BoardError("Drawing requires valid SVG and a viewBox up to 8192 per side") from exc
+        return body
+    if not text.startswith("{"):
+        return body
+    try:
+        prog = json.loads(body)
+    except (ValueError, RecursionError) as exc:
+        raise BoardError(f"the {kind} program is not valid JSON: {exc}") from exc
+    if not isinstance(prog, dict):
+        raise BoardError(f"the {kind} program must be an object")
+    from backend.workspace import plateref
+
+    if kind == "image" and prog.get("image") == 1:
+        from backend.workspace.media import imagecomp
+        prog.setdefault("layers", [])
+        errs = imagecomp.validate(prog)
+        if errs:
+            raise BoardError("this save would break the design: " + "; ".join(errs[:8]))
+        return imagecomp.dumps(prog) if plateref.pin_program(project_id, prog) else body
+    if kind == "video" and isinstance(prog.get("items"), list):
+        from backend.workspace import video_tools as vt
+        from backend.workspace.media import reel
+        bad = [e for e in reel.validate(vt._resolved(BoardToolContext(project_id), prog, render=False),
+                                        check_files=False) if not e.startswith("items: at least one")]
+        if bad:
+            raise BoardError("this save would break the program: " + "; ".join(bad[:8]))
+        return json.dumps(prog, indent=1) if plateref.pin_program(project_id, prog) else body
+    if kind == "model3d" and isinstance(prog.get("objects"), list):
+        from backend.workspace.media import scene3d
+        errs = scene3d.validate(prog)
+        if errs:
+            raise BoardError("this save would break the scene: " + "; ".join(errs[:8]))
+        return json.dumps(prog) if plateref.pin_program(project_id, prog, scene3d.TEXTURE_FIELDS) else body
+    return body
+
+
 def _read_file_body(path: str, root: Optional[str]) -> Dict[str, Any]:
     """A text file becomes the plate body; anything else goes in as a blob."""
     p = str(import_path(path, root))
@@ -647,8 +701,11 @@ def board_comment(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, An
     """The agent opens a thread on a plate (a question or a note for the user)."""
     svc = get_board_service()
     try:
+        version = params.get("version")
         t = svc.add_comment(ctx.project_id, _oid(params.get("object_id"), ctx), str(params.get("text") or ""),
-                            anchor=params.get("anchor"), by="agent")
+                            anchor=params.get("anchor"), by="agent",
+                            expected_head=int(version) if isinstance(version, (int, str)) and str(version).isdigit()
+                            else None)
     except BoardError as exc:
         return _err(str(exc))
     return {"ok": True, "address": f"thread:{t['id']}"}
@@ -673,9 +730,18 @@ def board_snapshot(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, A
             return {"ok": True, **svc.redo(ctx.project_id)}
         if action == "list":
             return {"ok": True, "snapshots": svc.read(ctx.project_id)["snapshots"]}
+        if action == "restore_version":
+            # Parity with the user's version list: bring one plate back to an earlier version
+            # as one agent undo group. Every version stays in history.
+            version = params.get("version")
+            if not str(version or "").isdigit():
+                return _err("restore_version needs object_id and version (a number from board_open)")
+            oid = _oid(params.get("object_id"), ctx)
+            r = svc.restore_version(ctx.project_id, oid, int(version), by="agent", group=ctx.turn_id)
+            return {"ok": True, "address": _addr(oid), "version": r["version"]}
     except BoardError as exc:
         return _err(str(exc))
-    return _err("action is save, restore, undo, redo or list")
+    return _err("action is save, restore, undo, redo, list or restore_version")
 
 
 # ── craft and verdicts (D29) ─────────────────────────────────────────────
