@@ -12,7 +12,7 @@
 import React, { memo, useEffect, useState } from 'react'
 import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/boardApi'
 import { boardApi } from '@/lib/workspace/boardApi'
-import { FileText, ImageIcon, Box, Lightbulb, Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
+import { Table2, FileText, ImageIcon, Box, Lightbulb, Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
 import ui from './Drawing.module.css'
 import { Studio, Navigator } from './Studio'
 import { Composite, ImageStudio } from './ImageStudio'
@@ -107,13 +107,72 @@ export function useHead(projectId: string, o: BoardObject): { head: BoardVersion
   return { head: needsSource ? undefined : head, error, retry: () => setTick((t) => t + 1) }
 }
 
-function Lines({ text, numbered, max = 60, inspect=false, context }: { context?:{projectId:string;o:BoardObject;issue?:string}; text: string; numbered: boolean; max?: number; inspect?:boolean }) {
+function DataTable({text,o,projectId}:{text:string;o:BoardObject;projectId:string}){
+  const rows=React.useMemo(()=>{
+    if(text.length>2_000_000)return []
+    try{
+      const data=JSON.parse(text)
+      if(!Array.isArray(data)||!data.every(item=>item&&typeof item==='object'&&!Array.isArray(item)&&Object.keys(item).length))return []
+      return data as Record<string,unknown>[]
+    }catch{return []}
+  },[text])
+  const [index,select]=useState(0)
+  const [source,setSource]=useState(false)
+  const table=React.useRef<HTMLTableElement>(null)
+  const [field,setField]=useState('')
+  const first=Math.floor(index/50)*50
+  const page=rows.slice(first,first+50)
+  const columns=[...new Set(page.flatMap(row=>Object.keys(row)))]
+  const keys=columns.slice(0,40)
+  useEffect(()=>{table.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[index,source,field])
+  if(!keys.length||source)return <Lines context={{o,projectId}} inspect max={2000} numbered text={text}
+    extra={keys.length?<button onClick={()=>setSource(false)}>Table</button>:undefined}/>
+  const key=keys.includes(field)?field:keys[0]
+  const show=(row:Record<string,unknown>,k:string)=>Object.hasOwn(row,k)?JSON.stringify(row[k]):'Missing'
+  const value=show(rows[index],key)
+  return <Studio projectId={projectId} o={o} label="Data" icon={<Table2/>} target={key+' / Row '+(index+1)}
+    anchor={{type:'part',value:{name:key,row:index+1}}}
+    leftTitle="Columns" left={<Navigator active={key} onSelect={setField} placeholder="Find a column"
+      items={keys.map(k=>({id:k,name:k||'(empty name)',detail:show(rows[index],k).slice(0,80)}))}/>}
+    tools={<>
+      <button aria-label="Previous row" disabled={!index} onClick={()=>select(index-1)}><ChevronLeft/></button>
+      <output>Row {index+1} of {rows.length}</output>
+      <button aria-label="Next row" disabled={index+1===rows.length} onClick={()=>select(index+1)}><ChevronRight/></button>
+      <button onClick={()=>setSource(true)}><Code2/>JSON</button>
+    </>}
+    rightTitle="Cell" right={<section className={s.section}>
+      <strong>{key}</strong><small>Row {index+1}</small>
+      <pre>{value}</pre>
+      <label>Jump to row<input type="number" min={1} max={rows.length} key={index} defaultValue={index+1}
+        onBlur={e=>{const n=e.currentTarget.valueAsNumber;e.currentTarget.value=String(index+1);if(Number.isInteger(n)&&n>0&&n<=rows.length)select(n-1)}}
+        onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
+    </section>}
+    footer={<span>Rows {first+1} to {first+page.length} / {columns.length>40?'First 40 of '+columns.length+' columns. See JSON for all.':columns.length+' columns'}</span>}>
+    <div className={s.table}>
+      <table ref={table}><thead><tr><th>#</th>{keys.map(k=><th key={k}>{k}</th>)}</tr></thead>
+        <tbody>{page.map((row,i)=><tr key={first+i}><th>{first+i+1}</th>
+          {keys.map(k=><td key={k}><button aria-pressed={index===first+i&&k===key} onClick={()=>{select(first+i);setField(k)}}>
+            {show(row,k).slice(0,150)}</button></td>)}</tr>)}</tbody>
+      </table>
+    </div>
+  </Studio>
+}
+
+function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { extra?:React.ReactNode; context?:{projectId:string;o:BoardObject;issue?:string}; text: string; numbered: boolean; max?: number; inspect?:boolean }) {
   const [query,setQuery] = useState('')
   const [match,setMatch] = useState(0)
   const prose=!!context && ['document','note','pdf','task'].includes(context.o.kind)
   const [wrap,setWrap] = useState(prose)
   const [line,setLine] = useState<number>()
   const active = React.useRef<HTMLDivElement>(null)
+  const [syntax,setSyntax]=useState<typeof import('prism-react-renderer')>()
+  const highlight=context?.o.kind==='code' && text.length<=120000 && /\.(js|jsx|mjs|ts|tsx|css|py|html?)$/i.test(context.o.title)
+  useEffect(()=>{
+    if(!highlight)return
+    let current=true
+    void import('prism-react-renderer').then(module=>{if(current)setSyntax(module)}).catch(()=>{})
+    return ()=>{current=false}
+  },[highlight])
   const lines = React.useMemo(() => text.split('\n',max+1),[text,max])
   const hits = React.useMemo(() => {
     const term = query.toLowerCase()
@@ -135,7 +194,7 @@ function Lines({ text, numbered, max = 60, inspect=false, context }: { context?:
   useEffect(() => {
     if (inspect && selected!==undefined) active.current?.scrollIntoView({block:'center',inline:'nearest'})
   },[inspect,selected])
-  const content = (
+  const renderLines = (colored?:React.ReactNode[]) => (
     <pre className={prose?s.prose:"ifr-code"} onClick={context?e=>{
       const row=(e.target as Element).closest('[data-line]')
       if(row && !window.getSelection()?.toString()){setQuery('');setLine(Number(row.getAttribute('data-line')))}
@@ -143,14 +202,20 @@ function Lines({ text, numbered, max = 60, inspect=false, context }: { context?:
       {lines.slice(0,max).map((l, i) => {
         const cls = l.startsWith('+') ? 'a' : l.startsWith('-') ? 'd' : undefined
         const heading=prose && /^(#{1,3})\s+(.+)$/.exec(l)
-        return <div key={i} data-heading={heading?heading[1].length:undefined} data-line={i} className={cls} ref={selected===i ? active : undefined} data-match={selected===i || undefined}>{numbered && <span className="ln">{i + 1}</span>}{heading?heading[2]:l || ' '}</div>
+        return <div key={i} data-heading={heading?heading[1].length:undefined} data-line={i} className={cls} ref={selected===i ? active : undefined} data-match={selected===i || undefined}>{numbered && <span className="ln">{i + 1}</span>}{colored?.[i]??(heading?heading[2]:l || ' ')}</div>
       })}
       {prose && lines.length>max && <div>{text.slice(lines.slice(0,max).join('\n').length+1)}</div>}
     </pre>
   )
+  const ext=context?.o.title.split('.').pop()?.toLowerCase()??''
+  const language=({js:'javascript',mjs:'javascript',ts:'typescript',py:'python',html:'markup',htm:'markup'} as Record<string,string>)[ext]??ext
+  const content=highlight&&syntax?<syntax.Highlight code={text} language={language} theme={syntax.themes.vsDark}>
+    {({tokens,getTokenProps})=>renderLines(tokens.slice(0,max).map(row=>row.map((token,i)=>
+      <span key={i} {...getTokenProps({token})}/>)))}
+  </syntax.Highlight>:renderLines()
   if (!inspect) return content
   const controls=<>
-      <input type="search" aria-label="Find in displayed lines" placeholder={prose?"Find in text":"Find in source"} value={query}
+      {extra}<input type="search" aria-label="Find in displayed lines" placeholder={prose?"Find in text":"Find in source"} value={query}
         onChange={e => { setQuery(e.target.value); setMatch(0) }}
         onKeyDown={e => {
           if (e.key==='Enter' && hits.length) setMatch((index + (e.shiftKey ? -1 : 1) + hits.length)%hits.length)
@@ -761,10 +826,11 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
   switch (o.kind) {
     case 'code':
     case 'file':
-    case 'data':
     case 'terminal':
       if(inside)return reader(body)
       return <Lines text={body} numbered={o.kind === 'code'} max={inside ? 2000 : 40} inspect={inside}/>
+    case 'data':
+      return inside?<DataTable key={o.id+o.head_version} text={body} o={o} projectId={projectId}/>:<Lines text={body} numbered={false} max={40}/>
     case 'diff':
       if(inside && head)return reader(diffText(head))
       return head ? <Lines text={diffText(head)} numbered={false} max={inside ? 2000 : 24} inspect={inside} /> : null

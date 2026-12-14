@@ -97,7 +97,7 @@ function Review({projectId,o,onClose}:Context & {onClose:()=>void}){
         const location=part?String(part.name??part.view??part.id??t.anchor.type):
           value==null?'Plate':t.anchor.type==='timecode'?Number(value).toFixed(2)+' s':t.anchor.type+' '+String(value)
         return <details open={t.version===o.head_version && t.state!=='resolved'} key={t.id}>
-          <summary>{location} / v{t.version} / {t.state}</summary>
+          <summary>{location}{typeof part?.row==='number'?' / Row '+part.row:typeof part?.shot==='number'?' / Shot '+part.shot:''} / v{t.version} / {t.state}</summary>
           {typeof part?.pixels==='number' && <small>{part.pixels.toLocaleString()} shared pixels</small>}
           {t.messages.map((message,i)=><p key={i}><strong>{message.by==='agent'?'IRIS':'You'}</strong> {message.text}</p>)}
         </details>

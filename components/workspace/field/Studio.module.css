@@ -166,3 +166,11 @@
 .review p { padding:4px 0; white-space:pre-wrap }
 .studio a { text-decoration:underline; text-underline-offset:3px }
 @container (max-width:365px) { .header .brand { display:none } .header .actions { gap:0 } }
+.table { overflow:auto; width:100%; background:var(--ink) }
+.table table { width:100%; text-align:left; border-spacing:0; border-collapse:separate; font:12px var(--mono) }
+.table th,.table td { border-right:1px solid var(--edge); border-bottom:1px solid var(--edge); padding:3px }
+.table th { padding:9px; color:var(--quiet); background:var(--ink-3); max-width:240px; overflow:hidden; text-overflow:ellipsis }
+.table thead th { position:sticky; top:0; z-index:1 }
+.table tbody tr:hover { background:var(--ink-3) }
+.studio[data-focus] .table td button { display:block; width:100%; max-width:240px; overflow:hidden; text-overflow:ellipsis; text-align:left; scroll-margin:40px }
+.section pre { white-space:pre-wrap; font:12px/1.5 var(--mono); overflow-wrap:anywhere }
