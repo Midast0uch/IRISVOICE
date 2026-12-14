@@ -158,6 +158,97 @@ async def lighting_preview(project_id: str, object_id: str, version: int, enviro
     return Response(result, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+@router.post("/{project_id}/objects/{object_id}/audio_fx")
+async def audio_fx(project_id: str, object_id: str, request: Request):
+    """Audition or commit the Reel effect chain on a revision-bound audio blob."""
+    params = await _json(request)
+
+    def render():
+        import tempfile
+        from pathlib import Path
+        from backend.workspace.media import ffmpeg as ff, reel
+
+        svc = get_board_service()
+        board = svc.read(project_id)
+        obj = next((o for o in board["objects"] if o["id"] == object_id), None)
+        head = board["heads"].get(object_id) or {}
+        blob = head.get("blob") or {}
+        if not obj or obj["kind"] != "audio" or not blob:
+            raise BoardError("Select a rendered audio clip.")
+        version = obj["head_version"]
+        if params.get("version") != version:
+            raise BoardError("Audio changed. Reopen the latest revision.")
+        # Reopen a saved mix against its dry audio so moving a slider twice
+        # does not apply the entire chain twice.
+        meta = head.get("meta") or {}
+        original = version
+        if meta.get("dry_sha") and meta.get("source_version"):
+            original = meta["source_version"]
+            dry = next((v for v in svc.versions(project_id, object_id) if v["n"] == original), {})
+            blob = dry.get("blob")
+            if not blob or blob["sha256"] != meta["dry_sha"]:
+                raise BoardError("The original audio revision is unavailable.")
+            if params.get("save") is True and params.get("fx") == {}:
+                return svc.upsert(project_id, object_id=object_id, kind="audio", title=obj["title"],
+                                  by="user", base_version=version, expected_head=version,
+                                  blob=blob, meta=dry.get("meta") or {})
+        fx = params.get("fx")
+        if not isinstance(fx, dict) or not fx:
+            raise BoardError("Choose at least one effect.")
+        try:
+            errors = reel.validate_audio_fx(fx)
+            for key, value in fx.items():
+                if key not in ("echo", "eq", "telephone", "chorus", "reverse") and type(value) not in (int, float):
+                    errors.append(f"{key} needs a number")
+            for key, fields in (("eq", {"low_db", "mid_db", "high_db"}), ("echo", {"delay_ms", "decay"})):
+                if key in fx and (not isinstance(fx[key], dict) or set(fx[key]) - fields or
+                                  any(type(v) not in (int, float) for v in fx[key].values())):
+                    errors.append(f"Invalid {key} settings")
+            for flag in ("reverse", "telephone", "chorus"):
+                if flag in fx and not isinstance(fx[flag], bool):
+                    errors.append(f"{flag} must be on or off")
+            if errors:
+                raise BoardError("; ".join(errors))
+            chain = reel.audio_fx_chain(fx)
+        except BoardError:
+            raise
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise BoardError("Invalid effect values.") from exc
+        if not chain:
+            raise BoardError("Adjust an effect before previewing.")
+        source = svc.blob_path(project_id, blob["sha256"])
+        try:
+            info = ff.probe(str(source))
+            if not info["audio"] or not 0 < info["duration"] <= 300:
+                raise BoardError("Effects support audio clips up to five minutes.")
+            rate = reel.VO_RATE
+            filters = [f"aformat=sample_rates={rate}:channel_layouts=stereo",
+                       "atrim=duration=300", *chain, "alimiter=limit=0.98:level=false:latency=true"]
+            with tempfile.TemporaryDirectory(prefix="iris-audio-") as tmp:
+                out = Path(tmp) / "mix.wav"
+                ff.run(["-nostdin", "-protocol_whitelist", "file,pipe", "-i", str(source),
+                        "-map", "0:a:0", "-af", ",".join(filters), "-t", "305",
+                        "-c:a", "pcm_s16le", str(out)], timeout=60, label="audio plate")
+                result = ff.probe(str(out))
+                if not result["audio"] or not result["duration"] > 0:
+                    raise BoardError("The mix produced no audio.")
+                data = out.read_bytes()
+        except BoardError:
+            raise
+        except Exception as exc:
+            logger.warning("[audio] render failed project=%s object=%s: %r", project_id, object_id, exc)
+            raise BoardError("Audio processing failed. Check the codec and local FFmpeg installation.") from exc
+        if params.get("save") is not True:
+            return Response(data, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+        return svc.upsert(project_id, object_id=object_id, kind="audio", title=obj["title"],
+                          by="user", base_version=version, expected_head=version,
+                          blob=svc.put_blob(project_id, data, "audio/wav"),
+                          meta={"fx": fx, "source_version": original, "dry_sha": blob["sha256"],
+                                "seconds": result["duration"]})
+
+    return await _call(render)
+
+
 @router.post("/{project_id}/objects/{object_id}/scene_mesh")
 async def scene_mesh(project_id: str, object_id: str, request: Request):
     from backend.workspace.scene_tools import inspection_mesh
