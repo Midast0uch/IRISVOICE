@@ -315,9 +315,7 @@ def _media_path(ctx: bt.BoardToolContext, ref: str) -> Path:
         if len(hits) > 1:
             raise BoardError(f"{ref} names {len(hits)} files; give more of the name")
         raise BoardError(f"no media {ref} on this board")
-    p = Path(ref)
-    if not p.is_absolute() and ctx.project_root:
-        p = Path(ctx.project_root) / p
+    p = bt.import_path(ref, ctx.project_root) if ref else Path()
     if ref and p.is_file():
         if p.stat().st_size > 2 * 1024 ** 3:
             raise BoardError("files over 2 GB are not used")
@@ -731,13 +729,15 @@ def video_sound(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
 
 
 def video_import(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
-    """A file of the user's (in the project folder, or a path the user gave) into the board's media."""
+    """A file of the user's into the board's media: from the project folder, Pictures, Videos,
+    Music or IRIS_IMPORT_DIRS (board_tools.import_path); never any path on the machine."""
     raw = str(params.get("path") or "").strip()
     if not raw:
         return _err("path is required")
-    p = Path(raw)
-    if ctx.project_root and not p.is_absolute():
-        p = Path(ctx.project_root) / p
+    try:
+        p = bt.import_path(raw, ctx.project_root)
+    except BoardError as exc:
+        return _err(str(exc))
     if not p.is_file():
         return _err(f"no such file: {raw}")
     mime = mimetypes.guess_type(str(p))[0] or "application/octet-stream"

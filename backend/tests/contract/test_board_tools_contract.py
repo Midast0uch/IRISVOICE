@@ -357,7 +357,8 @@ def test_a_moving_picture_is_never_a_still(svc, tmp_path):
     from backend.workspace import video_tools as vt
     from backend.workspace.media import ffmpeg as ff
 
-    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1",
+                                project_root=str(tmp_path))  # imports come from the project folder (owner 2026-12-14)
     mp4 = tmp_path / "move.mp4"
     subprocess.run([ff.ffmpeg_bin(), "-v", "error", "-y", "-f", "lavfi", "-i",
                     "testsrc2=s=160x90:r=30:d=1", "-pix_fmt", "yuv420p", str(mp4)], check=True)
@@ -390,7 +391,8 @@ def test_a_shot_can_name_a_look_and_it_reaches_the_render(svc, tmp_path):
     from backend.workspace import video_tools as vt
     from backend.workspace.media import ffmpeg as ff
 
-    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1",
+                                project_root=str(tmp_path))  # imports come from the project folder (owner 2026-12-14)
     mp4 = tmp_path / "clip.mp4"
     subprocess.run([ff.ffmpeg_bin(), "-v", "error", "-y", "-f", "lavfi", "-i",
                     "testsrc2=s=160x90:r=30:d=2", "-pix_fmt", "yuv420p", str(mp4)], check=True)

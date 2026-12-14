@@ -363,11 +363,52 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
 
 # ── add / update ───────────────────────────────────────────────────────────
 
+IMPORT_DIRS_ENV = "IRIS_IMPORT_DIRS"
+
+
+def import_roots(project_root: Optional[str]) -> List["Path"]:
+    """Folders a file may be IMPORTED from (owner 2026-12-14): the project folder, the
+    user's Pictures, Videos and Music (IRIS exports live there), IRIS's own work folder,
+    any export folder override and IRIS_IMPORT_DIRS. Exports and save_as are separate."""
+    import tempfile
+    from pathlib import Path
+
+    home = Path.home()
+    raw = [project_root, home / "Pictures", home / "Videos", home / "Music",
+           os.environ.get("IRIS_EXPORT_DIR"), os.environ.get("IRIS_IMAGE_EXPORT_DIR"),
+           Path(tempfile.gettempdir()) / "iris_media",
+           *os.environ.get(IMPORT_DIRS_ENV, "").split(os.pathsep)]
+    roots: List[Path] = []
+    for r in raw:
+        if r and str(r).strip():
+            real = Path(str(r).strip()).resolve()
+            if real not in roots:
+                roots.append(real)
+    return roots
+
+
+def import_path(path: str, project_root: Optional[str]) -> "Path":
+    """A file named for import -> its real path, only inside import_roots. Resolving first
+    defeats `..` and links: agent output (possibly injected) cannot pull any file on the
+    machine into the board. No prompt: a refusal says how to make the file reachable."""
+    from pathlib import Path
+
+    p = Path(os.path.expanduser(str(path).strip()))
+    if project_root and not p.is_absolute():
+        p = Path(project_root) / p
+    real = p.resolve()
+    roots = import_roots(project_root)
+    if any(real == r or r in real.parents for r in roots):
+        return real
+    logger.warning("[board_tools] import refused outside allowed folders: %s", real)
+    where = f"the project folder ({project_root})" if project_root else "a project folder"
+    raise BoardError(f"{path} is outside {where} and your Pictures, Videos and Music folders. "
+                     f"Copy it into one of them, or add its folder to {IMPORT_DIRS_ENV}.")
+
+
 def _read_file_body(path: str, root: Optional[str]) -> Dict[str, Any]:
     """A text file becomes the plate body; anything else goes in as a blob."""
-    p = os.path.normpath(path)
-    if root and not os.path.isabs(p):
-        p = os.path.normpath(os.path.join(root, p))
+    p = str(import_path(path, root))
     if not os.path.isfile(p):
         raise BoardError(f"no such file: {path}")
     size = os.path.getsize(p)
