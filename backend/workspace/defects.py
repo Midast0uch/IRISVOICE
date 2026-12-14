@@ -68,13 +68,23 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
     return out[:DEFECTS_MAX]
 
 
+def call_plate(call: Dict[str, Any]) -> str:
+    """The plate a recorded call measured. A node's call record keeps only some argument
+    keys (object_id is not one), so read the address from args or the call's target."""
+    plate = str((call.get("args") or {}).get("object_id") or "")
+    if not plate:
+        target = str(call.get("target") or "").split(" ")[0]
+        plate = target if target.startswith("obj:") else ""
+    return plate
+
+
 def open_defects(calls: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
     """The LATEST measurement per (plate, tool) decides; an earlier one it superseded does not."""
     latest: Dict[tuple, List[Dict[str, Any]]] = {}
     for call in calls or []:
         if not isinstance(call, dict) or "defects" not in call:
             continue
-        key = (str((call.get("args") or {}).get("object_id") or ""), call.get("tool"))
+        key = (call_plate(call), call.get("tool"))
         latest[key] = list(call.get("defects") or [])
     by_plate: Dict[str, List[Dict[str, Any]]] = {}
     for (plate, _tool), defects in latest.items():

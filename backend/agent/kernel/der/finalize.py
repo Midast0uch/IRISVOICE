@@ -1601,6 +1601,17 @@ class DerFinalizeMixin:
                                     _gc_state["contract"].required, _gc_state["board_calls"],
                                     _gc_state["results"],
                                 )
+                            # Parts a written plate visibly holds are evidence (D41, iris-472).
+                            _gc_plates = _gc_state.setdefault("plates", [])
+                            _gc_plates.extend(c["plate"] for c in _step_calls(item)
+                                              if isinstance(c, dict) and c.get("plate"))
+                            if _gc_plates:
+                                _gc_proj = (getattr(getattr(self, "_tool_bridge", None), "_session_project_ids", None)
+                                            or {}).get(getattr(self, "_der_session", None) or "") or "personal"
+                                _gc_present = _gc_mod2.plate_content_facts(
+                                    _gc_state["contract"].required, _gc_plates, _gc_proj)
+                                if _gc_present:
+                                    _gc_state["board_facts"] = {**(_gc_state.get("board_facts") or {}), **_gc_present}
                             _gc_cov = _gc_mod2.mark_coverage(
                                 _gc_state["contract"],
                                 list(_gc_state["outcomes"]),

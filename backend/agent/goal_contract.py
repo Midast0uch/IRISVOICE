@@ -536,6 +536,52 @@ def _is_unverified(outcome: object) -> bool:
     return str(_val or "").strip().upper() == "UNVERIFIED"
 
 
+_TAG_WORDS = {"heading": ("<h1", "<h2", "<h3"), "button": ("<button",), "image": ("<img",),
+              "picture": ("<img", "<picture"), "link": ("<a ",), "form": ("<form",),
+              "list": ("<ul", "<ol"), "table": ("<table",), "video": ("<video",), "input": ("<input",)}
+PLATES_CHECKED = 4
+
+
+def plate_content_facts(required, plates, project_id) -> Dict[str, bool]:
+    """Facts whose parts are PRESENT in a plate this turn wrote (live iris-472: "a heading",
+    "a Reserve button" and "a notice that shows Seat reserved" stayed open at C=0.25 because
+    report-fact evidence looks only at tool output, where the page body never appears).
+
+    A fact is present when at least 60% of its own terms appear in a written plate's current
+    body (first 5 letters, so "clicked" meets "click"; page words map to tags: heading <h1>).
+    Presence only - correctness stays with measured checks. Returns True entries only, so
+    it never blocks other evidence."""
+    import math
+
+    from backend.workspace import board_tools as bt
+
+    bodies = []
+    try:
+        data = bt.get_board_service().read(project_id)
+        ids = {bt._addr(o["id"]): o["id"] for o in data["objects"]}
+        for plate in list(dict.fromkeys(plates or []))[:PLATES_CHECKED]:
+            oid = ids.get(plate)
+            text = bt._text_head(bt.BoardToolContext(project_id), data["heads"].get(oid) or {}) if oid else None
+            if isinstance(text, str) and text:
+                bodies.append(text[:200_000].lower())
+    except Exception as exc:  # noqa: BLE001 - presence is extra evidence; its absence is logged
+        logger.info("[goal-contract] plate content unreadable project=%s: %r", project_id, exc)
+        return {}
+    out: Dict[str, bool] = {}
+    for body in bodies:
+        words = {w[:5] for w in re.findall(r"[a-z0-9]+", body)}
+        for fact in required or ():
+            if out.get(fact):
+                continue
+            terms = _distinctive_terms(fact)
+            if not terms:
+                continue
+            hits = sum(1 for t in terms if t[:5] in words or any(tag in body for tag in _TAG_WORDS.get(t, ())))
+            if hits >= max(1, math.ceil(0.6 * len(terms))):
+                out[fact] = True
+    return out
+
+
 def linked_board_facts(required, calls, results):
     """Trace explicit, labelled board links using observed reads in execution order.
 

@@ -28,7 +28,9 @@ PAGE_CLEAN = {"ok": True, "version": 4, "views": [{"size": "phone", "errors": []
 
 
 def _call(tool, result, plate="obj:page1"):
-    return {"tool": tool, "args": {"object_id": plate},
+    # The shape node_executor records: object_id is NOT kept in args (only _ID_KEYS); the
+    # plate is in the call's target (live iris-472: matching on args.object_id saw nothing).
+    return {"tool": tool, "target": plate, "args": {},
             "defects": d.from_tool(tool, {"object_id": plate}, result)}
 
 
@@ -99,14 +101,17 @@ def test_the_engine_inspects_a_page_the_step_made_and_opens_a_revision(tmp_path,
     bridge = SimpleNamespace(_session_project_ids={"s": "shop"}, _session_projects={})
     item = SimpleNamespace(step_id="s1", description="Create a landing page", proposed_goals=[],
                            node_call_log=[{"tool": "board_add", "ok": True, "plate": page, "args": {}}])
-    added = _der_auto_inspect(bridge, "s", item, None, "t1")
+    result = SimpleNamespace(calls=[])
+    added = _der_auto_inspect(bridge, "s", item, None, "t1", result)
     if added and not added[0]["ok"]:
         pytest.skip("no headless browser here")
     assert added and added[0]["auto"] and any(x["measure"] == "horizontal_overflow" for x in added[0]["defects"])
+    # Live iris-472: a clean engine check stayed invisible and the reply said it never ran.
+    assert result.calls and "engine check" in result.calls[0]["out"], "the measurement is step evidence"
     assert _der_propose_revision(item, None)[0]["goal"].startswith(f"Revise {page} (round 1 of 2)")
     checked = SimpleNamespace(step_id="s2", description="x", proposed_goals=[], node_call_log=[
         {"tool": "board_add", "ok": True, "plate": page, "args": {}},
-        {"tool": "page_check", "ok": True, "args": {"object_id": page}, "defects": []}])
+        {"tool": "page_check", "ok": True, "target": page, "args": {}, "defects": []}])
     assert _der_auto_inspect(bridge, "s", checked, None, "t1") == [], "a checked page is not checked twice"
 
 
@@ -119,3 +124,25 @@ def test_making_a_board_piece_keeps_its_creation_tools():
     assert {"board_add", "page_check"} <= page
     poster = board_tools_for_goal("Make a poster for the tea shop on the board", set(NODE_BOARD_TOOLS))
     assert {"image_edit", "image_export"} <= poster
+
+
+def test_parts_present_in_a_written_plate_are_evidence_and_absent_ones_are_not(tmp_path, monkeypatch):
+    """Live iris-472: "a heading", "a Reserve button" and "a notice that shows Seat reserved"
+    stayed open (C=0.25, turn ended error) although the page held all three - report-fact
+    evidence reads tool output, never the plate body. Presence only; correctness stays with
+    the measured checks."""
+    from backend.agent.goal_contract import plate_content_facts
+    from backend.workspace import board_service as bs
+    from backend.workspace import board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    html = ('<!doctype html><html><body><h1>Night desk</h1><p>Desk opens at 8 pm</p>'
+            '<button id="reserve">Reserve</button><output id="notice"></output><script>'
+            'reserve.onclick=()=>notice.textContent="Seat reserved"</script></body></html>')
+    page = bt.run("board_add", {"kind": "page", "title": "Night desk", "body": html},
+                  bt.BoardToolContext(project_id="shop", turn_id="t1"))["address"]
+    facts = ["a heading", "a Reserve button", "a notice that shows Seat reserved after the button is clicked",
+             'the line "Desk opens at 8 pm"', "a pricing table with three plans"]
+    present = plate_content_facts(facts, [page], "shop")
+    assert set(present) == set(facts[:4]) and all(present.values())
+    assert plate_content_facts(facts, [page], "nowhere") == {}, "an unreadable board gives no credit"

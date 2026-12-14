@@ -1305,7 +1305,7 @@ def _der_step_brief(item, turn_id) -> str:
 _PROPOSAL_KEYS = ("goal", "after", "before", "why")
 
 
-def _der_auto_inspect(bridge, session_id, item, repair, turn_id) -> list:
+def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) -> list:
     """D41 "checks become real checks": a page this step made or changed and did not
     check gets a page_check (phone, desktop) run by the engine itself, so every model
     gets the same inspection (live iris-471: the check step never measured the page).
@@ -1314,8 +1314,9 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id) -> list:
         return []
     log = list(getattr(item, "node_call_log", None) or [])
     made = list(dict.fromkeys(c["plate"] for c in log if isinstance(c, dict) and c.get("plate")))
-    checked = {str((c.get("args") or {}).get("object_id") or "") for c in log
-               if isinstance(c, dict) and c.get("tool") == "page_check" and c.get("ok")}
+    from backend.workspace.defects import call_plate
+
+    checked = {call_plate(c) for c in log if isinstance(c, dict) and c.get("tool") == "page_check" and c.get("ok")}
     if not made:
         return []
     added = []
@@ -1333,14 +1334,23 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id) -> list:
             params = {"object_id": plate, "sizes": ["phone", "desktop"]}
             out = bt.run("page_check", params, ctx)
             defects = from_tool("page_check", params, out) if out.get("ok") else []
+            problems = list(out.get("problems") or [])
+            summary = (f"engine check v{out.get('version')} phone, desktop: "
+                       + (f"{len(problems)} problem(s): {'; '.join(problems[:3])}" if problems else "no layout or script problems")
+                       + "; interactions not tested by the engine") if out.get("ok") else f"engine check failed: {out.get('error')}"
             added.append({"tool": "page_check", "target": f"{plate} (auto)", "ok": bool(out.get("ok")),
-                          "args": {"object_id": plate}, "defects": defects, "auto": True})
+                          "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary})
             logger.info("[DER] auto inspect step=%s plate=%s ok=%s defects=%d",
                         getattr(item, "step_id", "?"), plate, out.get("ok"), len(defects))
     except Exception as exc:  # noqa: BLE001 - an inspection never fails the step, but is logged
         logger.warning("[DER] auto inspect skipped step=%s: %r", getattr(item, "step_id", "?"), exc)
     if added:
         item.node_call_log = log + added
+        # The measurement is outside evidence: it reaches the step result, the verdict and
+        # the reply (live iris-472: the engine's clean check stayed invisible and the reply
+        # said the phone check was not done).
+        if result is not None and isinstance(getattr(result, "calls", None), list):
+            result.calls.extend(dict(a) for a in added)
     return added
 
 
@@ -3214,7 +3224,7 @@ class DerNodeMixin:
             item.node_calls = []
         # Every "what did this step do" reader goes through _step_calls(item).
         item.node_call_log = [dict(c) for c in (result.calls or [])]
-        _der_auto_inspect(getattr(self, "_tool_bridge", None), _session, item, _repair, _turn_id)
+        _der_auto_inspect(getattr(self, "_tool_bridge", None), _session, item, _repair, _turn_id, result)
         _der_propose_revision(item, _repair)   # D41: open defects -> one bounded revision goal
         item.bound_stop = bool(getattr(result, "bound_stop", False))
         item.plate_discovered = item.bound_stop and bool(_node_state.get("plate_discovered"))
