@@ -591,6 +591,30 @@ async def _still(page_html: str, t: float, out: str, size, transparent: bool = F
             await browser.close()
 
 
+def inspection_mesh(project_id: str, object_id: str, params: dict) -> bytes:
+    """Transient GLB for the live viewport. Resolve assets from the saved revision only."""
+    from backend.workspace.video_tools import _run_async
+
+    ctx = bt.BoardToolContext(project_id=project_id)
+    obj, prog = _load(ctx, object_id)
+    if obj["head_version"] != params.get("version"):
+        raise BoardError("Scene changed. Reopen before inspecting.")
+    try:
+        # Keep the editor's inspection light and backdrop out of production renders.
+        prog.update(w=512, h=512, contact_shading=False, environment="none", __plateInspection=True)
+        for part in prog["objects"]:
+            for ref in (part.get("src"), (part.get("retarget") or {}).get("src")):
+                if ref and not str(ref).startswith(("media:", "obj:")):
+                    raise BoardError("Import the model into this board to inspect it.")
+        page = _scene_page(ctx, prog)
+        return _run_async(_export(page, "glb", (512, 512)))
+    except BoardError:
+        raise
+    except Exception as exc:
+        logger.warning("[scene] inspection failed project=%s scene=%s: %r", project_id, object_id, exc)
+        raise BoardError("Could not prepare live geometry. Check scene assets and the local renderer.") from exc
+
+
 async def _export(page_html: str, fmt: str, size) -> bytes:
     import base64 as _b64
 

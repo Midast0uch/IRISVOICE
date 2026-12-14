@@ -206,3 +206,16 @@
 .studio [data-perspective=true]>div { transform:rotateY(-16deg) rotateX(6deg) scale(.83); box-shadow:0 0 0 2px var(--beam),-11px 9px 0 var(--wash),-13px 10px 0 var(--aura),-28px 25px 60px var(--aura); border-radius:9px }
 .channel { width:100%; height:100%; isolation:isolate }
 .channel img { mix-blend-mode:multiply }
+.footer { container-type:inline-size; display:grid; grid-template-columns:minmax(0,1fr) minmax(180px,39%) minmax(0,1fr); gap:8px; padding:8px 12px }
+.footer .ask { grid-column:2; min-width:0; width:100% }
+.studio .ask>button { background:linear-gradient(100deg,var(--aura),#0b1324 32%); color:var(--quiet); width:100%; justify-content:flex-start; border:1px solid var(--aura); border-radius:20px; padding:8px 12px; text-align:left }
+.studio .ask>button span { display:block; flex:1; font-weight:400; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.studio .ask>button svg:last-child { border-radius:50%; background:var(--aura); padding:2px; width:19px; height:19px }
+.ask .prompt { left:50%; transform:translateX(-50%); width:min(480px,96%); border-color:var(--beam); background:#0a1021; box-shadow:0 12px 50px #000a,0 0 16px var(--aura) }
+.footer>div:last-child { justify-content:safe flex-end; max-width:100%; grid-column:3 }
+.footer:has(>div:last-child:not(:empty)) { grid-template-columns:minmax(0,1fr) minmax(160px,36%) minmax(0,1fr) }
+@container (max-width:720px) {
+  .footer .ask { grid-column:1/-1; justify-self:center; max-width:370px }
+  .footer>div:last-child { grid-column:1/-1; justify-content:safe center }
+  .footer>div:last-child:empty { display:none }
+}

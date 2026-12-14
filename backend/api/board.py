@@ -158,6 +158,16 @@ async def lighting_preview(project_id: str, object_id: str, version: int, enviro
     return Response(result, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+@router.post("/{project_id}/objects/{object_id}/scene_mesh")
+async def scene_mesh(project_id: str, object_id: str, request: Request):
+    from backend.workspace.scene_tools import inspection_mesh
+
+    result = await _call(inspection_mesh, project_id, object_id, await _json(request))
+    if isinstance(result, JSONResponse):
+        return result
+    return Response(result, media_type="model/gltf-binary", headers={"Cache-Control": "no-store"})
+
+
 @router.post("/{project_id}/objects/{object_id}/restore_version")
 async def restore_version(project_id: str, object_id: str, request: Request):
     b = await _json(request)

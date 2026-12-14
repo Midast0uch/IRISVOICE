@@ -1287,6 +1287,13 @@ window.__textureView = () => {
           depth_size:depth ? [depth.w,depth.h] : null};
 };
 window.__exportScene = async (fmt) => {
+  if (P.__plateInspection) {
+    // Revision-local picking needs stable roots even when a loader renames meshes.
+    for (const o of P.objects) nodes[o.id].userData.irisPart = o.id;
+    rigs.forEach((r,i) => r.joints.forEach((joint,j) => {
+      joint.userData.irisJoint = [i,j];
+    }));
+  }
   const E = window.__EXPORTERS[fmt];
   const mod = await import('three/addons/' + E[1]);
   const ex = new mod[E[0]]();

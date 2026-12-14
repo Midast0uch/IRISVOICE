@@ -70,7 +70,7 @@ function Ask({projectId,o,target,anchor,dirty}:Context & {dirty?:boolean}) {
     finally {setBusy(false)}
   }
   return <div className={s.ask} onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();close()}}}>
-    <button ref={trigger} aria-expanded={open} aria-label="Ask IRIS about selection" onClick={()=>setOpen(!open)} title="Ask IRIS about selection"><Sparkles/><span>Ask IRIS</span></button>
+    <button ref={trigger} aria-expanded={open} aria-label="Ask IRIS about selection" onClick={()=>setOpen(!open)} title="Ask IRIS about selection"><Sparkles/><span>Ask IRIS about {target || 'this plate'}…</span><ArrowUp/></button>
     {open && <form className={s.prompt} onSubmit={send}>
       <div><Sparkles/><strong>{target || o.title} · v{o.head_version}</strong><button type="button" aria-label="Close request" onClick={close}><X/></button></div>
       <textarea autoFocus aria-label="Request for IRIS" placeholder="What should change here?" value={text} onChange={e=>{setText(e.target.value);setStatus('')}} disabled={busy}/>
