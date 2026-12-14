@@ -820,6 +820,11 @@ def _composition_summary(turn_id: Optional[str], project: str) -> str:
             lines.append(f"- {use['group']}[{use['index']}] uses {use['code_plate']} "
                          f"v{use['code_version'] or '?'}, source {use['status']}"
                          + (f" at v{current}" if current else "") + ". Check intent before replacing.")
+    for ref in state.get("references", []):
+        if ref.get("status") in {"changed", "unavailable", "missing"}:
+            lines.append(f"- uses {ref['ref']}: source {ref['status']}"
+                         + (f" (now v{ref['current_version']})" if ref.get("current_version") else "")
+                         + ". Re-pin only if the newer version is intended.")
     for comment in (state.get("user_intent") or {}).get("open_comments") or []:
         lines.append(f"- comment {comment.get('object_id')}@v{comment.get('version')}: {comment.get('text')}")
     for export in state.get("exports") or []:

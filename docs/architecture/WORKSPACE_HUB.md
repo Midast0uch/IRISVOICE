@@ -250,6 +250,79 @@ undo and project isolation keep their existing rules. The complete contract and 
 `docs/specs/workspace-hub/{requirements.md,design.md}` (REQ-26/D30) and
 `docs/specs/workspace-hub/composition-state-plan.md`.
 
+## 4.6 Plate references - how plates use each other (D40)
+
+**The idea.** One plate uses another plate's output through a **reference**, not a flattened
+copy: `obj:<id>[@v<n>][#<part>]`, e.g. `obj:9c15cccc410e@v5#l2` = layer `l2` of that image
+design as it was at version 5. Think of a shortcut on a desktop versus a photocopy: the copy
+drifts the moment the original changes and nobody notices; the shortcut always knows what it
+points at, and can tell you when the original has moved on. Before D40 every cross-plate use
+went through an export (`media:<hash>` pixels), so a Reel shot or an image layer lost its
+layers, its editability and its link to the source.
+
+**Where it lives.** `backend/workspace/plateref.py` (one module, no new tool). Spec: D40 in
+`docs/specs/workspace-hub/design.md#plate-references`, task T16. Guards:
+`backend/tests/contract/test_plate_reference_contract.py`.
+
+```
+ writer                         pin (save)                 store                    resolve (render)                 consumer output
+ image_edit  src=obj:P#Sun  ->  plateref.pin_program  ->  obj:P@v3#l2 in the   ->  video_tools._media_path       ->  pixels of P v3, layer l2
+ video_edit  clip=obj:P     ->  (exact version,           consumer's program       -> plateref.resolve              (rendered once, cached by
+ scene_edit  image=obj:P#l2 ->   stable part id)          (a new version)          -> image_tools.isolate +          plate+version+part)
+ POST /objects (user)       ->                                                       imagecomp.render
+                                                                                   status: plateref.status -> board_open.references,
+                                                                                   composition.references, blueprint brief
+```
+
+**How it connects the pieces:**
+
+| Piece | Role in references |
+|---|---|
+| `plateref.pin` / `pin_program` | Turns what the agent or user wrote (`obj:P#Sun`, `obj:P`) into the pinned form (`obj:P@v3#l2`) **on save**. Only media fields are touched: `src`, `clip`, `voice`, and scene texture fields. `code_plate`, lineage and other `obj:` addresses stay as they are. |
+| `video_tools._media_path` | The one chokepoint every consumer already uses to turn a media value into a file. An `obj:` value is handed to `plateref.resolve`, so image layers, Reel shots, overlays, layers, audio, music and scene textures all resolve the same way, with no per-tool code. |
+| `plateref.resolve` | Image design -> composite, or one layer alone on a transparent canvas (`image_tools.isolate`, the same code as `image_export layer=`). Drawing -> one `data-layer` group. File plates (pictures, video files, sound, renders, exports) -> that version's blob. Reel program -> its export of that exact version. Code, page, scene and text plates are refused with the step that makes media. |
+| Cache (`<board>/plateref_cache.json`) | Key = plate, version, part id, renderer version -> blob sha. Versions are immutable, so a cached render never goes stale. Bounded to 512 entries; a lost entry only costs one re-render. Blobs dedupe in the store. |
+| `plateref.status` | The one staleness rule for references: `current`, `changed` (with `refresh` = the re-pin text and `part_at_head` = unchanged / changed / removed), `unavailable` (source removed: the pinned version still renders), `missing`, `unpinned`. |
+| `board_tools.board_open` | Returns `references` for image, Reel and scene plates: what each use is pinned to and whether the source moved on. |
+| `composition.snapshot` | Lists references in `media` and adds `references` with status; `blueprint._composition_summary` brings changed or unavailable sources into the next node's brief ("uses obj:P@v3#l2: source changed (now v4). Re-pin only if the newer version is intended."). |
+| `video_tools._lineage` | Every export records `references` used, so a final file can say which source versions it was built from. |
+| `api/board.py POST /objects` | The user's path pins references too (the UI writes program bodies without the agent tools). |
+| `scene_tools._textures` | A design, layer or pinned-version texture stays a reference and renders through the same resolver; plain render-plate addresses keep their older `_source` binding. |
+
+**Rules (each guards a failure the copy path had or invites):**
+
+1. **Pinned, never following.** A reference never moves to a newer version by itself (T13.1:
+   never silently rebind). A newer head shows `changed` until the user or agent re-pins it with
+   the `refresh` value.
+2. **Refuse, never substitute.** Missing plate or version, a removed source for a NEW use, an
+   ambiguous layer name (the reply lists the ids), a part on a file plate, a kind with no media,
+   or another project: each is refused with the reason. A removed source keeps rendering its
+   pinned version for existing uses.
+3. **No cycles by construction.** A reference can only name a version that already exists, so
+   references form a DAG; a depth guard (6) still stops a corrupt chain.
+4. **No paths.** A reference names board data only. It cannot read a file outside the board
+   (unlike `_media_path` file paths, which are an open finding).
+5. **Same pixels as an export.** A layer reference and `image_export layer=` share `isolate`, so
+   they agree. A blended layer alone composites as normal; `status` says so.
+
+**What it is not.** Not a live link that updates consumers, not a copy, not a new tool. The
+agent learns it from four short tool-schema descriptions (`src`/`clip` accept
+`obj:<plate>[@v<n>][#layer]`), kept small for the node menu budget.
+
+**Related turn fixes found while proving it live (iris-464/465, 2026-12-14).** `board_read`
+with a query naming several plates now falls back to any-word matches (`query_note`) instead of
+an empty map. A step's menu need joins the step goal and the user's request
+(`kernel/der/node.py`), and "add/put/insert ... into my video/reel" needs `video_edit`
+(`node_executor.board_tools_for_goal`). Putting the/my existing parts into an existing plate
+is an assembly edit, not a new piece: no direction node (`run.py _assembly_edit`). A Workspace
+change fact is covered only by a board write, never by a read whose output names the plates
+(`goal_contract._asks_for_board_change`); read ops of write tools are marked `(read)`.
+
+**Open (T16.2-T16.3).** Interface: a "linked from <title> v<n> · <layer>" label, a changed
+badge with Re-pin, and dragging a layer onto another plate to create a reference (interface
+agent; owner reviews first). More sources as their media paths exist: page capture, scene
+render, code outputs by name.
+
 ## 5. Craft guidance, the library and the motion kit (taste without a workflow)
 
 **Glossaries, not grammar** (owner 2026-12-08). `backend/workspace/craft.py`, tool
@@ -365,7 +438,7 @@ marks for art direction and precision corrections. Keep corrections on separate 
 | JavaScript code plate | `board_update` a named parameter or function | `image_edit op=from_code` for still passes, `video_graphic object_id` for motion |
 | HTML page | `page_edit` DOM or CSS | `image_edit op=create object_id` for static, top-level `data-layer` siblings |
 | Layered SVG image | `board_update` unique edits or Drawing tools | `image_export` with optional layer name |
-| Image design | `image_edit` transforms, masks, compositing and effects | Export the composite or individual passes as project media |
+| Image design | `image_edit` transforms, masks, compositing and effects | Reference it (`obj:<id>#<layer>`, section 4.6), or export the composite or passes as project media |
 | Scene | `scene_edit` geometry, surface, camera and motion | `scene_render` still or clip, `scene_export` textured GLB |
 | Reel | `video_edit` items, overlays, layers and sound | Follow the bound source revision, render the revised source and replace that use |
 
@@ -518,6 +591,7 @@ development. Keep them out of held-out scoring and out of product logic.
 ## 9. Rules that keep it working
 
 1. A plate is a program, never baked pixels: edits are versions, renders are derived.
+   One plate uses another by a pinned reference (`obj:<id>@v<n>#<part>`, section 4.6), not a copy.
 2. Every board tool returns `{ok, ...}` or `{ok:false, error|problems, fix}` - never raises to
    the node. A fallback logs.
 3. LGPL-only media filters (CT-13). No GPL ffmpeg filters, no Blender dependency.

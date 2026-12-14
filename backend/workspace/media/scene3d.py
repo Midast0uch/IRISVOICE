@@ -130,7 +130,7 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 (repeat and o.get("shape") in ("model", "character", "creature", "text", "image"))):
             errs.append(f"{path}.detail_repeat: 0..64 on a lit mesh primitive")
         if o.get("height_map"):
-            if o.get("shape") != "plane" or not str(o["height_map"]).startswith(("media:", "data:image/")):
+            if o.get("shape") != "plane" or not str(o["height_map"]).startswith(("media:", "data:image/", "obj:")):
                 errs.append(f"{path}.height_map: use a grayscale image on a plane")
             n = o.get("segments", 128)
             depth = o.get("relief", .2)
@@ -203,7 +203,7 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 errs.append(f"{path}.format: one of {sorted(e.lstrip('.') for e in LOADERS)}")
             if not str(o.get("src") or "").strip():
                 errs.append(f"{path}.src: the model file (a media: name or a path)")
-        if (o.get("shape") == "image" or o.get("image")) and not str(o.get("image") or "").startswith(("data:image/", "media:")):
+        if (o.get("shape") == "image" or o.get("image")) and not str(o.get("image") or "").startswith(("data:image/", "media:", "obj:")):
             errs.append(f"{path}.image: a picture (scene_edit resolves a media: name or a file path)")
     for i, o in enumerate(objs):
         if o.get("parent") and o["parent"] not in ids:

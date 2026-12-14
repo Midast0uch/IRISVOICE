@@ -881,6 +881,47 @@ medium a reason to use depth. Keep the original working view accessible.
   Never bake the workspace stars, connecting lines or control surfaces into
   exported artwork. Preserve keyboard navigation and reduced-motion behavior.
 
+<a id="plate-references"></a>
+### D40 — Plate references instead of flattened copies (owner 2026-12-14)
+
+One plate uses another plate's output by **address, version and part**:
+`obj:<id>[@v<n>][#<part>]`. It is a shortcut, not a photocopy. Code:
+`backend/workspace/plateref.py`; guards: `test_plate_reference_contract.py`.
+
+- **Pinned on save.** Agent tools (image_edit, video_edit, scene textures) and
+  the user's `POST /objects` pin every reference to an exact version and a
+  stable part id (`#Sun` → `#l2`). A reference never follows the head; a newer
+  head reads `changed` with a `refresh` value until someone re-pins it (T13.1).
+- **One resolver, one staleness rule.** `video_tools._media_path` sends every
+  `obj:` media value to `plateref.resolve`, so image layers, Reel shots,
+  overlays, layers, audio, music and scene textures resolve alike.
+  `plateref.status` (current / changed / unavailable / missing / unpinned)
+  feeds `board_open.references`, `composition.snapshot.references` and the
+  blueprint composition brief. Older rules (code_source, exports, textures
+  `_source`) stay; new consumers use this one.
+- **What a reference yields.** Image design: its composite, or one layer alone
+  on a transparent canvas (shared `image_tools.isolate`, the same as
+  `image_export layer=`). Drawing: one `data-layer` group. File plates
+  (pictures, video, sound, renders, exports): that version's stored file.
+  Reel program: its export of that exact version, else a refusal naming
+  video_export. Code, page, scene and text plates: refused with the step that
+  makes media. Never resolved to something else.
+- **Edge cases by construction.** Versions are immutable, so a render cache
+  keyed (plate, version, part, renderer) never goes stale; the index
+  (`plateref_cache.json`) is bounded at 512. A reference can name only an
+  existing version, so references form a DAG; a depth guard (6) stops a
+  corrupt chain. A removed source keeps rendering its pinned version and reads
+  `unavailable`; a new reference to it is refused. Renamed or later-removed
+  layers still resolve by id. Ambiguous names list the ids. References never
+  read file paths and never cross projects. Only media fields (`src`, `clip`,
+  `voice`, scene texture fields) are pinned; `code_plate` and lineage stay.
+  A blended layer alone composites as normal; status says so.
+- **Provenance.** Export lineage lists the references used.
+- **Interface (owner reviews first).** A consumer shows "linked from
+  <title> v<n> · <layer>" and a changed/unavailable badge with Re-pin. A user
+  can drag a layer to another plate to create a reference. Pin:
+  "Interface work: plate references".
+
 ## Testing Strategy
 
 Organized per CLAUDE.md: `backend/tests/unit` (pure logic), `backend/tests/contract` (boundary pins),

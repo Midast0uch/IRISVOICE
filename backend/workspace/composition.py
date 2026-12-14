@@ -90,7 +90,7 @@ def _media(prog: Dict[str, Any]) -> List[str]:
     refs: List[str] = []
 
     def add(value: Any) -> None:
-        if isinstance(value, str) and value.startswith("media:") and value not in refs:
+        if isinstance(value, str) and value.startswith(("media:", "obj:")) and value not in refs:
             refs.append(value)
 
     for it in prog.get("items") or []:
@@ -229,6 +229,10 @@ def snapshot(project_id: str, *, turn_id: Optional[str] = None,
                      **code_source(row["graphic_source"], sources_by_id)}
                     for group in ("items", "overlays") for i, row in enumerate(prog.get(group) or [])
                     if isinstance(row, dict) and isinstance(row.get("graphic_source"), dict)]
+        from backend.workspace import plateref
+        references = plateref.statuses(project_id, prog, data)
+        if references:
+            out["references"] = references     # D40: pinned plate references and their staleness
         if bindings:
             out["graphic_sources"] = bindings[:SOURCES_MAX]
             omitted["graphic_sources"] = max(0, len(bindings) - SOURCES_MAX)

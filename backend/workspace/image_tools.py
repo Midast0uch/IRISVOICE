@@ -91,6 +91,27 @@ def _load(ctx, oid: str, *, drawing=False):
     return obj, prog
 
 
+def isolate(run: Dict[str, Any], layer: str) -> Dict[str, Any]:
+    """One layer of a design (or drawing) alone on a transparent canvas of the same size.
+    Shared by image_export layer= and plate references (#layer), so both agree."""
+    if "drawing_svg" in run:
+        from xml.etree import ElementTree
+        svg = ElementTree.fromstring(run["drawing_svg"])
+        groups = [g for g in svg if "data-layer" in g.attrib]
+        matches = [g for g in groups if g.get("data-layer") == layer]
+        if len(matches) != 1:
+            raise BoardError("Choose a unique drawing layer: " + ", ".join(g.get("data-layer") for g in groups))
+        for g in groups:
+            if g is not matches[0]:
+                svg.remove(g)
+        matches[0].attrib.pop("display", None)
+        return {**run, "drawing_svg": ElementTree.tostring(svg, encoding="unicode")}
+    matches = [l for l in run["layers"] if layer in (l.get("id"), l.get("name"))]
+    if len(matches) != 1:
+        raise BoardError("Choose a unique layer id or name")
+    return {**run, "bg": "transparent", "layers": [dict(matches[0], hidden=False)]}
+
+
 def _next_id(prog: Dict[str, Any]) -> str:
     n = int(prog.get("next_id", 1) or 1)
     prog["next_id"] = n + 1
@@ -347,12 +368,18 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     errs = imagecomp.validate(prog)
     if errs:
         return _input_err("this edit would break the design: " + "; ".join(errs))
+    from backend.workspace import plateref
+    try:
+        pinned = plateref.pin_program(ctx.project_id, prog)    # D40: references save pinned
+    except BoardError as exc:
+        return _input_err(str(exc))
     res = svc.upsert(ctx.project_id, object_id=oid, kind="image", title=obj["title"], body=imagecomp.dumps(prog),
                      expected_head=params.get("_repair_head"),
                      base_version=obj["head_version"], by="agent", group=ctx.turn_id)
     return {"ok": True, "address": bt._addr(oid), "version": res["version"], "branched": res["branched"],
             "changed": res["version"] != obj["head_version"],
-            "design": imagecomp.summary(prog)}
+            "design": imagecomp.summary(prog),
+            **({"references_pinned": [p for _, p in pinned][:plateref.REFS_SHOWN]} if pinned else {})}
 
 
 def _export_dir() -> Path:
@@ -402,7 +429,7 @@ def design_preview(project_id: str, oid: str, params: dict):
             indices = [visible.index(key) for key in pair]
         for ly in prog["layers"]:
             if ly.get("type") == "image":
-                if not str(ly.get("src")).startswith("media:"):
+                if not (str(ly.get("src")).startswith("media:") or str(ly.get("src")).startswith("obj:")):
                     raise BoardError("Import the image into this board before previewing it.")
                 ly["src"] = str(vt._media_path(ctx, ly["src"]))
         with TemporaryDirectory() as folder:
@@ -453,23 +480,10 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                 return _input_err("Choose two distinct visible layer IDs or unique names.")
             indices.append(matches[0])
     if layer:
-        if "drawing_svg" in run:
-            from xml.etree import ElementTree
-            svg = ElementTree.fromstring(run["drawing_svg"])
-            groups = [g for g in svg if "data-layer" in g.attrib]
-            matches = [g for g in groups if g.get("data-layer") == layer]
-            if len(matches) != 1:
-                return _input_err("Choose a unique drawing layer: " + ", ".join(g.get("data-layer") for g in groups))
-            for g in groups:
-                if g is not matches[0]:
-                    svg.remove(g)
-            matches[0].attrib.pop("display", None)
-            run["drawing_svg"] = ElementTree.tostring(svg, encoding="unicode")
-        else:
-            matches = [l for l in run["layers"] if layer in (l.get("id"), l.get("name"))]
-            if len(matches) != 1:
-                return _input_err("Choose a unique layer id or name")
-            run.update(bg="transparent", layers=[dict(matches[0], hidden=False)])
+        try:
+            run = isolate(run, layer)
+        except BoardError as exc:
+            return _input_err(str(exc))
     for ly in run["layers"]:
         if ly.get("type") == "image":
             ly["src"] = str(vt._media_path(ctx, str(ly["src"])))

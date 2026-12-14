@@ -42,6 +42,17 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
   still shows source, extracted text or flat artwork. Keep the T14.3 engine
   evaluation and formal capability benchmarks separate.
 
+**Plate references, owner 2026-12-14.** [D40](design.md#plate-references).
+
+- [~] T16.1 Pinned plate references `obj:<id>@v<n>#<part>` with one resolver,
+  cache and staleness rule. Image layers, Reel shots/overlays/layers/audio,
+  scene textures and the user's object API. 16 contracts in
+  `test_plate_reference_contract.py`. Live agent use pending.
+- [ ] T16.2 Interface: linked-source label, changed badge with Re-pin, and
+  drag a layer to another plate (interface agent; owner reviews first).
+- [ ] T16.3 More sources as their media paths exist: page capture, scene
+  render and code outputs by name. Each keeps the pinned, refusal-first rules.
+
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
 and `pin_ee7bf2db73c9` supersede the sequencing below. Keep prior acceptance gates.

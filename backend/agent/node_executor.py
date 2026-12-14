@@ -244,6 +244,12 @@ def board_tools_for_goal(goal: str, allowed, limit: int = 5) -> frozenset:
     ):
         picked.extend(n for n in ("board_open", "board_update", "image_edit", "image_export", "board_read")
                       if n in allowed)
+    # Putting something into an edit is a video_edit step (live iris-464: "add the Caption layer
+    # ... as a shot in my Promo video" got craft_guide, board_film and video_text, not video_edit).
+    if any(t.startswith(("video", "reel", "timeline", "promo")) for t in toks) and any(
+        t.startswith(("add", "insert", "place", "put", "append", "use", "include", "link")) for t in toks
+    ):
+        picked.extend(n for n in ("video_edit", "board_open") if n in allowed and n not in picked)
     if any(t.startswith(("page", "website", "html", "button", "interaction")) for t in toks) and any(
         t.startswith(("edit", "repair", "fix", "patch", "correct", "update", "chang")) for t in toks
     ):
@@ -2208,7 +2214,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 # (retries, hand-over read it). needs_action's label reads
                 # ok_call: "a call that worked = a tool was needed" is about
                 # the CALL, not the work's state.
-                calls.append({"tool": name, "target": _target(params or {}), "ok": not failed,
+                _tgt = _target(params or {})
+                if name in NODE_PRODUCING_TOOLS and not producing_call(name, params):
+                    _tgt = (_tgt + " (read)").strip()   # a read op of a write tool is not a change
+                calls.append({"tool": name, "target": _tgt, "ok": not failed,
                               "ok_call": bool(_approval_ok),
                               # the call's OUTPUT (bounded head+tail): the
                               # goal-contract coverage reads it as outside

@@ -159,7 +159,7 @@ def _scene_page(ctx, prog):
     for obj in prog["objects"]:
         for key in scene3d.TEXTURE_FIELDS:
             ref = str(obj.get(key) or "")
-            if not ref.startswith("media:"):
+            if not ref.startswith(("media:", "obj:")):     # obj: = a pinned plate reference (D40)
                 continue
             if ref not in pictures:
                 data = vt._media_path(ctx, ref).read_bytes()
@@ -182,7 +182,16 @@ def _textures(ctx, item, changes, data):
             continue
         ref = changes[key]
         item.pop(key + "_source", None)
-        if str(ref).startswith("obj:"):
+        from backend.workspace import plateref
+        parsed = plateref.parse(ref)
+        if parsed and (parsed[1] or parsed[2] or not (data["heads"].get(ref) or {}).get("blob")):
+            # D40: a design, a layer or a pinned version stays a reference, resolved at render.
+            pinned = plateref.pin(ctx.project_id, str(ref))
+            head = vt._media_path(ctx, pinned).read_bytes()[:16]
+            if not (head.startswith((b"\x89PNG", b"\xff\xd8\xff")) or head[8:12] == b"WEBP"):
+                raise BoardError(f"{key} needs a picture; {pinned} is not one")
+            item[key] = pinned
+        elif str(ref).startswith("obj:"):
             head = data["heads"].get(ref) or {}
             blob = head.get("blob") or {}
             if not blob.get("sha256") or blob.get("mime") not in ("image/png", "image/jpeg", "image/webp"):

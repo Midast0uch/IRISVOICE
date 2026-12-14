@@ -97,10 +97,32 @@ async def versions(project_id: str, object_id: str):
 @router.post("/{project_id}/objects")
 async def upsert(project_id: str, request: Request):
     b = await _json(request)
+    body = b.get("body")
+    if b.get("kind") in ("image", "video") and isinstance(body, str) and '"obj:' in body:
+        # D40: a plate reference written by the user saves pinned, as an agent edit does.
+        def _pinned() -> str:
+            import json
+            from backend.workspace import plateref
+
+            try:
+                prog = json.loads(body)
+            except (ValueError, RecursionError):
+                return body
+            if not plateref.pin_program(project_id, prog):
+                return body
+            if b.get("kind") == "image":
+                from backend.workspace.media import imagecomp
+                return imagecomp.dumps(prog)
+            return json.dumps(prog, indent=1)
+
+        try:
+            body = await asyncio.to_thread(_pinned)
+        except BoardError as exc:
+            return _err(exc)
     return await _call(
         get_board_service().upsert, project_id,
         kind=str(b.get("kind") or ""), title=str(b.get("title") or "Untitled"),
-        object_id=b.get("object_id"), body=b.get("body"), meta=b.get("meta"),
+        object_id=b.get("object_id"), body=body, meta=b.get("meta"),
         by=str(b.get("by") or "user") if b.get("by") in ("user", "drag") else "user",
         source=b.get("source") if isinstance(b.get("source"), dict) else None,
         layout=b.get("layout") if isinstance(b.get("layout"), dict) else None,

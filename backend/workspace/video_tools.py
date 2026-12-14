@@ -296,6 +296,10 @@ def _media_path(ctx: bt.BoardToolContext, ref: str) -> Path:
     stored in the board's media on first use. Run A5 (2026-12-07): the agent passed
     'assets/music.mp3' to video_beats and was refused."""
     ref = str(ref or "").strip()
+    if ref.startswith("obj:"):
+        # A plate reference (D40): pinned board data, never a file path.
+        from backend.workspace import plateref
+        return plateref.resolve(ctx, ref)
     if ref.startswith("media:"):
         key = ref[6:].strip().lower()
         if not re.fullmatch(r"[0-9a-f]{8,64}", key):
@@ -1337,10 +1341,18 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
            if not e.startswith("items: at least one")]
     if bad and op not in ("remove", "overlay_remove", "audio_remove", "subtitle_remove"):
         return _err("this edit would break the program: " + "; ".join(bad))
+    from backend.workspace import plateref
+    try:
+        pinned = plateref.pin_program(ctx.project_id, prog)    # D40: references save pinned
+    except BoardError as exc:
+        return _err(str(exc))
     res = svc.upsert(ctx.project_id, object_id=oid, kind="video", title=obj["title"],
                      expected_head=params.get("_repair_head"),
                      body=json.dumps(prog, indent=1), by="agent", group=ctx.turn_id)
-    return {"ok": True, "address": bt._addr(oid), "version": res["version"], "program": _summary(ctx, prog)}
+    out = {"ok": True, "address": bt._addr(oid), "version": res["version"], "program": _summary(ctx, prog)}
+    if pinned:
+        out["references_pinned"] = [p for _, p in pinned][:plateref.REFS_SHOWN]
+    return out
 
 
 _TYPE_KEYS = ("size", "weight", "color", "align", "font", "tracking", "bg", "radius", "pad")
@@ -1522,7 +1534,10 @@ def _lineage(ctx, oid: str, obj: Dict[str, Any], prog: Dict[str, Any]) -> Dict[s
     from backend.workspace import blueprint, craft
 
     bp = blueprint.turn_record(ctx.turn_id)
+    from backend.workspace import plateref
+
     return {"turn_id": ctx.turn_id, "session_id": ctx.session_id, "program": f"{bt._addr(oid)}@v{obj['head_version']}",
+            "references": plateref.refs_in(prog)[:plateref.REFS_SHOWN],
             "lenses": craft.lenses_used(ctx.turn_id), "look": prog.get("look"),
             "blueprint": {"plate": bp.get("plate"), "seed": bp.get("seed"), "taste": bp.get("taste")} if bp else None}
 

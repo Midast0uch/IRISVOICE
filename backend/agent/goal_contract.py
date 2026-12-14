@@ -256,6 +256,31 @@ def _asks_for_change(fact: str) -> bool:
     return bool(_CHANGE_ASK_RE.search(fact or "") and _FILE_NAME_RE.search(fact or ""))
 
 
+_BOARD_WORDS_RE = re.compile(
+    r"\b(?:workspace|board|plates?|posters?|videos?|reels?|promo|timeline|layers?|designs?|"
+    r"illustrations?|drawings?|scenes?|images?|shots?|captions?)\b", re.IGNORECASE)
+_BOARD_ASK_RE = re.compile(
+    r"\b(?:add|put|place|insert|append|make|create|build|draw|edit|update|change|replace|remove|"
+    r"move|recolou?r|rename|relabel|link|attach|export|render)\b", re.IGNORECASE)
+_BOARD_CHANGE_TOOLS = frozenset({
+    "board_add", "board_update", "board_task", "image_edit", "image_export", "page_edit",
+    "video_edit", "video_export", "video_graphic", "video_text", "video_card", "video_voice",
+    "video_music", "video_sound", "video_import", "scene_edit", "scene_render", "scene_export"})
+
+
+def _asks_for_board_change(fact: str) -> bool:
+    """A Workspace change ("add the Caption layer ... to my Promo video"): its evidence
+    is a board write, never a read whose output names the plates (live iris-464: one
+    board_read covered the whole request, C=1.0, and the honest reply was rewritten)."""
+    return bool(_BOARD_ASK_RE.search(fact or "") and _BOARD_WORDS_RE.search(fact or "")
+                and not _FILE_NAME_RE.search(fact or ""))
+
+
+def _board_changed(result: str) -> bool:
+    return any(tool in _BOARD_CHANGE_TOOLS and ok == "ok" and not target.endswith("(read)")
+               for tool, target, ok in _ACTION_RE.findall(result or ""))
+
+
 def _changed_or_checked(result: str) -> bool:
     """Outside evidence for a change fact: the step changed a file or ran the
     code/tests and passed, and its last command did not fail. Naming the files
@@ -623,6 +648,7 @@ def mark_coverage(
     _lows = [_norm(_f) for _f in _required]
     _all_terms = [_distinctive_terms(_f) for _f in _required]
     _change_asks = [_asks_for_change(_f) for _f in _required]
+    _board_asks = [_asks_for_board_change(_f) for _f in _required]
     _board = board_facts or {}
     for _i, _fact in enumerate(_required):
         if _fact in _board:
@@ -645,6 +671,16 @@ def mark_coverage(
                 r"\b(?:" + "|".join(re.escape(_n) for _n in _names) + r")\b"
             )
         _hit = False
+        if _board_asks[_i]:
+            # A board change is covered by a board write in a step that did not fail.
+            _hit = any(_board_changed(_res) and (_outcome_verified(_oc) or _is_unverified(_oc))
+                       for _oc, _res in zip(_outcomes, _results))
+            if _hit:
+                _k = _norm(_fact)
+                if _k not in _seen:
+                    _seen[_k] = None
+                    _covered.append(_fact)
+            continue
         for _oc, _res in zip(_outcomes, _results):
             if not _outcome_verified(_oc):
                 # A change fact's evidence is outside the verifier: a step that ran the

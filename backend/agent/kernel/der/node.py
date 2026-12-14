@@ -2559,7 +2559,9 @@ class DerNodeMixin:
                     # A continuation may name only the next object, while the
                     # original request still names the operation it must use.
                     named = frozenset(re.findall(r"\b\w+\b", task or "")) & set(NODE_BOARD_TOOLS)
-                    board_need = named or board_tools_for_goal(goal, _menu) or board_tools_for_goal(task, _menu)
+                    # The step goal ("Open the Promo plate") and the request ("add ... to my Promo
+                    # video") each name tools; a short goal must not hide the request's (iris-465).
+                    board_need = named or (board_tools_for_goal(goal, _menu) | board_tools_for_goal(task, _menu))
                 tools = _clm_menu_budget(
                     tools, int(self.resolve_context_window_with_source("tool_execution").tokens), board_need)
             except Exception as exc:  # noqa: BLE001 - the full menu stays, logged

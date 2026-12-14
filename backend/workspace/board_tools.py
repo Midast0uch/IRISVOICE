@@ -157,6 +157,13 @@ def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
 
     objs = [o for o in data["objects"]
             if not _plan_card(o) and _matches(o, data["heads"].get(o["id"]), query)]
+    broadened = False
+    if query and not objs:
+        # A query naming several plates ("Promo video Pavilion poster") matches no single
+        # plate. Show plates matching any word rather than an empty map (live iris-464).
+        objs = [o for o in data["objects"] if not _plan_card(o)
+                and any(_matches(o, data["heads"].get(o["id"]), w) for w in query.split())]
+        broadened = bool(objs)
     regions: Dict[str, List[Dict[str, Any]]] = {}
     for o in objs[:MAP_PLATES_MAX]:
         p = _plate(o, data["heads"].get(o["id"]))
@@ -182,6 +189,8 @@ def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         "shown": min(len(objs), MAP_PLATES_MAX),
         "regions": regions,
         "next": "Read each needed regions entry's address with board_open(object_id=address) for its body and version. Excerpts can omit behavior.",
+        **({"query_note": "No single plate matched every word; these plates match some of them."}
+           if broadened else {}),
         "keel": {
             "keel:waits": waits,
             "keel:plan": plan,
@@ -332,6 +341,19 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
                 binding = code_source(program, {o["id"]: o for o in data["objects"]})
                 if binding:
                     out["code_source"] = binding
+        if obj["kind"] in ("image", "video", "model3d") and '"obj:' in body:
+            import json
+            from backend.workspace import plateref
+            from backend.workspace.media.scene3d import TEXTURE_FIELDS
+
+            try:
+                program = json.loads(body)
+            except (ValueError, RecursionError):
+                program = None
+            keys = TEXTURE_FIELDS if obj["kind"] == "model3d" else plateref.MEDIA_KEYS
+            refs = plateref.statuses(ctx.project_id, program, keys=keys) if program is not None else []
+            if refs:
+                out["references"] = refs      # D40: which version each use is pinned to, and whether it moved on
         out["body"] = body
     elif head.get("blob"):
         out["file"] = head["blob"]

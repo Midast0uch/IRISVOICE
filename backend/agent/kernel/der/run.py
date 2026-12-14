@@ -205,6 +205,18 @@ DIRECTION_GOAL = (
 )
 
 
+_ASSEMBLY_RE = re.compile(
+    r"\b(?:add|put|place|insert|append|attach|link|move|use)\s+(?:the|my|this|that|these|those)\b", re.I)
+_MAKE_NEW_RE = re.compile(r"\b(?:new|make|create|design|produce|build|generate|draw|write)\b", re.I)
+
+
+def _assembly_edit(task: str) -> bool:
+    """Putting existing parts into an existing plate is an edit, not a new piece: no
+    direction node (live iris-465: 5 min 51 s of direction before "add the Caption layer
+    of my Pavilion poster as a 3 second shot" in an existing Promo)."""
+    return bool(_ASSEMBLY_RE.search(task or "") and not _MAKE_NEW_RE.search(task or ""))
+
+
 def creative_turn(task: str) -> bool:
     """A turn that makes a creative piece on the board (a video, a design, a page ...)."""
     try:
@@ -212,7 +224,8 @@ def creative_turn(task: str) -> bool:
 
         # A repair needs the existing plate's source and a regression check.
         # Direction offers planning tools only and would block the actual edit.
-        return bool(board_relevant(task) and _CREATIVE_RE.search(task or "") and not board_repair_brief(task))
+        return bool(board_relevant(task) and _CREATIVE_RE.search(task or "") and not board_repair_brief(task)
+                    and not _assembly_edit(task))
     except Exception:  # noqa: BLE001 - no direction node is the safe default
         return False
 
