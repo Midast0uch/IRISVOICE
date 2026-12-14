@@ -14,6 +14,8 @@ import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/b
 import { boardApi } from '@/lib/workspace/boardApi'
 import { Table2, FileText, ImageIcon, Box, Lightbulb, Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
 import ui from './Drawing.module.css'
+import {Deck,DepthButton,Jog,SceneMap} from './DepthView'
+import {LayerSpace} from './LayerSpace'
 import { Studio, Navigator } from './Studio'
 import { Composite, ImageStudio } from './ImageStudio'
 import s from './Studio.module.css'
@@ -108,6 +110,7 @@ export function useHead(projectId: string, o: BoardObject): { head: BoardVersion
 }
 
 function DataTable({text,o,projectId}:{text:string;o:BoardObject;projectId:string}){
+  const [spatial,setSpatial]=useState(false)
   const rows=React.useMemo(()=>{
     if(text.length>2_000_000)return []
     try{
@@ -124,7 +127,7 @@ function DataTable({text,o,projectId}:{text:string;o:BoardObject;projectId:strin
   const page=rows.slice(first,first+50)
   const columns=[...new Set(page.flatMap(row=>Object.keys(row)))]
   const keys=columns.slice(0,40)
-  useEffect(()=>{table.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[index,source,field])
+  useEffect(()=>{table.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})},[index,source,field,spatial])
   if(!keys.length||source)return <Lines context={{o,projectId}} inspect max={2000} numbered text={text}
     extra={keys.length?<button onClick={()=>setSource(false)}>Table</button>:undefined}/>
   const key=keys.includes(field)?field:keys[0]
@@ -135,6 +138,7 @@ function DataTable({text,o,projectId}:{text:string;o:BoardObject;projectId:strin
     leftTitle="Columns" left={<Navigator active={key} onSelect={setField} placeholder="Find a column"
       items={keys.map(k=>({id:k,name:k||'(empty name)',detail:show(rows[index],k).slice(0,80)}))}/>}
     tools={<>
+      <DepthButton active={spatial} label="Records" onClick={()=>setSpatial(!spatial)}/>
       <button aria-label="Previous row" disabled={!index} onClick={()=>select(index-1)}><ChevronLeft/></button>
       <output>Row {index+1} of {rows.length}</output>
       <button aria-label="Next row" disabled={index+1===rows.length} onClick={()=>select(index+1)}><ChevronRight/></button>
@@ -148,17 +152,19 @@ function DataTable({text,o,projectId}:{text:string;o:BoardObject;projectId:strin
         onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}/></label>
     </section>}
     footer={<span>Rows {first+1} to {first+page.length} / {columns.length>40?'First 40 of '+columns.length+' columns. See JSON for all.':columns.length+' columns'}</span>}>
-    <div className={s.table}>
+    {spatial?<Deck unit="Record" count={rows.length} index={index} select={select} close={()=>setSpatial(false)}
+      read={i=>({title:show(rows[i],key).slice(0,100),caption:key,content:Object.keys(rows[i]).slice(0,16).map(k=>k+' / '+show(rows[i],k).slice(0,100)).join('\n')})}/>:<div className={s.table}>
       <table ref={table}><thead><tr><th>#</th>{keys.map(k=><th key={k}>{k}</th>)}</tr></thead>
         <tbody>{page.map((row,i)=><tr key={first+i}><th>{first+i+1}</th>
           {keys.map(k=><td key={k}><button aria-pressed={index===first+i&&k===key} onClick={()=>{select(first+i);setField(k)}}>
             {show(row,k).slice(0,150)}</button></td>)}</tr>)}</tbody>
       </table>
-    </div>
+    </div>}
   </Studio>
 }
 
 function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { extra?:React.ReactNode; context?:{projectId:string;o:BoardObject;issue?:string}; text: string; numbered: boolean; max?: number; inspect?:boolean }) {
+  const [spatial,setSpatial]=useState(false)
   const [query,setQuery] = useState('')
   const [match,setMatch] = useState(0)
   const prose=!!context && ['document','note','pdf','task'].includes(context.o.kind)
@@ -193,7 +199,7 @@ function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { ex
   },[showOutline,lines,max,prose])
   useEffect(() => {
     if (inspect && selected!==undefined) active.current?.scrollIntoView({block:'center',inline:'nearest'})
-  },[inspect,selected])
+  },[inspect,selected,spatial])
   const renderLines = (colored?:React.ReactNode[]) => (
     <pre className={prose?s.prose:"ifr-code"} onClick={context?e=>{
       const row=(e.target as Element).closest('[data-line]')
@@ -225,6 +231,7 @@ function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { ex
       <button title="Next matching line" disabled={!hits.length} onClick={() => setMatch((index+1)%hits.length)}><ChevronRight/></button>
       <button aria-pressed={wrap} onClick={() => setWrap(!wrap)}>Wrap</button>
   </>
+  const section=Math.max(0,outline.reduce((hit,item,i)=>Number(item.id)<=(selected??0)?i:hit,0))
   const readout=(lines.length>max ? (prose?'Search covers first ':'Showing first ')+max+' lines' : lines.length+' lines')+' / Read only'
   if(!context)return <div className={ui.studio} style={{width:'100%'}} data-hit="plate-control">
     <div className={ui.tools}>{controls}</div>
@@ -237,7 +244,7 @@ function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { ex
   return <Studio projectId={projectId} o={o} label={label} icon={prose?<FileText/>:<Code2/>}
     target={selected===undefined?o.title:'Line '+(selected+1)}
     anchor={selected===undefined?undefined:{type:'line',value:selected+1}}
-    tools={controls} leftTitle="Outline"
+    tools={<>{!!outline.length&&<DepthButton active={spatial} label="Sections" onClick={()=>setSpatial(!spatial)}/>}{controls}</>} leftTitle="Outline"
     left={<Navigator items={outline} placeholder="Find a section" active={String(selected)}
       onSelect={id=>{setQuery('');setLine(Number(id))}}/>}
     rightTitle="Selection" right={<section className={s.section}>
@@ -247,7 +254,11 @@ function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { ex
       {o.status && <small>{o.status}</small>}{context.issue && <p>{context.issue}</p>}
     </section>}
     footer={<span>{readout}</span>}>
-    <div className={ui.source}>{content}</div>
+    {spatial&&outline.length?<Deck index={section} count={outline.length} unit={prose?'Section':'Source'}
+      select={i=>{setQuery('');setLine(Number(outline[i].id))}} close={()=>setSpatial(false)} read={i=>{
+        const start=Number(outline[i].id)
+        return {title:outline[i].name,caption:outline[i].detail,content:lines.slice(start+1,Math.min(start+14,Number(outline[i+1]?.id??max))).join('\n').slice(0,900)}
+      }}/>:<div className={ui.source}>{content}</div>}
   </Studio>
 }
 
@@ -264,6 +275,7 @@ function diffText(head: BoardVersion): string {
 
 /** A sandboxed page (REQ-3 AC5, C6): no same-origin, no network, scripts only. */
 function PageFrame({ html, live, inside,projectId,o }: {projectId:string;o:BoardObject; html: string; live: boolean; inside:boolean }) {
+  const [spatial,setSpatial]=useState(false)
   const [width, setWidth] = useState(0)
   const [source, setSource] = useState(false)
   const [revision, restart] = useState(0)
@@ -295,6 +307,7 @@ function PageFrame({ html, live, inside,projectId,o }: {projectId:string;o:Board
   return <Studio label="Page" icon={<Monitor/>} projectId={projectId} o={o}
     target={device} anchor={{type:'part',value:{view:device}}}
     tools={<>
+      <DepthButton active={spatial&&!source} label="Perspective" onClick={()=>{setSpatial(!spatial||source);setSource(false)}}/>
       <button aria-pressed={!width && !source} onClick={() => { setWidth(0); setSource(false) }}>Fit</button>
       {([[390,Smartphone],[820,Tablet],[1440,Monitor]] as const).map(([w,Icon]) =>
         <button key={w} title={w+' px'} aria-pressed={width===w && !source}
@@ -302,7 +315,7 @@ function PageFrame({ html, live, inside,projectId,o }: {projectId:string;o:Board
       <button className={ui.push} title="View HTML" aria-pressed={source} onClick={() => setSource(!source)}><Code2/></button>
       <button title="Restart preview" disabled={source} onClick={() => restart(revision+1)}><RotateCcw/></button>
     </>} footer={<span>{device}</span>}>
-    <div className={ui.web} hidden={source}>
+    <div className={ui.web} data-perspective={spatial} hidden={source}>
       <div style={{width:width || '100%',height:'100%',margin:'auto'}}>{frame}</div>
     </div>
     {source && <div className={ui.web}><Lines text={html} numbered max={2000} inspect/></div>}
@@ -326,6 +339,7 @@ type ReelItem = { clip: string; in?: number; out: number; caption?: { headline?:
 
 /** A video plate's edit program (IRIS Reel, D14) as a timeline: one bar per item. */
 function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: string; o:BoardObject; inside:boolean }) {
+  const [spatial,setSpatial]=useState(false)
   const findRender = (suffix:string) => o.links?.find(l => l.kind==='produced' && l.to===o.id+suffix)?.to
   const finalId = inside && findRender('-export') || ''
   const draftId = inside && findRender('-draft') || ''
@@ -358,7 +372,8 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
     leftTitle="Shots" left={<Navigator placeholder="Find a shot or caption" active={String(current)} onSelect={id=>select(Number(id))}
       items={items.map((it,i)=>({id:String(i),name:(i+1)+'. '+labels[i],detail:lens[i].toFixed(2)+' s',icon:it.voice?<Mic/>:<Clapperboard/>}))}/>}
     tools={<>
-          <button  title="Previous shot" disabled={!current} onClick={() => select(current-1)}><ChevronLeft/></button>
+      <DepthButton label="Storyboard" active={spatial} onClick={()=>{player.current?.pause();setSpatial(!spatial)}}/>
+          <button title="Previous shot" disabled={!current} onClick={() => select(current-1)}><ChevronLeft/></button>
           <button title="Next shot" disabled={current===items.length-1} onClick={() => select(current+1)}><ChevronRight/></button>
       <span>Shot {current+1} of {items.length}</span>
     </>}
@@ -386,7 +401,9 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
         style={{flex:Math.max(.1,lens[i])}} onClick={() => select(i)}>{String(i+1).padStart(2,'0')}<span>{labels[i]}</span></button>)}
     </div>
     </div>}>
-    {film?.blob ? <video className={s.film} ref={player} src={boardApi.blobUrl(projectId,film.blob.sha256)}
+    {spatial&&<Deck count={items.length} index={current} select={select} close={()=>setSpatial(false)} unit="Shot"
+      read={i=>({title:labels[i],content:[items[i].voice,items[i].clip].filter(Boolean).join('\n'),caption:lens[i].toFixed(2)+' s / '+(prog.transition?.kind||'Cut')})}/>}
+    {film?.blob ? <video hidden={spatial} className={s.film} ref={player} src={boardApi.blobUrl(projectId,film.blob.sha256)}
       onTimeUpdate={e=>{
         const starts=film.meta.shot_starts
         if(!Array.isArray(starts))return
@@ -394,12 +411,13 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
         setIndex(Math.max(0,(pos<0?starts.length:pos)-1))
       }}
       aria-label="Current cut" preload="metadata" playsInline controls/> :
-      <div className={s.slate}><small>Shot {current+1} / {lens[current].toFixed(2)} s</small>
+      <div hidden={spatial} className={s.slate}><small>Shot {current+1} / {lens[current].toFixed(2)} s</small>
         <strong>{labels[current]}</strong><p>Storyboard only. No current render.</p></div>}
   </Studio>
 }
 
 function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string;o:BoardObject;inside:boolean; src:string; video:boolean; bytes?:number }) {
+  const [spatial,setSpatial]=useState(false)
   const player = React.useRef<HTMLMediaElement | null>(null)
   const [duration, setDuration] = useState(0)
   const [at, setAt] = useState(0)
@@ -516,7 +534,7 @@ function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string
   if(!inside)return <div data-hit="plate-control" className={ui.studio}>{media}{controls}</div>
   return <Studio projectId={projectId} o={o} label={video?'Video':'Audio'} icon={video?<Clapperboard/>:<AudioLines/>}
     anchor={{type:'timecode',value:start}} target={'Range '+start.toFixed(2)+' to '+stop.toFixed(2)+' s'}
-    tools={<output>{at.toFixed(2)} / {duration.toFixed(2)} s</output>}
+    tools={<>{duration>0&&<DepthButton active={spatial} label="Jog" onClick={()=>setSpatial(!spatial)}/>}<output>{at.toFixed(2)} / {duration.toFixed(2)} s</output></>}
     footer={<span>{loop?'Loop':'Range'} / {(stop-start).toFixed(2)} s</span>}
     timeline={<div className={s.transport}>
       <div className={s.track}>
@@ -525,7 +543,8 @@ function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string
           value={at} onChange={e=>seek(+e.target.value)}/>
       </div>
       {controls}
-    </div>}>{media}</Studio>
+    </div>}>{media}
+    {spatial&&duration>0&&<Jog duration={duration} start={start} end={stop} at={at} seek={seek}/>}</Studio>
 }
 
 /** True for an image plate's design program. B22 (2026-12-09): the test was a string prefix
@@ -583,6 +602,7 @@ const surfaceChoices: [string,Surface][] = [
 ]
 
 function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject; body:string; inside:boolean}) {
+  const [spatial,setSpatial]=useState(false)
   const [source,setSource] = useState(false)
   const [selection,select] = useState('')
   const [panel,setPanel]=useState<'Lighting'|'Object'|'Review'>('Lighting')
@@ -624,7 +644,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
   if (imported && imported.ref!==current) lightingModes.push(imported.ref)
   const tryLight=(mode:string, change?:typeof finish)=>{
     if (mode===trial && change===finish) return
-    setNotice('');setFrame('');setFinish(change);setTrial(mode)
+    setSpatial(false);setSource(false);setNotice('');setFrame('');setFinish(change);setTrial(mode)
   }
   const importLight=async(file:File)=>{
     setNotice('');setUploading(true)
@@ -690,20 +710,22 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
         </div>
   )
   if (!inside) return viewport
+  const choose=(id:string)=>{if(saving)return;if(finish && finish.part!==id)closePreview();select(id);setPanel('Object')}
   return <Studio projectId={projectId} o={o} label="Scene" icon={<Box/>} dirty={!!trial && changed}
     target={part?.id} anchor={part?{type:'part',value:{id:part.id}}:undefined}
     leftTitle="Scene contents" left={<>
       <Navigator active={part?.id} placeholder="Find an object or light"
         items={parts.map(item=>({id:item.id,name:item.id,icon:p.lights.includes(item)?<Lightbulb/>:<Box/>,
           detail:(item.shape??item.type??'Object')+(item.image?' / mapped':'')+(item.height_map?' / relief':'')}))}
-        onSelect={id=>{if(saving)return;if(finish && finish.part!==id)closePreview();select(id);setPanel('Object')}}/>
+        onSelect={choose}/>
       <section className={s.section}><strong>Camera</strong><p>{Number(p.camera?.fov??40)} degrees FOV</p>
         <p>{Number(p.w)} x {Number(p.h)} px / {Number(p.fps)} fps</p><small>{count}</small></section>
     </>}
     tools={<>
-      <button aria-pressed={!source} onClick={()=>setSource(false)}>Scene</button>
+      <button aria-pressed={!source&&!spatial} onClick={()=>{setSource(false);setSpatial(false)}}>Scene</button>
+      <DepthButton active={spatial&&!source} label="Orbit" onClick={()=>{setSource(false);setSpatial(!spatial||source)}}/>
       <button aria-pressed={source} onClick={()=>setSource(true)}><Code2/>Source</button>
-      <button data-inspect onClick={()=>{setPanel('Lighting');setSource(false)}}><Lightbulb/>Lighting</button>
+      <button data-inspect onClick={()=>{setPanel('Lighting');setSource(false);setSpatial(false)}}><Lightbulb/>Lighting</button>
     </>}
     right={<>
       <div className={s.tabs}>{(['Object','Lighting','Review'] as const).map(v=>
@@ -752,7 +774,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
           </details>
           <label className={ui.contact}>
             <input type="checkbox" checked={shaded} disabled={busy} onChange={e=>{
-              setNotice('');setFrame('');setContact(e.target.checked);setTrial(trial??current)
+              setNotice('');setSpatial(false);setSource(false);setFrame('');setContact(e.target.checked);setTrial(trial??current)
             }}/>
             <span>Contact shading<small>Darken edges where surfaces meet.</small></span>
           </label>
@@ -783,8 +805,8 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
           <output>{Number(review.time).toFixed(2)} s</output>
         </div>}
     </div>:undefined}>
-    {source?<Lines text={body} numbered max={2000} inspect/>:viewport}
-    {trial && <div className={s.dock}>
+    {source?<Lines text={body} numbered max={2000} inspect/>:spatial?<SceneMap parts={parts} active={part?.id} pick={choose}/>:viewport}
+    {trial && !spatial && !source && <div className={s.dock}>
       <span className={s.mono}>{changed?'Unsaved trial':'Saved lighting'}</span>
       <button disabled={saving} onClick={closePreview}>Close preview</button>
           {trial && changed && frame && <button className={s.primary} disabled={busy} onClick={saveLighting}>
@@ -796,14 +818,19 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
 }
 
 function Picture({o,projectId,src}:{o:BoardObject;projectId:string;src:string}){
+  const [spatial,setSpatial]=useState(false)
+  const [channel,setChannel]=useState('Red')
   const [scale,setScale]=useState(0)
   const [size,setSize]=useState<number[]>()
   const [error,setError]=useState(false)
   return <Studio label={o.kind==='diagram'?'Diagram':'Image'} icon={<ImageIcon/>} o={o} projectId={projectId}
-    tools={<>{[0,1,2,4].map(value=><button key={value} aria-pressed={scale===value}
-      onClick={()=>setScale(value)}>{value?value*100+'%':'Fit'}</button>)}</>}
+    tools={<>{size&&<DepthButton active={spatial} label="Channels" onClick={()=>setSpatial(!spatial)}/>}{[0,1,2,4].map(value=><button key={value} aria-pressed={scale===value}
+      onClick={()=>{setSpatial(false);setScale(value)}}>{value?value*100+'%':'Fit'}</button>)}</>}
     footer={size?<span>{size.join(' x ')} px</span>:null}>
-    <div className={s.picture} tabIndex={0}>
+    {size&&<LayerSpace open={spatial} ratio={size[0]/size[1]} active={channel} onPick={setChannel} onClose={()=>setSpatial(false)}
+      layers={['Red','Green','Blue'].map((name,i)=>({id:name,name,art:<div className={s.channel} style={{background:['#f00','#0f0','#00f'][i]}}>
+        <img src={src} alt={name}/></div>}))}/>}
+    <div className={s.picture} inert={spatial} tabIndex={0}>
       {error?<span role="alert">This image could not be displayed.</span>:<img src={src} alt={o.title}
         style={scale && size?{width:size[0]*scale,maxWidth:'none',maxHeight:'none'}:undefined}
         onLoad={e=>setSize([e.currentTarget.naturalWidth,e.currentTarget.naturalHeight])} onError={()=>setError(true)}/>}

@@ -852,6 +852,35 @@ board revision and conversation rather than maintaining another project or chat.
 Only expose operations the actual plate supports. Defer complex controls to
 the relevant selection. Use the same layout primitives across media.
 
+#### Spatial interaction across plates (owner, 2026-12-14)
+
+The second reference, `IjzAZTTvivRAv4JL.mp4` at 0:14 through 0:19,
+shows planes separating, individual passes coming forward and the composition
+closing. The owner approved the IRIS exploded image treatment as the visual
+reference for other plates. Preserve the sense of an endless field through
+the window. Use the plate accent, star depth, luminous instrument markings
+and visible connections between controls and their targets. Give each
+medium a reason to use depth. Keep the original working view accessible.
+
+- Image **Depth** projects actual aligned passes. Drawing **Depth** projects
+  the SVG groups. Orbit, spacing, isolation and focus are inspection state.
+  Apply layer edits through the existing revision controls. Hidden layers
+  keep an empty plane. For flat artwork **Channels** separates RGB contributions
+  and makes no claim about source objects. Complex masked programs still
+  need an isolated render path before they can expose the same stack.
+- Scene **Orbit** uses explicit positions and compresses distance from the
+  origin. It shares selection with the inspector. Keep exact coordinates and
+  the rendered camera view separate from this navigation map.
+- Reel **Storyboard**, table **Records** and reader **Sections** move through
+  the real ordered data. Bring a selection back to the cut, cell or line.
+  Shot cards describe source records. They do not imply a current render.
+- **Jog** on audio and video traces the marked interval and seeks the actual
+  player. Page **Perspective** tilts the existing sandbox without restarting it.
+- Share the spatial vocabulary with future native CAD, PDF and animation
+  views. Until those modules exist, identify source and text views honestly.
+  Never bake the workspace stars, connecting lines or control surfaces into
+  exported artwork. Preserve keyboard navigation and reduced-motion behavior.
+
 ## Testing Strategy
 
 Organized per CLAUDE.md: `backend/tests/unit` (pure logic), `backend/tests/contract` (boundary pins),

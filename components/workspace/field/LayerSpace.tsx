@@ -38,7 +38,7 @@ export function LayerSpace({open,layers,active,ratio,onPick,onClose}:Props){
     const target=open?1:0
     const from=current.current
     if(from===target)return
-    if(!open){highlight('');emphasize(false)}
+    if(!open){highlight('');emphasize(false);drag.current=null}
     else root.current?.focus({preventScroll:true})
     const start=performance.now()
     const duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:open?710:510
@@ -75,7 +75,7 @@ export function LayerSpace({open,layers,active,ratio,onPick,onClose}:Props){
   const gap=Math.min(64,heightBudget/count)
   const x=w-rail+6
   const move=(delta:number)=>{highlight('');emphasize(true);onPick(layers[clamp(activeIndex+delta,0,n-1)].id)}
-  return <div ref={root} className={c.space} hidden={!open&&!phase} aria-label="Exploded layers" role="group" tabIndex={-1}
+  return <div ref={root} className={c.space} hidden={!open&&!phase} aria-label="Exploded layers" role="group" tabIndex={open?0:-1} inert={!open}
     onKeyDown={e=>{
       if(e.key==='Escape'){e.stopPropagation();onClose()}
       if((e.target as Element).closest('input'))return
