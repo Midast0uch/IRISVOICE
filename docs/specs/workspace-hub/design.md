@@ -817,6 +817,41 @@ crop and scale. Persist a deliberate edit through the board's checked revision
 write, invalidate old evidence and repeat the observation. Reuse expected_head
 for inspected edits. Preserve ordinary branch semantics elsewhere.
 
+<a id="plate-studios"></a>
+### D39 — Plate studios (REQ-36)
+
+The owner's reference video `awFsO44AlngGI1Cx.mp4` informs the interaction
+design. Preserve the IRIS field, type, tracing colors, keyboard ownership and
+existing document programs. Use the same content in board, focus and own-window
+views. Do not ship the reference or its artwork.
+
+| Reference moment | IRIS interaction |
+| --- | --- |
+| 0:00–0:25 | Keep the subject centered between the hierarchy and a selection inspector. Put high-frequency actions in reach. Carry the selection into an IRIS request. |
+| 0:27–0:42 | Put time below motion. Put the immediate manipulation and its numeric equivalent beside the subject. Show the change before committing it. |
+| 0:47–0:50 | Keep candidate work separate, expose individual checks and give the user a way back to the original. |
+| 1:02–1:27 | Let the lower region follow the task. Scrub motion, replay an interaction or inspect the input that caused a result. |
+| 1:52–2:17 | Separate object adjustments from whole-scene settings. Hide editing controls for playback without losing selection. |
+
+| Plate | Left hierarchy | Center and contextual actions | Right inspector and lower evidence |
+| --- | --- | --- | --- |
+| Layered image | Front-to-back thumbnails and visibility | Move the selected layer, zoom, compare and isolate | Exact pixel offsets, appearance, overlap and source revision |
+| Drawing | SVG groups in paint order | Path, handles, color and replay | Selected style, visibility, stroke order and source |
+| Scene and CAD | Objects, lights, rigs or feature tree | Camera view, framing and surface trials | Selected material or dimensions, scene lighting, contacts and build errors |
+| Reel and animation | Shots and linked graphics | Viewer, playback and cue actions | Shot settings, sound and receiving source revision. Time strip below the viewer |
+| Video and audio | Clips or cues | Playback with range controls | In/out, measured audio, waveform and actual timing |
+| Pages | Targets and sections | Responsive viewport and interaction mode | State, device, actual click outcome and related source |
+| Code, text, PDF and diff | Symbols, headings, pages or changed files | Read, find, select and compare | Selection context, annotations, revision and change review |
+| Data, diagrams and tasks | Series, nodes or steps | Chart, dependency or work view | Values, units, upstream changes and recorded results |
+
+IRIS can follow a visible element back to its producing code and forward
+to every use. Keep edited pixels, isolated sources and final exports clearly
+distinguished. An agent can describe a small proposed change with a control
+region, and a person can check it on the same plate. Link to the existing
+board revision and conversation rather than maintaining another project or chat.
+Only expose operations the actual plate supports. Defer complex controls to
+the relevant selection. Use the same layout primitives across media.
+
 ## Testing Strategy
 
 Organized per CLAUDE.md: `backend/tests/unit` (pure logic), `backend/tests/contract` (boundary pins),

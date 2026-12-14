@@ -11,6 +11,15 @@
 <a id="creative-work-order"></a>
 ## Current work order — foundations across plates, 2026-12-13
 
+**Interface first, owner 2026-12-14.** Apply REQ-36 and [D39](design.md#plate-studios)
+to T14.3 and the other plates before resuming optional engine work. Keep
+the existing creative acceptance gates and the formal benchmark deferral.
+
+- [ ] T15.1 Shared plate layout, selection, focused viewing, narrow controls and keyboard operation.
+- [ ] T15.2 Image studio with direct positioning, exact controls, source comparison, boundary evidence and a deliberate revision.
+- [ ] T15.3 Carry the hierarchy, contextual tools and lower evidence area into scene, drawing, Reel and playback.
+- [ ] T15.4 Carry the interaction into reading, code, responsive pages and the remaining structured plates. Verify selection-aware requests and cross-plate review.
+
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
 and `pin_ee7bf2db73c9` supersede the sequencing below. Keep prior acceptance gates.

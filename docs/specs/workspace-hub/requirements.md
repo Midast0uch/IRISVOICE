@@ -1248,6 +1248,28 @@ subjective ratings and the demonstrations in the project history do not count as
    isolation. Optional matched development comparisons through OpenCode are
    diagnostic only. Keep model names and provider selection outside plate logic.
 
+### REQ-36 — Plate interaction and visual hierarchy (owner 2026-12-14)
+
+1. Give the subject the largest continuous region. In an open plate, provide
+   a searchable order of parts, a centered working view and controls for the
+   current selection. Keep compact board previews quiet. Retain IRIS type,
+   surface colors and the accent of the active plate.
+2. Beginners can select a part, see what will change, try the edit in context,
+   compare, cancel and deliberately save. Keep checking, changed, unavailable,
+   stale and saved states distinct. Do not require a source editor to use the
+   visual controls. Keep source access and exact values for expert work.
+3. The same subject stays selected across inspector changes. Preserve the
+   working view when hiding controls. Provide keyboard operation, visible focus,
+   a narrow layout with reachable controls and a clean viewing mode. Do not
+   make the full toolset permanently occupy a small plate.
+4. Give IRIS the same targets as the person. Attach a request to the active
+   plate, selection, revision and relevant frame or coordinates when available.
+   Show evidence against the correct revision before accepting changes. An
+   ordinary comment cannot be represented as a completed agent operation.
+5. Use the [plate design map](design.md#plate-studios) for each surface.
+   Gate each implementation on its real workflow, including keyboard,
+   save/reopen, conflict behavior and narrow and wide views.
+
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).
 - A module store / downloading third-party modules from the internet (manifests are local for now).
