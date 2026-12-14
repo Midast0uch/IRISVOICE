@@ -1997,11 +1997,20 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if room < ctx.window // 2:
                     answer_tokens = min(answer_tokens, max(256, room))
             try:
+                _t_gen = time.monotonic()
                 text, _think, tool_calls = ctx.generate(
                     role, _msgs, tools=gen_tools, max_tokens=answer_tokens,
                     temperature=0.2, timeout_s=min(remaining, 300.0), thinking=False,
                     **gen_extra,
                 )
+                if len(text or "") >= answer_tokens * 3:
+                    # An answer that fills its cap cost minutes (live iris-466: 8192 tokens,
+                    # 290 s after the work was done). Keep the evidence to tell a loop from
+                    # a long tool body before changing any limit.
+                    logger.warning("[run_node] conv=%s answer near its %d-token cap after %.1fs, "
+                                   "%d tool call(s): head=%r tail=%r", ctx.conv_id, answer_tokens,
+                                   time.monotonic() - _t_gen, len(tool_calls or []),
+                                   (text or "")[:300], (text or "")[-300:])
             except (MalformedToolCallError, EmptyModelResponseError) as slip:
                 # A model slip, not a dead server: the server rejected the
                 # model's own tool-call JSON (raw line breaks inside file text),

@@ -55,7 +55,8 @@ _CACHE_LOCK = threading.Lock()
 
 def parse(text: Any) -> Optional[Tuple[str, Optional[int], Optional[str]]]:
     """`obj:<id>[@v<n>][#<part>]` -> (address, version or None, part or None)."""
-    m = REF.match(str(text or "").strip())
+    # Models copy schema notation: "obj:x[@v3][#l2]" means "obj:x@v3#l2" (live iris-466).
+    m = REF.match(re.sub(r"\[(@v\d+|#[^\]]+)\]", r"\1", str(text or "").strip()))
     if not m:
         return None
     v = int(m["v"]) if m["v"] else None

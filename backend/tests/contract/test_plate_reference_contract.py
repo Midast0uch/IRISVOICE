@@ -286,3 +286,11 @@ def test_a_short_step_goal_does_not_hide_the_request_tools():
 
     src = kernel_function_source("_der_run_node")
     assert "board_tools_for_goal(goal, _menu) | board_tools_for_goal(task, _menu)" in src
+
+
+def test_schema_bracket_notation_is_read_as_the_reference():
+    """Live iris-466: the model copied the schema's optional-part brackets literally,
+    "obj:x[@v3][#l2]", and two video_edit calls failed before it dropped them."""
+    assert plateref.parse("obj:dfa74a1c4877[@v3][#l2]") == ("obj:dfa74a1c4877", 3, "l2")
+    assert plateref.parse("obj:dfa74a1c4877[@v3]#l2") == ("obj:dfa74a1c4877", 3, "l2")
+    assert plateref.parse("obj:dfa74a1c4877@v3#l2") == ("obj:dfa74a1c4877", 3, "l2")

@@ -47,7 +47,10 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
 - [~] T16.1 Pinned plate references `obj:<id>@v<n>#<part>` with one resolver,
   cache and staleness rule. Image layers, Reel shots/overlays/layers/audio,
   scene textures and the user's object API. 16 contracts in
-  `test_plate_reference_contract.py`. Live agent use pending.
+  `test_plate_reference_contract.py`. Live 2026-12-14 `iris-467-layerref`:
+  Inkling put the Caption layer into the Promo as `obj:<poster>@v3#l2`, ok in
+  411.9 s; independent resolve, export and frame check agree (PROGRESS S191).
+  Earlier runs exposed and fixed board_read, menu, direction and coverage gaps.
 - [ ] T16.2 Interface: linked-source label, changed badge with Re-pin, and
   drag a layer to another plate (interface agent; owner reviews first).
 - [ ] T16.3 More sources as their media paths exist: page capture, scene
