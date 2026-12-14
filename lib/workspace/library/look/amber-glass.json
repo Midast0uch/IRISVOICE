@@ -1,0 +1,29 @@
+{
+  "id": "amber-glass",
+  "kind": "look",
+  "name": "Amber glass",
+  "description": "Studio fragrance still life with continuous glass highlights, an amber core, contact shadow and editable lettering.",
+  "tags": [
+    "glass",
+    "product",
+    "perfume",
+    "lighting",
+    "typography",
+    "shadow"
+  ],
+  "styles": [
+    "studio",
+    "product illustration"
+  ],
+  "media": [
+    "image"
+  ],
+  "tool": "board_add",
+  "params": {
+    "kind": "code",
+    "title": "Amber glass",
+    "body": "const W=iris.width,H=iris.height,S=Math.min(W/1200,H/900)\nfunction layer(name){\n const c=iris.layer(name).getContext('2d')\n c.setTransform(S,0,0,S,W/2-600*S,H/2-450*S)\n return c\n}\n// One profile for glass, contained liquid and glints. Light from upper left.\nlet c=layer('Sweep')\nfunction ramp(x,y,X,Y,stops){\n const g=c.createLinearGradient(x,y,X,Y)\n stops.forEach(([u,color])=>g.addColorStop(u,color))\n return g\n}\nfunction rect(x,y,w,h,r,fill){\n c.fillStyle=fill;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()\n}\nfunction glow(x,y,rx,ry,color){\n c.save();c.translate(x,y);c.scale(rx,ry)\n const g=c.createRadialGradient(0,0,0,0,0,1)\n g.addColorStop(0,color);g.addColorStop(1,color.slice(0,7)+'00')\n c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()\n}\nrect(-W/S,-H/S,2*W/S,2*H/S,0,ramp(100,820,950,20,[[0,'#fff4e2'],[.5,'#dfb68d'],[1,'#9c654b']]))\nc=layer('Contact')\nglow(808,747,432,62,'#63260bc4')\nglow(606,741,255,28,'#28140c')\nglow(817,768,185,28,'#ffad33d9')\nglow(802,770,126,7,'#fff5becc')\nconst profile=new Path2D('M538 224 H662 V263 C662 318 812 299 812 397 V671 Q812 746 748 746 H452 Q388 746 388 671 V397 C388 299 538 318 538 263Z')\nc=layer('Crystal')\nc.fillStyle=ramp(388,0,812,0,[[0,'#341606'],[.018,'#fffcdc'],[.052,'#6d3619'],[.104,'#ffedce'],[.3,'#ffefdb90'],[.79,'#a9572088'],[.9,'#ffe1b1'],[.97,'#572409'],[.988,'#e5a761'],[1,'#451604']])\nc.fill(profile)\nc.save();c.clip(profile)\nrect(399,375,402,354,51,ramp(0,375,0,730,[[0,'#ffe9ae'],[.65,'#b2591e'],[.94,'#502305'],[.99,'#ffde84'],[1,'#6c2209']]))\nrect(407,383,386,327,42,ramp(407,0,793,0,[[0,'#431100'],[.062,'#912d01'],[.22,'#db6802'],[.51,'#fda615'],[.79,'#c04700'],[.96,'#5b1500'],[1,'#952900']]))\nglow(620,682,170,42,'#ffed58')\nrect(438,383,324,5,2,'#77300a')\nrect(431,381,336,2,1,'#fff7ce')\nrect(418,305,12,375,6,'#ffffff63')\nrect(439,310,27,377,13,'#fff9dd36')\nrect(769,338,4,326,2,'#fff6baab')\nc.lineWidth=7;c.strokeStyle='#fff9ccbc';c.stroke(profile)\nglow(461,344,97,30,'#fffef6')\nc.restore()\nc=layer('Fluted cap')\nconst gold=ramp(508,0,692,0,[[0,'#382006'],[.15,'#fff4ae'],[.38,'#bb812f'],[.8,'#583006'],[.95,'#f5cc79'],[1,'#7e4b11']])\nrect(528,197,144,61,6,gold)\nrect(508,103,184,125,9,ramp(508,0,692,0,[[0,'#211817'],[.2,'#554844'],[.5,'#221914'],[.9,'#090708'],[1,'#332420']]))\nfor(let x=513;x<690;x+=4)rect(x,109,2,109,1,'#05050485')\nrect(508,214,184,7,2,gold)\nrect(530,252,140,2,0,'#673016')\nc=layer('Letterpress')\nrect(461,423,278,235,2,'#f9eed7')\nc.textAlign='center';c.fillStyle='#3e271b'\nc.font='17px Georgia';c.fillText('N °   0 7',600,474)\nc.font='54px Georgia';c.fillText('AMBRE',600,552)\nrect(561,578,78,1,0,'#ab7a3e')\nc.font='13px Georgia';c.fillText('E A U   D E   P A R F U M',600,620)\n"
+  },
+  "notes": "Use image_edit from_code at 1200x900. Keep reflections clipped to the bottle profile. Change label copy independently. This is a fixed-view product illustration.",
+  "version": 1
+}

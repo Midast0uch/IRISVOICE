@@ -248,22 +248,27 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
          "-c:v", "png" if lossless_input else "mjpeg", "-i", "-",
          "-vf", f"scale={size[0]}:{size[1]}" + ("" if transparent else ",format=yuv420p"), *enc, "-an", out],
         stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    previous = None
     try:
         for i in range(n):
             await asyncio.wait_for(page.evaluate(_STEP_JS, i / fps), timeout=45)
             if lossless_input:
                 frame = await _shot(page, type="png", omit_background=transparent)
+                if inspection is not None and inspection.get("frame") == 0 and i == 1:
+                    inspection["neighbor"] = frame
                 if i in checks:
                     try:
                         view = await page.evaluate("window.__textureView()")
                         score = (view.get("peak") or {}).get("pixels_per_texel", 0)
                         best = (inspection.get("peak") or {}).get("pixels_per_texel", 0)
                         if score > best or (not best and i == round((n-1)/2)):
-                            inspection.update(view, frame=i, time=i/fps, reference=frame)
+                            inspection.update(view, frame=i, time=i/fps, reference=frame, neighbor=previous)
                         inspection["frames_checked"] = inspection.get("frames_checked", 0) + 1
                     except Exception as exc:  # Inspection cannot invalidate a usable render.
                         inspection["unavailable"] = str(exc)[:160]
                         checks.clear()
+                if inspection is not None:
+                    previous = frame
                 proc.stdin.write(frame)
             else:
                 proc.stdin.write(await _shot(page, type="jpeg", quality=93))
@@ -287,7 +292,9 @@ async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1
     (MOV/PNG) for use as an overlay."""
     from playwright.async_api import async_playwright
 
-    seconds = max(0.2, min(float(seconds), GRAPHIC_MAX_S))
+    # A scene accepts 0.1 s. Stretching it to a graphic's minimum adds
+    # frames after the requested cut and shifts the downstream timeline.
+    seconds = max(0.1 if gl else 0.2, min(float(seconds), GRAPHIC_MAX_S))
     async with async_playwright() as pw:
         browser = await chromium.launch_renderer(pw, gl or code_plate)
         try:

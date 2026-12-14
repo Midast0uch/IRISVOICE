@@ -644,6 +644,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             parameters={"kind": {"type": "string", "enum": kinds, "description": "What the plate shows"},
                         "title": {"type": "string", "description": "Plate title, at most 60 characters"},
                         "body": {"type": "string", "description": "The content", **o},
+                        "library_id": {"type": "string", "description": "kind=code only. Copy a self-contained board_library code item instead of body, then customize via board_update.", **o},
                         "file_path": {"type": "string", "description": "A file to put on the board instead of body", **o},
                         "links": {"type": "array", "items": {"type": "string"}, "description": "Plate addresses this one came from", **o},
                         "status": {"type": "string", "description": "kind=task only: backlog, in_progress, review, learned", **o}},
@@ -764,6 +765,8 @@ def _board_tool_specs() -> List[ToolSpec]:
             "design then scene_edit op=update set the same field to the new export plate. "
             "On mesh primitives normal_map (tangent-space RGB, normal_strength 0..10) and roughness_map "
             "(green channel multiplied by material roughness) also take image_export plates or media. "
+            "detail_repeat (0 off, up to 64 tiles per UV axis) adds procedural grain, cavity shading "
+            "and missing normal/roughness maps. Set normal_strength for relief. "
             "On shape=plane use height_map (grayscale media), "
             "relief (local Z units, default .2), segments (2..512) for editable displacement. "
             "Use a separate unlit pigment map as image. model: src (a media: name or "
@@ -786,13 +789,15 @@ def _board_tool_specs() -> List[ToolSpec]:
             "position, target, shadow}], rigs:[{bones: [lengths], base, thickness, color, angles: [[t, "
             "[deg per bone]]], ik: {target: [x,y,z] or keys}}]}; op=update {id, set:{...}}; op=remove {id}; "
             "op=camera {fov, position, target, orbit: {turns, radius, height, start_deg}, keys}; "
-            "op=settings {seconds, background, fog, ground: {color, shadow}, size}."),
+            "op=settings {seconds, background, environment, fog, ground: {color, shadow}, size}."),
             parameters={"op": {"type": "string", "enum": ["create", "add", "update", "remove", "camera", "settings"],
                                "description": "What to do"},
                         "object_id": {"type": "string", "description": "The scene plate (not for create)", **o},
                         "base_version": {"type": "integer", "description": "Scene revision read. Reopen if stale. Stop on a branch.", **o},
                         "title": {"type": "string", "description": "create: the plate title", **o},
                         "size": {"type": "string", "description": "landscape, vertical, square, 4k or WxH", **o},
+                        "environment": {"type": "string", "enum": ["none", "studio"], **o,
+                                        "description": "Scene create/settings: studio adds soft reflected light, none uses scene lights alone. Compare the same still_at before and after."},
                         "seconds": {"type": "number", "description": "the scene's length", **o},
                         "background": {"type": "string", "description": "#hex or transparent", **o},
                         "objects": {"type": "array", "items": {"type": "object"}, "description": "add/create: objects", **o},
@@ -813,8 +818,11 @@ def _board_tool_specs() -> List[ToolSpec]:
             "still (still_at seconds -> PNG). Returns a media name for video_edit (a shot) or layer_add "
             "(type clip / image) and an inspection frame. Check inspection.peak for sampled texture "
             "magnification at xy and time, then examine image_path. Unmeasured detail needs manual review. "
-            "board_open reports whether inspection still matches the scene."),
+            "board_open reports whether inspection still matches the scene. Production and master hold "
+            "failed checks for review and never replace existing files. Inspect the result visually."),
             parameters={"object_id": {"type": "string", "description": "The scene plate"},
+                        "stage": {"type": "string", "enum": ["draft", "preview", "production", "master"],
+                                  "description": "Half-size draft, native preview (default), checked production or lossless MOV master. Stills are PNG.", **o},
                         "seconds": {"type": "number", "description": "Length (default: the scene's)", **o},
                         "still_at": {"type": "number", "description": "One picture at this time instead of a clip", **o},
                         "transparent": {"type": "boolean", "description": "Keep alpha (for a layer)", **o},
@@ -1093,7 +1101,8 @@ def _board_tool_specs() -> List[ToolSpec]:
             "/* draw with c.getContext('2d') or new THREE.WebGLRenderer({canvas:c,alpha:true,preserveDrawingBuffer:true}) */}. "
             "For painted detail const n=iris.noise(7); iris.paint('Ink',(u,v)=>[255*n(u*8,v*8,5),40,80,255]) "
             "uses normalized coordinates and RGB(A) bytes. Then image_edit op=from_code object_id=code plate "
-            "size=landscape time=seconds. One canvas per name, "
+            "size=landscape time=seconds. Create named canvases back to front. Extend the background under "
+            "shared edges and antialias the foreground only. Canvas size is "
             "iris.width/height, offline Three.js. Edit the source then op=rebuild object_id=image plate to keep transforms. "
             "A layered design plate (a poster, banner, thumbnail, social post, slide, mockup) - like a "
             "Photoshop/Figma frame. op=create (title, size: square, portrait, story, landscape, poster, banner, "
@@ -1144,6 +1153,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             "Check changed bounds against intent and inspect protected areas."),
             parameters={"object_id": {"type": "string", "description": "The design plate"},
                         "layer": {"type": "string", "description": "Export just this named layer on transparency (use PNG)", **o},
+                        "overlap": {"type": "array", "items": {"type": "string"}, "description": "Full design PNG only. Two visible layer names or IDs to measure shared pixels, bounds and front layer.", **o},
                         "format": {"type": "string", "enum": ["png", "jpg", "webp"], "description": "File type", **o},
                         "scale": {"type": "number", "description": "Pixel scale (default 1)", **o},
                         "name": {"type": "string", "description": "File name", **o},

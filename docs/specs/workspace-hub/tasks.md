@@ -9,11 +9,31 @@
 > Handoff context: MCM pin pin_bf7430dd2fe8 (master, 2026-12-06) and pin_4c635cb84df8 (Wave 0, 2026-12-07).
 
 <a id="creative-work-order"></a>
-## Current creative work order — 2026-12-12
+## Current work order — foundations across plates, 2026-12-13
+
+Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
+D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
+and `pin_ee7bf2db73c9` supersede the sequencing below. Keep prior acceptance gates.
+
+- [x] T14.1 Inventory current plate paths, locally available components, gaps and
+  next evidence. No formal benchmarking in this phase.
+- [~] T14.2 Three.js lighting and physical surfaces. Ship preview and checked
+  save alongside agent controls. Follow with HDRI, PBR maps and GTAO. Verify
+  same-frame appearance, alpha, revision conflicts and fallback. See audit.
+- [ ] T14.3 Precision image editing and review. Exercise Paper.js, OpenCV,
+  Skia/CanvasKit and OpenColorIO on actual boundary, typography and color gaps.
+- [ ] T14.4 Optional production rendering. Integrate Blender Cycles, Geometry
+  Nodes, Cryptomatte, OpenImageDenoise and Poly Haven assets. Evaluate Unreal
+  Lumen and Nanite in a shared optional Unreal path under REQ-32.
+- [ ] T14.5 Carry the same novice UI and revision loop through all rows of the
+  audit. Continue T13.2 with unseen image, page and audio repairs. Keep T9.5
+  and T10–12 open until their respective gates pass. T13.4 remains deferred.
+
+## Creative acceptance order — 2026-12-12
 
 Read [REQ-33 and REQ-34](requirements.md#creative-priorities) and
-[D37](design.md#creative-verification) first. This order takes precedence over the
-older wave ordering for creative work. Keep the existing wave acceptance criteria.
+[D37](design.md#creative-verification). Apply these priorities within T14 and
+retain the existing wave acceptance criteria.
 Use the project-local MCM server to retrieve the following decisions by title with
 `pin_search`. Verify the returned IDs. These are development records.
 
@@ -131,6 +151,31 @@ These are development examples. Neither model has a measured suite score yet.
 - [ ] T13.3 (P0, T12.1–3) Develop original illustration studies across multiple visual
   approaches. Compare style, lighting and fine detail at final size. Transfer isolated layers
   into motion and a new 3D view. Inspect alpha fringes, material response, contacts and timing.
+  - 2026-12-13 · `iris-depth-451` repeated the camera measurement below with
+    depth rejection. Adding detail maps preserved the 679 visible samples
+    and the same color peak. Covered porcelain returned zero visible samples.
+    Passage measured a mean error of 0.657/255 in the magnitude of the luma
+    change across frames 35–36. Transparent MOV preserved alpha at the checked
+    frame. Inspect thin edges, translucent surfaces and the full shot manually.
+  - `iris-fjord-451` Blue Hour is a code-authored 2D development study by
+    Codex. The owner's reference matches revision 2. The library item
+    `alpine-lake` v1 reproduced revision 5 at 1440 × 900 byte for byte. Seeking
+    to 0.75 s changed only Wind on water. The reflected depth slices are
+    specific to this viewpoint. Keep other styles available. Judge autonomous
+    creation on new briefs separately from library reproduction.
+  - 2026-12-13 · Boundary review in `iris-edges-451/Compare.html`. In v2
+    water extends beneath land. The terrain silhouette alone controls edge
+    coverage. A direct 1920 × 1080 replay of the corrected island changed
+    15,315 pixels, all at the silhouette. Separate badge renders showed
+    that SVG baseline spacing shifted the center and cropping replaced the
+    mask. Both now preserve the intended geometry. Existing designs keep
+    their layer order. Use a fresh copy for the v2 stack.
+    2026-12-13 • Ember Fox, Amber Glass and Night Transit rebuilt deterministically
+    and isolated changes to Tail, Letterpress and Express. Inkling's unseen poster
+    timed out with its five-layer JS on a document. Assisted replay found 45 and
+    0 shared balloon/cloud pixels at 1200×900 and 1920×1080. A separate anchored
+    copy reached 3952 and 9957. Independent delivery remains open. On the next
+    fresh brief check whether the agent uses image_export overlap and delivers.
   - 2026-12-12 · P0 follow-up pin_7e05eabe5630, handoff pin_7cb4b4aed610.
     Treat the original terrain flythrough as a rejected draft. Scene renders
     now use PNG input, sample up to 13 camera views and retain the render and

@@ -86,6 +86,8 @@ def validate(prog: Dict[str, Any]) -> List[str]:
     errs: List[str] = []
     if prog.get("scene") != 1:
         errs.append("scene: 1")
+    if prog.get("environment", "none") not in ("none", "studio"):
+        errs.append("environment: none or studio")
     if not (0.1 <= float(prog.get("seconds") or 0) <= SECONDS_MAX):
         errs.append(f"seconds: 0.1..{SECONDS_MAX:.0f}")
     cam = prog.get("camera") or {}
@@ -119,6 +121,10 @@ def validate(prog: Dict[str, Any]) -> List[str]:
         strength = o.get("normal_strength", 1)
         if type(strength) not in (int, float) or not 0 <= strength <= 10:
             errs.append(f"{path}.normal_strength: number 0..10")
+        repeat = o.get("detail_repeat", 0)
+        if (type(repeat) not in (int, float) or not 0 <= repeat <= 64 or
+                (repeat and o.get("shape") in ("model", "character", "creature", "text", "image"))):
+            errs.append(f"{path}.detail_repeat: 0..64 on a lit mesh primitive")
         if o.get("height_map"):
             if o.get("shape") != "plane" or not str(o["height_map"]).startswith(("media:", "data:image/")):
                 errs.append(f"{path}.height_map: use a grayscale image on a plane")
@@ -213,6 +219,30 @@ renderer.setSize(W, H, false);
 renderer.shadowMap.enabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
+if (P.environment === 'studio') {
+  try {
+    const {RoomEnvironment} = await import('three/addons/environments/RoomEnvironment.js');
+    const room = new RoomEnvironment(renderer);
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    try {
+      // The room supplements the authored key and fill. Lower both the point
+      // source and the luminous panels two stops to preserve highlight detail.
+      for (const item of room.children) {
+        if (item.isLight) item.intensity *= 0.25;
+        if (item.material?.isMeshBasicMaterial) item.material.color.multiplyScalar(0.25);
+      }
+      // Generate once per scene. Keep the lighting separate from the visible backdrop.
+      const target = pmrem.fromScene(room, 0.04);
+      scene.environment = target.texture;
+      window.addEventListener('pagehide', () => target.dispose(), {once:true});
+    } finally {
+      room.dispose();
+      pmrem.dispose();
+    }
+  } catch (e) {
+    window.__sceneError = 'Studio lighting unavailable. Switch environment to none. ' + String(e);
+  }
+}
 if (P.background !== 'transparent') scene.background = new THREE.Color(P.background || '#0b0e14');
 if (P.fog) scene.fog = new THREE.Fog(P.fog.color || '#0b0e14', P.fog.near || 5, P.fog.far || 30);
 const cam = new THREE.PerspectiveCamera((P.camera || {}).fov || 40, W / H, 0.05, 500);
@@ -320,6 +350,61 @@ function makeTexture(spec) {
   else if (kind === 'checker') { for (let y = 0; y < S; y += 32) for (let x = 0; x < S; x += 32) if ((x + y) / 32 % 2) { g.fillStyle = c2; g.fillRect(x, y, 32, 32); } }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(spec.scale || 2, spec.scale || 2);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+// A periodic surface shared by the scene. The same linear maps go to glTF.
+let grainMaps;
+function surfaceDetail(mat, o) {
+  if (!grainMaps) {
+    const S=256, mask=S-1, height=new Float32Array(S*S), random=rng(173);
+    for (let n=4; n<=64; n*=2) {
+      const grid=Float32Array.from({length:n*n}, () => random()-.5);
+      const sample=(x,y) => grid[(y%n)*n+x%n];
+      const smooth=t => t*t*(3-2*t), amplitude=Math.pow(4/n,.7);
+      for (let y=0; y<S; y++) {
+        const v=y*n/S, j=Math.floor(v), b=smooth(v-j);
+        for (let x=0; x<S; x++) {
+          const u=x*n/S, i=Math.floor(u), a=smooth(u-i);
+          const top=sample(i,j)*(1-a)+sample(i+1,j)*a;
+          const bottom=sample(i,j+1)*(1-a)+sample(i+1,j+1)*a;
+          height[y*S+x]+=(top*(1-b)+bottom*b)*amplitude;
+        }
+      }
+    }
+    const h=(x,y) => height[(y&mask)*S+(x&mask)];
+    const rim=(x,y,r) => (h(x-r,y)+h(x+r,y)+h(x,y-r)+h(x,y+r))/4;
+    const normals=new ImageData(S,S), orm=new ImageData(S,S);
+    for (let y=0; y<S; y++) for (let x=0; x<S; x++) {
+      const i=(y*S+x)*4;
+      const dx=(h(x-1,y)-h(x+1,y))*3, dy=(h(x,y+1)-h(x,y-1))*3;
+      const k=127.5/Math.hypot(dx,dy,1);
+      normals.data[i]=127.5+k*dx; normals.data[i+1]=127.5+k*dy;
+      normals.data[i+2]=127.5+k; normals.data[i+3]=255;
+      // Local recess at two scales approximates cavity darkening.
+      const cavity=Math.max(0,(rim(x,y,3)+rim(x,y,9))/2-h(x,y));
+      orm.data[i]=255-160*cavity;
+      orm.data[i+1]=211-65*h(x,y)+80*cavity;
+      orm.data[i+2]=orm.data[i+3]=255;
+    }
+    grainMaps=[normals,orm].map(pixels => {
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=S;
+      canvas.getContext('2d').putImageData(pixels,0,0);
+      return canvas;
+    });
+  }
+  const tile=canvas => {
+    const t=new THREE.CanvasTexture(canvas);
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.repeat.setScalar(o.detail_repeat);
+    t.anisotropy=4;
+    return t;
+  };
+  if (!mat.normalMap) {
+    mat.normalMap=tile(grainMaps[0]);
+    mat.normalScale.setScalar(o.normal_strength ?? 1);
+  }
+  mat.aoMap=tile(grainMaps[1]);
+  if (!mat.roughnessMap) mat.roughnessMap=mat.aoMap;
 }
 function surface(spec, fallback) {
   spec = (typeof spec === 'string') ? {color: spec} : (spec || {});
@@ -924,6 +1009,7 @@ for (const o of P.objects || []) {
     if (channel === 'normalMap') mat.normalScale.setScalar(o.normal_strength ?? 1);
     else mat.roughness = o.material?.roughness ?? 1;
   }
+  if (o.detail_repeat) surfaceDetail(mat,o);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true; mesh.receiveShadow = true;
   nodes[o.id] = mesh;
@@ -1026,32 +1112,78 @@ window.render = (t) => {
   cam.lookAt(...(sample((C.keys || {}).target, t, 'inout') || C.target || [0, 0, 0]));
   renderer.render(scene, cam);
 };
+// Inspect the same posed meshes and camera without changing the beauty pass.
+// A bounded depth image avoids a full mesh raycast per texture sample.
+function cameraDepth() {
+  const scale = Math.min(1, 1280/Math.max(W,H));
+  const w = Math.max(1,Math.round(W*scale)), h = Math.max(1,Math.round(H*scale));
+  const data = new Uint8Array(w*h*4);
+  const target = new THREE.WebGLRenderTarget(w,h);
+  const previous = renderer.getRenderTarget(), background = scene.background;
+  const shadows = renderer.shadowMap.autoUpdate, originals = [], materials = new Map();
+  function depth(m) {
+    if (!materials.has(m)) {
+      const d = new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,
+        side:m.side, map:m.map || null, alphaMap:m.alphaMap || null,
+        alphaTest:Math.max(.01,m.alphaTest || 0), wireframe:!!m.wireframe});
+      d.visible = m.visible && m.opacity > 0;
+      materials.set(m,d);
+    }
+    return materials.get(m);
+  }
+  try {
+    scene.traverseVisible(n => {
+      if (!n.isMesh || !n.material) return;
+      originals.push([n,n.material]);
+      n.material = Array.isArray(n.material) ? n.material.map(depth) : depth(n.material);
+    });
+    scene.background = new THREE.Color(0xffffff);
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(target);
+    renderer.render(scene,cam);
+    renderer.readRenderTargetPixels(target,0,0,w,h,data);
+  } finally {
+    for (const [n,m] of originals) n.material = m;
+    scene.background = background;
+    renderer.shadowMap.autoUpdate = shadows;
+    renderer.setRenderTarget(previous);
+    target.dispose();
+    for (const d of materials.values()) d.dispose();
+  }
+  return {w,h,data};
+}
+
 // Estimate magnification in output pixels per source texel at the actual camera.
-// Sample the projected mesh, including displacement. This does not test occlusion.
 window.__textureView = () => {
   const mapped = [];
+  let mapCount = 0;
   for (const o of P.objects || []) {
     const mat=nodes[o.id]?.material;
+    const maps = [];
     for (const [field,tex] of [['color',mat?.map],['normal',mat?.normalMap],['roughness',mat?.roughnessMap]]) {
-      if (tex?.image && nodes[o.id].geometry?.attributes.uv) mapped.push({o,field,tex});
+      if (!tex?.image || !nodes[o.id].geometry?.attributes.uv) continue;
+      const w=tex.image.naturalWidth || tex.image.width, h=tex.image.naturalHeight || tex.image.height;
+      maps.push({field,w,h,tw:w*tex.repeat.x,th:h*tex.repeat.y});
+      mapCount++;
     }
+    if (maps.length) mapped.push({o,maps});
   }
-  let peak = null, samples = 0;
+  let peak = null, samples = 0, occluded = 0;
+  const depth = mapped.length ? cameraDepth() : null;
   const pv = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
   const a = new THREE.Vector3(), b = a.clone(), c = a.clone(), p = a.clone();
   const du = a.clone(), dv = a.clone(), q = new THREE.Vector4();
   const budget = Math.max(1, Math.floor(8192 / Math.max(1, mapped.length)));
-  for (const {o,field,tex} of mapped) {
+  // Allocate samples per mesh: adding another channel must not move the
+  // sample points on the unchanged color map.
+  for (const {o,maps} of mapped) {
     const mesh = nodes[o.id], geo = mesh.geometry, pos = geo.attributes.position, uv = geo.attributes.uv;
     if (!uv || mesh.material.opacity <= 0 || !mesh.visible) continue;
     const mvp = new THREE.Matrix4().multiplyMatrices(pv, mesh.matrixWorld);
-    const img = tex.image, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-    const tw=w*tex.repeat.x, th=h*tex.repeat.y;
     const count = (geo.index || pos).count / 3;
     const index = i => geo.index ? geo.index.getX(i) : i;
     const steps = Math.max(1, Math.min(32, Math.floor(Math.sqrt(budget / count))));
     const e=mvp.elements;
-    const project = (d,k,s) => ((e[k]-s*e[3])*d.x+(e[k+4]-s*e[7])*d.y+(e[k+8]-s*e[11])*d.z)/q.w;
     const stride=Math.max(1, count/budget);
     for (let i=0; i<Math.min(count,budget); i++) {
       // Vary the offset to avoid repeatedly sampling the same columns of a grid.
@@ -1060,8 +1192,8 @@ window.__textureView = () => {
       a.fromBufferAttribute(pos,i0);
       b.fromBufferAttribute(pos,i1).sub(a);
       c.fromBufferAttribute(pos,i2).sub(a);
-      const u1=(uv.getX(i1)-uv.getX(i0))*tw, v1=(uv.getY(i1)-uv.getY(i0))*th;
-      const u2=(uv.getX(i2)-uv.getX(i0))*tw, v2=(uv.getY(i2)-uv.getY(i0))*th;
+      const u1=uv.getX(i1)-uv.getX(i0), v1=uv.getY(i1)-uv.getY(i0);
+      const u2=uv.getX(i2)-uv.getX(i0), v2=uv.getY(i2)-uv.getY(i0);
       const det=u1*v2-u2*v1;
       if (!det) continue;
       du.copy(b).multiplyScalar(v2/det).addScaledVector(c,-v1/det);
@@ -1071,20 +1203,33 @@ window.__textureView = () => {
         q.set(p.x,p.y,p.z,1).applyMatrix4(mvp);
         if (Math.max(Math.abs(q.x),Math.abs(q.y),Math.abs(q.z)) > q.w || q.w<=0) continue;
         const X=q.x/q.w, Y=q.y/q.w;
+        const col=Math.min(depth.w-1,Math.floor((X+1)*depth.w/2));
+        const row=Math.min(depth.h-1,Math.floor((Y+1)*depth.h/2));
+        const k=(row*depth.w+col)*4, rgba=depth.data;
+        // Three's RGBADepthPacking stores the most significant byte in A.
+        const z=(((rgba[k]/256+rgba[k+1])/256+rgba[k+2])/256+rgba[k+3])/256;
+        const front=cam.near*cam.far/(cam.far-z*(cam.far-cam.near));
+        // At the pixel centre depth can differ across a sloping triangle.
+        // Allow one depth pixel's world span at the sampled distance.
+        const span=2*q.w/(cam.projectionMatrix.elements[5]*depth.h);
+        if (z>=1-1/4294967296 || Math.abs(q.w-front)>span) { occluded++; continue; }
         // Differentiate the perspective divide along both texture axes.
         const project = (d,k,s) => ((e[k]-s*e[3])*d.x+(e[k+4]-s*e[7])*d.y+(e[k+8]-s*e[11])*d.z)/q.w;
         const ux=project(du,0,X)*W/2, uy=project(du,1,Y)*H/2;
         const vx=project(dv,0,X)*W/2, vy=project(dv,1,Y)*H/2;
-        const A=ux*ux+uy*uy, B=vx*vx+vy*vy, C=ux*vx+uy*vy;
-        const scale=Math.sqrt((A+B+Math.hypot(A-B,2*C))/2);
-        if (!Number.isFinite(scale)) continue;
         samples++;
-        if (!peak || scale>peak.pixels_per_texel) peak={object_id:o.id, field, source:[w,h],
-          pixels_per_texel:scale, xy:[Math.min(W-1,Math.floor((X+1)*W/2)),Math.min(H-1,Math.floor((1-Y)*H/2))]};
+        for (const {field,w,h,tw,th} of maps) {
+          const A=(ux*ux+uy*uy)/(tw*tw), B=(vx*vx+vy*vy)/(th*th), C=(ux*vx+uy*vy)/(tw*th);
+          const scale=Math.sqrt((A+B+Math.hypot(A-B,2*C))/2);
+          if (!Number.isFinite(scale)) continue;
+          if (!peak || scale>peak.pixels_per_texel) peak={object_id:o.id, field, source:[w,h],
+            pixels_per_texel:scale, xy:[Math.min(W-1,Math.floor((X+1)*W/2)),Math.min(H-1,Math.floor((1-Y)*H/2))]};
+        }
       }
     }
   }
-  return {mapped:mapped.length, samples, peak};
+  return {mapped:mapCount, samples, peak, depth_rejected:occluded,
+          depth_size:depth ? [depth.w,depth.h] : null};
 };
 window.__exportScene = async (fmt) => {
   const E = window.__EXPORTERS[fmt];

@@ -1230,6 +1230,24 @@ subjective ratings and the demonstrations in the project history do not count as
    Measure whether smaller models improve at diagnosing and repairing defects without stronger
    model help. Publish transfer results separately from the four P0 scores.
 
+### REQ-35 — Reuse, accessible controls and independent revision (D38, owner 2026-12-13)
+
+1. Apply the [foundation audit](foundations.md) across the workspace before another
+   bespoke effect. Pursue every technology listed there. Distinguish installed,
+   integrated, verified and distributable. Record a blocked integration and the
+   evidence needed to resume it. Preserve D21, C7–8, project isolation and REQ-32.
+2. Pair each capability with controls on the relevant plate. A first-time user
+   can discover the visible effect, preview it safely, compare, cancel, save a
+   revision and recover the original without knowing a renderer name. Include
+   keyboard, narrow layout, progress, error and unavailable-engine states.
+3. Every agent gets the same source operations, constraints and observable evidence.
+   Check the inspected version at write time. Compare the intended change and
+   unchanged surroundings after rebuild and reopen. Report uncertainty, stale
+   derivatives and incomplete work. A render receipt alone cannot verify quality.
+4. Defer formal REQ-34 runs by owner request. Retain the protocol and holdout
+   isolation. Optional matched development comparisons through OpenCode are
+   diagnostic only. Keep model names and provider selection outside plate logic.
+
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).
 - A module store / downloading third-party modules from the internet (manifests are local for now).

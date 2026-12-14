@@ -71,6 +71,13 @@ Soft forms: flow, volume and the long curve of a shape.
   matte white, multiplied by material.roughness (defaults to 1 with a map).
   Keep both data maps linear. Inspect a moving highlight at grazing angles.
   Normals affect lighting, so check the silhouette separately.
+  For fine grain set detail_repeat on a lit primitive. The same periodic
+  height field supplies tangent normals, roughness and cavity shading. Explicit
+  normal and roughness maps take precedence. At the closest camera divide
+  projected width in pixels by 256 for a starting repeat count. Check both
+  axes and adjust normal_strength. Set detail_repeat to 0 to remove the grain.
+  Keep it off smooth areas such as still water. A detail pass cannot restore
+  missing color information or change geometry.
 - **displacement** moves actual vertices on a plane. Use a grayscale PNG as height_map,
   separate unlit pigment as image and relief for local Z depth. Black stays at zero,
   white reaches relief, alpha scales displacement. Start with 128 segments, then
@@ -215,15 +222,22 @@ The twelve principles and the words of a moving shot. Weight, easing and timing 
   -> seconds equal one cycle; spin turns 1; keys end at start value
 - **turntable** - the model turns on a plate for review.
   -> camera orbit {turns 1, radius, height}; or spin on the hero
+- **Delivery**. Use scene_render stage draft for half-size blocking, preview
+  for native size, production for a checked clip or master for lossless MOV.
+  Stills are PNG. Give each delivery a fresh filename. A failed check keeps
+  the render on the board for review. Inspect the image before sharing it.
 - **Camera detail check**. Render at delivery size. Read scene_render inspection,
   or reopen the plate and check inspection.current. Look at image_path at native
   size near peak.xy. A peak above one means a texture pixel can span several
-  output samples along one direction. Check visibility first. A hidden surface,
+  output samples along one direction. A depth check excludes samples far from the
+  nearest mesh. Check translucent surfaces and thin edges by eye. A hidden surface,
   stylized texture or soft background may need no correction. For unwanted
   stretching, regenerate detail at the needed scale or revise mapping and shot.
   Compare Render 1:1 and Encoded 1:1. Detail missing in both needs source work.
   Inspect other frames for shimmer, silhouette, depth, material response and
-  motion. A low average RGB error alone cannot establish visual quality.
+  motion. Check alpha_changed_pixels for a transparent clip. motion_luma_error_255
+  compares the change in brightness across one adjacent frame pair before and
+  after encoding. A low average error alone cannot establish visual quality.
 - **idle** - a small life while a character waits. -> clip idle; blink via face_keys
 - **acting** - a pose and face that carry a thought. -> expression, face_keys, eyeline, a held pose
 - **lip sync** - the mouth matches the speech.
@@ -285,9 +299,12 @@ Light is the mood. Three lights make almost any object read.
   -> spot behind at an angle, a cool color
 - **ambient light** - flat light with no direction. -> lights ambient, intensity 0.2-0.5
 - **HDRI** - an image of a whole environment used as light.
-  -> hemisphere with sky and ground colors as a stand-in; no env map; library kind scene3d
+  -> custom HDR files are not yet supported. Use a hemisphere for sky/ground or studio for indoor reflections.
 - **IBL** - image-based lighting for real reflections.
-  -> no env map; metal looks flat; use emissive panels as reflectors
+  -> scene_edit create or settings environment="studio" adds room reflections without changing the backdrop.
+  Render a still, then change only environment with base_version and repeat at the same still_at and size.
+  Confirm scene_version, preview_current and inspection.environment. Inspect highlights, dark edges and silhouette.
+  Use environment="none" to remove the room if it washes out contrast. Check the restored frame before delivery.
 - **golden hour** - low warm sun with long shadows.
   -> directional low, color #ffd9b0, intensity 2.5, key shadow true
 - **blue hour** - a cool dim dusk. -> hemisphere #3a4a7a, point light warm in windows

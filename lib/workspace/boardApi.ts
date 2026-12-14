@@ -195,7 +195,7 @@ export const boardApi = {
 
   upsert: (p: string, o: {
     kind: BoardKind; title: string; object_id?: string; body?: string; meta?: Record<string, unknown>
-    layout?: Partial<BoardLayout>; base_version?: number; status?: BoardObject['status']; by?: 'user' | 'drag'
+    layout?: Partial<BoardLayout>; base_version?: number; expected_head?: number; status?: BoardObject['status']; by?: 'user' | 'drag'
   }) => call<{ object: BoardObject; version: number; created: boolean; branched: boolean; rev: number }>(
     'POST', `${base(p)}/objects`, o),
   restoreVersion: (p: string, id: string, n: number) =>
@@ -224,6 +224,14 @@ export const boardApi = {
   setViews: (p: string, views: unknown[]) => call('PUT', `${base(p)}/views`, { views }),
   viewReport: (p: string, report: Record<string, unknown>) => call('POST', `${base(p)}/view_report`, report),
   blobUrl: (p: string, sha256: string) => `${base(p)}/blobs/${sha256}`,
+  // A preview is transient. Never replay it through the offline edit queue.
+  lightingPreview: async (p: string, id: string, version: number, environment: 'none' | 'studio', signal: AbortSignal) => {
+    const res = await fetch(`${base(p)}/objects/${encodeURIComponent(id)}/lighting_preview?version=${version}&environment=${environment}`,
+      {method:'POST', signal})
+    if (!res.ok) throw new Error((await res.json().catch(()=>null))?.error || 'Lighting preview unavailable.')
+    if (res.headers.get('content-type')?.split(';')[0] !== 'image/png') throw new Error('No preview image received.')
+    return res.blob()
+  },
 
   ports: (p: string) => call<PortsReport>('GET', `${base(p)}/ports`),
   run: (p: string, name: string) => call<JobInfo>('POST', `${base(p)}/run`, { name }),

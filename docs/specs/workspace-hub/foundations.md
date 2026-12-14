@@ -1,0 +1,132 @@
+# Workspace foundation audit
+
+2026-12-13 · D38 · REQ-35 · T14 · Windows development checkout
+
+This is a capability and dependency inventory. Formal REQ-34 runs are deferred.
+Read it before choosing the next effect or adding a library. A package on this
+machine establishes availability only. A code path establishes implementation.
+Require a real artifact and revision check for verification and a clean install
+for distribution. Keep the four P0 outcomes and the earlier live gates.
+
+## How to choose the next change
+
+1. Pick a recurring failure with an observable consequence. Preserve the source,
+   original output and a control region. Stop polishing the example once it
+   identifies the failure or demonstrates the repair.
+2. Trace the plate, tool, renderer and receiving plate. Check existing functions,
+   bundled dependencies and maintained implementations before writing an effect.
+3. Prefer a change that removes work across subjects. Keep the lowest-cost
+   working path and document what the higher-fidelity path actually improves.
+   A prettier frame cannot compensate for a broken revision or missing export.
+4. Ship effect controls, agent access and verification together. Keep immutable
+   references to upstream inputs and settings. Preserve the clean-install path.
+5. Record evidence, unsupported cases and the next gate here and in MCM. Keep
+   incomplete trials out of the benchmark corpus and mark assisted work.
+
+## Plate inventory and next checks
+
+| Surface | Evidence in this checkout | Next user action and verification |
+| --- | --- | --- |
+| Projects, Field, Studio, Present, Keel | Board service, project files, mirror, input router, version history and stage. T9.1–4 recorded. | Find a changed source, focus it by keyboard and return to the same selection. Check narrow layout, focus, reduced motion, isolation and clean presentation capture. T9.5 stays open. |
+| Tasks, comments, collaboration | Board feed and composition projection carry current work. Anchor and full conversation gates remain open. | Point at a region or timestamp and revise it. A moved target must surface as stale. Verify thread, diff and undo after switching projects. |
+| Notes, documents, PDF, code, diff, files, terminal | Field body dispatch includes line and text views. A displayed payload does not establish a full editor or native PDF review. | Reuse current source, diff and file views. Show kind, editable source and next action. Check page or line anchors, long bodies, binary handling and read-only fallbacks. Never execute prose as code. |
+| Data, charts, diagrams and drawings | Data has a text path. Image and diagram dispatch and drawing replay exist. Replay gives order only. | Bind a visible mark to a value or path. Revise one value and confirm labels, units and unrelated marks at two sizes. Preserve source precision. |
+| Images and graphics | JS, SVG and HTML feed imagecomp in Chromium. Pillow measures isolated alpha. Layer comparison and inspected edits are available. | Let a novice select two layers and see where they cross. Distinguish isolated overlap from final visibility. Verify clipping, transforms, text metrics and changes after resize and reopen. |
+| Pages and interaction | page_tools and Playwright support responsive review. T13.2 records inconsistent first mobile clicks. | Show the actual target and resulting state on desktop and phone. Repair at source and replay with no hidden second click. |
+| Scene, models, characters | scene3d and scene_tools use Three.js, geometry, material maps, camera keys, IK, retargeting, frame inspection and model exchange. | Try lighting on the same frame, save and reverse it. Next check contact, depth, articulated motion and transfer of textures, units and clips. A GLB does not preserve every host setting. |
+| CAD and fabrication | manifold3d 3.5.5, cadquery-ocp 8.0.1.1.0 and trimesh 4.12.2 installed. No workspace Forge package found. | Reuse kernels behind the specified editable operations. Show dimensions and failing feature. Require bracket and watertight volume gates, STEP and mesh round trips before claiming CAD completion. |
+| Animation, capture and Reel | scenes, capture, layers, reel and FFmpeg provide timed graphics, media and composition. T8.13 and T10.3–5 open. | Scrub and track a point through crop, retime and overlap. Verify frame clock, actual interaction, reopened links, sync and export. Keep rehearsal separate from project edits. |
+| Sound | beats and Reel effects exist. NumPy, SciPy, soundfile and librosa are available locally. | Hear a matched before/after interval. Check integrated loudness, clipping, tails, latency and timing against picture. Preserve neighboring tracks. |
+| Review, library, planning and delivery | Blueprint, craft, library, review and lints exist. OpenCV is already used in frame analysis. T13.2 failures include a wrong plate kind and a missing final check. | Link each finding to a source revision, element and evidence. Surface incomplete delivery even after successful tool calls. Reopen the result and inspect actual dependencies. |
+| External operations, monitoring and installer | Project operations, media resolvers and board events exist. T11.7, Waves 6–7 remain open. | Check availability, provenance, disconnect, cancellation, local recovery, duplicate effects and clean-profile installation. Report missing dependencies before expensive work. |
+
+## Technology plan
+
+All entries are requested. Order reflects reuse and dependency constraints.
+Expose the visible result first. Keep engine names, precision and overrides in
+details. Preserve stylized work and do not force realism on every plate.
+
+| Capability | First integration and visible control | Evidence or stop condition |
+| --- | --- | --- |
+| Three.js environment lighting | Local RoomEnvironment and PMREM. Compare **Scene lights** with **Studio** on the first frame. | Same camera and background. Confirm highlights, transparency and restoration. Keep old scenes unchanged. |
+| HDRI and Poly Haven | Installed RGBELoader. **Light from a panorama** using an authorized local HDR. Offer opt-in [Poly Haven assets](https://polyhaven.com/en/license) with source, license, hash and offline project copy. | Check orientation, exposure, missing files and offline reopen. Separate lighting from visible backdrop. Keep asset provenance and respect access terms. |
+| Physically based materials | Extend current metalness, roughness, normal and height support. **Surface finish** with labeled map slots and optional physical glass. | Distinguish color from linear data maps. Compare several angles and scale. Do not silently treat ambient occlusion as roughness. Check exchange loss. |
+| GTAO | Installed GTAOPass. **Contact shading** with an off control. | Check grounding, halos, thin details, alpha, motion flicker and cost. Keep depth inspection independent from postprocessing. |
+| Paper.js | **Join, cut and intersect** editable paths. No top-level paper package found. | Compare native SVG and Canvas first. Require stable holes, winding, tangencies and edits after scaling. Keep path data editable. |
+| OpenCV | Extend existing lints via **Show alignment** and boundary overlays. | Compare final pixels with isolated masks, expose confidence and hidden areas. No quality verdict from one threshold. |
+| Skia / CanvasKit | **Precision raster preview** for vector, text or effect gaps. No top-level canvaskit-wasm found. | Compare against existing browser rasterization. Check font shaping, alpha, startup, memory and native-size parity before accepting another runtime. |
+| OpenColorIO | **Match colors across plates** with explicit input, working and display transforms. PyOpenColorIO absent from this environment. | Use a known color chart through scene, image and video. Detect double transforms and preserve existing sRGB sources. |
+| Blender Cycles and Geometry Nodes | **Final lighting** and **Procedural detail**. Optional background Blender job from saved settings, editable node parameters and seed. No Blender executable on PATH or bpy in the project environment. | Compare identical geometry and camera with native preview. Inspect noise, lighting, normals, memory, cancellation and missing-engine recovery. Preserve procedural source independently of baked meshes. |
+| Cryptomatte and OpenImageDenoise | **Select object or material** and **Reduce render noise** via Blender passes first. | Check edges through overlap, transparency and motion. Compare noisy and cleaned detail. Retain original passes. No standalone oidn Python module detected. |
+| Unreal Lumen and Nanite | **Live indirect light** and **Dense geometry** through one optional Unreal workflow. UnrealEditor absent from PATH. | Separate lighting from geometry gains. Check material, animation and camera transfer, startup, GPU memory, deployment and cancellation. No mandatory editor launch. |
+
+## Implementation references
+
+Check the locally installed version against these upstream references before
+adopting an example. The checkout uses Three.js r160.
+
+- Scene lighting and surfaces use [RoomEnvironment](https://threejs.org/docs/pages/RoomEnvironment.html),
+  [physical materials](https://threejs.org/docs/pages/MeshPhysicalMaterial.html)
+  and [GTAOPass](https://threejs.org/docs/pages/GTAOPass.html).
+- For precision graphics compare [Paper.js path operations](https://paperjs.org/reference/pathitem/),
+  [Skia CanvasKit](https://skia.org/docs/user/modules/canvaskit/),
+  [OpenCV components](https://docs.opencv.org/3.4.19/d2/d75/namespacecv.html)
+  and [OpenColorIO](https://opencolorio.org/) against the existing path.
+- Offline production references include [Blender background rendering](https://docs.blender.org/manual/en/3.3/advanced/command_line/render.html),
+  [Geometry Nodes](https://docs.blender.org/manual/en/latest/modeling/geometry_nodes/introduction.html),
+  [Cryptomatte and passes](https://docs.blender.org/manual/en/latest/render/layers/passes.html)
+  and [Open Image Denoise](https://www.openimagedenoise.org/).
+- Real-time engine decisions need separate [Lumen lighting](https://dev.epicgames.com/documentation/unreal-engine/lumen-performance-guide-for-unreal-engine)
+  and [Nanite geometry](https://dev.epicgames.com/documentation/unreal-engine/nanite-technical-details) evidence.
+
+## T14.2 development evidence · 2026-12-14
+
+Scratch board in `D:/IRIS/scratch/iris-foundations-451`. The Scene inspector
+requests a transient first frame, capped at 960 px on the longest side. The
+agent can use `scene_edit` create/settings with `environment=studio` or `none`.
+The renderer builds the reflection map once per page. The room supplements
+existing lights. No external assets are required. Scene and image inspector saves
+and agent scene edits check the inspected head under the board lock.
+
+On the same 800 × 500 metal subject the HTTP preview and agent still matched
+for each setting. PNG SHA-256 prefixes were `ad95fa3114ae` at v1,
+`4e10cdff77ef` at v2 and `ad95fa3114ae` at v3 after removing the room.
+The changed rectangle was [226,55,597,432). Invalid lighting, a stale preview
+and a stale save each returned 400. A transparent still used to return opaque
+white at (1,1). After preserving browser transparency the corner was RGBA
+(0,0,0,0) and alpha spanned 0–255.
+
+These observations cover local rendering and API behavior. Check the actual
+plate at narrow and wide sizes, keyboard navigation, clean installation,
+transparent motion export and additional materials separately. T14.2 is open.
+
+## Operational findings
+
+- Renderer target recorded locally as RTX 3070, 8 GB. Confirm the actual renderer
+  on a run. A GPU in the machine does not prove browser acceleration. Playwright
+  1.60.0 reported missing pinned Chromium and selected local headless shell 1217.
+  Verify the shipped browser and Three.js addons on a clean profile.
+- The workspace FFmpeg resolver selected a WinGet Gyan 8.0.1 full build with
+  `--enable-gpl`. Keep it out of the release package under C8. Verify an
+  approved build, actual encoder availability and notices before Wave 7.
+- Apply D21 and C7–8 to any new package or optional runtime. Record actual
+  size, licensing, cold and warm behavior, memory, cancellation and fallback
+  separately. No new mandatory runtime for the first lighting change.
+
+## Universal repair and diagnostic policy
+
+Use the same source operations and evidence for all agents. Read the actual kind,
+revision, affected uses and desired result. Capture a control, change the smallest
+source, rebuild and compare at the same coordinates or time. Confirm saved version,
+unchanged siblings, current export and reopened output. Restore a regression only
+if the inspected version is still current. A concurrent edit requires a fresh read.
+Expose unverifiable details, missing output and manual help in the final report.
+
+When a failure is ambiguous, replay the tool operation directly first. A failing
+direct replay implicates the shared path. If it succeeds, compare fresh isolated
+development copies using Inkling and the owner's OpenCode DeepSeek Flash 4.1
+option if available. Confirm the provider's actual model identifier, matched tools,
+inputs, permissions and budget. Use only suitable development fixtures. Keep
+credentials out of artifacts. Different outcomes suggest a model or interaction
+issue and do not establish causality. Do not route production work by model name.
+These checks never replace the deferred Codex/Inkling REQ-34 evaluation.

@@ -480,7 +480,7 @@ function DesignProgram({ body, projectId, o, inside }: { body: string; projectId
     try {
       const next={...prog,layers:prog.layers?.map(l=>l.id===draft.id?draft:l)}
       const result=await boardApi.upsert(projectId,{object_id:o.id,kind:o.kind,title:o.title,
-        base_version:o.head_version,body:JSON.stringify(next),by:'user'})
+        base_version:o.head_version,expected_head:o.head_version,body:JSON.stringify(next),by:'user'})
       if (!result.object || !result.version) setMessage('Save unconfirmed. Your changes are still in preview.')
       else if (result.branched) setMessage('Saved as a branch. Compare versions before continuing.')
       else {
@@ -609,16 +609,49 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
   const [source,setSource] = useState(false)
   const [selection,select] = useState('')
   const [proof,setProof] = useState<'before'|'after'|''>('')
+  const [trial,setTrial] = useState<'none'|'studio'|null>(null)
+  const [frame,setFrame] = useState('')
+  const [saving,setSaving] = useState(false)
+  const [notice,setNotice] = useState('')
+  useEffect(()=>{
+    if (!trial || !inside) return
+    const controller = new AbortController()
+    let url = ''
+    boardApi.lightingPreview(projectId,o.id,o.head_version,trial,controller.signal).then(blob=>{
+      if (!controller.signal.aborted) {
+        url = URL.createObjectURL(blob)
+        setFrame(url)
+      }
+    }).catch(err=>{
+      if (!controller.signal.aborted) {setNotice(err.message);setTrial(null)}
+    })
+    return ()=>{controller.abort();if (url) URL.revokeObjectURL(url)}
+  },[trial,inside,projectId,o.id,o.head_version])
   type Part = {id:string; shape?:string; type?:string; position?:number[]; rotation?:number[]; height_map?:string; image?:string; relief?:number; segments?:number; image_source?:TextureSource; height_map_source?:TextureSource; normal_map_source?:TextureSource; roughness_map_source?:TextureSource}
-  let p: {scene:number; w:number; h:number; fps:number; objects:Part[]; lights:Part[]; camera?:{fov?:number}}
+  let p: {scene:number; w:number; h:number; fps:number; objects:Part[]; lights:Part[]; camera?:{fov?:number}; environment?:string}
   try {
     p=JSON.parse(body)
     if (p.scene!==1 || !Array.isArray(p.objects) || !Array.isArray(p.lights)) throw Error()
   } catch { return <Lines text={body || 'No scene source available'} numbered max={inside?2000:40} inspect={inside}/> }
   const parts=[...p.objects,...p.lights].filter(item=>typeof item?.id==='string')
+  const current=p.environment ?? 'none'
+  const saveLighting=async()=>{
+    if (!trial || !frame || saving || trial===current) return
+    setSaving(true)
+    try {
+      const result=await boardApi.upsert(projectId,{object_id:o.id,kind:o.kind,title:o.title,by:'user',
+        base_version:o.head_version,expected_head:o.head_version,body:JSON.stringify({...p,environment:trial})})
+      const store=useBoardStore.getState()
+      if (store.boards[projectId]?.objects[o.id]?.head_version===o.head_version)
+        store.applyEvent({type:'board:object_upserted',project_id:projectId,object:result.object,rev:result.rev})
+    } catch (err) {setNotice((err as Error).message)}
+    finally {setSaving(false)}
+  }
   const part=parts.find(v=>v.id===selection) ?? parts[0]
   const preview=o.view_state?.scene_preview as {version:number; sha:string; still_at?:number; seconds?:number;
     inspection?: {before_sha?:string; after_sha?:string; frames_checked?:number; time?:number; unavailable?:string; comparison_error?:string;
+      stage?:string; size?:[number,number]; depth_size?:[number,number]; depth_rejected?:number; alpha_changed_pixels?:number;
+      mean_absolute_rgb_error_255?:number[]; motion_frames?:[number,number]; motion_luma_error_255?:number;
       peak?:{object_id:string; field?:string; pixels_per_texel:number; xy:[number,number]; source:[number,number]}}}|undefined
   const url=preview && /^[a-f0-9]{64}$/.test(preview.sha) && preview.version===o.head_version
     ? boardApi.blobUrl(projectId,preview.sha) : ''
@@ -627,7 +660,8 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
   const peak=review?.peak
   const sha=proof==='before'?review?.before_sha:review?.after_sha
   const inspectUrl=proof && sha && /^[a-f0-9]{64}$/.test(sha) ? boardApi.blobUrl(projectId,sha) : ''
-  const [x,y]=peak?.xy ?? [Number(p.w)/2,Number(p.h)/2]
+  const [width,height]=review?.size ?? [Number(p.w),Number(p.h)]
+  const [x,y]=peak?.xy ?? [width/2,height/2]
   const offset=(size:number,at:number)=>`clamp(min(0px, 100% - ${size}px), 50% - ${at}px, max(0px, 100% - ${size}px))`
   return <div className={ui.studio} data-hit="plate-control">
     <div className={ui.tools}>
@@ -639,34 +673,57 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
     <div className={ui.work}>
       <div className={ui.main}>
         <div className={ui.preview}>
-          {inspectUrl ? <div className={ui.examine} role="img" aria-label={`Native size detail at ${x}, ${y}`}>
-            <div style={{position:'absolute',width:Number(p.w),height:Number(p.h),backgroundImage:`url("${inspectUrl}")`,
-              left:offset(Number(p.w),x),top:offset(Number(p.h),y)}}>
+          {trial ? frame ? <img src={frame} alt={`First frame with ${trial==='studio'?'studio reflections':'scene lights only'}`}/> :
+            <span role="status">Lighting the first frame…</span> :
+          inspectUrl ? <div className={ui.examine} role="img" aria-label={`Native size detail at ${x}, ${y}`}>
+            <div style={{position:'absolute',width,height,backgroundImage:`url("${inspectUrl}")`,
+              left:offset(width,x),top:offset(height,y)}}>
               {peak && <i style={{left:Number(x),top:Number(y)}}/>}
             </div>
           </div> :
             url ? preview?.seconds ? <video key={url} src={url} controls playsInline preload="metadata"/> :
             <img src={url} alt={o.title}/> : <span>{preview?'Scene changed · render again':'Render the scene to see the camera view'}</span>}
         </div>
-        {review?.before_sha && review.after_sha && <div className={ui.bar}>
+        {trial && <div className={ui.bar} role="status">First frame · {trial===current?'Saved lighting':'Unsaved preview'}
+          <button className={ui.push} disabled={saving} onClick={()=>{setTrial(null);setFrame('');setNotice('')}}>Close preview</button>
+        </div>}
+        {!trial && review?.before_sha && review.after_sha && <div className={ui.bar}>
           <button aria-pressed={!proof} onClick={()=>setProof('')}>Playback</button>
           <button aria-pressed={proof==='before'} onClick={()=>setProof('before')}>Render 1:1</button>
           <button aria-pressed={proof==='after'} onClick={()=>setProof('after')}>Encoded 1:1</button>
           <output>{Number(review.time).toFixed(2)} s</output>
         </div>}
         <div className={ui.bar}>{count} · {Number(p.camera?.fov??40)}° FOV
-          {url && <output className={ui.push}>{preview?.seconds?'Clip':'Frame'} · {Number(preview?.seconds??preview?.still_at)} s</output>}
+          {!trial && url && <output className={ui.push}>{preview?.seconds?'Clip':'Frame'} · {Number(preview?.seconds??preview?.still_at)} s</output>}
         </div>
       </div>
       <aside className={ui.inspector}>
         <div className={ui.bar}><strong>Scene contents</strong></div>
-        {review && <div className={ui.telemetry}>
+        {inside && <section className={ui.lighting} aria-label="Lighting preview">
+          <strong>Lighting · {current==='studio'?'Studio':'Scene lights'}</strong>
+          <span>Compare the first frame. Studio adds soft reflections to shiny surfaces and keeps your background.</span>
+          <div>{(['none','studio'] as const).map(mode=>
+            <button key={mode} disabled={saving || (!!trial && !frame)} aria-pressed={trial===mode}
+              onClick={()=>{if (trial!==mode) {setNotice('');setFrame('');setTrial(mode)}}}>
+              {mode==='studio'?'Studio':'Scene lights'}
+            </button>)}</div>
+          {trial && trial!==current && frame && <button disabled={saving} onClick={saveLighting}>
+            {saving?'Saving…':'Save lighting as new version'}
+          </button>}
+          {notice && <span role="alert">{notice}</span>}
+        </section>}
+        {!trial && review && <div className={ui.telemetry}>
           <strong>Detail review · {review.frames_checked ?? 0} frames</strong>
+          {review.stage && <div>{review.stage} · {width} × {height} · visual review required</div>}
           {peak ? <>
             <div>{String(peak.object_id)} · {peak.field} · {peak.source.join(' × ')}</div>
             <div style={{color:peak.pixels_per_texel>1?'#ffce88':undefined}}>{Number(peak.pixels_per_texel).toFixed(2)} px per texture pixel</div>
-            <div>Check ({x}, {y}) · may be occluded</div>
-          </> : <div>No image map sampled</div>}
+            <div>Check ({x}, {y}) · {review.depth_size?'depth checked':'visibility unverified'}</div>
+          </> : <div>No visible texture sample</div>}
+          {review.depth_size && <div>Depth {review.depth_size.join(' × ')} · {review.depth_rejected} samples excluded</div>}
+          {review.mean_absolute_rgb_error_255 && <div>Mean RGB error (0–255) · {review.mean_absolute_rgb_error_255.join(' / ')}</div>}
+          {review.alpha_changed_pixels != null && <div>Alpha changed · {review.alpha_changed_pixels} pixels</div>}
+          {review.motion_frames && <div>Frames {review.motion_frames.join('–')} · motion brightness error {review.motion_luma_error_255} / 255</div>}
           {(review.unavailable || review.comparison_error) && <div>Incomplete inspection</div>}
         </div>}
         <div className={ui.list}>{parts.map(item=><div key={item.id} className={ui.row} data-active={part===item}>
@@ -735,7 +792,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
         src={boardApi.blobUrl(projectId,head.blob.sha256)}/>
       return <div className="ifr-text">{body || 'No audio file yet.'}</div>
     case 'model3d':
-      return <SceneProgram projectId={projectId} o={o} body={body} inside={inside}/>
+      return <SceneProgram key={`${projectId}:${o.id}:${o.head_version}:${inside}`} projectId={projectId} o={o} body={body} inside={inside && head?.n===o.head_version}/>
     case 'page':
       // On the stage (a film) a page also runs when the camera is close to it or it is selected:
       // B22 filmed "Open it - and it runs" over an empty page plate. Bounded: never at the far level.

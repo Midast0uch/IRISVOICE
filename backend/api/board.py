@@ -12,7 +12,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from backend.workspace.board_service import BoardError, get_board_service
 from backend.workspace.projects import ProjectError, get_project_service
@@ -105,7 +105,18 @@ async def upsert(project_id: str, request: Request):
         source=b.get("source") if isinstance(b.get("source"), dict) else None,
         layout=b.get("layout") if isinstance(b.get("layout"), dict) else None,
         base_version=b.get("base_version"), status=b.get("status"), group=b.get("group"),
+        expected_head=b.get("expected_head"),
     )
+
+
+@router.post("/{project_id}/objects/{object_id}/lighting_preview")
+async def lighting_preview(project_id: str, object_id: str, version: int, environment: str):
+    from backend.workspace.scene_tools import lighting_preview as preview
+
+    result = await _call(preview, project_id, object_id, version, environment)
+    if isinstance(result, JSONResponse):
+        return result
+    return Response(result, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @router.post("/{project_id}/objects/{object_id}/restore_version")

@@ -66,6 +66,9 @@ def _canvas_size(value: Any) -> Optional[tuple]:
 def _load(ctx, oid: str, *, drawing=False):
     data = get_board_service().read(ctx.project_id)
     obj = next((o for o in data["objects"] if o["id"] == oid), None)
+    if obj and obj["kind"] == "code":
+        raise BoardError(f"{bt._addr(oid)} is code. Edit it with board_update, then use image_edit "
+                         "op=rebuild on the image address, or op=from_code on this code for a new design.")
     if obj is None or obj["kind"] != "image":
         raise BoardError(f"no image plate {bt._addr(oid)} (image_edit op=create makes one)")
     body = bt._text_head(ctx, data["heads"].get(oid) or {}) or ""
@@ -142,13 +145,26 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             if params.get("base_version") not in (None, obj["head_version"]):
                 return _input_err(f"Design is now v{obj['head_version']}. Reopen before rebuilding.")
         source_id = prog.get("code_plate")
+        if params.get("_source_plate") and source_id != params["_source_plate"]:
+            return _input_err("This design uses another code plate. Check its code_source before rebuilding.")
         snapshot = svc.read(ctx.project_id)
-        src = next((o for o in snapshot["objects"] if o["id"] == source_id and o["kind"] == "code"), None)
+        src = next((o for o in snapshot["objects"] if o["id"] == source_id), None)
         if not src:
             return _input_err("from_code needs a JavaScript code plate. rebuild needs its image plate.")
+        if src["kind"] != "code":
+            return _input_err(f"{bt._addr(source_id)} is a {src['kind']} plate. Use board_add kind=code "
+                              "with the complete JavaScript body, then from_code with the returned address.")
         source = bt._text_head(ctx, snapshot["heads"][source_id])
         if not source:
             return _input_err("The JavaScript plate is empty")
+        origin = src.get("source") or {}
+        if params.get("_original") and origin.get("library_sha"):
+            import hashlib
+            if hashlib.sha256(source.strip().encode()).hexdigest() == origin["library_sha"]:
+                return _input_err(
+                    f"Plate {bt._addr(source_id)} still matches the library. For original artwork "
+                    "use board_update on this code plate with edits=[{old:exact source,new:replacement}] "
+                    "to change the composition for the brief, then render the edited plate.")
         t = float(params.get("time", prog.get("time", 0)))
         try:
             frames = vt._run_async(imagecomp.code_layers(source, prog["w"], prog["h"], t))
@@ -188,6 +204,7 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         res = svc.upsert(ctx.project_id, kind="image", object_id=None if create else oid,
                          title=(params.get("title") or src["title"]) if create else obj["title"],
                          base_version=None if create else obj["head_version"], body=imagecomp.dumps(prog),
+                         expected_head=obj["head_version"] if params.get("_source_plate") else params.get("_repair_head"),
                          by="agent", group=ctx.turn_id,
                          layout=placement.place_new(snapshot["objects"], "image") if create else None)
         target = res["object"]["id"]
@@ -331,6 +348,7 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     if errs:
         return _input_err("this edit would break the design: " + "; ".join(errs))
     res = svc.upsert(ctx.project_id, object_id=oid, kind="image", title=obj["title"], body=imagecomp.dumps(prog),
+                     expected_head=params.get("_repair_head"),
                      base_version=obj["head_version"], by="agent", group=ctx.turn_id)
     return {"ok": True, "address": bt._addr(oid), "version": res["version"], "branched": res["branched"],
             "changed": res["version"] != obj["head_version"],
@@ -360,6 +378,20 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         return _input_err("Choose a drawing scale within 1–8192 pixels per side and 16 megapixels")
     run = copy.deepcopy(prog)
     layer = str(params.get("layer") or "").strip()
+    pair = params.get("overlap")
+    indices = []
+    if pair is not None:
+        if (layer or fmt != "png" or "drawing_svg" in run or not isinstance(pair, list)
+                or len(pair) != 2 or not all(isinstance(s, str) and s.strip() for s in pair)):
+            return _input_err("Use overlap=[name1,name2] on a full design PNG.")
+        if prog["w"] * prog["h"] * scale**2 > 16777216:
+            return _input_err("Use a scale of 16 megapixels or less for overlap inspection.")
+        visible = [l for l in run["layers"] if not l.get("hidden")]
+        for key in pair:
+            matches = [i for i, l in enumerate(visible) if key in (l.get("id"), l.get("name"))]
+            if len(matches) != 1 or matches[0] in indices:
+                return _input_err("Choose two distinct visible layer IDs or unique names.")
+            indices.append(matches[0])
     if layer:
         if "drawing_svg" in run:
             from xml.etree import ElementTree
@@ -388,7 +420,7 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         out = _export_dir() / f"{name} {time.strftime('%Y-%m-%d %H%M%S')}{ext}"
     t0 = time.perf_counter()
     with vt._RENDER_SLOTS:
-        asyncio.run(imagecomp.render(run, str(out), fmt, scale, scenes.brand_color()))
+        measure = asyncio.run(imagecomp.render(run, str(out), fmt, scale, scenes.brand_color(), overlap=indices))
     took = time.perf_counter() - t0
     data = out.read_bytes()
     mime = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}[fmt]
@@ -435,6 +467,8 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                 ctx.project_id, oid, fmt, scale, len(data), took)
     return {"ok": True, "path": str(out), "image_path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
             "export_pixels": delta,
+            **({"overlap": {"layers": pair, "front": pair[indices.index(max(indices))], **measure}}
+               if indices else {}),
             "media": vt._mname(blob["sha256"]), "size": [w, h], "bytes": len(data), "render_seconds": round(took, 1),
             "note": "look at image_path (a vision tool) before you call it done"}
 

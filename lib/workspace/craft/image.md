@@ -7,8 +7,34 @@ design. Save a reusable look, text style, effect or layout to the library (board
 
 ## Glossary
 
+### photorealism
+For a photographic brief, choose viewpoint, scale cues and light direction before
+fine texture. For a landscape study try board_add kind=code library_id=alpine-lake.
+Adapt its code with board_update, then image_edit from_code at 1440x900.
+
+- **Atmospheric perspective** reduces contrast with distance -> blend each
+  depth slice toward the sky color in iris.paint.
+- **Relief shading** reveals form -> derive slope, shadow and snow cover from
+  the same elevation samples. Use scene_edit geometry for a moving camera.
+- **Scale cues** suggest distance -> vary conifer spacing and apparent height
+  with iris.noise. Check for repeated silhouettes at native resolution.
+- **Specular reflection** follows viewing angle -> reflect each depth slice
+  about its waterline before adding ripples. Flipping a finished silhouette
+  around a single shoreline produces vertical seams.
+- **Contact shadows** anchor objects -> darken the bank at the waterline.
+  After a source change use image_edit rebuild so the reflection follows the
+  edit. Inspect image_export at 1:1 for clipped peaks and detached banks.
+
 ### code-to-layers
 Choose code for repeatable detail, physical light or animation. Plan each output for its next plate.
+Create iris.layer canvases back to front, even when painting them later.
+For touching edges see masks-and-blend-modes. Rebuild preserves the current stack.
+Choose a technique by the boundary you need. In board_library, ember-fox clips
+paper markings to a shared Path2D, amber-glass isolates the label and clips
+glints to the glass, and night-transit reserves the moving train below fixed
+wires on an integer grid. Each uses board_add kind=code with library_id.
+For new subjects adapt the method or write fresh code. To verify an edit,
+compare source_pixels and export_pixels, then inspect the changed region.
 For editable studies, board_library op=get id=stratified-coast demonstrates displacement.
 Use drifting-medusae for fine translucent edges and motion. Call the item's tool with
 its params, then use the code address with image_edit. Adapt the technique to the brief.
@@ -230,6 +256,23 @@ What a photographer and retoucher say.
 
 ### masks-and-blend-modes
 Compositing: how layers combine.
+- **Edge coverage** -> extend the rear surface behind the foreground. Let the
+  foreground alone soften the shared edge. Two half-transparent edges over sky
+  leave 25% sky showing. For an intentional hole use a mask. Crop intersects
+  the mask in the layer's own box before rotation.
+- **Registration** -> share a path or coordinate function across related layers.
+  Convert local coordinates to canvas coordinates once. For a reflection, use
+  the same waterline for the object and its mirror. Never feed a signed local
+  distance into a formula expecting a normalized frame position.
+- **Overlap** -> use image_export overlap=["Subject","Foreground"] on a full
+  design PNG. Check front, shared pixels and bounds_xyxy (right and bottom
+  exclusive) at the delivery size. The pair is isolated from the other layers.
+  A sliver of contact may still miss the requested composition. Inspect the
+  composite too. Anchor the crossing to the subject size so it survives resizing.
+- **Silhouette** -> antialias the contour with Canvas paths, or sample coverage
+  along raster edges using the covered colors in alpine-lake. Keep pixel art
+  crisp when intended. Inspect against light and dark backgrounds and compare
+  native exports before and after. Check surrounding pixels and protected layers.
 - **mask** - hides parts of a layer. -> mask {shape: circle | rounded | fade-*}
 - **normal** - top layer covers. -> blend normal
 - **multiply** - darkens; shadows, ink. -> blend multiply

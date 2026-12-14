@@ -801,6 +801,22 @@ Keep instrument marks outside the content. Show real measurements such as select
 range, zoom, source revision, matching line and shot number. Any local review range
 is transient. Rendering a range or changing a timeline requires an explicit edit.
 
+### D38 — Foundation first across plates (REQ-35)
+
+Start with [the capability inventory and integration order](foundations.md).
+Trace the current production path, dependencies and original editable source.
+Try an existing workspace operation, then installed components, then a maintained
+external implementation. Write custom code only for a demonstrated remaining gap.
+Keep each integration in its owning plate and existing job path. Do not build a
+second editor, renderer registry or model-specific workflow. An optional engine
+can derive a result from a revision. It must leave that revision usable offline.
+
+For each method pair a plain-language control with the corresponding agent
+operation. Preview without changing the saved source. Compare at the same frame,
+crop and scale. Persist a deliberate edit through the board's checked revision
+write, invalidate old evidence and repeat the observation. Reuse expected_head
+for inspected edits. Preserve ordinary branch semantics elsewhere.
+
 ## Testing Strategy
 
 Organized per CLAUDE.md: `backend/tests/unit` (pure logic), `backend/tests/contract` (boundary pins),

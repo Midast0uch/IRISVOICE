@@ -1,0 +1,29 @@
+{
+  "id": "night-transit",
+  "kind": "look",
+  "name": "Violet express",
+  "description": "A moving commuter train crosses a sunset skyline on an integer pixel grid with layered overhead wires.",
+  "tags": [
+    "city",
+    "train",
+    "transport",
+    "pixel art",
+    "sunset",
+    "animation"
+  ],
+  "styles": [
+    "pixel art",
+    "retro"
+  ],
+  "media": [
+    "image"
+  ],
+  "tool": "board_add",
+  "params": {
+    "kind": "code",
+    "title": "Violet express",
+    "body": "// Pixel city. One integer grid for every layer, including animation.\nconst W=iris.width,H=iris.height,S=Math.max(1,Math.floor(Math.min(W/240,H/180)))\nconst ox=Math.floor(W/2-120*S),oy=Math.floor(H/2-90*S),N=iris.noise(70)\nlet c\nfunction use(name){c=iris.layer(name).getContext('2d');c.setTransform(S,0,0,S,ox,oy)}\nfunction box(x,y,w,h,color){c.fillStyle=color;c.fillRect(Math.floor(x),Math.floor(y),w,h)}\nfunction sun(x,y,r,color){\n for(let j=-r;j<=r;j++){\n  const n=Math.floor(Math.sqrt(r*r-j*j));box(x-n,y+j,2*n+1,1,color)\n }\n}\nuse('Violet hour')\nconst colors=['#30235a','#452e77','#673c8b','#984780','#c45173','#e96a6d','#ff9a73','#ffd695']\nfor(let y=Math.floor(-oy/S);y<(H-oy)/S;y++){\n const i=Math.min(7,Math.max(0,Math.floor((y+19)/15)))\n box(-W,y,2*W,1,colors[i])\n}\nfor(let i=0;i<105;i++)box(290*N(i,9)-25,77*N(i,7)-18,1,1,'#f7b9d2')\nsun(162,65,29,'#ffdf8d')\nfor(let i=0;i<33;i++)box(275*N(i,2)-24,40+N(i,3)*51,6+Math.floor(26*N(i,4)),1,'#ff967a')\nuse('Skyline')\nfor(let k=0;k<2;k++)for(let x=Math.min(-40,Math.floor(-ox/S));x<(W-ox)/S;){\n const w=6+Math.floor(16*N(x,k)),y=91+k*17-Math.floor(52*N(x,k+18))\n const dark=k?'#21204b':'#6f477c'\n box(x,y,w,140,dark);box(x+2,y-3,4,3,dark)\n box(x,y,w,1,'#ef8b99')\n if(w>13){box(x+4,y-12,1,10,dark);box(x+4,y-13,1,1,'#ff625e')}\n for(let j=x+2;j<x+w-2;j+=4)for(let v=y+3;v<139;v+=5)\n   if(N(j,v)>.49)box(j,v,2,2,N(j,v+7)>.62?'#ffc67a':'#c1649a')\n x+=w+1\n}\nuse('Viaduct')\nbox(-W,141,2*W,H,'#100f32')\nfor(let i=0;i<4;i++)box(-W,141+i*4,2*W,1,i?'#333768':'#ff977b')\nfor(let x=Math.floor(-ox/S);x<(W-ox)/S;x+=16)box(x,156,14,36,'#231d47')\niris.layer('Express')\nwindow.render=t=>{\n use('Express')\n c.clearRect(-W,-H,W*2,H*2)\n const offset=Math.floor(t*22)%67\n for(let x=offset-67*Math.max(1,Math.ceil(ox/(67*S))+1);x<(W-ox)/S;x+=67){\n  box(x,115,65,21,'#c7d7db');box(x+1,113,63,2,'#fff1ba')\n  box(x+9,110,20,3,'#8089ac');box(x,129,65,4,'#ee4c66')\n  box(x,136,65,3,'#444372');box(x+65,122,2,12,'#170f36')\n  for(let i=0;i<7;i++){\n   const q=x+2+i*9;box(q,118,7,9,'#202846')\n   box(q+1,119,5,7,i%3?'#ffb65c':'#fff1ba')\n   if(i%2){box(q+2,122,2,2,'#714161');box(q+1,124,4,2,'#714161')}\n  }\n  for(let i of [7,51])box(x+i,139,7,2,'#101128')\n }\n}\nuse('Overhead lines')\nfor(let x=29-123*Math.max(1,Math.ceil((ox/S+29)/123));x<(W-ox)/S;x+=123){\n box(x,70,3,73,'#120f30');box(x-5,75,14,2,'#120f30')\n for(let i=0;i<123;i++){\n  const sag=8*i*(123-i)/3782\n  box(x+i,74+sag,1,1,'#120f30');box(x+i,79+sag,1,1,'#120f30')\n }\n}\n"
+  },
+  "notes": "Use image_edit from_code at 1200x900. The grid scale is an integer. Vary time to move only the train. Keep deliberate steps in the pixel silhouettes.",
+  "version": 1
+}

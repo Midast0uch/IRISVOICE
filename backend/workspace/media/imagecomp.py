@@ -85,15 +85,21 @@ def compose_html(program: Dict[str, Any], brand: str = "#8fb2ff") -> str:
             ly = dict(ly, _data=lay._data_url(str(ly["src"])))
         content = lay._content(ly, W, H, brand)
         x, y = float(ly.get("x", .5)) * W, float(ly.get("y", .5)) * H
-        tr = (f"transform:translate({x:.1f}px,{y:.1f}px) translate(-50%,-50%) "
+        tr = (f"transform:translate({x}px,{y}px) translate(-50%,-50%) "
               f"rotate({float(ly.get('rotation', 0))}deg) scale({float(ly.get('scale', 1))});")
         crop = ""
         if ly.get("crop"):
             l, t, r, b = (float(v) * 100 for v in ly["crop"])
-            crop = f"clip-path:inset({t:.2f}% {r:.2f}% {b:.2f}% {l:.2f}%);"
+            crop = f"clip-path:inset({t}% {r}% {b}% {l}%);"
+        mask = _mask_css(ly.get("mask") or {})
+        if crop and mask.startswith("clip-path:"):
+            # Two clip paths on one element override each other. Clip the
+            # original box first, then intersect it with the outer crop.
+            content = f'<div style="{mask}">{content}</div>'
+            mask = ""
         style = (f"position:absolute;left:0;top:0;{tr}opacity:{float(ly.get('opacity', 1))};"
                  f"mix-blend-mode:{BLENDS_CSS.get(ly.get('blend') or 'normal', 'normal')};"
-                 f"{_filter_css(ly.get('effects') or {}, brand)}{_mask_css(ly.get('mask') or {})}{crop}")
+                 f"{_filter_css(ly.get('effects') or {}, brand)}{mask}{crop}")
         parts.append(f"<div data-id='{_html.escape(str(ly.get('id', '')))}' style=\"{style}\">{content}</div>")
     css = ("*{margin:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:transparent}"
            f"#C{{position:relative;width:{W}px;height:{H}px;overflow:hidden;background:{_bg_css(program.get('bg'))};"
@@ -255,8 +261,35 @@ async def code_layers(source: str, w: int, h: int, t: float):
             await br.close()
 
 
+async def _layer_overlap(el, indices):
+    """Isolate two painted boxes in the same page, preserving transforms and clips."""
+    from io import BytesIO
+    from PIL import Image, ImageChops
+
+    masks = []
+    try:
+        for index in indices:
+            await el.evaluate("""(root, index) => {
+                root.style.setProperty('background','transparent','important')
+                for (const [i,box] of Array.from(root.children).entries()) {
+                    box.dataset.originalOpacity ??= box.style.opacity
+                    box.style.setProperty('opacity',i === index ? box.dataset.originalOpacity : '0','important')
+                }
+            }""", index)
+            png = await el.screenshot(type="png", omit_background=True)
+            with Image.open(BytesIO(png)) as im:
+                masks.append(im.getchannel("A") if "A" in im.getbands() else Image.new("L", im.size, 255))
+        with ImageChops.darker(*masks) as common, common.point([0]*128 + [255]*128) as core:
+            return {"pixels": core.histogram()[255], "bounds_xyxy": core.getbbox(),
+                    "layer_pixels": [sum(m.histogram()[128:]) for m in masks],
+                    "scope": "Isolated pair, alpha >= 128 in both. Other layers excluded."}
+    finally:
+        for mask in masks:
+            mask.close()
+
+
 async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: float = 1.0,
-                 brand: str = "#8fb2ff", quality: int = 92) -> None:
+                 brand: str = "#8fb2ff", quality: int = 92, *, overlap=None) -> Dict[str, Any] | None:
     """Draw the picture to `out` (png / jpeg / webp via FFmpeg from the PNG)."""
     from playwright.async_api import async_playwright
 
@@ -291,6 +324,11 @@ async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: flo
                 await _fresh(pg, compose_html(program, brand))
                 el = await pg.query_selector("#C")
                 await el.screenshot(path=png, type="png", omit_background=True)
+                if overlap and fmt == "png":
+                    try:
+                        return await _layer_overlap(el, overlap)
+                    except Exception as exc:  # The full PNG already exists.
+                        return {"unavailable": str(exc)[:180]}
         finally:
             await br.close()
     if fmt != "png":

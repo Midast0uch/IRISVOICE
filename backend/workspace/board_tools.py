@@ -372,7 +372,21 @@ def board_add(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         return _err("title is required")
     body = params.get("body")
     meta: Dict[str, Any] = {}
+    provenance = {"turn_id": ctx.turn_id}
     blob = None
+    if params.get("library_id"):
+        if kind != "code" or body is not None or params.get("file_path"):
+            return _err("Use library_id alone on a code plate, then edit that copy.")
+        from backend.workspace import library
+        entry = library.items().get(str(params["library_id"])) or {}
+        source = entry.get("params") or {}
+        if (entry.get("tool") != "board_add" or source.get("kind") != "code"
+                or entry.get("slots") or not isinstance(source.get("body"), str)):
+            return _err("Choose a self-contained code item from board_library.")
+        body = source["body"]
+        import hashlib
+        provenance.update(library_id=entry["id"], library_version=entry.get("version"),
+                          library_sha=hashlib.sha256(body.strip().encode()).hexdigest())
     if params.get("file_path"):
         try:
             got = _read_file_body(str(params["file_path"]), ctx.project_root)
@@ -395,7 +409,7 @@ def board_add(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     try:
         res = svc.upsert(ctx.project_id, kind=kind, title=title,
                          body=str(body) if body is not None else None, blob=blob, meta=meta or None,
-                         by="agent", source={"turn_id": ctx.turn_id}, layout=layout,
+                         by="agent", source=provenance, layout=layout,
                          status=status, group=ctx.turn_id)
         oid = res["object"]["id"]
         for target in params.get("links") or []:
@@ -435,6 +449,7 @@ def board_update(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any
                          title=str(params.get("title") or obj["title"]),
                          body=str(body) if body is not None else None,
                          base_version=params.get("base_version"), status=status,
+                         expected_head=params.get("_repair_head"),
                          by="agent", group=ctx.turn_id)
     except BoardError as exc:
         return _err(str(exc))

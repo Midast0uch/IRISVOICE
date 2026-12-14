@@ -13,7 +13,8 @@ from __future__ import annotations
 import base64
 import json
 import logging
-import time
+from dataclasses import replace
+from pathlib import Path
 from typing import Any, Dict
 
 from backend.workspace import board_tools as bt
@@ -28,7 +29,7 @@ _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scal
                 "build", "head", "hair", "colors", "rig", "bones", "clips", "clips_def", "blend_keys",
                 "skin", "clothes", "expression", "face_keys", "face", "face_colors", "length", "segments",
                 "arms", "retarget", "surface", "face_scale", "height_map", "relief",
-                "normal_map", "roughness_map", "normal_strength")
+                "normal_map", "roughness_map", "normal_strength", "detail_repeat")
 # a model file's format from its first bytes (a media: blob has no extension)
 _MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
 
@@ -176,7 +177,8 @@ def _save(ctx, oid: str, obj: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str,
     if errs:
         raise BoardError("; ".join(errs[:8]))
     res = get_board_service().upsert(ctx.project_id, object_id=oid, kind="model3d", title=obj["title"],
-                                     body=json.dumps(prog), base_version=obj["head_version"], by="agent", group=ctx.turn_id)
+                                     body=json.dumps(prog), base_version=obj["head_version"],
+                                     expected_head=obj["head_version"], by="agent", group=ctx.turn_id)
     return {"ok": True, "address": bt._addr(oid), "version": res["version"],
             "objects": [o["id"] for o in prog["objects"]], "rigs": [r.get("id") for r in prog["rigs"]],
             "branched": res["branched"],
@@ -200,6 +202,8 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 return _err("size is landscape, vertical, square, 4k or WxH like 1920x1080")
             prog = scene3d.new_program(size[0], size[1], float(params.get("seconds") or 4),
                                        str(params.get("background") or "#0b0e14"))
+            if "environment" in params:
+                prog["environment"] = params["environment"]
             for raw in params.get("objects") or []:
                 prog["objects"].append(_object(ctx, raw, prog, data))
             errs = scene3d.validate(prog)
@@ -256,7 +260,7 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             prog["camera"] = {**(prog.get("camera") or {}),
                               **{k: params[k] for k in ("fov", "position", "target", "orbit", "keys") if k in params}}
         elif op == "settings":
-            for k in ("seconds", "background", "fog", "ground", "fps"):
+            for k in ("seconds", "background", "environment", "fog", "ground", "fps"):
                 if k in params:
                     prog[k] = params[k]
             if params.get("size"):
@@ -286,16 +290,30 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     if not 0.1 <= seconds <= scene3d.SECONDS_MAX:
         return _err(f"seconds: 0.1..{scene3d.SECONDS_MAX:.0f}")
     prog = dict(prog, seconds=seconds)
+    stage = params.get("stage", "preview")
+    if stage not in ("draft", "preview", "production", "master"):
+        return _err("stage must be draft, preview, production or master")
+    delivery = stage in ("production", "master")
+    if stage == "draft":
+        prog.update({k: max(2, int(prog[k]) // 4 * 2) for k in ("w", "h")})
     size = (int(prog["w"]), int(prog["h"]))
     transparent = bool(params.get("transparent")) or prog.get("background") == "transparent"
+    lossless = transparent or stage == "master"
+    still_at = params.get("still_at")
+    suffix = ".png" if still_at is not None else ".mov" if lossless else ".mp4"
+    if delivery and params.get("save_as") and Path(params["save_as"]).suffix.lower() != suffix:
+        return _err(f"This {stage} render requires a {suffix} destination.")
+    # Keep a review copy on the board. Delivery copies wait for verification
+    # and the version-checked attachment below.
+    storage = replace(ctx, project_root=None) if delivery else ctx
     if transparent:
         prog["background"] = "transparent"
     try:
         page = _scene_page(ctx, prog)
     except BoardError as exc:
         return _err(str(exc))
-    still_at = params.get("still_at")
-    inspection = {"size": list(size), "status": "review_required"}
+    inspection = {"size": list(size), "stage": stage, "status": "review_required",
+                  "environment": prog.get("environment", "none")}
 
     def attach(stored, **info):
         # Rendering can outlive the source revision. The media remains usable
@@ -307,8 +325,17 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
             if peak and peak["pixels_per_texel"] > 1 else
             "No projected image sample. Inspect the frame manually." if not peak else
             "Check lighting, materials and motion manually.")
-        inspection["scope"] = "Sampled image maps in the camera frustum. Occlusion and artistic intent are not measured."
+        inspection["scope"] = (
+            "Camera samples checked against the nearest mesh depth. Thin edges and translucent surfaces need review."
+            if inspection.get("depth_size") else "No depth-tested texture samples available.")
         stored["inspection"] = inspection
+        problem = inspection.get("unavailable") or inspection.get("comparison_error")
+        if inspection.get("alpha_changed_pixels"):
+            problem = "Alpha changed in the encoded frame."
+        if still_at is None and not inspection.get("after_sha"):
+            problem = problem or "Missing frame comparison."
+        if problem:
+            inspection["status"] = "incomplete"
         try:
             sha = vt._media_path(ctx, stored["media"]).name
             if info.get("transparent"):
@@ -318,43 +345,113 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                 ctx.project_id, obj["id"], obj["head_version"], dict(sha=sha, inspection=inspection, **info))
         except (OSError, BoardError) as exc:
             stored["preview_error"] = str(exc)
+        if not delivery:
+            return
+        if not stored.get("preview_current"):
+            problem = problem or stored.get("preview_error") or "The scene changed while rendering."
+        if problem:
+            stored.update(ok=False, error=f"Delivery held for review. {problem}")
+            return
+        if ctx.project_root:
+            import os
+            import shutil
+            from tempfile import NamedTemporaryFile
+
+            try:
+                dest = vt._save_path(ctx, params.get("save_as") or Path("iris-media") / out.name)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                # Publish only a complete copy. Linking also refuses to replace
+                # an existing file if another render finished in the meantime.
+                with NamedTemporaryFile(dir=dest.parent, delete=False) as tmp:
+                    temp_path = Path(tmp.name)
+                try:
+                    shutil.copyfile(vt._media_path(ctx, stored["media"]), temp_path)
+                    os.link(temp_path, dest)
+                finally:
+                    temp_path.unlink(missing_ok=True)
+                stored["file"] = str(dest)
+            except (OSError, BoardError) as exc:
+                stored.update(ok=False, error=f"Could not save {stage} copy. {exc}")
+        elif params.get("save_as"):
+            stored.update(ok=False, error="Choose a project folder to save the delivery copy.")
 
     try:
         if still_at is not None:
             out = vt._tmp("scene_still", ".png")
-            inspection.update(vt._run_async(_still(page, float(still_at), str(out), size)))
-            keep = vt._work_dir() / f"scene_{obj['id']}_{int(time.time() * 1000)}.png"
+            inspection.update(vt._run_async(_still(page, float(still_at), str(out), size, transparent)))
+            keep = vt._tmp("scene_inspection", ".png")
+            if delivery:
+                from PIL import Image
+                with Image.open(out) as still:
+                    if still.size != size:
+                        inspection["comparison_error"] = "Still dimensions differ from the scene."
+                    still.verify()
             keep.write_bytes(out.read_bytes())          # _store moves `out` into the board's media
-            stored = vt._store(ctx, out, "image/png", params.get("save_as"), "scene_render",
-                               {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "still_at": float(still_at)})
+            stored = vt._store(storage, out, "image/png", params.get("save_as"), "scene_render",
+                               {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "stage": stage, "still_at": float(still_at)})
             attach(stored, still_at=float(still_at))
             return {"ok": True, **stored, "image_path": str(keep),
                     "note": "one frame of the scene; read image_path to look at it"}
-        out = vt._tmp("scene", ".mov" if transparent else ".mp4")
+        out = vt._tmp("scene", suffix)
         vt._run_async(scenes.render_graphic(page, seconds, str(out), size=size, fps=int(prog.get("fps") or 30),
-                                            transparent=transparent, gl=True, inspection=inspection))
+                                            transparent=lossless, gl=True, inspection=inspection))
     except Exception as exc:  # noqa: BLE001 - a failed render is a readable result
         logger.warning("[scene] render failed project=%s: %r", ctx.project_id, exc)
         return _err(f"render failed: {exc}")
-    stored = vt._store(ctx, out, "video/quicktime" if transparent else "video/mp4", params.get("save_as"),
-                       "scene_render", {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "seconds": seconds})
+    stored = vt._store(storage, out, "video/quicktime" if lossless else "video/mp4", params.get("save_as"),
+                       "scene_render", {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "stage": stage, "seconds": seconds})
     frame = vt._tmp("scene_frame", ".png")
     reference = inspection.pop("reference", None)
+    neighbor = inspection.pop("neighbor", None)
     try:
         from backend.workspace.media import ffmpeg as ff
         clip = str(vt._media_path(ctx, stored["media"]))
+        if delivery:
+            probe = ff.probe(clip)
+            video = probe["video"] or {}
+            fps = int(prog.get("fps") or 30)
+            # Clip boundaries land on the nearest frame.
+            if ((video.get("width"), video.get("height")) != size or video.get("fps") != fps
+                    or abs(probe["duration"] - seconds) > .5 / fps + .001
+                    or (lossless and video.get("codec") != "png")
+                    or (transparent and not video.get("alpha"))):
+                raise ValueError("Encoded dimensions, timing, codec or alpha differ from the scene")
         if reference:
             import io
             from PIL import Image, ImageChops, ImageStat
 
-            # Frame indices avoid seek rounding on the last frame.
-            ff.run(["-i", clip, "-vf", f"select=eq(n\\,{inspection['frame']})",
-                    "-frames:v", "1", str(frame)], timeout=60, label="scene inspection")
-            with Image.open(io.BytesIO(reference)) as raw, Image.open(frame) as decoded:
-                if raw.size != decoded.size:
-                    raise ValueError("Decoded dimensions differ from render")
-                diff = ImageChops.difference(raw.convert("RGB"), decoded.convert("RGB"))
-                inspection["mean_absolute_rgb_error_255"] = [round(v, 3) for v in ImageStat.Stat(diff).mean]
+            from tempfile import TemporaryDirectory
+
+            # Decode one adjacent pair in a single pass. Frame indices avoid
+            # seek rounding and keep the inspected camera and time identical.
+            at = inspection["frame"]
+            first = max(0, at - 1) if neighbor else at
+            count = 2 if neighbor else 1
+            with TemporaryDirectory(dir=frame.parent) as folder:
+                ff.run(["-i", clip, "-vf", f"select=between(n\\,{first}\\,{first+count-1})",
+                        "-frames:v", str(count), "-fps_mode", "passthrough", str(Path(folder)/"%d.png")],
+                       timeout=60, label="scene inspection")
+                (Path(folder)/f"{at-first+1}.png").replace(frame)
+                with Image.open(io.BytesIO(reference)) as raw, Image.open(frame) as decoded:
+                    if raw.size != decoded.size:
+                        raise ValueError("Decoded dimensions differ from render")
+                    diff = ImageChops.difference(raw.convert("RGB"), decoded.convert("RGB"))
+                    inspection["mean_absolute_rgb_error_255"] = [round(v, 3) for v in ImageStat.Stat(diff).mean]
+                    if lossless and diff.getbbox():
+                        raise ValueError("Lossless frame differs from the render")
+                    if transparent:
+                        if "A" not in decoded.getbands():
+                            raise ValueError("Encoded frame has no alpha channel")
+                        alpha = ImageChops.difference(raw.convert("RGBA").getchannel("A"), decoded.getchannel("A"))
+                        inspection["alpha_changed_pixels"] = raw.width * raw.height - alpha.histogram()[0]
+                    if neighbor:
+                        other = first + 1 if at == first else first
+                        with Image.open(io.BytesIO(neighbor)) as src, Image.open(Path(folder)/f"{other-first+1}.png") as dst:
+                            original = ImageChops.difference(raw.convert("L"), src.convert("L"))
+                            encoded = ImageChops.difference(decoded.convert("L"), dst.convert("L"))
+                            delta = ImageChops.difference(original, encoded)
+                            inspection["motion_frames"] = [first, first+1]
+                            inspection["motion_luma_error_255"] = round(ImageStat.Stat(delta).mean[0], 3)
             svc = get_board_service()
             inspection["before_sha"] = svc.put_blob(ctx.project_id, reference, "image/png")["sha256"]
             inspection["after_sha"] = svc.put_blob(ctx.project_id, frame.read_bytes(), "image/png")["sha256"]
@@ -363,13 +460,43 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     except Exception as exc:  # noqa: BLE001 - the clip stands without its preview frame
         inspection["comparison_error"] = str(exc)[:180]
         logger.debug("[scene] project=%s preview frame failed: %r", ctx.project_id, exc)
-    attach(stored, seconds=seconds, transparent=transparent)
+    attach(stored, seconds=seconds, transparent=lossless)
     return {"ok": True, **stored, "seconds": seconds, "transparent": transparent,
             **({"image_path": str(frame)} if frame.exists() else {}),
             "next": "Inspect image_path and inspection before delivery. Use video_edit op=add clip=<media> for a shot."}
 
 
-async def _still(page_html: str, t: float, out: str, size) -> Dict[str, Any]:
+def lighting_preview(project_id: str, object_id: str, version: int, environment: str) -> bytes:
+    """Preview frame zero without writing a revision, preview binding or media asset."""
+    from tempfile import TemporaryDirectory
+    from backend.workspace.video_tools import _run_async
+
+    ctx = bt.BoardToolContext(project_id=project_id)
+    obj, prog = _load(ctx, object_id)
+    if obj["head_version"] != version:
+        raise BoardError("The scene changed. Reopen it before previewing lighting.")
+    if not prog["objects"] and not prog["rigs"]:
+        raise BoardError("Add an object to see how light falls on it.")
+    try:
+        w, h = int(prog["w"]), int(prog["h"])
+        if min(w, h) <= 0:
+            raise BoardError("Scene dimensions must be positive.")
+        scale = min(1, 960 / max(w, h))
+        size = max(1, round(w * scale)), max(1, round(h * scale))
+        prog.update(environment=environment, w=size[0], h=size[1])
+        page = _scene_page(ctx, prog)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "preview.png"
+            _run_async(_still(page, 0, str(path), size, prog.get("background") == "transparent"))
+            return path.read_bytes()
+    except BoardError:
+        raise
+    except Exception as exc:
+        logger.warning("[scene] lighting preview failed project=%s scene=%s: %r", project_id, object_id, exc)
+        raise BoardError("Lighting preview unavailable. Check the scene and local renderer.") from exc
+
+
+async def _still(page_html: str, t: float, out: str, size, transparent: bool = False) -> Dict[str, Any]:
     from playwright.async_api import async_playwright
 
     from backend.workspace.media import chromium
@@ -385,7 +512,7 @@ async def _still(page_html: str, t: float, out: str, size) -> Dict[str, Any]:
             if err:
                 raise RuntimeError(f"scene failed to load: {err}")
             await page.evaluate(f"window.render({float(t)})")
-            await page.screenshot(path=out, type="png")
+            await page.screenshot(path=out, type="png", omit_background=transparent)
             try:
                 return dict(await page.evaluate("window.__textureView()"), time=t, frames_checked=1)
             except Exception as exc:

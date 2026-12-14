@@ -417,6 +417,7 @@ class BoardService:
         source: Optional[Dict[str, Any]] = None,
         layout: Optional[Dict[str, Any]] = None,
         base_version: Optional[int] = None,
+        expected_head: Optional[int] = None,
         status: Optional[str] = None,
         group: Optional[str] = None,
     ) -> Dict[str, Any]:
@@ -438,6 +439,11 @@ class BoardService:
             data = st.data
             oid = object_id or _new_id("obj")
             existing = data["objects"].get(oid)
+            # A verified repair is bound to the inspected revision. Unlike a
+            # normal branch it must not advance the visible head on conflict.
+            if expected_head is not None and (not existing or existing.get("removed_at")
+                                              or existing["head_version"] != expected_head):
+                raise BoardError(f"{oid} changed since v{expected_head}. Reopen before repairing.")
             before = {oid: copy.deepcopy(existing)} if existing else {oid: None}
             content: Dict[str, Any] = {}
             if body is not None:

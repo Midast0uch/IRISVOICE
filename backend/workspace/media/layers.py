@@ -138,18 +138,19 @@ def _content(layer: Dict[str, Any], W: int, H: int, brand: str) -> str:
         sw = float(layer.get("stroke_w", 4))
         shp = layer.get("shape") or "rect"
         if shp == "circle":
-            body = f"<ellipse cx='{w/2:.0f}' cy='{h/2:.0f}' rx='{w/2-sw:.0f}' ry='{h/2-sw:.0f}' fill='{fill}' stroke='{stroke}' stroke-width='{sw}'/>"
+            body = f"<ellipse cx='{w/2}' cy='{h/2}' rx='{w/2-sw}' ry='{h/2-sw}' fill='{fill}' stroke='{stroke}' stroke-width='{sw}'/>"
         elif shp in ("line", "underline"):
             yy = h - sw if shp == "underline" else h / 2
-            body = f"<line x1='{sw}' y1='{yy:.0f}' x2='{w-sw:.0f}' y2='{yy:.0f}' stroke='{stroke}' stroke-width='{sw}' stroke-linecap='round'/>"
+            body = f"<line x1='{sw}' y1='{yy}' x2='{w-sw}' y2='{yy}' stroke='{stroke}' stroke-width='{sw}' stroke-linecap='round'/>"
         elif shp == "arrow":
             body = (f"<defs><marker id='m' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='6' markerHeight='6' orient='auto'>"
                     f"<path d='M0 0L10 5L0 10z' fill='{stroke}'/></marker></defs>"
-                    f"<line x1='{sw}' y1='{h/2:.0f}' x2='{w-sw*3:.0f}' y2='{h/2:.0f}' stroke='{stroke}' stroke-width='{sw}' marker-end='url(#m)'/>")
+                    f"<line x1='{sw}' y1='{h/2}' x2='{w-sw*3}' y2='{h/2}' stroke='{stroke}' stroke-width='{sw}' marker-end='url(#m)'/>")
         else:
             rad = float(layer.get("radius", 18))
-            body = f"<rect x='{sw}' y='{sw}' width='{w-2*sw:.0f}' height='{h-2*sw:.0f}' rx='{rad}' fill='{fill}' stroke='{stroke}' stroke-width='{sw}'/>"
-        return f"<svg width='{w:.0f}' height='{h:.0f}' viewBox='0 0 {w:.0f} {h:.0f}'>{body}</svg>"
+            body = f"<rect x='{sw}' y='{sw}' width='{w-2*sw}' height='{h-2*sw}' rx='{rad}' fill='{fill}' stroke='{stroke}' stroke-width='{sw}'/>"
+        # Inline SVG adds the font descender to the transformed layer box.
+        return f"<svg style='display:block' width='{w}' height='{h}' viewBox='0 0 {w} {h}'>{body}</svg>"
     if typ == "html":
         return f"<div style='width:{w:.0f}px;height:{h:.0f}px;position:relative'>{layer.get('html') or ''}</div>"
     raise ValueError(f"unknown layer type {typ!r}")
