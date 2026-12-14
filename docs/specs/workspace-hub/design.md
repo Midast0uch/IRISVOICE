@@ -922,6 +922,60 @@ One plate uses another plate's output by **address, version and part**:
   can drag a layer to another plate to create a reference. Pin:
   "Interface work: plate references".
 
+<a id="revision-loop"></a>
+### D41 — The revision and verification loop on the DER (owner 2026-12-14, top priority) — DRAFT
+
+**Goal.** Every Workspace artifact goes through *create → inspect → name defects →
+correct → show the improvement*, for any model, through the same tools the user has.
+The measurements already exist (inventory pin `pin_598604340189`); what is missing is the
+loop that connects them to the DER. No new engine is needed for the first version.
+
+**Plain picture.** A good editor does not say "looks fine". They mark the page ("the
+caption overlaps the logo at 0:12"), the writer fixes exactly that, and the editor checks the
+same spot again and the paragraphs around it. The DER already has the editor's desk
+(finalize, split, repair children); D41 gives it the marked page.
+
+1. **One defect record (the marked page).** `{plate, version, where (layer, element,
+   time span or region), measure, observed, expected, source (request | blueprint check |
+   lint | critic | interaction), severity}`. Producers are the existing measurements:
+   `image_export` pixel delta and overlap, `page_check` problems and interactions,
+   `video_export` problems, `_export_lints` and `lints.findings`, `blueprint op=diff`
+   rows, scene inspection status, WorkspaceRepair refutations. Each producer maps to
+   records; nothing new is measured.
+2. **Checks become real checks.** A blueprint part's `check` reaches `item.check`
+   (today `run.py` drops it), and an inspect pass runs after a producing part settles:
+   the look tool the check names, at the same coordinates or times every iteration.
+   `page_check` problems and `video_export` problems are defects, not "ok"; export-time
+   lints get the real purpose and `ui_px`.
+3. **Defects open a correction step, not a re-plan.** A settled part with open defects of
+   severity ≥ medium grafts ONE correction child (`der_expand_graph`, hard edge, brief =
+   the defect records). The child edits with `expected_head` at the pinned version (D40),
+   so a concurrent edit cannot be overwritten. UNVERIFIED steps with defects qualify,
+   not only FAILED ones.
+4. **Re-measure the same evidence plus neighbors.** After the correction, the same
+   measurement runs on the new version (same layer, region, time), and unchanged
+   neighbors are compared against the pinned previous version. Better → keep;
+   worse → WorkspaceRepair-style rollback to the pinned version (only while it is
+   still head); same → stop and report. Bounded: at most 2 correction rounds per part;
+   physics COMPRESS stops earlier. A round that changes nothing measurable does not
+   earn another.
+5. **Show the improvement.** The reply carries a before/after pair per corrected defect:
+   pinned refs `obj:<id>@v<before>` / `@v<after>`, the measure and both values, and what
+   stayed unchanged. Unresolved defects are listed, never hidden (S189 honesty).
+6. **Agent- and user-neutral.** Defect records live on the plate version (meta), so the
+   interface can show and act on them, and a user's comment becomes a defect record with
+   `source: user`. The same loop runs whichever model is bound (no per-model logic).
+
+**First slice (proposed).** Images and pages: defects from `image_export` (overlap,
+pixel delta, repair hue) and `page_check` (problems, interactions); correction child;
+same-evidence re-measure; before/after in the reply. Then video (export problems,
+lints with purpose and `ui_px`, blueprint diff rows), then scene.
+
+**Guards.** A contract per producer (record shape), a behavioral test that drives a
+defective artifact through the loop and asserts: defect named, correction made on the
+pinned head, same evidence re-measured, neighbors unchanged, before/after in the reply,
+regression rolled back. Live gate: unseen defective artifacts per plate kind, two models.
+
 ## Testing Strategy
 
 Organized per CLAUDE.md: `backend/tests/unit` (pure logic), `backend/tests/contract` (boundary pins),

@@ -1346,6 +1346,42 @@ class ApiHttpxTransport:
 # ---------------------------------------------------------------------------
 
 
+# Off by default (A/B 2026-12-14): the per-request budget did not stop the reopening
+# loop (iris-468 failed at 705.5 s) and showed one slow case; DRY did both jobs.
+# IRIS_LOCAL_THINKING_BUDGET=<tokens> turns it on.
+LOCAL_THINKING_BUDGET = 0
+
+
+def _local_thinking_budget() -> int:
+    """Reasoning tokens a no-thinking call may spend on the local server (0 = off)."""
+    import os
+
+    try:
+        return max(0, int(os.environ.get("IRIS_LOCAL_THINKING_BUDGET", LOCAL_THINKING_BUDGET)))
+    except ValueError:
+        return LOCAL_THINKING_BUDGET
+
+
+LOCAL_DRY_MULTIPLIER = 0.8
+
+
+def _local_dry_multiplier() -> float:
+    """DRY repetition penalty for no-thinking local calls (0 = off)."""
+    import os
+
+    try:
+        return max(0.0, float(os.environ.get("IRIS_LOCAL_DRY", LOCAL_DRY_MULTIPLIER)))
+    except ValueError:
+        return LOCAL_DRY_MULTIPLIER
+
+
+def _is_local_endpoint(endpoint: str) -> bool:
+    from urllib.parse import urlparse
+
+    host = (urlparse(endpoint if "://" in endpoint else "http://" + endpoint).hostname or "").lower()
+    return host in ("127.0.0.1", "localhost", "::1")
+
+
 class OpenAICompatTransport:
     """Local OpenAI-compatible endpoint via httpx (LM Studio, vllm, llama.cpp).
 
@@ -1459,6 +1495,26 @@ class OpenAICompatTransport:
             "low" if thinking is False else None)
         if _eff:
             _body.setdefault("chat_template_kwargs", {})["reasoning_effort"] = _eff
+        # A call that asked for no hidden reasoning gets a reasoning BUDGET on the local
+        # llama-server: a template that reasons anyway (Inkling) cannot run away. Live
+        # iris-466 (2026-12-14): 8,192 tokens of reasoning, 290 s, for a 275-char summary.
+        # Probe on build 13034, greedy: the per-request `thinking_budget_tokens` cut 257 ->
+        # 31 tokens, 43.8 -> 6.3 s, same answer; `reasoning_budget` is ignored. The visible
+        # answer and tool bodies keep max_tokens. Local endpoints only (cloud may 400).
+        if thinking is False and _is_local_endpoint(self._endpoint):
+            _budget = _local_thinking_budget()
+            if _budget > 0:
+                _body["thinking_budget_tokens"] = _budget
+            # The budget alone did not stop iris-468: the model closed and REOPENED its
+            # reasoning about once a second for minutes ("re-activated on new start tag"),
+            # resetting the budget each time - a repetition loop, 8,192 tokens, 268 s.
+            # DRY penalizes a sequence repeating inside the last 64 tokens only, so plate ids
+            # and JSON copied from earlier context are not penalized; its default breakers
+            # (newline, colon, quote, star) keep JSON tool arguments safe.
+            _dry = _local_dry_multiplier()
+            if _dry > 0:
+                _body.update(dry_multiplier=_dry, dry_base=1.75, dry_allowed_length=2,
+                             dry_penalty_last_n=64)
 
         if chunk_callback:
             _text, _think, _tools = self._stream(

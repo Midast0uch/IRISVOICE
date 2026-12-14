@@ -56,6 +56,24 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
 - [ ] T16.3 More sources as their media paths exist: page capture, scene
   render and code outputs by name. Each keeps the pinned, refusal-first rules.
 
+**Revision and verification loop, owner 2026-12-14 (top priority).**
+[D41](design.md#revision-loop) (draft); inventory `pin_598604340189`.
+
+- [ ] T17.1 Defect record and producers for images and pages: `image_export`
+  (pixel delta, overlap, repair hue) and `page_check` (problems, interactions)
+  emit `{plate, version, where, measure, observed, expected, source, severity}`.
+  `page_check` problems stop reading as ok.
+- [ ] T17.2 Blueprint part `check` reaches `item.check`; an inspect pass runs
+  the named look tool after a producing part settles, at fixed coordinates.
+- [ ] T17.3 Open defects (UNVERIFIED included) graft one correction child per
+  part with `expected_head` at the pinned version; at most 2 rounds; no round
+  without a measurable change.
+- [ ] T17.4 Same-evidence re-measure plus unchanged neighbors; keep, roll back
+  or stop; before/after pairs (pinned refs, both values) in the reply.
+- [ ] T17.5 Video (export problems, lints with purpose and `ui_px`, blueprint
+  diff rows), then scene (inspection status). Live gate: unseen defective
+  artifacts per plate kind on two models.
+
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
 and `pin_ee7bf2db73c9` supersede the sequencing below. Keep prior acceptance gates.
