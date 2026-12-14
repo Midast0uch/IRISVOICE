@@ -1230,6 +1230,8 @@ class WorkspaceRepair:
     best: float = 180.0
     desired: int = 0
     refuted: int = 0
+    unmeasurable: str = ""
+    complete: bool = False
     evidence: str = ""
     hint: str = "Identify a unique existing plate before editing."
 
@@ -1357,6 +1359,8 @@ class WorkspaceRepair:
         except Exception:
             logger.exception("[repair] project=%s cannot settle %s", self.project, self.target)
             note = f"{self.target} v{self.edited} is unverified. The last verified version is v{self.version}."
+        if self.unmeasurable and self.unmeasurable not in self.hint:
+            note += " " + self.unmeasurable
         logger.info("[repair] project=%s settle: %s", self.project, note)
         self.hint = note + " " + self.hint
         return note
@@ -1460,29 +1464,44 @@ class WorkspaceRepair:
         return True
 
     def _changed_layer(self, body):
+        """The one recolored layer, or None. Sets self.unmeasurable when the edit only
+        touched layers the request names but this one-layer check cannot measure it
+        (several named layers, or part of them so far): that is not a refutation."""
+        self.unmeasurable, self.complete = "", False
         before, after = json.loads(self.original), json.loads(body)
         old, new = before.pop("layers"), after.pop("layers")
         if len(old) != len(new) or before != after:
             return None
         changed = [i for i, layer in enumerate(old) if layer != new[i]]
-        if len(changed) != 1 or old[changed[0]]["id"] != new[changed[0]]["id"]:
+        if not changed or any(old[i]["id"] != new[i]["id"] for i in changed):
             return None
         parts = re.split(r"(?i)\b(?:keep|preserve|without)\b", self.task, maxsplit=1)
         request = parts[0].casefold()
-        name = str(old[changed[0]].get("name") or "").casefold()
-        if name and len(parts) > 1 and name in parts[1].casefold():
+        if len(parts) > 1 and any((old[i].get("name") or "").casefold() and
+                                  old[i]["name"].casefold() in parts[1].casefold() for i in changed):
             return None
         named = [i for i, l in enumerate(old) if l.get("name") and
                  re.search(r"(?<!\w)" + re.escape(l["name"].casefold()) + r"(?!\w)", request)]
-        if named and named != changed:
-            return None
         # This verifier measures recoloring. A changed mask, transform, source
         # or unrelated effect cannot ride along on the measured hue change.
         def protected(layer):
+            # Color lives in fill, color, the hue effect or a text layer's style.color
+            # (live iris-458: a correct Caption recolor via style.color was refuted).
             effects = {k: v for k, v in (layer.get("effects") or {}).items() if k != "hue"}
-            return {**{k: v for k, v in layer.items() if k not in ("color", "fill")}, "effects": effects}
+            style = {k: v for k, v in (layer.get("style") or {}).items() if k != "color"}
+            return {**{k: v for k, v in layer.items() if k not in ("color", "fill")},
+                    "effects": effects, "style": style}
 
-        if protected(old[changed[0]]) != protected(new[changed[0]]):
+        if any(protected(old[i]) != protected(new[i]) for i in changed):
+            return None
+        if named and set(changed) <= set(named) and (len(named) > 1 or len(changed) > 1):
+            self.unmeasurable = (f"The request names {len(named)} layers; this check measures one recolored "
+                                 f"layer, so {', '.join(old[i]['name'] for i in named)} stay unverified.")
+            # Only once every named layer changed is there nothing left to do
+            # (live iris-461: a stall at the first export left Caption untouched).
+            self.complete = set(changed) == set(named)
+            return None
+        if len(changed) != 1 or (named and named != changed):
             return None
         return new[changed[0]]
 
@@ -1491,7 +1510,12 @@ class WorkspaceRepair:
         from PIL import Image, ImageChops
         layer = self._changed_layer(body)
         if layer is None and self.baseline:
-            # The edit touched a protected layer, several layers or the frame.
+            if self.unmeasurable:
+                # More edits cannot make it measurable: end the step honestly.
+                self.hint = f"{self.target} v{self.edited}: {self.unmeasurable}"
+                self.stalled = self.complete
+                return False
+            # The edit touched a protected or unnamed layer, or the frame.
             self.refuted = self.edited
         if not layer or not self.baseline or not data.get("image_path"):
             return False
@@ -2549,6 +2573,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             if ctx.repair and not missing and not batch_failed:
                 _resolve_claims("correct")
                 return NodeResult(True, ctx.repair.hint, calls, helped=helped)
+            if ctx.repair and ctx.repair.unmeasurable and ctx.repair.stalled:
+                # The checker cannot measure this request: more calls and a closing
+                # summary cannot change the verdict (live iris-460: 72 s after the stall).
+                _resolve_claims("untested")
+                return NodeResult(False, ctx.repair.hint, calls, error=ctx.repair.hint, helped=helped)
             if ctx.repair and ctx.stall_calls and ctx.repair.idle >= ctx.stall_calls:
                 ctx.repair.stalled = True
                 progress["stop"] = "stall"
@@ -2570,6 +2599,15 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         # Calls or time spent with work still requested: the node closes and
         # says honestly whether its step is met - only an explicit
         # `STATUS: done` counts; the DER verifies and decides what is next.
+        if ctx.repair:
+            # The repair checker owns the verdict and the reply (run.py returns its hint;
+            # finalize gates on current()). A closing self-summary changes neither and
+            # cost 35-74 s per unverified repair (live iris-460, iris-462).
+            _resolve_claims("untested")
+            ok = ctx.repair.current()
+            logger.info("[run_node] conv=%s repair closed without summary: %d call(s), verified=%s",
+                        ctx.conv_id, len(calls), ok)
+            return NodeResult(ok, ctx.repair.hint, calls, error="" if ok else ctx.repair.hint, helped=helped)
         why = ((f"{failed_window} failed checks without a new required output" if repair_stalled else
                 f"no progress in the last {ctx.stall_calls} calls" if progress["stop"] == "stall" else
                 "the step's context is full - handing on to a fresh continuation"

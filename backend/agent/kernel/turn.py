@@ -1888,6 +1888,25 @@ class TurnMixin:
                     # The `mode` Oracle consumer was REMOVED 2026-10-10 (owner):
                     # no shadow row to forward any more.
 
+            # A Workspace repair whose target is unclear is decided before any plan:
+            # the reply names the candidate plates (live iris-454-ambig spent 38.7 s
+            # of a 42.9 s turn planning steps that could not edit anything).
+            try:
+                from backend.agent.node_executor import WorkspaceRepair, workspace_output
+
+                if workspace_output("", (), _task_clean) == "repair":
+                    _projects = getattr(getattr(self, "_tool_bridge", None), "_session_project_ids", {}) or {}
+                    _early = WorkspaceRepair(_task_clean,
+                                             _projects.get(session_id or self.session_id) or "personal")
+                    if not _early.target:
+                        logger.info("[process_text_message] conv=%s repair target unclear, no plan: %s",
+                                    session_id or self.session_id, _early.hint[:160])
+                        self._incomplete_turn_id = task_id
+                        self._emit_context_usage()
+                        return "I couldn't verify the requested repair. " + _early.hint
+            except Exception as _rep_exc:
+                loud_error(_rep_exc, "workspace_repair.early_target")
+
             _plan = None
             try:
                 self._last_plan_failure = None
