@@ -106,6 +106,9 @@ const nextConfig = {
   //   npx next dev --port 3000 --no-turbopack
   // The "turbo" config key was removed in Next.js 16.
   experimental: {
+    // On the Windows development drive, reopening 32k cache files took
+    // eleven minutes before the first route even began compiling.
+    turbopackFileSystemCacheForDev: process.platform !== 'win32',
     // Next 16.2.1+ has a memory regression in Turbopack's server-side fast
     // refresh path that compounds with route navigation; dev server can grow
     // from 200 MB to 8+ GB while idle. Disable until the upstream fix lands.
