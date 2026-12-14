@@ -3,7 +3,7 @@
  "note": "sha256(ast.dump(node, include_attributes=False)); key = kind:name; methods of AgentKernel and *Mixin classes are one namespace",
  "counts": {
   "method": 242,
-  "function": 133,
+  "function": 135,
   "class": 1
  },
  "entries": {
@@ -24,6 +24,7 @@
   "function:_context_band": "d594eb99bce555b756b8c20c181f0cacde4c97d88654d5326ae090a636535e67",
   "function:_dedupe_fact_lines": "d834beb42319ebb44ce259c7e219d3a2abe3d40c745e5c1f9055370bf6e704e8",
   "function:_dedupe_fact_rows": "87b5983023841f2f653927e4432cecf391b0c577906096fb3db74b89452a4d70",
+  "function:_der_auto_inspect": "e38a0aba611102f23e2595c24de66b67fda3b724375e916e68def9d4ca20e957",
   "function:_der_budget_exit": "3233d86d5a7b7c1db6aff740cce88a2d7abe49a3661b3f691325dc275f9e08d8",
   "function:_der_claim": "d1d349865fef0fdb9b6bb396745561fd25351ac93b7567c9a53d4359ee4c8d1f",
   "function:_der_claim_lock": "f79b90d7f015bb08bd38fc03ca7015711461da83175d04acbe0b5b6379d53769",
@@ -41,6 +42,7 @@
   "function:_der_post_step": "e96a670c8869dc487c071ff0bc256f13be223a85860b0d73312d5d4248706d6b",
   "function:_der_prior_research_delivered": "e15f4d913f1a36248f0dc1cda5ab339215f2542b0925c3398a0bbc047ff68d06",
   "function:_der_productive_stop": "236ac86bd66568dbc2477487ac4438ebbf786285d5bbf7fb348b5a5f9ddbc892",
+  "function:_der_propose_revision": "4dab28fd2d2d0aee8f307e8a967676bc8931e49224e63f152202d0e1cb7b7ae7",
   "function:_der_recall_delivered": "bd78015a254e84fbc7f2c897b06aaec3a71c18aca9d4eafaa642b4f586d16cb8",
   "function:_der_record_step_event": "6fe8b49873e322b74117c4626e9f714c061abfbb128f1e3b7d09d21a9a6c228e",
   "function:_der_release": "3d69ffe403c91d28e087ca40749be03da7728b4a13487ebc710ae302c9c1af9f",
@@ -202,7 +204,7 @@
   "method:_der_route_step_failure": "cac2e68eb2f76f5f4b40ec68b9dffa615db017f7e58a1bb3583d61a1d389131d",
   "method:_der_route_subloop_children": "850360b39962b3bbbb757e14146d60d5b38367b5031279a0656f7df546dcad19",
   "method:_der_run_direct_node": "6dc728e593315653515a5366be3bb4e567455bd154b469e55b4f5dd7150d097c",
-  "method:_der_run_node": "7370dfe74cdbe8e293eecd19aa3cd443a71c921f85568a1e9bf7f704424ab044",
+  "method:_der_run_node": "aba3c1fd0aa27572154b787391a56d93dc7b184ad1dd7243162e4cef6efb62c2",
   "method:_der_run_step_execution": "5d58779da15e63b5a885b95c7cb912e615946e28ebd8956063e0fc1eeae4a83a",
   "method:_der_score_step_outcome": "00e722b0d6dfad5babc5fa1f62c3109a3e1a211af6a06b1ad8946f8a534bb0cb",
   "method:_der_split_blocker": "4e9f119fb7f7fc015c670c178f10d9bf92e7a395be114a4cd1e0de3054315000",

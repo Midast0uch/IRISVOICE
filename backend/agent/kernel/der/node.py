@@ -1305,6 +1305,72 @@ def _der_step_brief(item, turn_id) -> str:
 _PROPOSAL_KEYS = ("goal", "after", "before", "why")
 
 
+def _der_auto_inspect(bridge, session_id, item, repair, turn_id) -> list:
+    """D41 "checks become real checks": a page this step made or changed and did not
+    check gets a page_check (phone, desktop) run by the engine itself, so every model
+    gets the same inspection (live iris-471: the check step never measured the page).
+    Layout and script errors only - the engine does not invent a click to test."""
+    if repair is not None or bridge is None:
+        return []
+    log = list(getattr(item, "node_call_log", None) or [])
+    made = list(dict.fromkeys(c["plate"] for c in log if isinstance(c, dict) and c.get("plate")))
+    checked = {str((c.get("args") or {}).get("object_id") or "") for c in log
+               if isinstance(c, dict) and c.get("tool") == "page_check" and c.get("ok")}
+    if not made:
+        return []
+    added = []
+    try:
+        from backend.workspace import board_tools as bt
+        from backend.workspace.defects import from_tool
+
+        project = (getattr(bridge, "_session_project_ids", None) or {}).get(session_id) or "personal"
+        root = (getattr(bridge, "_session_projects", None) or {}).get(session_id) or None
+        ctx = bt.BoardToolContext(project_id=project, turn_id=turn_id, session_id=session_id, project_root=root)
+        kinds = {bt._addr(o["id"]): o.get("kind") for o in bt.get_board_service().read(project)["objects"]}
+        for plate in made[:3]:
+            if kinds.get(plate) != "page" or plate in checked:
+                continue
+            params = {"object_id": plate, "sizes": ["phone", "desktop"]}
+            out = bt.run("page_check", params, ctx)
+            defects = from_tool("page_check", params, out) if out.get("ok") else []
+            added.append({"tool": "page_check", "target": f"{plate} (auto)", "ok": bool(out.get("ok")),
+                          "args": {"object_id": plate}, "defects": defects, "auto": True})
+            logger.info("[DER] auto inspect step=%s plate=%s ok=%s defects=%d",
+                        getattr(item, "step_id", "?"), plate, out.get("ok"), len(defects))
+    except Exception as exc:  # noqa: BLE001 - an inspection never fails the step, but is logged
+        logger.warning("[DER] auto inspect skipped step=%s: %r", getattr(item, "step_id", "?"), exc)
+    if added:
+        item.node_call_log = log + added
+    return added
+
+
+def _der_propose_revision(item, repair) -> list:
+    """D41 revision loop: when this step's LATEST measurement of a plate still shows a
+    high or medium defect, propose ONE correction goal per plate (it joins the plan when the
+    step settles, through der_settle_proposals and its bounds). A repair turn has its own
+    checker; at most 2 rounds; a round that did not reduce the defects earns none."""
+    if repair is not None:
+        return []
+    try:
+        from backend.workspace.defects import open_defects, revision_goal
+
+        proposed = []
+        have = list(getattr(item, "proposed_goals", None) or [])
+        for plate, defects in open_defects(getattr(item, "node_call_log", None) or []).items():
+            goal = revision_goal(plate, defects, str(getattr(item, "description", "") or ""))
+            if goal and len(have) + len(proposed) < 4:
+                proposed.append({"goal": goal, "after": "this",
+                                 "why": f"revision: {len(defects)} measured defect(s) on {plate}"})
+            logger.info("[DER] revision step=%s plate=%s defects=%d proposed=%s",
+                        getattr(item, "step_id", "?"), plate, len(defects), bool(goal))
+        if proposed:
+            item.proposed_goals = have + proposed
+        return proposed
+    except Exception as exc:  # noqa: BLE001 - a missing revision never fails the step, but is logged
+        logger.warning("[DER] revision proposal skipped step=%s: %r", getattr(item, "step_id", "?"), exc)
+        return []
+
+
 def _der_note_proposal(item, params) -> dict:
     """plan_expand inside a step: the goals wait on the item and join the plan when the step
     settles (der_settle_proposals, on the loop thread - never from a node thread)."""
@@ -3148,6 +3214,8 @@ class DerNodeMixin:
             item.node_calls = []
         # Every "what did this step do" reader goes through _step_calls(item).
         item.node_call_log = [dict(c) for c in (result.calls or [])]
+        _der_auto_inspect(getattr(self, "_tool_bridge", None), _session, item, _repair, _turn_id)
+        _der_propose_revision(item, _repair)   # D41: open defects -> one bounded revision goal
         item.bound_stop = bool(getattr(result, "bound_stop", False))
         item.plate_discovered = item.bound_stop and bool(_node_state.get("plate_discovered"))
         # A node's identity for repeat detection is the calls it made: its

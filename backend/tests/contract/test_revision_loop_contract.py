@@ -1,0 +1,121 @@
+"""D41 revision loop, first slice (owner 2026-12-14: the top priority).
+
+The board already measured defects (page_check problems, video_export problems, scene
+inspection) but nothing turned them into a correction: lint findings, page problems and
+scene status had no consumer (inventory pin_598604340189). These cases pin the loop's
+rules on the real result shapes:
+
+  - a measurement becomes defect records with where, observed and expected;
+  - the LATEST measurement of a plate decides (a clean re-check closes the defects);
+  - open defects propose ONE revision goal per plate when the step settles;
+  - at most 2 rounds, and a round that did not reduce the defects earns no next one;
+  - a repair turn keeps its own checker (no second loop).
+"""
+from types import SimpleNamespace
+
+import pytest
+
+from backend.workspace import defects as d
+
+PAGE_BROKEN = {"ok": True, "version": 3, "interactions": {"phone": False, "desktop": True}, "views": [
+    {"size": "phone", "errors": ["TypeError: x is null"], "overflow_x": True,
+     "interaction": {"observe": "#notice", "expected": "Seat reserved", "after": "Waitlisted", "passed": False}},
+    {"size": "desktop", "errors": [], "overflow_x": False,
+     "interaction": {"observe": "#notice", "expected": "Seat reserved", "after": "Seat reserved", "passed": True}}],
+    "problems": ["phone: click on #reserve did not verify #notice"], "accessibility": ["img without alt"]}
+PAGE_CLEAN = {"ok": True, "version": 4, "views": [{"size": "phone", "errors": [], "overflow_x": False,
+                                                    "interaction": {"passed": True}}], "accessibility": []}
+
+
+def _call(tool, result, plate="obj:page1"):
+    return {"tool": tool, "args": {"object_id": plate},
+            "defects": d.from_tool(tool, {"object_id": plate}, result)}
+
+
+def test_a_page_measurement_becomes_marked_defects():
+    found = d.from_tool("page_check", {"object_id": "obj:page1"}, PAGE_BROKEN)
+    by = {x["measure"]: x for x in found}
+    assert by["interaction"]["where"] == {"viewport": "phone", "selector": "#notice"}
+    assert by["interaction"]["observed"] == "Waitlisted" and by["interaction"]["expected"] == "Seat reserved"
+    assert by["interaction"]["severity"] == "high" and by["script_errors"]["severity"] == "high"
+    assert by["horizontal_overflow"]["severity"] == "medium" and by["accessibility"]["severity"] == "low"
+    assert all(x["plate"] == "obj:page1" and x["version"] == 3 for x in found)
+
+
+def test_video_export_problems_and_scene_status_are_defects():
+    video = d.from_tool("video_export", {"object_id": "obj:v1"},
+                        {"ok": False, "version": 2, "problems": ["duration 3.0 s, the program says 4.0 s",
+                                                                 "loudness -24 LUFS, target -16"]})
+    assert [(x["measure"], x["severity"]) for x in video] == [("duration", "high"), ("loudness", "medium")]
+    scene = d.from_tool("scene_render", {"object_id": "obj:s1"}, {"ok": True, "status": "incomplete"})
+    assert scene[0]["measure"] == "inspection" and scene[0]["severity"] == "medium"
+
+
+def test_the_latest_measurement_decides_and_advice_alone_opens_nothing():
+    open_now = d.open_defects([_call("page_check", PAGE_BROKEN)])
+    assert sorted(x["measure"] for x in open_now["obj:page1"]) == ["horizontal_overflow", "interaction",
+                                                                   "script_errors"]
+    assert d.open_defects([_call("page_check", PAGE_BROKEN), _call("page_check", PAGE_CLEAN)]) == {}
+    advice = {"ok": True, "version": 1, "views": [], "accessibility": ["img without alt"]}
+    assert d.open_defects([_call("page_check", advice)]) == {}
+
+
+def test_rounds_are_bounded_and_must_improve():
+    found = d.open_defects([_call("page_check", PAGE_BROKEN)])["obj:page1"]
+    first = d.revision_goal("obj:page1", found, "Build the Night desk page")
+    assert first.startswith("Revise obj:page1 (round 1 of 2): 3 defect(s) measured on v3")
+    assert "observed Waitlisted; expected Seat reserved" in first and "page_check again" in first
+    second = d.revision_goal("obj:page1", found[:2], first)
+    assert second and "(round 2 of 2)" in second, "fewer defects: one more round"
+    assert d.revision_goal("obj:page1", found, first) is None, "no improvement: stop"
+    assert d.revision_goal("obj:page1", found[:1], second) is None, "two rounds at most"
+
+
+def test_a_settled_step_proposes_one_revision_and_a_repair_turn_does_not():
+    from backend.agent.kernel.der.node import _der_propose_revision
+
+    item = SimpleNamespace(step_id="s2", description="Build the Night desk page", proposed_goals=[],
+                           node_call_log=[_call("page_check", PAGE_BROKEN)])
+    proposed = _der_propose_revision(item, None)
+    assert len(proposed) == 1 and item.proposed_goals == proposed and proposed[0]["after"] == "this"
+    again = SimpleNamespace(step_id="s3", description="x", proposed_goals=[],
+                            node_call_log=[_call("page_check", PAGE_BROKEN)])
+    assert _der_propose_revision(again, object()) == [] and again.proposed_goals == []
+
+
+def test_the_engine_inspects_a_page_the_step_made_and_opens_a_revision(tmp_path, monkeypatch):
+    """Live iris-471: the check step never measured the page. The engine now runs page_check
+    (phone, desktop) on a page the step made or changed without checking it, for any model."""
+    from backend.agent.kernel.der.node import _der_auto_inspect, _der_propose_revision
+    from backend.workspace import board_service as bs
+    from backend.workspace import board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    wide = ('<!doctype html><html lang="en"><head><title>Night desk</title>'
+            '<meta name="viewport" content="width=device-width,initial-scale=1"></head><body>'
+            '<h1>Night desk</h1><div style="width:2000px">Desk opens at 8 pm</div></body></html>')
+    page = bt.run("board_add", {"kind": "page", "title": "Night desk", "body": wide},
+                  bt.BoardToolContext(project_id="shop", turn_id="t1"))["address"]
+    bridge = SimpleNamespace(_session_project_ids={"s": "shop"}, _session_projects={})
+    item = SimpleNamespace(step_id="s1", description="Create a landing page", proposed_goals=[],
+                           node_call_log=[{"tool": "board_add", "ok": True, "plate": page, "args": {}}])
+    added = _der_auto_inspect(bridge, "s", item, None, "t1")
+    if added and not added[0]["ok"]:
+        pytest.skip("no headless browser here")
+    assert added and added[0]["auto"] and any(x["measure"] == "horizontal_overflow" for x in added[0]["defects"])
+    assert _der_propose_revision(item, None)[0]["goal"].startswith(f"Revise {page} (round 1 of 2)")
+    checked = SimpleNamespace(step_id="s2", description="x", proposed_goals=[], node_call_log=[
+        {"tool": "board_add", "ok": True, "plate": page, "args": {}},
+        {"tool": "page_check", "ok": True, "args": {"object_id": page}, "defects": []}])
+    assert _der_auto_inspect(bridge, "s", checked, None, "t1") == [], "a checked page is not checked twice"
+
+
+def test_making_a_board_piece_keeps_its_creation_tools():
+    """Live iris-471: the menu cut dropped board_add for "Create a one-screen landing page"."""
+    from backend.agent.node_executor import NODE_BOARD_TOOLS, board_tools_for_goal
+
+    page = board_tools_for_goal("Create a one-screen landing page for Night desk on the Workspace board",
+                                set(NODE_BOARD_TOOLS))
+    assert {"board_add", "page_check"} <= page
+    poster = board_tools_for_goal("Make a poster for the tea shop on the board", set(NODE_BOARD_TOOLS))
+    assert {"image_edit", "image_export"} <= poster

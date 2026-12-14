@@ -244,6 +244,18 @@ def board_tools_for_goal(goal: str, allowed, limit: int = 5) -> frozenset:
     ):
         picked.extend(n for n in ("board_open", "board_update", "image_edit", "image_export", "board_read")
                       if n in allowed)
+    # Making a NEW board piece needs the board's own creation tools (live iris-471: the menu cut
+    # dropped board_add for "Create a one-screen landing page", the step made a chat artifact
+    # instead of a plate, and page_check found no page to check).
+    _make = any(t.startswith(("creat", "make", "build", "design", "draft", "generat", "produc", "new"))
+                for t in toks)
+    if _make and any(t.startswith(("page", "website", "site", "landing", "html", "webpage")) for t in toks):
+        picked.extend(n for n in ("board_add", "page_edit", "page_check", "board_open")
+                      if n in allowed and n not in picked)
+    elif _make and any(t.startswith(("poster", "image", "illustrat", "graphic", "banner", "thumbnail",
+                                     "logo", "drawing", "picture")) for t in toks):
+        picked.extend(n for n in ("image_edit", "image_export", "board_add", "board_open")
+                      if n in allowed and n not in picked)
     # Putting something into an edit is a video_edit step (live iris-464: "add the Caption layer
     # ... as a shot in my Promo video" got craft_guide, board_film and video_text, not video_edit).
     if any(t.startswith(("video", "reel", "timeline", "promo")) for t in toks) and any(
@@ -772,6 +784,9 @@ _ID_KEYS = ("path", "file_path", "command", "pattern", "query", "url", "handle")
 # Tools that change the project: a step that used one does not close in the
 # same answer - the model looks at the effect first.
 _CHANGE_TOOLS = frozenset({"edit_file", "write_file", "create_directory"})
+# D41: tools whose results are measurements; an empty defect list from them is a CLEAN
+# measurement and supersedes an earlier one on the same plate.
+_MEASURE_TOOLS = frozenset({"page_check", "video_export", "scene_render"})
 
 
 def _page_changed(name: str, raw: Any) -> bool:
@@ -2228,7 +2243,19 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 _tgt = _target(params or {})
                 if name in NODE_PRODUCING_TOOLS and not producing_call(name, params):
                     _tgt = (_tgt + " (read)").strip()   # a read op of a write tool is not a change
+                try:   # D41: the marked page, while the full result exists
+                    from backend.workspace.defects import from_tool as _defects_of
+                    _defects = _defects_of(name, params or {}, raw) if not failed else []
+                except Exception as _dexc:  # noqa: BLE001 - a measurement is never lost to its reader
+                    logger.warning("[run_node] conv=%s defects unreadable from %s: %r", ctx.conv_id, name, _dexc)
+                    _defects = []
+                _made = ""
+                if not failed and name in NODE_PRODUCING_TOOLS and isinstance(raw, dict):
+                    _res = raw.get("result") if isinstance(raw.get("result"), dict) else raw
+                    _made = str(_res.get("address") or "") if isinstance(_res, dict) else ""
                 calls.append({"tool": name, "target": _tgt, "ok": not failed,
+                              **({"plate": _made} if _made.startswith("obj:") else {}),
+                              **({"defects": _defects} if _defects or name in _MEASURE_TOOLS else {}),
                               "ok_call": bool(_approval_ok),
                               # the call's OUTPUT (bounded head+tail): the
                               # goal-contract coverage reads it as outside
