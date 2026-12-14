@@ -1362,6 +1362,68 @@ def _local_thinking_budget() -> int:
         return LOCAL_THINKING_BUDGET
 
 
+# ── Reasoning intent in each local template's own words (owner 2026-12-14) ──────
+# IRIS speaks ONE intent scale (off | low | medium | high, or "on" = template default).
+# Templates differ: Inkling has reasoning_effort none..max (no enable_thinking),
+# gpt-oss low|medium|high, Qwen-style enable_thinking. The template is read once per
+# (endpoint, model) from llama-server GET /props; without it the old rule stands.
+_TEMPLATE_CONTROLS: Dict[Tuple[str, str], Optional[Dict[str, Any]]] = {}
+_EFFORT_RANK = {"none": 0, "minimal": 1, "low": 2, "medium": 3, "high": 4, "xhigh": 5, "max": 6}
+
+
+def template_controls(template: str) -> Dict[str, Any]:
+    """What a chat template accepts: switch (enable_thinking) and effort names."""
+    t = template or ""
+    out: Dict[str, Any] = {"switch": "enable_thinking" in t, "efforts": None}
+    if "reasoning_effort" in t:
+        m = _re.search(r"effort_map\s*=\s*\{([^}]*)\}", t)
+        if m:
+            out["efforts"] = _re.findall(r'"([a-z]+)"\s*:', m.group(1)) or None
+        else:
+            names = [n for n in _EFFORT_RANK if _re.search(r"['\"]" + n + r"['\"]", t)]
+            out["efforts"] = names or ["low", "medium", "high"]
+    return out
+
+
+def map_intent(intent: Optional[str], controls: Dict[str, Any]) -> Dict[str, Any]:
+    """chat_template_kwargs for an intent, in the template's own words."""
+    if intent is None:
+        return {}
+    kw: Dict[str, Any] = {}
+    if controls.get("switch"):
+        kw["enable_thinking"] = intent != "off"
+    efforts = controls.get("efforts")
+    if efforts and intent != "on":
+        if intent == "off":
+            pick = next((e for e in ("none", "minimal") if e in efforts), None) or min(
+                efforts, key=lambda e: _EFFORT_RANK.get(e, 3))
+        else:
+            pick = intent if intent in efforts else min(
+                efforts, key=lambda e: abs(_EFFORT_RANK.get(e, 3) - _EFFORT_RANK[intent]))
+        kw["reasoning_effort"] = pick
+    return kw
+
+
+def _local_template_controls(endpoint: str, model: str) -> Optional[Dict[str, Any]]:
+    key = (endpoint, model)
+    if key not in _TEMPLATE_CONTROLS:
+        controls = None
+        try:
+            import httpx as _hx
+
+            r = _hx.get(f"{endpoint.rstrip('/')}/props", timeout=3.0)
+            template = (r.json() or {}).get("chat_template") if r.status_code == 200 else None
+            if isinstance(template, str) and template:
+                controls = template_controls(template)
+        except Exception as exc:  # noqa: BLE001 - no /props (LM Studio): keep the old rule
+            logger.info("[OpenAICompatTransport] no template controls at %s: %r", endpoint, exc)
+        if len(_TEMPLATE_CONTROLS) > 64:
+            _TEMPLATE_CONTROLS.clear()
+        _TEMPLATE_CONTROLS[key] = controls
+        logger.info("[OpenAICompatTransport] template controls model=%s %s", model, controls)
+    return _TEMPLATE_CONTROLS[key]
+
+
 LOCAL_DRY_MULTIPLIER = 0.8
 
 
@@ -1495,6 +1557,27 @@ class OpenAICompatTransport:
             "low" if thinking is False else None)
         if _eff:
             _body.setdefault("chat_template_kwargs", {})["reasoning_effort"] = _eff
+        # A local template that names its controls gets the intent in its own words
+        # (Inkling: thinking=False -> reasoning_effort "none", not "low").
+        _ctl = _local_template_controls(self._endpoint, model) if _is_local_endpoint(self._endpoint) else None
+        if _ctl is not None and (thinking is not None or reasoning_effort):
+            # Policy, measured 2026-12-14 (A/B iris-469 "low" vs iris-470 "none", 7 cases
+            # each, 7/7 ok both): with an effort scale, "none" cost more tokens in 6 of 7
+            # cases (poster 275 -> 493, click 5 -> 10 calls) and no speed gain, so a
+            # no-thinking node call asks for the scale's low end. A switch-only template
+            # gets enable_thinking false. An explicit "none"/"off" is honoured as asked.
+            if reasoning_effort in ("none", "off"):
+                _intent = "off"
+            elif reasoning_effort in ("low", "medium", "high"):
+                _intent = reasoning_effort
+            elif thinking is False:
+                _intent = "low" if _ctl.get("efforts") else "off"
+            else:
+                _intent = "on"
+            _kw = map_intent(_intent, _ctl)
+            if _kw:
+                _body["chat_template_kwargs"] = _kw
+                _body["extra_body"] = {"chat_template_kwargs": dict(_kw)}
         # A call that asked for no hidden reasoning gets a reasoning BUDGET on the local
         # llama-server: a template that reasons anyway (Inkling) cannot run away. Live
         # iris-466 (2026-12-14): 8,192 tokens of reasoning, 290 s, for a 275-char summary.
