@@ -12,7 +12,7 @@
 import React, { memo, useEffect, useState } from 'react'
 import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/boardApi'
 import { boardApi } from '@/lib/workspace/boardApi'
-import { Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
+import { Box, Lightbulb, Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
 import ui from './Drawing.module.css'
 import { Studio, Navigator } from './Studio'
 import { ImageStudio } from './ImageStudio'
@@ -161,7 +161,7 @@ function diffText(head: BoardVersion): string {
 }
 
 /** A sandboxed page (REQ-3 AC5, C6): no same-origin, no network, scripts only. */
-function PageFrame({ html, live, inside }: { html: string; live: boolean; inside:boolean }) {
+function PageFrame({ html, live, inside,projectId,o }: {projectId:string;o:BoardObject; html: string; live: boolean; inside:boolean }) {
   const [width, setWidth] = useState(0)
   const [source, setSource] = useState(false)
   const [revision, restart] = useState(0)
@@ -189,21 +189,22 @@ function PageFrame({ html, live, inside }: { html: string; live: boolean; inside
       style={{ width: '100%', height: '100%', minHeight: 160, border: 0, borderRadius: 9, background: '#fff' }} />
   )
   if (!inside) return frame
-  return <div className={ui.studio} data-hit="plate-control">
-    <div className={ui.tools}>
+  const device=source?'HTML source':width?width+' px preview':'Live preview'
+  return <Studio label="Page" icon={<Monitor/>} projectId={projectId} o={o}
+    target={device} anchor={{type:'part',value:{view:device}}}
+    tools={<>
       <button aria-pressed={!width && !source} onClick={() => { setWidth(0); setSource(false) }}>Fit</button>
       {([[390,Smartphone],[820,Tablet],[1440,Monitor]] as const).map(([w,Icon]) =>
         <button key={w} title={w+' px'} aria-pressed={width===w && !source}
           onClick={() => { setWidth(w); setSource(false) }}><Icon/>{w}</button>)}
-      <div className={ui.readout}>{source?'HTML source':width ? width+' px preview':'Live preview'}</div>
       <button className={ui.push} title="View HTML" aria-pressed={source} onClick={() => setSource(!source)}><Code2/></button>
       <button title="Restart preview" disabled={source} onClick={() => restart(revision+1)}><RotateCcw/></button>
-    </div>
+    </>} footer={<span>{device}</span>}>
     <div className={ui.web} hidden={source}>
       <div style={{width:width || '100%',height:'100%',margin:'auto'}}>{frame}</div>
     </div>
     {source && <div className={ui.web}><Lines text={html} numbered max={2000} inspect/></div>}
-  </div>
+  </Studio>
 }
 
 type CodeBinding = { code_plate?: string; code_version?: number }
@@ -233,7 +234,6 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
   const film = [exported,preview].find(v => v?.blob && v.meta?.from_version === o.head_version)
   const player = React.useRef<HTMLVideoElement>(null)
   const [index, setIndex] = useState(0)
-  const [filter, setFilter] = useState('')
   let prog: { reel?: number; items?: ReelItem[]; overlays?: ReelItem[]; transition?: { kind?: string }; music?: { src?: string; gain_db?:number } | null; mix?:{loudness?:number}; audio?:unknown[] } | null = null
   try { prog = JSON.parse(body) } catch { prog = null }
   if (!prog || prog.reel !== 1) return <div className="ifr-text">{body || 'No video file yet.'}</div>
@@ -249,42 +249,19 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
     const starts = film?.meta?.shot_starts
     if (player.current && Array.isArray(starts) && Number.isFinite(starts[i])) player.current.currentTime = starts[i]
   }
-  const query = filter.trim().toLowerCase()
-  return <div className={ui.studio} data-hit="plate-control">
-    <div className={ui.tools}><Clapperboard/><strong>{items.length} shots</strong><i/>
-      <span>{total.toFixed(2)} s of source</span>
-      <div className={ui.readout}>{film ? String(film.meta.preset || 'Export') : 'Edit list'}　/　Shot {current+1}</div>
-      <span className={ui.push}>{prog.transition?.kind || 'Cuts'}</span>
-    </div>
-    <div className={ui.strip} aria-label="Clips in sequence">
-      {items.map((it,i) => <button key={i} aria-pressed={i===current} title={labels[i]}
-        style={{flex:Math.max(.1,lens[i])}} onClick={() => select(i)}>{String(i+1).padStart(2,'0')}</button>)}
-    </div>
-    <div className={ui.work}>
-      <div className={ui.main}>
-        {film?.blob && <video className={ui.film} ref={player} src={boardApi.blobUrl(projectId,film.blob.sha256)}
-          aria-label="Current cut" preload="metadata" playsInline controls/>}
-        <div className={ui.bar}>
-          <input type="search" placeholder="Find a shot or caption" aria-label="Find a shot or caption"
-            value={filter} onChange={e => setFilter(e.target.value)} />
-        </div>
-        <div className={ui.list}>
-          {items.map((it,i) => !query || (labels[i]+' '+(i+1)).toLowerCase().includes(query)
-            ? <div key={i} className={ui.row} data-active={i===current}>
-                <button aria-pressed={i===current} onClick={() => select(i)}>
-                  <span>{String(i+1).padStart(2,'0')}</span><span className={ui.name}>{labels[i]}</span>
-                  {it.voice && <Mic/>}<output>{lens[i].toFixed(2)} s</output>
-                </button>
-              </div> : null)}
-          <div className={ui.empty}>No matching shots</div>
-        </div>
-      </div>
-      <aside className={ui.inspector}>
-        <div className={ui.bar}><strong>Shot {current+1}</strong>
-          <button className={ui.push} title="Previous shot" disabled={!current} onClick={() => select(current-1)}><ChevronLeft/></button>
+  if(!inside)return <div className="ifr-text"><strong>{items.length} shots / {total.toFixed(2)} s of source</strong>
+    {labels.slice(0,10).map((label,i)=><div key={i}>{i+1}. {label}</div>)}</div>
+  return <Studio projectId={projectId} o={o} label="Reel" icon={<Clapperboard/>}
+    target={labels[current]} anchor={{type:'part',value:{shot:current+1,name:labels[current]}}}
+    leftTitle="Shots" left={<Navigator placeholder="Find a shot or caption" active={String(current)} onSelect={id=>select(Number(id))}
+      items={items.map((it,i)=>({id:String(i),name:(i+1)+'. '+labels[i],detail:lens[i].toFixed(2)+' s',icon:it.voice?<Mic/>:<Clapperboard/>}))}/>}
+    tools={<>
+          <button  title="Previous shot" disabled={!current} onClick={() => select(current-1)}><ChevronLeft/></button>
           <button title="Next shot" disabled={current===items.length-1} onClick={() => select(current+1)}><ChevronRight/></button>
-        </div>
-        <div className={ui.details}>
+      <span>Shot {current+1} of {items.length}</span>
+    </>}
+    rightTitle="Shot details" right={
+        <div className={s.section}>
           <strong>{labels[current]}</strong>
           <p>Source in / out</p>{(item.in ?? 0).toFixed(2)} – {item.out.toFixed(2)} s
           <p>Source</p>
@@ -298,12 +275,29 @@ function ReelProgram({ body, projectId, o, inside }: { body: string; projectId: 
           {Array.isArray(prog.overlays) && prog.overlays.map((it,i) => it.graphic_source?.code_plate &&
             <div key={i}><p>Overlay {i+1}</p><SourceRevision projectId={projectId} binding={it.graphic_source}/></div>)}
         </div>
-      </aside>
+    }
+    footer={<span>{film ? String(film.meta.preset || 'Export') : 'Edit list'} / {prog.transition?.kind||'Cuts'}</span>}
+    timeline={<div className={s.sequence}>
+      <div className={s.line}><strong>Source sequence</strong><output>{total.toFixed(2)} s</output></div>
+    <div className={ui.strip} aria-label="Clips in sequence">
+      {items.map((it,i) => <button key={i} aria-pressed={i===current} title={labels[i]}
+        style={{flex:Math.max(.1,lens[i])}} onClick={() => select(i)}>{String(i+1).padStart(2,'0')}</button>)}
     </div>
-  </div>
+    </div>}>
+    {film?.blob ? <video className={s.film} ref={player} src={boardApi.blobUrl(projectId,film.blob.sha256)}
+      onTimeUpdate={e=>{
+        const starts=film.meta.shot_starts
+        if(!Array.isArray(starts))return
+        const pos=starts.findIndex(start=>start>e.currentTarget.currentTime)
+        setIndex(Math.max(0,(pos<0?starts.length:pos)-1))
+      }}
+      aria-label="Current cut" preload="metadata" playsInline controls/> :
+      <div className={s.slate}><small>Shot {current+1} / {lens[current].toFixed(2)} s</small>
+        <strong>{labels[current]}</strong><p>Storyboard only. No current render.</p></div>}
+  </Studio>
 }
 
-function MediaReview({ src, video, bytes }: { src:string; video:boolean; bytes?:number }) {
+function MediaReview({ src, video, bytes,projectId,o,inside }: {projectId:string;o:BoardObject;inside:boolean; src:string; video:boolean; bytes?:number }) {
   const player = React.useRef<HTMLMediaElement | null>(null)
   const [duration, setDuration] = useState(0)
   const [at, setAt] = useState(0)
@@ -366,11 +360,7 @@ function MediaReview({ src, video, bytes }: { src:string; video:boolean; bytes?:
       }
     },
   }
-  return <div className={ui.studio} data-hit="plate-control">
-    <div className={ui.tools}>{video?<Clapperboard/>:<AudioLines/>}<strong>{video?'Video':'Audio'} review</strong>
-      <div className={ui.readout}>{loop?'Loop':'Range'}　/　{(stop-start).toFixed(2)} s</div>
-      <output className={ui.push}>{at.toFixed(2)} / {duration.toFixed(2)} s</output>
-    </div>
+  const media=<div className={ui.studio} style={{width:'100%',minHeight:0}}>
     <div className={ui.preview}>
       {video ? <video {...props} ref={el => { player.current=el }} playsInline /> :
         <div className={ui.sound}>
@@ -410,6 +400,8 @@ function MediaReview({ src, video, bytes }: { src:string; video:boolean; bytes?:
         </div>}
     </div>
     {error && <div role="alert">Playback unavailable. Check the source file or codec.</div>}
+  </div>
+  const controls=(
     <div className={ui.strip}>
       <button disabled={!duration} onClick={() => seek(at-.1)} title="Back 0.1 seconds"><ChevronLeft/></button>
       <button disabled={!duration} onClick={() => seek(at+.1)} title="Forward 0.1 seconds"><ChevronRight/></button>
@@ -418,7 +410,13 @@ function MediaReview({ src, video, bytes }: { src:string; video:boolean; bytes?:
       <button aria-pressed={loop} disabled={!duration} onClick={() => { if (!loop) seek(start); setLoop(!loop) }}><Repeat/>Loop</button>
       <button onClick={() => { setStart(0); setEnd(null); setLoop(false) }}>Reset</button>
     </div>
-  </div>
+  )
+  if(!inside)return <div data-hit="plate-control" className={ui.studio}>{media}{controls}</div>
+  return <Studio projectId={projectId} o={o} label={video?'Video':'Audio'} icon={video?<Clapperboard/>:<AudioLines/>}
+    anchor={{type:'timecode',value:start}} target={'Range '+start.toFixed(2)+' to '+stop.toFixed(2)+' s'}
+    tools={<output>{at.toFixed(2)} / {duration.toFixed(2)} s</output>}
+    footer={<span>{loop?'Loop':'Range'} / {(stop-start).toFixed(2)} s</span>}
+    timeline={controls}>{media}</Studio>
 }
 
 /** True for an image plate's design program. B22 (2026-12-09): the test was a string prefix
@@ -477,6 +475,7 @@ const surfaceChoices: [string,Surface][] = [
 function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject; body:string; inside:boolean}) {
   const [source,setSource] = useState(false)
   const [selection,select] = useState('')
+  const [panel,setPanel]=useState<'Lighting'|'Object'|'Review'>('Lighting')
   const [proof,setProof] = useState<'before'|'after'|''>('')
   const [trial,setTrial] = useState<string|null>(null)
   const [finish,setFinish] = useState<Surface & {part:string}>()
@@ -566,15 +565,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
   const [width,height]=review?.size ?? [Number(p.w),Number(p.h)]
   const [x,y]=peak?.xy ?? [width/2,height/2]
   const offset=(size:number,at:number)=>`clamp(min(0px, 100% - ${size}px), 50% - ${at}px, max(0px, 100% - ${size}px))`
-  return <div className={ui.studio} data-hit="plate-control">
-    <div className={ui.tools}>
-      <strong>Scene · v{o.head_version}</strong>
-      <output>{Number(p.w)} × {Number(p.h)} · {Number(p.fps)} fps</output>
-      <button className={ui.push} aria-pressed={source} onClick={()=>setSource(!source)}>{source?'View scene':'Source'}</button>
-    </div>
-    {source ? <Lines text={body} numbered max={2000} inspect/> :
-    <div className={ui.work}>
-      <div className={ui.main}>
+  const viewport=(
         <div className={ui.preview}>
           {trial ? frame ? <img src={frame} alt={`First frame with ${label(trial)}`}/> :
             <span role="status">Lighting the first frame…</span> :
@@ -587,22 +578,55 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
             url ? preview?.seconds ? <video key={url} src={url} controls playsInline preload="metadata"/> :
             <img src={url} alt={o.title}/> : <span>{preview?'Scene changed. ':''}{inside?'Choose lighting to preview the first frame.':'Open the scene to preview it.'}</span>}
         </div>
-        {trial && <div className={ui.bar} role="status">First frame · {changed?'Unsaved preview':'Saved settings'}
-          <button className={ui.push} disabled={saving} onClick={closePreview}>Close preview</button>
+  )
+  if (!inside) return viewport
+  return <Studio projectId={projectId} o={o} label="Scene" icon={<Box/>} dirty={!!trial && changed}
+    target={part?.id} anchor={part?{type:'part',value:{id:part.id}}:undefined}
+    leftTitle="Scene contents" left={<>
+      <Navigator active={part?.id} placeholder="Find an object or light"
+        items={parts.map(item=>({id:item.id,name:item.id,icon:p.lights.includes(item)?<Lightbulb/>:<Box/>,
+          detail:(item.shape??item.type??'Object')+(item.image?' / mapped':'')+(item.height_map?' / relief':'')}))}
+        onSelect={id=>{if(saving)return;if(finish && finish.part!==id)closePreview();select(id);setPanel('Object')}}/>
+      <section className={s.section}><strong>Camera</strong><p>{Number(p.camera?.fov??40)} degrees FOV</p>
+        <p>{Number(p.w)} x {Number(p.h)} px / {Number(p.fps)} fps</p><small>{count}</small></section>
+    </>}
+    tools={<>
+      <button aria-pressed={!source} onClick={()=>setSource(false)}>Scene</button>
+      <button aria-pressed={source} onClick={()=>setSource(true)}><Code2/>Source</button>
+      <button data-inspect onClick={()=>{setPanel('Lighting');setSource(false)}}><Lightbulb/>Lighting</button>
+    </>}
+    right={<>
+      <div className={s.tabs}>{(['Object','Lighting','Review'] as const).map(v=>
+        <button key={v} aria-pressed={panel===v} onClick={()=>setPanel(v)}>{v}</button>)}</div>
+      {panel==='Object'?<>
+        {part && <div className={ui.telemetry}>
+          <strong>{part.id}</strong>
+          {Array.isArray(part.position) && <div>XYZ　{part.position.map(Number).join(' / ')}</div>}
+          {Array.isArray(part.rotation) && <div>Rotation　{part.rotation.map(Number).join('° / ')}°</div>}
+          {part.height_map && <div>Depth　{Number(part.relief??.2)} · {(Number(part.segments??128)+1)**2} vertices</div>}
         </div>}
-        {!trial && review?.before_sha && review.after_sha && <div className={ui.bar}>
-          <button aria-pressed={!proof} onClick={()=>setProof('')}>Playback</button>
-          <button aria-pressed={proof==='before'} onClick={()=>setProof('before')}>Render 1:1</button>
-          <button aria-pressed={proof==='after'} onClick={()=>setProof('after')}>Encoded 1:1</button>
-          <output>{Number(review.time).toFixed(2)} s</output>
+        {part && <div className={ui.lighting}>
+              {part.image_source?.plate && <TextureRevision projectId={projectId} binding={part.image_source} label="Color"/>}
+              {part.height_map_source?.plate && <TextureRevision projectId={projectId} binding={part.height_map_source} label="Height"/>}
+              {part.normal_map_source?.plate && <TextureRevision projectId={projectId} binding={part.normal_map_source} label="Normal"/>}
+              {part.roughness_map_source?.plate && <TextureRevision projectId={projectId} binding={part.roughness_map_source} label="Roughness"/>}
+          {editable && <>
+            <strong>Surface · {part.id}</strong>
+            <span>Matte softens reflections. Polish sharpens them. Clear coat adds a glossy layer.</span>
+            <div>
+              {surfaceChoices.map(([name,values])=>{
+                const active=finish?.part===part.id && finish.clearcoat===values.clearcoat && finish.roughness===values.roughness
+                const saved=(part.material?.clearcoat??0)===values.clearcoat &&
+                  (values.roughness===undefined || part.material?.roughness===values.roughness)
+                return <button key={name} disabled={busy} aria-pressed={finish ? active : saved}
+                  onClick={()=>{if (!active) tryLight(trial??current,saved?undefined:{part:part.id,...values})}}>{name}</button>
+              })}
+            </div>
+            {finish && <button disabled={busy} onClick={()=>tryLight(trial??current)}>Compare saved surface</button>}
+          </>}
+          {!editable && <span>{part.type || part.shape} / Select a solid surface to adjust its finish.</span>}
         </div>}
-        <div className={ui.bar}>{count} · {Number(p.camera?.fov??40)}° FOV
-          {!trial && url && <output className={ui.push}>{preview?.seconds?'Clip':'Frame'} · {Number(preview?.seconds??preview?.still_at)} s</output>}
-        </div>
-      </div>
-      <aside className={ui.inspector}>
-        <div className={ui.bar}><strong>Scene contents</strong></div>
-        {inside && <section className={ui.lighting} aria-label="Lighting preview">
+      </>:panel==='Lighting'?<section className={ui.lighting} aria-label="Lighting preview">
           <strong>Lighting · {label(trial ?? current)}</strong>
           <span>Studio adds soft reflections. A panorama lights the scene from all sides. Both keep your background.</span>
           <div>{lightingModes.map(mode=>
@@ -622,25 +646,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
             }}/>
             <span>Contact shading<small>Darken edges where surfaces meet.</small></span>
           </label>
-          {editable && <>
-            <strong>Surface · {part.id}</strong>
-            <span>Matte softens reflections. Polish sharpens them. Clear coat adds a glossy layer.</span>
-            <div>
-              {surfaceChoices.map(([name,values])=>{
-                const active=finish?.part===part.id && finish.clearcoat===values.clearcoat && finish.roughness===values.roughness
-                const saved=(part.material?.clearcoat??0)===values.clearcoat &&
-                  (values.roughness===undefined || part.material?.roughness===values.roughness)
-                return <button key={name} disabled={busy} aria-pressed={finish ? active : saved}
-                  onClick={()=>{if (!active) tryLight(trial??current,saved?undefined:{part:part.id,...values})}}>{name}</button>
-              })}
-            </div>
-            {finish && <button disabled={busy} onClick={()=>tryLight(trial??current)}>Compare saved surface</button>}
-          </>}
-          {trial && changed && frame && <button disabled={busy} onClick={saveLighting}>
-            {saving?'Saving…':finish?'Save as new version':'Save lighting as new version'}
-          </button>}
-          {notice && <span role="alert">{notice}</span>}
-        </section>}
+      </section>:<>
         {!trial && review && <div className={ui.telemetry}>
           <strong>Detail review · {review.frames_checked ?? 0} {review.frames_checked===1?'frame':'frames'}</strong>
           {review.stage && <div>{review.stage} · {width} × {height} · visual review required</div>}
@@ -655,25 +661,28 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
           {review.motion_frames && <div>Frames {review.motion_frames.join('–')} · motion brightness error {review.motion_luma_error_255} / 255</div>}
           {(review.unavailable || review.comparison_error) && <div>Incomplete inspection</div>}
         </div>}
-        <div className={ui.list}>{parts.map(item=><div key={item.id} className={ui.row} data-active={part===item}>
-          <button disabled={saving} onClick={()=>{if (finish && finish.part!==item.id) closePreview();select(item.id)}} aria-pressed={part===item}>
-            <span>{item.id}<small>{String(item.shape??item.type)}{item.image?' · mapped':''}{item.height_map?' · relief':''}</small>
-              {item.image_source?.plate && <TextureRevision projectId={projectId} binding={item.image_source} label="Color"/>}
-              {item.height_map_source?.plate && <TextureRevision projectId={projectId} binding={item.height_map_source} label="Height"/>}
-              {item.normal_map_source?.plate && <TextureRevision projectId={projectId} binding={item.normal_map_source} label="Normal"/>}
-              {item.roughness_map_source?.plate && <TextureRevision projectId={projectId} binding={item.roughness_map_source} label="Roughness"/>}
-            </span>
-          </button>
-        </div>)}</div>
-        {part && <div className={ui.telemetry}>
-          <strong>{part.id}</strong>
-          {Array.isArray(part.position) && <div>XYZ　{part.position.map(Number).join(' / ')}</div>}
-          {Array.isArray(part.rotation) && <div>Rotation　{part.rotation.map(Number).join('° / ')}°</div>}
-          {part.height_map && <div>Depth　{Number(part.relief??.2)} · {(Number(part.segments??128)+1)**2} vertices</div>}
+        {(trial||!review)&&<section className={s.section}><p>{trial?'Close the trial to inspect the saved render.':'No detail inspection for this version.'}</p></section>}
+      </>}
+    </>}
+    footer={<span>{trial?label(trial):url?preview?.seconds?'Clip':'Frame':'No current render'}</span>}
+    timeline={!source && !trial && review?.before_sha && review.after_sha?<div>
+        {!trial && review?.before_sha && review.after_sha && <div className={ui.bar}>
+          <button aria-pressed={!proof} onClick={()=>setProof('')}>Playback</button>
+          <button aria-pressed={proof==='before'} onClick={()=>setProof('before')}>Render 1:1</button>
+          <button aria-pressed={proof==='after'} onClick={()=>setProof('after')}>Encoded 1:1</button>
+          <output>{Number(review.time).toFixed(2)} s</output>
         </div>}
-      </aside>
+    </div>:undefined}>
+    {source?<Lines text={body} numbered max={2000} inspect/>:viewport}
+    {trial && <div className={s.dock}>
+      <span className={s.mono}>{changed?'Unsaved trial':'Saved lighting'}</span>
+      <button disabled={saving} onClick={closePreview}>Close preview</button>
+          {trial && changed && frame && <button className={s.primary} disabled={busy} onClick={saveLighting}>
+            {saving?'Saving…':finish?'Save as new version':'Save lighting as new version'}
+          </button>}
     </div>}
-  </div>
+    {notice && <span className={s.toast} role="alert">{notice}</span>}
+  </Studio>
 }
 
 function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardObject; inside: boolean; pageLive: boolean }) {
@@ -701,14 +710,14 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
     case 'image':
     case 'diagram':
       if (isDesignProgram(body)) return <DesignProgram key={projectId+o.id+o.head_version} body={body} projectId={projectId} o={o} inside={inside && head?.n===o.head_version} />
-      if (body.trimStart().startsWith('<svg') && body.includes('data-layer=')) return <Drawing projectId={projectId} o={o} body={body} />
+      if (inside && head?.n===o.head_version && body.trimStart().startsWith('<svg') && body.includes('data-layer=')) return <Drawing projectId={projectId} o={o} body={body} />
       if (head?.blob) return <img alt={o.title} src={boardApi.blobUrl(projectId, head.blob.sha256)} style={{ maxWidth: '100%', borderRadius: 8 }} />
       if (body.startsWith('data:image/')) return <img alt={o.title} src={body} style={{ maxWidth: '100%', borderRadius: 8 }} />
       // an SVG body draws as a picture (an <img> runs no script: safe without the sandbox frame)
       if (body.trimStart().startsWith('<svg')) return <img alt={o.title} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(body)}`} style={{ maxWidth: '100%', borderRadius: 8 }} />
       return <Lines text={body} numbered={false} max={inside ? 2000 : 40} />
     case 'video':
-      if (inside && head?.blob) return <MediaReview key={head.blob.sha256} video src={boardApi.blobUrl(projectId,head.blob.sha256)}/>
+      if (inside && head?.blob) return <MediaReview projectId={projectId} o={o} inside={inside} key={head.blob.sha256} video src={boardApi.blobUrl(projectId,head.blob.sha256)}/>
       // T5.1 first slice: the player (seek works: the blob route answers Range requests)
       if (head?.blob) return (
         <video data-hit="plate-control" controls preload="metadata" playsInline src={boardApi.blobUrl(projectId, head.blob.sha256)}
@@ -716,7 +725,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
       )
       return <ReelProgram body={body} projectId={projectId} o={o} inside={inside} />
     case 'audio':
-      if (head?.blob) return <MediaReview key={head.blob.sha256} video={false}
+      if (head?.blob) return <MediaReview projectId={projectId} o={o} inside={inside} key={head.blob.sha256} video={false}
         bytes={inside || (head.blob.mime==='audio/wav' && head.blob.bytes<=2*1024*1024) ? head.blob.bytes : undefined}
         src={boardApi.blobUrl(projectId,head.blob.sha256)}/>
       return <div className="ifr-text">{body || 'No audio file yet.'}</div>
@@ -725,7 +734,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
     case 'page':
       // On the stage (a film) a page also runs when the camera is close to it or it is selected:
       // B22 filmed "Open it - and it runs" over an empty page plate. Bounded: never at the far level.
-      return <PageFrame html={body} live={pageLive} inside={inside} />
+      return <PageFrame projectId={projectId} o={o} html={body} live={pageLive} inside={inside} />
     case 'task': {
       const brief = body || o.title
       const goal = taskSummary(brief) || plateTitle(o)

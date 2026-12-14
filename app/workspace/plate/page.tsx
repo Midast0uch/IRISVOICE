@@ -30,7 +30,7 @@ function PlateWindow() {
 
   return (
     <div className="iris-field-root" style={{ height: '100vh', borderRadius: 0, ...brandVars(brandPalette()) }}>
-      <style>{FIELD_CSS}{'.iris-window > .ifr-plate{width:100%!important;height:100%!important}'}</style>
+      <style>{FIELD_CSS + '.iris-window > .ifr-plate{width:100%!important;height:100%!important}'}</style>
       {!o ? (
         <div className="ifr-kempty" style={{ padding: 20 }}>{board ? 'This object is not on the board any more.' : 'Loading…'}</div>
       ) : (

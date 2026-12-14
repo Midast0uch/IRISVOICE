@@ -2,9 +2,12 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { boardApi, type BoardObject } from '@/lib/workspace/boardApi'
+import { useBoardStore } from '@/stores/boardStore'
 import { paint } from '@/lib/workspace/paint'
 
-import { Brush, ChevronDown, ChevronUp, Eye, EyeOff, Layers, Minus, Pause, PenTool, Play, Plus, Square, Droplets, Paintbrush, Maximize, PanelRight, Hand } from 'lucide-react'
+import { Studio, Navigator } from './Studio'
+import styles from './Studio.module.css'
+import { Brush, ChevronDown, ChevronUp, Eye, EyeOff, Layers, Minus, Pause, PenTool, Play, Plus, Square, Droplets, Paintbrush, Maximize, Hand } from 'lucide-react'
 import ui from './Drawing.module.css'
 
 const ns = 'http://www.w3.org/2000/svg'
@@ -45,7 +48,6 @@ export function Drawing({ body, projectId, o }: { body: string; projectId: strin
     }
     return Array.from(colors)
   }, [body])
-  const [panel, showPanel] = useState(true)
   const [draft, setDraft] = useState<number | null>(null)
   const [pen, setPen] = useState(false)
   const [ink, setInk] = useState('#eb482c')
@@ -113,7 +115,10 @@ export function Drawing({ body, projectId, o }: { body: string; projectId: strin
       const copy = svg.cloneNode(true) as Element
       edit(copy, groups(copy))
       const result = await boardApi.upsert(projectId, { object_id: o.id, kind: o.kind, title: o.title,
-        body: new XMLSerializer().serializeToString(copy), base_version: o.head_version, by: 'user' })
+        body: new XMLSerializer().serializeToString(copy), base_version: o.head_version, expected_head:o.head_version, by: 'user' })
+      const store=useBoardStore.getState()
+      if(store.boards[projectId]?.objects[o.id]?.head_version===o.head_version)
+        store.applyEvent({type:'board:object_upserted',project_id:projectId,object:result.object,rev:result.rev})
       if (result.branched) setError('Concurrent edit saved. Compare versions before continuing.')
     } catch (e) { setError((e as Error).message) }
     finally { setBusy(false) }
@@ -139,28 +144,88 @@ export function Drawing({ body, projectId, o }: { body: string; projectId: strin
     setDraft(null)
     void write((_,gs) => gs[active].setAttribute('opacity', String(draft / 100)))
   }
-  return <div data-hit="plate-control" className={'iris-drawing ' + ui.studio}>
-    <div className={ui.tools}>
+  const layerName=current.getAttribute('data-layer') || 'Layer '+(active+1)
+  return <Studio projectId={projectId} o={o} label="Drawing" icon={<PenTool/>} target={layerName}
+    anchor={{type:'part',value:{name:layerName,index:active}}} dirty={busy||draft!==null}
+    tools={<>
       <button title="Pan when zoomed" aria-pressed={!pen} onClick={() => setPen(false)}><Hand/></button>
       {([['ink',PenTool,'Ink'],['wash',Droplets,'Wash'],['dry',Paintbrush,'Dry brush']] as const).map(([id,Icon,label]) =>
         <button key={id} disabled={locked} title={label} aria-pressed={pen && brush===id}
           onClick={() => { setSpread(false); setPen(true); setBrush(id) }}><Icon/><span>{label}</span></button>)}
-      <i/>
-      <input type="color" aria-label="Stroke color" value={ink} onChange={e => setInk(e.target.value)} />
-      <input type="range" aria-label="Stroke width" min={1} max={80} value={width} onChange={e => setWidth(+e.target.value)} />
-      <output>{width} px</output>
-      <div className={ui.palette}>{palette.map(color => <button key={color} title={'Use '+color}
-        aria-pressed={ink===color} style={{backgroundColor:color}} onClick={() => setInk(color)} />)}</div>
-      <div className={ui.readout}>
-        {busy ? 'Saving' : count!==null ? (paused?'Paused':'Replay') : spread ? 'Layer stack' : pen ? brush : 'Inspect'}
-        <span>{zoom}×</span>
-      </div>
       <button className={ui.push} title="Separate layers" disabled={locked} aria-pressed={spread}
         onClick={() => { setPen(false); zoomTo(1); setSpread(!spread) }}><Layers/><span>Separate layers</span></button>
-      <button title="Layer inspector" aria-expanded={panel} onClick={() => showPanel(!panel)}><PanelRight/></button>
-    </div>
-    <div className={ui.work}>
-      <div className={ui.main}>
+    </>}
+    left={<>
+        <div className={ui.bar}><small>{layers.length} of 32 layers</small>
+          <button className={ui.push} title="Add layer" disabled={locked || layers.length>=32} onClick={() => void write((root,gs) => {
+            const g = document.createElementNS(ns,'g')
+            let n = gs.length + 1
+            while (gs.some(layer => layer.getAttribute('data-layer')==='Ink '+n)) n++
+            g.setAttribute('data-layer','Ink '+n)
+            root.append(g)
+            select(-1)
+          })}><Plus/></button>
+        </div>
+      <Navigator active={String(active)} onSelect={id=>{setDraft(null);select(Number(id))}}
+        items={layers.map((g,i)=>{
+          const visible=g.getAttribute('display')!=='none'
+          const name=g.getAttribute('data-layer')||'Layer '+(i+1)
+          return {id:String(i),name,detail:i>=frame?'Pending replay':visible?'Visible':'Hidden',
+            icon:<img src={images[i]} alt=""/>,action:<button disabled={locked} aria-label={'Visibility '+name} aria-pressed={visible}
+              onClick={()=>void write((_,gs)=>visible?gs[i].setAttribute('display','none'):gs[i].removeAttribute('display'))}>
+              {visible?<Eye/>:<EyeOff/>}</button>}
+        }).reverse()}/>
+    </>}
+    right={<>
+      <section className={styles.section}><strong>Brush</strong>
+        <label className={styles.line}>Color <input type="color" aria-label="Stroke color" value={ink} onChange={e=>setInk(e.target.value)}/></label>
+        <div className={styles.swatches}>{palette.map(color=><button key={color} title={'Use '+color} aria-pressed={ink===color}
+          style={{backgroundColor:color}} onClick={()=>setInk(color)}/>)}</div>
+        <label><span className={styles.line}>Width<output>{width} px</output></span>
+          <input type="range" aria-label="Stroke width" min={1} max={80} value={width} onChange={e=>setWidth(+e.target.value)}/></label>
+      </section>
+      <section className={styles.section}>
+        <div className={ui.bar}>
+          <span className={ui.name}>{current.getAttribute('data-layer')}</span>
+          {[1,-1].map(d => <button key={d} title={d===1?'Raise layer':'Lower layer'} disabled={locked || !layers[active+d]} onClick={() => void write((_,gs) => {
+            if (d===1) gs[active+1].after(gs[active]); else gs[active-1].before(gs[active])
+            select(active+d)
+          })}>{d===1?<ChevronUp/>:<ChevronDown/>}</button>)}
+        </div>
+        <label><span className={styles.line}>Opacity<output>{opacity}%</output></span>
+          <input type="range" aria-label="Layer opacity" disabled={locked} min={0} max={100} value={opacity}
+            onChange={e => setDraft(+e.target.value)} onPointerUp={commitOpacity} onKeyUp={commitOpacity}
+            onPointerCancel={() => setDraft(null)} onBlur={commitOpacity}/>
+        </label>
+        <div className={ui.bar}>
+          <button disabled={locked} aria-pressed={watercolor} onClick={() => void write(root => {
+            if (watercolor) root.removeAttribute('data-paint')
+            else root.setAttribute('data-paint','watercolor')
+          })}><Brush/>Watercolor</button>
+          {watercolor && <select aria-label="Wetness" disabled={locked} value={wet}
+            onChange={e => void write(root => root.setAttribute('data-wet', e.target.value))}>
+            {!['0.15','0.55','0.95'].includes(wet) && <option value={wet}>{Math.round(+wet*100)}%</option>}
+            <option value="0.15">Damp</option><option value="0.55">Wet</option><option value="0.95">Flowing</option>
+          </select>}
+        </div>
+      </section>
+    </>}
+    footer={<>
+          <button className={ui.push} title="Zoom out" disabled={zoom===1} onClick={() => zoomTo(zoom/2)}><Minus/></button>
+          <button title="Fit artwork" onClick={() => zoomTo(1)}><Maximize/>{zoom===1?'Fit':zoom+'×'}</button>
+          <button title="Zoom in" disabled={spread || zoom>=8} onClick={() => zoomTo(zoom*2)}><Plus/></button>
+    </>}
+    timeline={
+        <div className={ui.timeline}>
+          <button disabled={busy} onClick={() => count===null ? seek(1) : pause(!paused)}>
+            {count!==null && !paused ? <Pause/> : <Play/>}{count===null?'Replay':paused?'Resume':'Pause'}
+          </button>
+          {count!==null && <button title="Stop replay" onClick={() => seek(null)}><Square/></button>}
+          <input type="range" aria-label="Drawing progress" min={0} max={ticks} disabled={busy}
+            value={count ?? ticks} onChange={e => seek(+e.target.value,true)} />
+          <output>{count===null ? 'Timelapse' : layers[frame-1]?.getAttribute('data-layer') || 'Start'}</output>
+        </div>
+    }>
         <div className={ui.viewport} ref={viewport}
           onPointerDown={e => {
             if (pen || zoom===1 || !e.isPrimary || e.button!==0) return
@@ -213,75 +278,8 @@ export function Drawing({ body, projectId, o }: { body: string; projectId: strin
             </div>
           </div>
         </div>
-        <div className={ui.bar}>
-          <span className={ui.name}>{w} × {h} px　/　v{o.head_version}　/　{current.getAttribute('data-layer')}</span>
-          <button className={ui.push} title="Zoom out" disabled={zoom===1} onClick={() => zoomTo(zoom/2)}><Minus/></button>
-          <button title="Fit artwork" onClick={() => zoomTo(1)}><Maximize/>{zoom===1?'Fit':zoom+'×'}</button>
-          <button title="Zoom in" disabled={spread || zoom>=8} onClick={() => zoomTo(zoom*2)}><Plus/></button>
-        </div>
-        <div className={ui.timeline}>
-          <button disabled={busy} onClick={() => count===null ? seek(1) : pause(!paused)}>
-            {count!==null && !paused ? <Pause/> : <Play/>}{count===null?'Replay':paused?'Resume':'Pause'}
-          </button>
-          {count!==null && <button title="Stop replay" onClick={() => seek(null)}><Square/></button>}
-          <input type="range" aria-label="Drawing progress" min={0} max={ticks} disabled={busy}
-            value={count ?? ticks} onChange={e => seek(+e.target.value,true)} />
-          <output>{count===null ? 'Timelapse' : layers[frame-1]?.getAttribute('data-layer') || 'Start'}</output>
-        </div>
-      </div>
-      {panel && <aside className={ui.inspector}>
-        <div className={ui.bar}><strong>Layers</strong>{layers.length}
-          <button className={ui.push} title="Add layer" disabled={locked || layers.length>=32} onClick={() => void write((root,gs) => {
-            const g = document.createElementNS(ns,'g')
-            let n = gs.length + 1
-            while (gs.some(layer => layer.getAttribute('data-layer')==='Ink '+n)) n++
-            g.setAttribute('data-layer','Ink '+n)
-            root.append(g)
-            select(-1)
-          })}><Plus/></button>
-        </div>
-        <div className={ui.list}>
-          {layers.map((g,i) => {
-            const visible = g.getAttribute('display') !== 'none'
-            const name = g.getAttribute('data-layer') || 'Layer '+(i+1)
-            return <div key={i} className={ui.row} data-active={active===i} style={{opacity:i>=frame ? .4 : 1}}>
-              <button disabled={locked} aria-label={'Visibility '+name} aria-pressed={visible}
-                onClick={() => void write((_,gs) => visible ? gs[i].setAttribute('display','none') : gs[i].removeAttribute('display'))}>
-                {visible ? <Eye/> : <EyeOff/>}
-              </button>
-              <button title={name} aria-pressed={active===i} onClick={() => { setDraft(null); select(i) }}>
-                <img src={images[i]} alt=""/><span>{name}</span>
-              </button>
-            </div>
-          }).reverse()}
-        </div>
-        <div className={ui.bar}>
-          <span className={ui.name}>{current.getAttribute('data-layer')}</span>
-          {[1,-1].map(d => <button key={d} title={d===1?'Raise layer':'Lower layer'} disabled={locked || !layers[active+d]} onClick={() => void write((_,gs) => {
-            if (d===1) gs[active+1].after(gs[active]); else gs[active-1].before(gs[active])
-            select(active+d)
-          })}>{d===1?<ChevronUp/>:<ChevronDown/>}</button>)}
-        </div>
-        <label className={ui.bar}>Opacity
-          <input type="range" disabled={locked} min={0} max={100} value={opacity}
-            onChange={e => setDraft(+e.target.value)} onPointerUp={commitOpacity} onKeyUp={commitOpacity}
-            onPointerCancel={() => setDraft(null)} onBlur={commitOpacity}/>
-          <output>{opacity}%</output>
-        </label>
-        <div className={ui.bar}>
-          <button disabled={locked} aria-pressed={watercolor} onClick={() => void write(root => {
-            if (watercolor) root.removeAttribute('data-paint')
-            else root.setAttribute('data-paint','watercolor')
-          })}><Brush/>Watercolor</button>
-          {watercolor && <select aria-label="Wetness" disabled={locked} value={wet}
-            onChange={e => void write(root => root.setAttribute('data-wet', e.target.value))}>
-            {!['0.15','0.55','0.95'].includes(wet) && <option value={wet}>{Math.round(+wet*100)}%</option>}
-            <option value="0.15">Damp</option><option value="0.55">Wet</option><option value="0.95">Flowing</option>
-          </select>}
-        </div>
-      </aside>}
-    </div>
-    {error && <div role="alert">{error}</div>}
-    {fallback && <div role="status">Paint preview unavailable. Showing the original vectors.</div>}
-  </div>
+    {error && <div className={styles.toast} role="alert">{error}</div>}
+    {fallback && <div className={styles.toast} role="status">Paint preview unavailable. Showing the original vectors.</div>}
+    {busy && <div className={styles.toast} role="status">Saving</div>}
+  </Studio>
 }
