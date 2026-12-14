@@ -616,6 +616,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
   const [proof,setProof] = useState<'before'|'after'|''>('')
   const [trial,setTrial] = useState<string|null>(null)
   const [finish,setFinish] = useState<Surface & {part:string}>()
+  const [contact,setContact] = useState<boolean>()
   const [imported,setImported] = useState<{ref:string;name:string}|null>(null)
   const [uploading,setUploading] = useState(false)
   const [frame,setFrame] = useState('')
@@ -625,18 +626,18 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
     if (!trial || !inside) return
     const controller = new AbortController()
     let url = ''
-    boardApi.lightingPreview(projectId,o.id,o.head_version,trial,controller.signal,finish).then(blob=>{
+    boardApi.lightingPreview(projectId,o.id,o.head_version,trial,controller.signal,finish,contact).then(blob=>{
       if (!controller.signal.aborted) {
         url = URL.createObjectURL(blob)
         setFrame(url)
       }
     }).catch(err=>{
-      if (!controller.signal.aborted) {setNotice(err.message);setTrial(null);setFinish(undefined)}
+      if (!controller.signal.aborted) {setNotice(err.message);setTrial(null);setFinish(undefined);setContact(undefined)}
     })
     return ()=>{controller.abort();if (url) URL.revokeObjectURL(url)}
-  },[trial,finish,inside,projectId,o.id,o.head_version])
+  },[trial,finish,contact,inside,projectId,o.id,o.head_version])
   type Part = {id:string; shape?:string; type?:string; material?:{roughness?:number; clearcoat?:number}; position?:number[]; rotation?:number[]; height_map?:string; image?:string; relief?:number; segments?:number; image_source?:TextureSource; height_map_source?:TextureSource; normal_map_source?:TextureSource; roughness_map_source?:TextureSource}
-  let p: {scene:number; w:number; h:number; fps:number; objects:Part[]; lights:Part[]; camera?:{fov?:number}; environment?:string}
+  let p: {scene:number; w:number; h:number; fps:number; objects:Part[]; lights:Part[]; camera?:{fov?:number}; environment?:string; contact_shading?:boolean}
   try {
     p=JSON.parse(body)
     if (p.scene!==1 || !Array.isArray(p.objects) || !Array.isArray(p.lights)) throw Error()
@@ -662,12 +663,15 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
     finally {setUploading(false)}
   }
   const busy=saving || uploading || (!!trial && !frame)
+  const shaded=contact ?? !!p.contact_shading
+  const changed=trial!==current || !!finish || shaded!==!!p.contact_shading
   const saveLighting=async()=>{
-    if (!trial || !frame || saving || (trial===current && !finish)) return
+    if (!trial || !frame || saving || !changed) return
     setSaving(true)
     try {
       const next={...p}
       if (trial!==current) next.environment=trial
+      if (shaded!==!!p.contact_shading) next.contact_shading=shaded
       if (finish) {
         const {part,...values}=finish
         next.objects=p.objects.map(item=>item.id===part ? {...item,material:{...item.material,...values}} : item)
@@ -682,7 +686,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
   }
   const part=parts.find(v=>v.id===selection) ?? parts[0]
   const editable=part?.shape && !['text','image','model','character','creature'].includes(part.shape)
-  const closePreview=()=>{setTrial(null);setFinish(undefined);setFrame('');setNotice('')}
+  const closePreview=()=>{setTrial(null);setFinish(undefined);setContact(undefined);setFrame('');setNotice('')}
   const preview=o.view_state?.scene_preview as {version:number; sha:string; still_at?:number; seconds?:number;
     inspection?: {before_sha?:string; after_sha?:string; frames_checked?:number; time?:number; unavailable?:string; comparison_error?:string;
       stage?:string; size?:[number,number]; depth_size?:[number,number]; depth_rejected?:number; alpha_changed_pixels?:number;
@@ -719,7 +723,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
             url ? preview?.seconds ? <video key={url} src={url} controls playsInline preload="metadata"/> :
             <img src={url} alt={o.title}/> : <span>{preview?'Scene changed. ':''}{inside?'Choose lighting to preview the first frame.':'Open the scene to preview it.'}</span>}
         </div>
-        {trial && <div className={ui.bar} role="status">First frame · {trial===current && !finish?'Saved settings':'Unsaved preview'}
+        {trial && <div className={ui.bar} role="status">First frame · {changed?'Unsaved preview':'Saved settings'}
           <button className={ui.push} disabled={saving} onClick={closePreview}>Close preview</button>
         </div>}
         {!trial && review?.before_sha && review.after_sha && <div className={ui.bar}>
@@ -748,6 +752,12 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
               onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file) void importLight(file)}}/>
             {uploading && <span role="status">Copying panorama…</span>}
           </details>
+          <label className={ui.contact}>
+            <input type="checkbox" checked={shaded} disabled={busy} onChange={e=>{
+              setNotice('');setFrame('');setContact(e.target.checked);setTrial(trial??current)
+            }}/>
+            <span>Contact shading<small>Darken edges where surfaces meet.</small></span>
+          </label>
           {editable && <>
             <strong>Surface · {part.id}</strong>
             <span>Matte softens reflections. Polish sharpens them. Clear coat adds a glossy layer.</span>
@@ -762,7 +772,7 @@ function SceneProgram({projectId,o,body,inside}:{projectId:string; o:BoardObject
             </div>
             {finish && <button disabled={busy} onClick={()=>tryLight(trial??current)}>Compare saved surface</button>}
           </>}
-          {trial && (trial!==current || finish) && frame && <button disabled={busy} onClick={saveLighting}>
+          {trial && changed && frame && <button disabled={busy} onClick={saveLighting}>
             {saving?'Saving…':finish?'Save as new version':'Save lighting as new version'}
           </button>}
           {notice && <span role="alert">{notice}</span>}

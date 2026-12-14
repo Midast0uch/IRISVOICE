@@ -96,9 +96,8 @@ and a stale save each returned 400. A transparent still used to return opaque
 white at (1,1). After preserving browser transparency the corner was RGBA
 (0,0,0,0) and alpha spanned 0–255.
 
-These observations cover local rendering and API behavior. Check the actual
-plate at narrow and wide sizes, keyboard navigation, clean installation,
-transparent motion export and additional materials separately. T14.2 is open.
+The following checks extend this evidence to the live plate and a moving camera.
+Clean installation, broader material exchange and resource costs remain open.
 
 ### Local HDR lighting · 2026-12-14
 
@@ -136,6 +135,24 @@ sphere. Preview and saved PNG matched at `eb2dc57f145e`. The changed region
 was [169,136,400,364), clear of the other sphere. After reloading from disk the
 original color, roughness and metalness remained. Removing clear coat restored
 `3f07270404f7` exactly. Values outside 0–1 were rejected.
+
+### Contact shading · 2026-12-14
+
+Use **Contact shading** or `scene_edit` create/settings with
+`contact_shading=true`. Default off. Three.js GTAOPass uses visible geometry
+and a fixed denoising pattern. Apply its blend over the original camera frame.
+Hidden surfaces are unavailable and thin or transparent geometry can mislead
+the depth pass. Inspect silhouettes, motion and contact before delivery.
+
+The initial full-frame composer brightened 479 partially transparent pixels
+by more than four levels in at least one RGB channel. The direct blend reduced
+that count to zero with unchanged alpha. On the 600 × 400 floor study,
+shaded → unshaded → shaded produced PNG prefixes `ef36af5c1c55`,
+`c77cdf6a016d`, `ef36af5c1c55`. The plate's keyboard toggle switched the
+preview and closing it retained v3. The 18-frame transparent camera move
+in `D:/IRIS/scratch/iris-light-451/Dolly.mov` had no RGB or alpha error at
+frame 8 and zero motion luma error for frames 7–8. This checks encoding
+fidelity only. More motion, cost and transparency checks remain.
 
 ## Operational findings
 

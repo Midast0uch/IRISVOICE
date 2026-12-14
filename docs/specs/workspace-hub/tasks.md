@@ -18,8 +18,11 @@ and `pin_ee7bf2db73c9` supersede the sequencing below. Keep prior acceptance gat
 - [x] T14.1 Inventory current plate paths, locally available components, gaps and
   next evidence. No formal benchmarking in this phase.
 - [~] T14.2 Three.js lighting and physical surfaces. Ship preview and checked
-  save alongside agent controls. Follow with HDRI, PBR maps and GTAO. Verify
-  same-frame appearance, alpha, revision conflicts and fallback. See audit.
+  save alongside agent controls. On 2026-12-14 verified local HDR lighting,
+  partial material updates, clear coat, contact shading and transparent frames.
+  See [evidence](foundations.md#t142-development-evidence--2026-12-14).
+  Retain clean installation, map controls, exchange and cost checks. Continue
+  T14.3 on actual image boundary failures alongside these remaining gates.
 - [ ] T14.3 Precision image editing and review. Exercise Paper.js, OpenCV,
   Skia/CanvasKit and OpenColorIO on actual boundary, typography and color gaps.
 - [ ] T14.4 Optional production rendering. Integrate Blender Cycles, Geometry

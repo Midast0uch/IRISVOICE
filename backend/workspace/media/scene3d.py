@@ -88,6 +88,8 @@ def validate(prog: Dict[str, Any]) -> List[str]:
     if prog.get("scene") != 1:
         errs.append("scene: 1")
     env = prog.get("environment", "none")
+    if not isinstance(prog.get("contact_shading", False), bool):
+        errs.append("contact_shading: true or false")
     if env not in ("none", "studio") and not re.fullmatch(r"media:[a-f0-9]{64}", str(env)):
         errs.append("environment: none, studio or a board HDR panorama")
     if not (0.1 <= float(prog.get("seconds") or 0) <= SECONDS_MAX):
@@ -1102,6 +1104,35 @@ function transformAt(o, n, t) {
     if (o.spin) { const ax = o.spin.axis || 'y'; n.rotation[ax] += 2 * Math.PI * (o.spin.turns || 1) * t / P.seconds; }
     n.scale.set(...sc);
 }
+let contactPass = null;
+if (P.contact_shading) {
+  try {
+    const {GTAOPass} = await import('three/addons/postprocessing/GTAOPass.js');
+    const ao = new GTAOPass(scene,cam,W,H,undefined,{samples:24});
+    // r160 uses randomized noise for denoising. Keep its sample angles fixed
+    // across separate previews, exports and revisits to the same frame.
+    const noise = ao.pdNoiseTexture.image.data, random = rng(41);
+    for (let i=0;i<noise.length;i++) noise[i] = random()*256;
+    const target = new THREE.WebGLRenderTarget(W,H,{depthBuffer:false});
+    ao.output = GTAOPass.OUTPUT.Denoise;
+    ao.blendMaterial.uniforms.tDiffuse.value = target.texture;
+    ao.blendMaterial.uniforms.intensity.value = .45;
+    contactPass = () => {
+      // Multiply onto the original antialiased frame. A second output color
+      // conversion brightens partially covered pixels around cutouts.
+      ao.render(renderer,target);
+      ao.renderPass(renderer,ao.blendMaterial,null);
+    };
+    window.addEventListener('pagehide', () => {
+      target.dispose();
+      ao.blendMaterial.dispose();
+      ao.gtaoMaterial.dispose();
+      ao.dispose();
+    }, {once:true});
+  } catch (e) {
+    window.__sceneError = 'Contact shading unavailable. Turn it off and retry. ' + String(e);
+  }
+}
 window.render = (t) => {
   for (const o of P.objects || []) {
     const n = nodes[o.id], k = o.keys || {};
@@ -1134,6 +1165,7 @@ window.render = (t) => {
   const fov = sample((C.keys || {}).fov, t, 'inout'); if (fov !== null) { cam.fov = fov; cam.updateProjectionMatrix(); }
   cam.lookAt(...(sample((C.keys || {}).target, t, 'inout') || C.target || [0, 0, 0]));
   renderer.render(scene, cam);
+  if (contactPass) contactPass();
 };
 // Inspect the same posed meshes and camera without changing the beauty pass.
 // A bounded depth image avoids a full mesh raycast per texture sample.

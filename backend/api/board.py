@@ -111,10 +111,11 @@ async def upsert(project_id: str, request: Request):
 
 @router.post("/{project_id}/objects/{object_id}/lighting_preview")
 async def lighting_preview(project_id: str, object_id: str, version: int, environment: str,
-                           part: str = "", roughness: Optional[float] = None, clearcoat: Optional[float] = None):
+                           part: str = "", roughness: Optional[float] = None, clearcoat: Optional[float] = None,
+                           contact_shading: Optional[bool] = None):
     from backend.workspace.scene_tools import lighting_preview as preview
 
-    result = await _call(preview, project_id, object_id, version, environment, part, roughness, clearcoat)
+    result = await _call(preview, project_id, object_id, version, environment, part, roughness, clearcoat, contact_shading)
     if isinstance(result, JSONResponse):
         return result
     return Response(result, media_type="image/png", headers={"Cache-Control": "no-store"})

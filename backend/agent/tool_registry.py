@@ -800,6 +800,8 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "size": {"type": "string", "description": "landscape, vertical, square, 4k or WxH", **o},
                         "environment": {"type": "string", **o,
                                         "description": "Scene create/settings: none, studio, project .hdr path or board media: for panorama lighting. Use 2:1 Radiance up to 4096x2048 and 32 MiB. Compare the same still_at."},
+                        "contact_shading": {"type": "boolean", **o,
+                                            "description": "Scene create/settings: darken nearby visible surfaces with GTAO. Check contact edges and motion. Off by default."},
                         "seconds": {"type": "number", "description": "the scene's length", **o},
                         "background": {"type": "string", "description": "#hex or transparent", **o},
                         "objects": {"type": "array", "items": {"type": "object"}, "description": "add/create: objects", **o},

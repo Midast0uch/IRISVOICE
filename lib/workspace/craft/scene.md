@@ -264,6 +264,9 @@ What a thing is made of, told by how it holds light. Limited palettes read as de
 - **bump and height** - a gray map that raises the surface.
   -> texture patterns with scale; imported glb keeps its maps
 - **ambient occlusion** - soft dark where surfaces meet. -> shadow true on key and ground; hemisphere fill
+  or scene_edit create/settings contact_shading=true for screen-space contact shadows (GTAO).
+  Check the same still_at on and off. Inspect motion, translucent panels and screen edges.
+  Hidden geometry cannot cast screen-space shading. This is a render effect, separate from GLB materials.
 - **emissive** - the material gives its own light. -> material emissive color, emissive_intensity
 - **opacity** - how much shows through. -> material opacity 0.3 glass-like; keys opacity for a fade
 - **procedural texture** - a pattern made by rules, not a photo.

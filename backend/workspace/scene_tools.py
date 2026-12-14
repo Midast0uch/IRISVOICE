@@ -248,6 +248,8 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 prog["objects"].append(_object(ctx, raw, prog, data))
             if "environment" in params:
                 prog["environment"] = _lighting(ctx, params["environment"])
+            if "contact_shading" in params:
+                prog["contact_shading"] = params["contact_shading"]
             errs = scene3d.validate(prog)
             if errs:
                 return _err("; ".join(errs[:8]))
@@ -306,7 +308,7 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         elif op == "settings":
             if "environment" in params:
                 prog["environment"] = _lighting(ctx, params["environment"])
-            for k in ("seconds", "background", "fog", "ground", "fps"):
+            for k in ("seconds", "background", "contact_shading", "fog", "ground", "fps"):
                 if k in params:
                     prog[k] = params[k]
             if params.get("size"):
@@ -359,7 +361,8 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     except BoardError as exc:
         return _err(str(exc))
     inspection = {"size": list(size), "stage": stage, "status": "review_required",
-                  "environment": prog.get("environment", "none")}
+                  "environment": prog.get("environment", "none"),
+                  "contact_shading": prog.get("contact_shading", False)}
 
     def attach(stored, **info):
         # Rendering can outlive the source revision. The media remains usable
@@ -513,7 +516,7 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
 
 
 def lighting_preview(project_id: str, object_id: str, version: int, environment: str,
-                     part: str = "", roughness=None, clearcoat=None) -> bytes:
+                     part: str = "", roughness=None, clearcoat=None, contact_shading=None) -> bytes:
     """Preview frame zero without writing a revision, preview binding or media asset."""
     from tempfile import TemporaryDirectory
     from backend.workspace.video_tools import _run_async
@@ -531,6 +534,8 @@ def lighting_preview(project_id: str, object_id: str, version: int, environment:
         scale = min(1, 960 / max(w, h))
         size = max(1, round(w * scale)), max(1, round(h * scale))
         prog.update(environment=environment, w=size[0], h=size[1])
+        if contact_shading is not None:
+            prog["contact_shading"] = contact_shading
         if roughness is not None or clearcoat is not None:
             item = next((o for o in prog["objects"] if o.get("id") == part), None)
             if not item or item.get("shape") in ("model", "image", "text", "character", "creature"):

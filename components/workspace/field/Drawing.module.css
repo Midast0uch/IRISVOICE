@@ -133,6 +133,9 @@
 .lighting { display:grid; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; gap:9px; padding:12px; border-block:1px solid var(--edge); font-size:13px; line-height:1.5 }
 .lighting summary { cursor:pointer; color:var(--accent); padding:5px 0 }
 .lighting input { width:100%; font-size:12px }
+.lighting .contact { display:flex; align-items:center; gap:9px; cursor:pointer }
+.lighting .contact input { width:17px; height:17px; flex:none; accent-color:var(--accent) }
+.contact small { display:block; line-height:1.4 }
 .lighting span { color:var(--secondary); overflow-wrap:anywhere }
 .lighting>div { display:flex; flex-wrap:wrap; gap:4px }
 .studio .lighting button { flex:1 0 88px; background:var(--ink-4); white-space:normal; min-height:36px }

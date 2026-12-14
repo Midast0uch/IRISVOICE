@@ -234,8 +234,9 @@ export const boardApi = {
     return 'media:'+blob.sha256
   },
   lightingPreview: async (p: string, id: string, version: number, environment: string, signal: AbortSignal,
-                          finish?: {part:string; roughness?:number; clearcoat?:number}) => {
+                          finish?: {part:string; roughness?:number; clearcoat?:number}, contact?: boolean) => {
     const query = new URLSearchParams({version:String(version),environment})
+    if (contact!==undefined) query.set('contact_shading',String(contact))
     if (finish) for (const [field,value] of Object.entries(finish)) query.set(field,String(value))
     const res = await fetch(`${base(p)}/objects/${encodeURIComponent(id)}/lighting_preview?${query}`,
       {method:'POST', signal})
