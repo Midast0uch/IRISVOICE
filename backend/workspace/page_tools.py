@@ -158,6 +158,7 @@ def page_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any
         except Exception as exc:  # noqa: BLE001 - a bad selector from soupsieve
             return _err(f"edits[{i}]: {type(exc).__name__}: {exc} (nothing saved)")
     res = svc.upsert(ctx.project_id, object_id=oid, kind="page", title=obj["title"], body=str(soup),
+                     expected_head=params.get("_repair_head"),
                      base_version=params.get("base_version"), by="agent", group=ctx.turn_id)
     return {"ok": True, "address": bt._addr(oid), "version": res["version"], "touched": touched,
             "branched": res["branched"], "next": "page_check to see it at phone, tablet and desktop"}

@@ -1682,6 +1682,7 @@ class OpenAICompatTransport:
 
         result = None
         _rate_limited = False
+        length_retry = False
         for attempt in range(3):
             _record_attempt(self)
             if budget_check is not None:
@@ -1754,6 +1755,30 @@ class OpenAICompatTransport:
                             f"{_resp.text[:200]}"
                         )
                     result = _resp.json()
+                    choice = (result.get("choices") or [{}])[0]
+                    finish = choice.get("finish_reason")
+                    if finish == "length" or length_retry:
+                        msg = choice.get("message") or {}
+                        visible = parse_thinking(msg.get("content") or "")[1].strip()
+                        calls = msg.get("tool_calls") or []
+                        if length_retry:
+                            logger.info("[OpenAICompat] endpoint=%s retry cap=%s finish_reason=%s outcome=%s",
+                                        self._endpoint, body["max_tokens"], finish,
+                                        "tools" if calls else "answer" if visible else "empty")
+                        if finish == "length" and not visible and not any(
+                                isinstance(call, dict) and isinstance(call.get("function"), dict)
+                                and call["function"].get("name") and call["function"].get("arguments") is not None
+                                for call in calls):
+                            cap = body.get("max_tokens", 0)
+                            if not length_retry and cap == 1024 and attempt < 2:
+                                logger.info("[OpenAICompat] endpoint=%s finish_reason=length cap=%d retry=2048",
+                                            self._endpoint, cap)
+                                body = {**body, "max_tokens": 2048}
+                                length_retry = True
+                                result = None
+                                continue
+                            self.last_usage = _extract_usage(result)
+                            raise EmptyModelResponseError(f"Output exhausted at {cap} tokens from {self._endpoint}")
                     break
             except RuntimeError:
                 raise

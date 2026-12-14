@@ -6499,7 +6499,12 @@ class IRISGateway:
                 # reply arrives whole) files the kernel's thinking once here.
                 if thinking and not _turn.reasoning_chars:
                     _turn.reasoning(thinking)
-                _turn.end("ok", text=response or "", speak=_spoken_line or "")
+                incomplete = bool(turn_id and getattr(agent_kernel, "_incomplete_turn_id", None) == turn_id)
+                if incomplete:
+                    _turn.end("error", text=response or "", speak=_spoken_line or "",
+                              error=response or "The task did not finish.")
+                else:
+                    _turn.end("ok", text=response or "", speak=_spoken_line or "")
 
                 # ── Persist the assistant turn to conversations.db ────────────
                 # The WS text_message path ran the DER turn and delivered the

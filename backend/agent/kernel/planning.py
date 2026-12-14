@@ -1168,6 +1168,11 @@ class PlanningMixin:
 
         plan_raw: Optional[str] = None
         try:
+            _planner = self._router.resolve("reasoning")
+            _managed = _planner.id.startswith("local:")
+        except (AttributeError, KeyError, LookupError, RuntimeError, ValueError):
+            _managed = False
+        try:
             # Primary path: route planning through the unified InferenceRouter so
             # API providers (Cerebras, OpenAI, â€¦) are used â€” not just local/Ollama
             # models. Legacy LM Studio / Ollama branches below remain as fallbacks
@@ -1185,6 +1190,9 @@ class PlanningMixin:
                     # parameter are sent the call unchanged.
                     reasoning_effort="low",
                     call_kind="plan",
+                    # Consume local chunks privately. The transport can enforce
+                    # inactivity and cancellation without timing out active decoding.
+                    **({"chunk_callback": lambda _chunk: None} if _managed else {}),
                 )
                 self._accrue_tokens(
                     _rt_text, getattr(self._router, "last_usage", None),
@@ -1206,7 +1214,7 @@ class PlanningMixin:
                     }
                 except Exception:
                     pass
-            if not plan_raw:
+            if not plan_raw and not _managed:
                 if self._is_openai_compat():
                     _lms = self._get_lmstudio_client()
                     _r = _lms.chat.completions.create(
@@ -1302,6 +1310,15 @@ class PlanningMixin:
                                 ),
                             )
                         )
+                    # Keep a requested single board operation in one node. A
+                    # split loses the live result references between reads.
+                    from backend.agent.node_executor import workspace_output
+                    if ((steps and workspace_output("", (), text) == "code_image")
+                            or (len(steps) > 1 and "board_open" in text
+                                and _re.search(r"(?i)(?:^|[.,;:]\s*)(?:one|single) step[.,;:]", text))):
+                        steps = [PlanStep(step_id=steps[0].step_id, step_number=1,
+                                          description=text, tool=None, params={},
+                                          critical=True, criticality="load-bearing")]
                     # Parallel nodes (HANDOFF 11 C): the edges the planner
                     # DECLARED. Only the step count was logged, so whether plans
                     # carry real dependencies was unmeasurable.
@@ -2260,6 +2277,8 @@ Respond with a JSON object:
         covered and none is blocked. Advisory; False on any doubt."""
         try:
             _st = getattr(self, "_goal_contract_state", None)
+            if isinstance(_st, dict) and _st.get("repair"):
+                return _st["repair"].current()
             _contract = _st.get("contract") if isinstance(_st, dict) else None
             if _contract is None or not list(_contract.required or []):
                 return False

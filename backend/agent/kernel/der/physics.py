@@ -119,10 +119,13 @@ def _der_productive_stop(item, trigger: str, step_result: str) -> bool:
 
     made = [t for t, ok in (getattr(item, "node_calls", None) or []) if ok and t in NODE_PRODUCING_TOOLS]
     n = int(getattr(item, "continuation_n", 0) or 0)
-    if not made or n >= DER_CONTINUATIONS_MAX:
+    # The first confirmed read of a plate advances a traversal across a fold.
+    # Reopening a known plate does not earn another same-depth continuation.
+    discovered = getattr(item, "plate_discovered", False) is True
+    if not (made or discovered) or n >= DER_CONTINUATIONS_MAX:
         return False
-    logger.info("[DER] step %s stopped at its bound while producing (%d made) - continuation %d at depth %s",
-                getattr(item, "step_id", "?"), len(made), n + 1, getattr(item, "depth_layer", "?"))
+    logger.info("[DER] step %s stopped at its bound while producing (%d made, new plate=%s) - continuation %d at depth %s",
+                getattr(item, "step_id", "?"), len(made), discovered, n + 1, getattr(item, "depth_layer", "?"))
     return True
 
 

@@ -1338,6 +1338,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     if bad and op not in ("remove", "overlay_remove", "audio_remove", "subtitle_remove"):
         return _err("this edit would break the program: " + "; ".join(bad))
     res = svc.upsert(ctx.project_id, object_id=oid, kind="video", title=obj["title"],
+                     expected_head=params.get("_repair_head"),
                      body=json.dumps(prog, indent=1), by="agent", group=ctx.turn_id)
     return {"ok": True, "address": bt._addr(oid), "version": res["version"], "program": _summary(ctx, prog)}
 

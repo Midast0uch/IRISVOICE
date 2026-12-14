@@ -159,17 +159,24 @@ def _clm_landmark_header(kernel, goal: str) -> list:
 _MENU_SHARE = 0.15
 
 
-def _clm_menu_budget(tools: list, window: int) -> list:
+def _clm_menu_budget(tools: list, window: int, board_need: frozenset = frozenset()) -> list:
     if not window:
         return tools
     from backend.agent.context_gauge import estimate_tokens
 
     room = int(window * _MENU_SHARE)
-    first = [t for t in tools if (t.get("function") or {}).get("name") in _NODE_CORE_TOOLS
-             or (t.get("function") or {}).get("name") == "recall_memory"]
-    rest = [t for t in tools if t not in first]
+    # A small window can otherwise lose the very board operation the step requests.
+    first, core, rest = [], [], []
+    for t in tools:
+        name = (t.get("function") or {}).get("name")
+        if board_need and (name in board_need or name == "recall_memory"):
+            first.append(t)
+        elif name in _NODE_CORE_TOOLS or name == "recall_memory":
+            core.append(t)
+        else:
+            rest.append(t)
     kept, used = [], 0
-    for t in first + rest:
+    for t in first + core + rest:
         cost = estimate_tokens([], [t])
         if kept and used + cost > room:
             continue
@@ -2355,6 +2362,25 @@ class DerNodeMixin:
         def _execute(name, params):
             if not _turn_live():
                 return {"success": False, "error": _ended, "error_type": "aborted"}
+            if _pair and name in ("board_update", "image_edit", "image_export"):
+                source, image = _pair
+                if name == "board_update":
+                    if params.get("object_id") != source or not isinstance(params.get("base_version"), int):
+                        return {"success": False, "error": f"Open {source} and edit that code with base_version."}
+                    params = dict(params, _repair_head=params["base_version"])
+                elif params.get("object_id") != image or (name == "image_edit" and params.get("op") != "rebuild"):
+                    return {"success": False, "error": f"Rebuild and export the existing image {image}."}
+                elif name == "image_edit":
+                    params = dict(params, _source_plate=source)
+            if (_required == "code_image" and name == "image_edit" and
+                    re.search(r"(?i)\boriginal\b", task or "")):
+                params = dict(params, _original=True)
+            if _repair and name in ("board_update", "image_edit", "page_edit", "video_edit"):
+                base = _repair.edited or _repair.version
+                if (params.get("object_id") != _repair.target or params.get("op") in ("create", "from_code")
+                        or params.get("base_version") not in (None, base)):
+                    return {"success": False, "error": f"Repair only {_repair.target} at v{base}."}
+                params = dict(params, base_version=base, _repair_head=base)
             if name == "plan_expand":            # the step grows the plan (graph expansion)
                 return _der_note_proposal(item, params or {})
             # â”€â”€ Domain guard (2026-10-08) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -2438,10 +2464,21 @@ class DerNodeMixin:
             # progress inside a long node is progress for the turn (the progress window lets a
             # node run while it produces; the turn's stagnation clock must see that too)
             try:
-                from backend.agent.node_executor import NODE_PRODUCING_TOOLS, _failed
+                from backend.agent.node_executor import producing_call, _failed
 
-                if name in NODE_PRODUCING_TOOLS and raw is not None and (
-                        not _failed(raw) or _der_iteration_progress(self, _turn_id, name, raw)):
+                # A traversal can fold several times before a plan step settles.
+                # Count each confirmed plate once across the turn, never a retry.
+                discovered = False
+                if (not _repair and name == "board_open" and isinstance(raw, dict)
+                        and raw.get("ok") is True and raw.get("address") and not _failed(raw)
+                        and _state.get("turn_id") == _turn_id and _turn_live()):
+                    seen = _state.setdefault("opened_plates", {})
+                    if raw["address"] not in seen:
+                        seen[raw["address"]] = True
+                        discovered = True
+                        _node_state["plate_discovered"] = True
+                if discovered or (not _repair and producing_call(name, params) and raw is not None and (
+                        not _failed(raw) or _der_iteration_progress(self, _turn_id, name, raw))):
                     from backend.agent.kernel.der.run import der_note_progress
 
                     der_note_progress(self)
@@ -2459,15 +2496,30 @@ class DerNodeMixin:
         # one lane: _needs_planning is now only the TURN-LEVEL DEFAULT.
         from backend.agent import external_reference as _xr_mode
 
+        from backend.agent.node_executor import code_image_pair, workspace_output
+        _pair = code_image_pair(task)
+        _origin = getattr(item, "_origin_kind", "")
+        _part_tools = getattr(item, "_part_tools", ())
+        _state = getattr(self, "_goal_contract_state", None) or {}
+        _repair = _state.get("repair") if _state.get("turn_id") == _turn_id else None
+        _required = "repair" if _repair else workspace_output(_origin, _part_tools, goal)
+        if not _repair and workspace_output("", (), task) == "code_image":
+            _required = "code_image"
+        if _repair:
+            if _repair.current():
+                return _repair.hint, True
+            if _repair.stalled or not _repair.target:
+                return _repair.hint, False
+            goal = _repair.hint
         item.mode = _xr_mode.mode_for_goal(goal, self._turn_sources())
-        if item.mode == _xr_mode.DIRECT:
+        if item.mode == _xr_mode.DIRECT and not _required:
             return self._der_run_direct_node(item, goal, task)
         _menu = set(NODE_TOOLS) | (set(NODE_SCREEN_TOOLS) if _vision_relevant(goal) else set())
         from backend.agent.node_executor import NODE_BOARD_TOOLS, board_relevant
 
         # the whiteboard / video family (workspace hub REQ-23): the step OR its turn is about
         # the board or a video (a promo turn's "load the background track" step needs it too)
-        if board_relevant(goal) or board_relevant(task):
+        if _required or board_relevant(goal) or board_relevant(task):
             _menu |= set(NODE_BOARD_TOOLS)
             # A board / media step looks with board_view, video_inspect, image_export and
             # page_check - their pictures reach the step. The desktop-screen family joined on
@@ -2476,16 +2528,40 @@ class DerNodeMixin:
             # user's desktop or screen.
             if not _DESKTOP_RE.search(goal or ""):
                 _menu -= set(NODE_SCREEN_TOOLS)
+        if _repair:
+            _menu &= {"board_read", "board_open", "board_update", "tool_help"} | {
+                "page": {"page_edit", "page_check"},
+                "image": {"image_edit", "image_export"},
+                "video": {"video_edit", "video_export", "video_inspect", "video_sound"},
+            }[_repair.kind]
+        if _required == "code_image":
+            _menu &= {"board_add", "board_update", "board_open", "board_library", "craft_guide",
+                      "image_edit", "image_export", "tool_help"}
+            if _pair:
+                _menu &= {"board_update", "board_open", "image_edit", "image_export"}
+        if _required == "blueprint":
+            # The catalog is already in the brief. Keep room for the actual plan.
+            _menu &= {"board_blueprint", "board_read", "board_open", "board_find", "board_view", "tool_help",
+                      "craft_guide", "board_library", "list_directory", "read_file", "glob_files"}
         tools = [t for t in self._get_openai_tools() if t.get("function", {}).get("name") in _menu]
         # Advisory narrowing (2026-11-06): core coding tools + the Oracle's top
         # picks, so a call does not carry the whole 17-tool menu. Full menu on
         # any failure; IRIS_NODE_TOOL_MENU_K=0 disables it.
-        tools = _narrow_node_tools(tools, goal)
-        if _clm_offload_on():
+        if not _required:
+            tools = _narrow_node_tools(tools, goal)
+        if not _required and _clm_offload_on():
             tools = _clm_recall_menu(tools, self._get_openai_tools())
             try:
+                board_need = frozenset()
+                if "board_open" in _menu:
+                    from backend.agent.node_executor import board_tools_for_goal
+
+                    # A continuation may name only the next object, while the
+                    # original request still names the operation it must use.
+                    named = frozenset(re.findall(r"\b\w+\b", task or "")) & set(NODE_BOARD_TOOLS)
+                    board_need = named or board_tools_for_goal(goal, _menu) or board_tools_for_goal(task, _menu)
                 tools = _clm_menu_budget(
-                    tools, int(self.resolve_context_window_with_source("tool_execution").tokens))
+                    tools, int(self.resolve_context_window_with_source("tool_execution").tokens), board_need)
             except Exception as exc:  # noqa: BLE001 - the full menu stays, logged
                 logger.warning("[clm] menu budget skipped: %r", exc)
         # The shadow scores the menu the node's model was OFFERED, not the
@@ -2812,28 +2888,34 @@ class DerNodeMixin:
             format_result=lambda name, raw: self._format_tool_result_for_step(raw, name),
             tools=tools, prior_results=_prior_results, task=task, workdir=workdir,
             conv_id=self.conversation_id or "", helper_role=_helper,
-            on_result=_on_result, choose_tool=_choose_tool,
+            on_result=_on_result, choose_tool=None if _repair else _choose_tool,
             on_call=_on_call,
             sees=_sees, look=_look,
             memory_facts=_step_facts,
             # the step's own criterion, its parent step, the reviewer's reason
-            expected=str(getattr(item, "expected_output", "") or ""),
+            expected=("Verify the requested repair on the current revision." if _repair
+                      else str(getattr(item, "expected_output", "") or "")),
             parent_goal=str(getattr(item, "parent_description", "") or ""),
             review_note=str(getattr(item, "review_feedback", "") or ""),
-            brief=_der_step_brief(item, _turn_id),
+            brief=_der_step_brief(item, _turn_id) if not _repair else "",
+            required_output=_required, repair=_repair,
             parallel_ok=_node_call_parallel_ok if _DER_PARALLEL else None,  # one off switch
             close_probe=_close_probe,
             **(_clm_node_hooks(self, item, _turn_id, session=_session, goal=goal)
                if _clm_offload_on() else {}),
             )
             _band_key = uuid.uuid4().hex
+            if _repair:
+                # Scoped calls take a plate id and a small patch. Give them the
+                # same first response budget and length recovery as Workbench.
+                _node_ctx.max_tokens = 1024
             _node_ctx.on_gauge = _live_band(self, _band_key, _turn_id, _node_ctx.window)
             _peak_ctxs = [_node_ctx]   # W2: every context this node runs (a Workbench ctx is added)
             _node_state["ctx"] = _node_ctx
             _full_tools = self._get_openai_tools() if _wb_on() else []
             _wb_go = False
             _wb_browser = False
-            if _wb_on() and _wb_code_mode(goal, _full_tools, workdir, item):
+            if not _required and _wb_on() and _wb_code_mode(goal, _full_tools, workdir, item):
                 # D7: ONE code node at a time owns the conversation's namespace. Take that
                 # claim BEFORE run_node starts its 300 s clock (parallel code nodes waited
                 # 880 s on it INSIDE their budget, measured). It is released in the finally
@@ -2977,7 +3059,8 @@ class DerNodeMixin:
                     # Give it ONE corrected retry. Passing runs still close on their first
                     # check, so calls/prompt/reply medians are unchanged; only failing runs
                     # pay the extra call. _see_gather already uses 2 for the same reason.
-                    max_calls=(2 if (_see_gather_on() or _wb_pair) else _CODE_BACKSTOP_CALLS),
+                    max_calls=(2 if (_see_gather_on() or _wb_pair) else
+                               _node_ctx.max_calls if _NODE_PROGRESS else _CODE_BACKSTOP_CALLS),
                     system=(_WB_SEE_GATHER_SYSTEM if _see_gather_on() else
                             _WB_TWO_CALL_SYSTEM if _wb_pair else
                             _WB_SYSTEM + (_WB_TOOLS_NOTE + _wb_tool_lines(_full_tools, _wb_need)
@@ -3064,6 +3147,7 @@ class DerNodeMixin:
         # Every "what did this step do" reader goes through _step_calls(item).
         item.node_call_log = [dict(c) for c in (result.calls or [])]
         item.bound_stop = bool(getattr(result, "bound_stop", False))
+        item.plate_discovered = item.bound_stop and bool(_node_state.get("plate_discovered"))
         # A node's identity for repeat detection is the calls it made: its
         # item has no tool and no params (the planner emits goals only), so
         # params_digest(None, {}) was one key for EVERY node step and any node

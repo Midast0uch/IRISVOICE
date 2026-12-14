@@ -301,6 +301,8 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
                          critical=critical, depends_on=after,
                          objective_anchor=(getattr(plan, "original_task", "") if plan else "") or "")
         item._origin_kind = origin
+        if origin == "blueprint" and isinstance(g, dict):
+            item._part_tools = tuple(g.get("tools") or ())
         item._expansion = {"origin": origin, "proposer": proposer, "why": str((g or {}).get("why") or why_default)[:300]
                            if isinstance(g, dict) else why_default}
         queue.items.append(item)
@@ -1011,6 +1013,16 @@ class DerRunMixin:
         except Exception as _gc_exc:
             logger.debug("[goal-contract] build skipped: %s", _gc_exc)
             self._goal_contract_state = None
+
+        from backend.agent.node_executor import WorkspaceRepair, workspace_output
+
+        _repair = None
+        _deliverable = workspace_output("", (), plan.original_task)
+        if _deliverable == "repair":
+            projects = getattr(getattr(self, "_tool_bridge", None), "_session_project_ids", {})
+            _repair = WorkspaceRepair(plan.original_task, projects.get(_session) or "personal")
+            if self._goal_contract_state is not None:
+                self._goal_contract_state["repair"] = _repair
 
         # Force a real tool for web-search steps the planner left tool-less.
         # Without this, web-intent steps fall through to _run_step_direct and the
@@ -1842,7 +1854,22 @@ class DerRunMixin:
         # carries verified content despite failed steps; failure = nothing
         # verified. failed_steps still ride the terminal event, so per-step
         # honesty never moves â€” only the run verdict does.
-        if _frac >= 0.8 and not queue.failed_ids:
+        _board_facts = (getattr(self, "_goal_contract_state", None) or {}).get("board_facts", {})
+        _png = None
+        if _deliverable == "code_image":
+            _png = next((c["image_png"] for it in reversed(completed_items)
+                         for c in reversed(getattr(it, "node_call_log", None) or []) if c.get("image_png")), None)
+        if _deliverable == "code_image" and not _png:
+            outcome = "failure"
+            self._incomplete_turn_id = _turn_id
+        elif _board_facts and not all(_board_facts.values()):
+            outcome = "partial" if any(_board_facts.values()) else "failure"
+            self._incomplete_turn_id = _turn_id
+        elif _repair:
+            outcome = "success" if _repair.current() else "failure"
+            if outcome == "failure":
+                self._incomplete_turn_id = _turn_id
+        elif _frac >= 0.8 and not queue.failed_ids:
             outcome = "success"
         elif _frac >= 0.3:
             outcome = "partial"
@@ -2112,14 +2139,26 @@ class DerRunMixin:
             total_steps=len(queue.items),
         )
 
-        # Phase 1.5: if any step failed, synthesize a user-facing summary
-        # that explains what worked, what failed, and what to do next.
-        # Unless the OBJECTIVE is met: a failed intermediate attempt whose facts
-        # a later step found is not a failed task (live 2026-10-02 run A7: run
-        # grade pass, C=1.000, one failed search step -> "I couldn't complete
-        # that task. 3/5 steps finished" with the answer in hand). An open or
-        # blocked fact keeps this failure path.
+        if _deliverable == "code_image" and outcome != "cancelled":
+            self._der_stamp_session_exit(bool(_png))
+            _emit_terminal_event()
+            if not _png:
+                return "I couldn't verify the requested code changes through to the exported PNG. The image request is incomplete."
+            return (f"I exported the PNG from editable image {_png['design']} and code {_png['code']}. "
+                    "The export is confirmed. Visual fidelity to the brief still needs review.\n"
+                    f"Saved to {_png['path']}")
+        if _repair:
+            verified = outcome != "cancelled" and _repair.current()
+            if not verified:
+                self._incomplete_turn_id = _turn_id
+            self._der_stamp_session_exit(verified)
+            _emit_terminal_event()
+            return _repair.hint if verified else "I couldn't verify the requested repair. " + _repair.hint
+
+        # Phase 1.5: if any step failed, report the failure unless later steps
+        # supplied all the evidence. A recovered attempt is not a failed task.
         if queue.failed_ids and not (step_outputs and AgentKernel._goal_contract_met(self)):
+            self._incomplete_turn_id = _turn_id
             # REQ-16 AC2 (T32): a task with failed steps did NOT exit naturally.
             self._der_stamp_session_exit(False)
             _synthesis = self._der_synthesize_outcome(
@@ -2183,10 +2222,11 @@ class DerRunMixin:
             # stays in the contract â€” nothing is hidden, and no false success
             # can slip through, because any failed or missing step keeps the
             # original suppression.
-            _open_ok = bool(completed_items) and not list(
+            _open_ok = all(_board_facts.values()) and bool(completed_items) and not list(
                 getattr(queue, "failed_ids", None) or []
             )
             if len(_gc_open_final) > 0 and not _open_ok:
+                self._incomplete_turn_id = _turn_id
                 logger.warning(
                     "[goal-contract] finalize with %d open unblocked fact(s) â€” "
                     "suppressing success claim: %r",
@@ -2250,12 +2290,15 @@ class DerRunMixin:
             # down) -> deterministic success summary mirroring
             # _der_deterministic_failure_summary so the user is never left
             # with raw concatenation (Part B symmetry).
+            def mark_incomplete():
+                nonlocal outcome
+                if outcome == "success":
+                    outcome = "partial"
+                self._incomplete_turn_id = _turn_id
+            summary = AgentKernel._der_deterministic_success_summary(
+                plan, completed_items, queue, on_incomplete=mark_incomplete)
             _emit_terminal_event()
-            return self._goal_contract_name_blocked(
-                AgentKernel._der_deterministic_success_summary(
-                    plan, completed_items, queue
-                )
-            )
+            return self._goal_contract_name_blocked(summary)
         # â”€â”€ Zero steps (or zero usable outputs) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         # The crawl plan produced no executable URLs (all blocked/filtered
         # by BOT_BLOCKED_DOMAINS, or the LLM couldn't generate any). Return

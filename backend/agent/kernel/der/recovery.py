@@ -1783,8 +1783,9 @@ class DerRecoveryMixin:
         if _recovery_queued:
             logger.info("[DER] %s failed - a recovery step is queued; no graft split",
                         item.step_id)
+        repair = (getattr(self, "_goal_contract_state", None) or {}).get("repair")
         if (
-            _split_ok
+            _split_ok and not (repair and repair.stalled)
             and (item.critical or _productive)
             and not _terminal_failure
             and not _recovery_queued

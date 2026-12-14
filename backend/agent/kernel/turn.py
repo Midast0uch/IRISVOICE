@@ -1931,6 +1931,7 @@ class TurnMixin:
                 # message, so billing/auth/quota/timeout/parse/empty each
                 # report distinctly instead of one vague planner error.
                 _code, _msg, _ = self._classify_plan_failure()
+                self._incomplete_turn_id = task_id
                 logger.warning("[process_text_message] %s code=%s", _msg, _code.name)
                 # Every other _emit_context_usage() site sits on a SUCCESS
                 # path, so a turn that died here emitted nothing and the

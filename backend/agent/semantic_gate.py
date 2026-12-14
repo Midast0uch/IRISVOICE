@@ -321,6 +321,7 @@ WORK_VERBS = (
     "fix", "implement", "refactor", "migrate", "rename", "optimize",
     "optimise", "patch", "port", "upgrade", "rewrite", "rework", "harden",
     "investigate", "diagnose", "troubleshoot", "reproduce",
+    "recolor", "recolour", "retouch", "repair",
 )
 _WORK_VERB_RE = re.compile(
     r"\b(?:" + "|".join(WORK_VERBS) + r")(?:s|es|ed|d|ing)?\b"

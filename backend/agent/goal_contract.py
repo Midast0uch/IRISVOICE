@@ -511,10 +511,85 @@ def _is_unverified(outcome: object) -> bool:
     return str(_val or "").strip().upper() == "UNVERIFIED"
 
 
+def linked_board_facts(required, calls, results):
+    """Trace explicit, labelled board links using observed reads in execution order.
+
+    A plate can mention a successor without anyone having opened it. Likewise
+    an expand instruction in a result footer is not evidence of recall.
+    """
+    request = " ".join(required)
+    starts = set(re.findall(r"\bobj:[\w-]+", request))
+    ends = set(re.findall(r"\b(?i:through|until)\s+([A-Z][A-Z0-9_-]*)\b", request))
+    fields = set(re.findall(r"\bboard_open\s*\(\s*object_id\s*=\s*([a-zA-Z_]\w*)\s*\)", request))
+    if len(starts) != 1 or len(ends) != 1 or len(fields) != 1:
+        return {}
+    start, terminal, link = starts.pop(), ends.pop(), fields.pop()
+    expected = start
+    successor = re.compile(rf"\b{link}\b\s*[:=]?\s*(obj:[\w-]+|{terminal})\b")
+    seen = set()
+    headers = []
+    first_ref = None
+    confirmed = False
+    restricted = re.search(r"(?i)\bonly\s+board_open\b", request)
+    for call in calls:
+        if restricted and call.get("tool") not in ("board_open", "recall_memory"):
+            expected = None
+            break
+        if not call.get("ok"):
+            continue
+        if call.get("tool") == "board_open":
+            if call.get("target") != expected or expected in seen or expected == terminal:
+                expected = None
+                break
+            header = call.get("board_header", "")
+            links = set(successor.findall(header))
+            if len(links) != 1:
+                break
+            if not headers:
+                first_ref = call.get("ref")
+            headers.append(header)
+            seen.add(expected)
+            expected = links.pop()
+        elif (first_ref and expected == terminal and call.get("recalled_board") == first_ref
+              and headers[0] in call.get("recalled_head", "")):
+            confirmed = True
+    complete = expected == terminal
+    verdicts = {}
+    for fact in required:
+        if "recall_memory" in fact:
+            verdicts[fact] = complete and confirmed and bool(re.search(r"(?i)\bfirst\b", fact))
+        elif start in fact or "board_open" in fact or re.search(rf"\b{terminal}\b", fact):
+            verdicts[fact] = complete
+        if re.search(r"(?i)\b(?:one|single) step\b", fact):
+            verdicts[fact] = verdicts.get(fact, complete) and len(results) == 1
+        field = re.search(r"\b(?:all|each|every)\s+([A-Z][A-Z0-9_]+)\b", fact)
+        if field:
+            # A complete walk can still omit or reorder values. Compare the
+            # actual answer with the reads, excluding appended tool evidence.
+            key = re.compile(rf"\b{field[1]}\b(?:\s*[:=.-]\s*|\s+(?=\d))[\w-]+")
+            answer = "\n".join(r.partition("\nActions:")[0].partition("\nTool results:")[0]
+                               for r in results)
+            values = [key.findall(h) for h in headers]
+            # An inline confirmation may quote the value just reported. Consume
+            # the next plate first so equal values on adjacent plates still count.
+            position = 0
+            for value in key.findall(answer):
+                if position < len(values) and values[position] == [value]:
+                    position += 1
+                elif position == len(values) and confirmed and values[0] == [value]:
+                    continue  # A final confirmation can quote the first header.
+                elif not position or values[position - 1] != [value]:
+                    position = -1
+                    break
+            verdicts[fact] = verdicts.get(fact, complete) and position == len(values)
+    return verdicts
+
+
 def mark_coverage(
     contract: Contract,
     node_outcomes: Iterable[object],
     results: Iterable[str],
+    *, board_facts=None,
 ) -> Coverage:
     """Compute set-union coverage (REQ-2 AC2.1-AC2.5).
 
@@ -548,7 +623,13 @@ def mark_coverage(
     _lows = [_norm(_f) for _f in _required]
     _all_terms = [_distinctive_terms(_f) for _f in _required]
     _change_asks = [_asks_for_change(_f) for _f in _required]
+    _board = board_facts or {}
     for _i, _fact in enumerate(_required):
+        if _fact in _board:
+            if _board[_fact] and _norm(_fact) not in _seen:
+                _seen[_norm(_fact)] = None
+                _covered.append(_fact)
+            continue
         _terms = _all_terms[_i]
         # A term another fact also holds ("year") cannot tell them apart.
         _shared = {_t for _j, _ts in enumerate(_all_terms) if _j != _i for _t in _ts}

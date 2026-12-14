@@ -98,6 +98,8 @@ def _der_neighbors_block(rows) -> str:
 # A tool result's internal address ("tool_result:<hex>", "[ref tool_result:<hex>]", a "8c - mcp_call : tool_result:<hex>"
 # list line) is for the model, never for the user (2026-12-02: a Telegram reply ended with one).
 _RESULT_REF_RES = (
+    re.compile(r"(?m)^Full results \(recall_memory with expand=<ref> returns the exact text\):\n"
+               r"(?:- [^\n]*: tool_result:[0-9a-fA-F]+\s*)+"),
     re.compile(r"(?m)^\s*[-*]?\s*\w+\s+-\s+[\w.]+\s*:\s*tool_result:[0-9a-fA-F]+\s*$"),
     re.compile(r"\[ref tool_result:[0-9a-fA-F]+\]"),
     re.compile(r"\btool_result:[0-9a-fA-F]{8,}\b"),
@@ -319,6 +321,10 @@ class DerReportMixin:
                 open_unblocked=_gc_open,
                 blocked=_gc_blocked,
             )
+            repair = (_gc_state or {}).get("repair")
+            if repair and not repair.current():
+                _grade = "capped"
+                _reasons.append("Unverified repair: " + repair.hint)
             self._der_last_run_grade = {
                 "turn_id": _turn_id or "", "grade": _grade,
                 "reasons": list(_reasons or []),
@@ -549,7 +555,12 @@ class DerReportMixin:
             # and replied "the search returned only one unread message" (live conv-11842, Gmail returned 5).
             _wide = (AgentKernel._DER_GATHER_TOOLS | AgentKernel._DER_READ_TOOLS
                      | {"run_python", "run_python_pair", "mcp_call"})
-            if any(str(c.get("tool") or "").lower() in _wide for c in _step_calls(item)):
+            # A restored page is a read too. The compressed record otherwise
+            # cuts the confirmation off in the middle of its metadata.
+            if any(str(c.get("tool") or "").lower() in _wide or
+                   (c.get("tool") == "recall_memory" and c.get("ok")
+                    and str(c.get("target") or "").startswith("tool_result:"))
+                   for c in _step_calls(item)):
                 _raw_gather = getattr(item, "result", "") or ""
                 if _raw_gather:
                     return AgentKernel._smart_excerpt(_raw_gather, _step_evidence_cap(item))
@@ -600,7 +611,7 @@ class DerReportMixin:
             # model.
             _done = "\n".join(
                 f"[Step {ci.step_number}] {ci.description}: "
-                f"{self._der_node_record_evidence(ci) or '(no result)'}"
+                f"{_strip_result_refs(self._der_node_record_evidence(ci)) or '(no result)'}"
                 for ci in completed_items
             ) or "(none)"
             _failed_lines = []
@@ -685,7 +696,7 @@ class DerReportMixin:
                     "deterministic close instead: %r", _out.strip()[:140],
                 )
                 return ""
-            return _out
+            return _strip_result_refs(_out)
         except Exception as _e:
             logger.warning("[DER] outcome synthesis failed: %s", _e)
             return ""
@@ -771,7 +782,7 @@ class DerReportMixin:
                 # caller then serves the deterministic per-step close, which
                 # covers every step by shape. Floor scales with steps so a
                 # true one-liner on a one-step ask still airs.
-                _syn_text = _syn.strip()
+                _syn_text = _strip_result_refs(_syn)
                 # 40 chars per step. The old max(80, ...) contradicted the line
                 # above: it rejected a correct one-step one-liner (r02,
                 # 2026-09-30: a 46-char answer, twice) and served the raw close.
@@ -794,7 +805,7 @@ class DerReportMixin:
                         len(_syn_text), _syn_floor, _syn_text[:120],
                     )
                     _retry = self._synthesize_response(_task, _step_results)
-                    _retry_text = (_retry or "").strip()
+                    _retry_text = _strip_result_refs(_retry)
                     if (len(_retry_text) >= _syn_floor or re.search(r"\d", _retry_text)
                             or _short_reply_carries_results(_retry_text, _step_results)):
                         _syn_text = _retry_text
@@ -830,7 +841,7 @@ class DerReportMixin:
                         + ". Find each one in the results - PRIOR RESEARCH lines "
                         "count - and answer every part.)"
                     )
-                    _again = (self._synthesize_response(_task, _step_results) or "").strip()
+                    _again = _strip_result_refs(self._synthesize_response(_task, _step_results))
                     if _again:
                         _syn_text = _again
                 # Shield 4 (live 2026-09-25): the success summary must be an
@@ -975,7 +986,7 @@ class DerReportMixin:
             )
 
     @staticmethod
-    def _der_deterministic_success_summary(plan, completed_items: list, queue) -> str:
+    def _der_deterministic_success_summary(plan, completed_items: list, queue, *, on_incomplete=None) -> str:
         """User-facing 'task complete' message that needs NO LLM call (REQ-12 AC4).
 
         Mirrors ``_der_deterministic_failure_summary``: when the brain synthesis
@@ -1035,6 +1046,8 @@ class DerReportMixin:
                 for _it in (getattr(queue, "items", []) or [])
                 if getattr(_it, "step_id", None) not in _done_ids
             ]
+            if (_open or _failed_ids or _capped) and on_incomplete:
+                on_incomplete()
             if _open or _failed_ids:
                 _open_txt = "\n".join(f"- {d}" for d in _open) or "(none)"
                 return (
@@ -1055,6 +1068,8 @@ class DerReportMixin:
             )
         except Exception as _e:
             # AC5.6 honesty: this is the failure path â€” never claim success here.
+            if on_incomplete:
+                on_incomplete()
             logger.warning("[DER] deterministic success summary failed: %s", _e)
             return "I finished running the steps but couldn't verify the result. What would you like me to do next?"
 
@@ -1488,7 +1503,12 @@ class DerReportMixin:
             return task.plan["_raw_response"]
 
         # Get results summary for the brain
-        results_summary = task.get_results_summary()
+        results_summary = _strip_result_refs(task.get_results_summary())
+        if "[Partial recall of " in results_summary:
+            results_summary += (
+                "\nA partial recall confirms only what the returned page shows. "
+                "Describe it as an excerpt. Repeating the same range adds no coverage."
+            )
 
         # Build synthesis prompt for the brain
         synthesis_prompt = f"""User request: {task.user_message}

@@ -605,6 +605,20 @@ class DerFinalizeMixin:
                 session_id=_session or "",
                 turn_id=_turn_id or "",
             )
+            # A tool-less follow-up normally has only words to compare to the
+            # plan. Here it can recheck the same saved heads as the original step.
+            state = getattr(self, "_goal_contract_state", None) or {}
+            repair = state.get("repair")
+            if (repair and step_success and not item.tool and repair.current()
+                    and repair.evidence in str(step_result) and item.envelope.match == "unclear"):
+                item.envelope.match = "matched"
+            # A single node executing the entire request can be matched to
+            # its ordered reads and returned values instead of planner words.
+            facts = state.get("board_facts")
+            if (facts and step_success and not item.tool and item.envelope.match == "unclear"
+                    and len(state["outcomes"]) == 1 and state.get("turn_id") == _turn_id
+                    and set(facts) == set(state["contract"].required) and all(facts.values())):
+                item.envelope.match = "matched"
             # AC7.1: scoped per-envelope log line â€” enough to
             # reconstruct a run's stuck trajectory from logs alone.
             logger.debug(
@@ -1018,6 +1032,10 @@ class DerFinalizeMixin:
                 tool=_step_tool(item),
                 success=step_success,
             )
+        _repair = (getattr(self, "_goal_contract_state", None) or {}).get("repair")
+        if _repair:
+            step_success = step_success and _repair.current()
+            _verified = "VERIFIED" if step_success else "UNVERIFIED"
         if _verified == "VERIFIED" and _node_failed_after_change(item):
             _verified = "UNVERIFIED"
             logger.info(
@@ -1577,10 +1595,17 @@ class DerFinalizeMixin:
                                 _gc_coverage_label(_verified, item, step_result)
                             )
                             _gc_state["results"].append(str(step_result or ""))
+                            if any("board_open" in fact for fact in _gc_state["contract"].required):
+                                _gc_state.setdefault("board_calls", []).extend(_step_calls(item))
+                                _gc_state["board_facts"] = _gc_mod2.linked_board_facts(
+                                    _gc_state["contract"].required, _gc_state["board_calls"],
+                                    _gc_state["results"],
+                                )
                             _gc_cov = _gc_mod2.mark_coverage(
                                 _gc_state["contract"],
                                 list(_gc_state["outcomes"]),
                                 list(_gc_state["results"]),
+                                board_facts=_gc_state.get("board_facts"),
                             )
                             _gc_prev = float(_gc_state.get("C", 0.0))
                             _gc_state["prev_c"] = _gc_prev

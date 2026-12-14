@@ -106,6 +106,15 @@ These are development examples. Neither model has a measured suite score yet.
 - [ ] T13.2 (P0, T11.1–3) Give small models a short source-level repair loop. On a real
   defective output, inspect, locate, patch, compare and either verify or report the limit.
   Record first-pass vs recovered success and evidence cost. Repeat for an interaction and audio.
+  - 2026-12-13 · Five Inkling development runs on the same repair build, before
+    the later code-image creation changes. In `repair-447/iris-451-*`, both
+    Pelagia replays reached v2 (228.88 and 199.47 s), 280° for 282° requested,
+    with Bell and oral arms unchanged. Pavilion v4 (128.83 s) measured 38°
+    for 39° requested with Caption unchanged. Night desk v3 (159.76 s) showed
+    Seat reserved on phone and desktop and retained 8 pm. Studio ident v5
+    (171.15 s) moved from −24 to −18 LUFS with identical decoded video hashes,
+    120 frames at 30 fps. Timings are reply_s. These are known development
+    cases. Ambiguous targets, multiple edits and downstream rollback remain open.
   - 2026-12-12 engineering gate on isolated board `iris-revisions-447`. The real
     [Workbench worker](../../architecture/WORKBENCH.md#workspace-checks-in-one-program-t132)
     ran authored scripts with board-tool callbacks. The operator supplied the edits.

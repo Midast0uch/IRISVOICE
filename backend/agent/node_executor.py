@@ -46,6 +46,7 @@ from backend.agent.context_view import (
     TOOL_RESULT,
     Block,
     ContextView,
+    PLACEHOLDER_MAX_CHARS,
     Ref,
     count_view_fallback,
     offload_decision,
@@ -126,7 +127,7 @@ NODE_PRODUCING_TOOLS = frozenset({
     "board_library",   # op=save adds a studio item (list/get only read - the stall window counts calls)
 })
 _BOARD_PREFIXES = (
-    "board", "whiteboard", "plate", "video", "promo", "film", "footage", "clip", "storyboard",
+    "board", "whiteboard", "workspace", "plate", "video", "promo", "film", "footage", "clip", "storyboard",
     "music", "soundtrack", "audio", "voiceover", "voice-over", "narrat", "trailer", "montage",
     "animat", "scene", "keyframe", "subtitle", "caption", "b-roll", "reel", "teaser", "motion",
     "poster", "banner", "thumbnail", "flyer", "mockup", "landing", "craft", "verdict",
@@ -135,6 +136,11 @@ _BOARD_PREFIXES = (
 
 
 _NOT_BOARD = ("clipboard", "boarding", "motionless")
+
+
+def producing_call(name, params):
+    return name in NODE_PRODUCING_TOOLS and (params or {}).get("op") not in (
+        "catalog", "read", "diff", "list", "get", "source", "preview", "storyboard")
 
 
 def _code_call_produced(content: str, last: str) -> bool:
@@ -181,6 +187,8 @@ def board_repair_brief(task: str) -> str:
         note += (" For a layered picture use one edit-and-check step. Use board_read then board_open on "
                  "the existing design, not its render or a library example. For a whole-layer color change "
                  "use image_edit(op='layer_update', layer=name, effects={'hue': degrees}) keeping prior filters. "
+                 "Hue is a relative rotation from the unfiltered layer, in degrees. Use the requested hue minus "
+                 "the source hue, then check the actual exported color. "
                  "For procedural changes open code_source.code_plate, patch only the relevant JS with "
                  "board_update(object_id=code, base_version=v, edits=[{'old':old,'new':new}]), "
                  "then image_edit op=rebuild on the image. "
@@ -498,6 +506,10 @@ class NodeContext:
     # sets results aside, 0 = it does not), aside / aside_tokens, role. An observer: its
     # return is ignored and an exception in it is logged.
     on_gauge: Optional[Callable[[Dict[str, Any]], None]] = None
+    # A creative step can compile a plan or make a durable asset. Reads alone
+    # cannot close it, even when the model attaches step_done to the lookup.
+    required_output: str = ""
+    repair: Optional[WorkspaceRepair] = None
 
 
 @dataclass
@@ -803,7 +815,7 @@ def _target(params: dict) -> str:
         except (TypeError, ValueError):
             args = str(args)
         return " ".join(f"{params['server']}.{params['tool']} {args or ''}".split())[:120]
-    for key in ("path", "file_path", "command", "pattern", "query", "handle"):
+    for key in ("path", "file_path", "command", "pattern", "query", "handle", "object_id", "expand"):
         if params.get(key):
             # one line: a heredoc command split its "- tool target -> ok" action line, so
             # the step's actions could not be read (goal_contract._ACTION_RE)
@@ -1100,6 +1112,368 @@ def _fill(ctx: "NodeContext", view, tools) -> Optional[float]:
         return None
 
 
+def code_image_pair(goal):
+    """Only bind a rebuild when the user identified both ends explicitly."""
+    if not re.search(r"(?i)\brebuild\b", goal or "") or not re.search(r"(?i)\bpng\b", goal):
+        return None
+    pairs = re.findall(r"\b(?i:(code|image) plate)\s+(obj:[\w-]+)", goal)
+    ids = {kind.lower(): address for kind, address in pairs}
+    if (len(pairs) == len(ids) == 2 and len(set(ids.values())) == 2
+            and set(re.findall(r"\bobj:[\w-]+", goal)) == set(ids.values())
+            and re.search(r"(?i)\b(?:modify|change|fix|edit|update|patch)\b", goal)):
+        return ids["code"], ids["image"]
+    return None
+
+
+def workspace_output(origin, part_tools, goal):
+    """Only ask for production evidence on steps that promise a deliverable."""
+    if code_image_pair(goal):
+        return "code_image"
+    if (re.match(r"(?i)^\s*(?:create|make|draw|design|generate|produce)\b", goal or "")
+            and re.search(r"(?i)\b(?:image|illustration|poster|painting)\b", goal)
+            and re.search(r"(?i)\b(?:workspace|board|plate)\b", goal)
+            and re.search(r"(?i)\b(?:code|javascript|procedural)\b", goal)
+            and re.search(r"(?i)\bpng\b", goal)
+            and not re.search(r"(?i)\b(?:existing|video|animation|website|3d|timeline|reel|slides|obj:|"
+                              r"attached|uploaded|reference|file|import|images|posters|svg|html)\b", goal)):
+        return "code_image"
+    if (board_repair_brief(goal) and re.search(
+            r"(?i)\b(page|html|website|button|interaction|audio|mix|soundtrack|lufs|video|timeline|"
+            r"image|illustration|drawing|painting|layers?|poster|png)\b", goal) and re.search(
+            r"(?i)\b(fix|repair|correct|change|adjust|recolou?r|tweak|retouch|edit|update|replace)\b", goal)):
+        return "repair"
+    if origin == "direction":
+        return "blueprint"
+    if origin == "blueprint":
+        if "video_export" in part_tools:
+            return "export"
+        if "video_review" in part_tools:
+            return "review"
+        if "video_edit" in part_tools:
+            return "timeline"
+        if set(part_tools).intersection({"video_graphic", "video_sound", "video_voice", "scene_render",
+                                         "board_add", "board_film", "image_edit", "page_edit"}):
+            return "asset"
+        return ""
+    # The original sketch may still be running if direction could not compile.
+    # Restrict the fallback to explicit creation verbs and a media object.
+    m = re.match(r"(?i)^\s*(make|create|build|assemble|produce|export|render|review)\s+"
+                 r"(?:(?:a|an|the|final|finished|new|short|product|edited|launch)\s+)*"
+                 r"(video|film|animation|trailer|reel|promo|poster|graphic|scene|illustration|image|audio|music|soundtrack)\b",
+                 goal or "")
+    if not m:
+        return ""
+    verb, medium = (v.lower() for v in m.groups())
+    if verb == "review":
+        return ""
+    if verb == "export":
+        return "export"
+    if medium in {"video", "film", "trailer", "reel", "promo"} and verb != "render":
+        return "timeline"
+    return "asset"
+
+
+@dataclass
+class WorkspaceRepair:
+    """One turn's original head and the outside evidence for its replacement."""
+    task: str
+    project: str
+    target: str = ""
+    version: int = 0
+    original: str = ""
+    baseline: str = ""
+    edited: int = 0
+    checked: int = 0
+    render: str = ""
+    render_version: int = 0
+    idle: int = 0
+    stalled: bool = False
+    opened: bool = False
+    changed: bool = False
+    best: float = 180.0
+    desired: int = 0
+    evidence: str = ""
+    hint: str = "Identify a unique existing plate before editing."
+
+    def __post_init__(self):
+        self.kind = ("page" if re.search(r"(?i)\b(page|html|button|form|interaction|website)\b", self.task)
+                     else "video" if re.search(r"(?i)\b(audio|mix|soundtrack|lufs|video|timeline)\b", self.task)
+                     else "image")
+        try:
+            from backend.workspace import board_tools as bt
+            data = bt.get_board_service().read(self.project)
+            plates = [o for o in data["objects"] if o["kind"] == self.kind
+                      and not (data["heads"][o["id"]].get("meta") or {}).get("from_version")]
+            addresses = set(re.findall(r"\bobj:[\w:-]+\b", self.task))
+            if addresses:
+                plates = [o for o in plates if bt._addr(o["id"]) in addresses]
+                if len(addresses) != 1:
+                    return
+            else:
+                named = [o for o in plates if o.get("title") and
+                         re.search(r"(?<!\w)" + re.escape(o["title"]) + r"(?!\w)", self.task, re.I)]
+                plates = named or plates
+            if len(plates) != 1:
+                return
+            obj = plates[0]
+            oid = obj["id"]
+            head = data["heads"][oid]
+            body = bt._text_head(bt.BoardToolContext(self.project), head)
+            if not body:
+                return
+            self.target, self.version, self.original = bt._addr(oid), head["n"], body
+            prev = data["heads"].get(oid + "-render") or {}
+            if (prev.get("meta") or {}).get("from_version") == self.version:
+                self.baseline = (prev.get("blob") or {}).get("sha256", "")
+            self.hint = f"Open {self.target} v{self.version}, edit it and verify the saved result."
+            if self.kind == "image" and self.baseline:
+                path = bt.get_board_service().blob_path(self.project, self.baseline)
+                from PIL import Image
+                with Image.open(path) as image:
+                    image.thumbnail((128, 128))
+                    angle = self._hue(image)
+                    sample = max(image.convert("RGB").getcolors(128 * 128))[1]
+                if angle is not None:
+                    self.hint += " Original composite: " + self._rotation(angle, 0, sample)
+        except Exception:
+            logger.exception("[repair] project=%s cannot bind original head", self.project)
+
+    @staticmethod
+    def _hue(image, mask=None):
+        hist = image.convert("HSV").getchannel("H").histogram(mask)
+        return round(hist.index(max(hist)) * 360 / 255) if any(hist) else None
+
+    def _rotation(self, angle, rotation, sample=None):
+        import colorsys
+        from PIL import ImageColor
+        target = re.search(r"(?i)\bto\s+(?:(deep|dark|light|bright)\s+)?([a-z]+|#[0-9a-f]{6})\b", self.task)
+        if not target:
+            return ""
+        prefix = (target[1] or "").lower().replace("deep", "dark")
+        color = target[2].lower()
+        try:
+            rgb = ImageColor.getrgb(prefix + color if prefix + color in ImageColor.colormap else color)
+        except ValueError:
+            return ""
+        if max(rgb) == min(rgb):
+            return ""
+        desired = self.desired = round(colorsys.rgb_to_hsv(*rgb)[0] * 360)
+        delta = (desired - angle + 180) % 360 - 180
+        if sample and max(sample) != min(sample):
+            # CSS hue-rotate is an RGB matrix, not HSV addition. Estimate
+            # the filter on one representative pixel, then measure the PNG.
+            import math
+            r, g, b = sample
+            y = .213*r + .715*g + .072*b
+            cross = (b-y, .143*r + .140*g - .283*b, y-r)
+
+            def error(deg):
+                rad = math.radians(deg)
+                out = [max(0, min(255, y + math.cos(rad)*(v-y) + math.sin(rad)*c))
+                       for v, c in zip(sample, cross)]
+                h, s, _ = colorsys.rgb_to_hsv(*out)
+                return abs((h*360 - desired + 180) % 360 - 180) if s else 360
+
+            delta = min(range(360), key=error)
+        return (f"Measured hue {angle}°, requested {desired}°. For a layer color change try "
+                f"effects.hue={round(rotation + delta) % 360} then export again.")
+
+    def current(self):
+        if not self.checked:
+            return False
+        try:
+            from backend.workspace import board_tools as bt
+            heads = bt.get_board_service().read(self.project)["heads"]
+            versions = {bt._addr(k): v["n"] for k, v in heads.items() if v}
+            return versions.get(self.target) == self.checked and (
+                not self.render or versions.get(self.render) == self.render_version)
+        except Exception:
+            logger.exception("[repair] project=%s cannot confirm heads", self.project)
+            return False
+
+    def observe(self, name, params, raw):
+        """Called on the node worker, never on the gateway's event loop."""
+        if not self.target or not isinstance(raw, dict) or _failed(raw):
+            return False
+        data = raw.get("result") if isinstance(raw.get("result"), dict) else raw
+        if _failed(data) or data.get("branched"):
+            return False
+        if name == "board_open" and not self.opened and data.get("address") == self.target:
+            self.opened = True
+            return True
+        if name in ("image_edit", "video_edit", "page_edit", "board_update"):
+            if data.get("address") != self.target or not data.get("version"):
+                return False
+            if data["version"] <= max(self.version, self.edited):
+                return False
+            self.checked = 0
+            self.edited = data["version"]
+            self.hint = (f"Verify {self.target} v{self.edited} with " +
+                         {"image": "image_export (full PNG)", "page": "page_check with expected_text",
+                          "video": "video_export and check measured audio"}[self.kind])
+            # Only the first real source delta earns another window. Toggling
+            # versions or rewriting the same data cannot keep the turn alive.
+            if not self.changed:
+                from backend.workspace import board_tools as bt
+                plate = bt.board_open({"object_id": self.target}, bt.BoardToolContext(self.project))
+                if plate.get("version") == self.edited and plate.get("body") and plate["body"] != self.original:
+                    if self.kind == "page":
+                        from bs4 import BeautifulSoup
+                        if (BeautifulSoup(self.original, "html.parser").decode()
+                                == BeautifulSoup(plate["body"], "html.parser").decode()):
+                            return False
+                    if self.kind != "image" or self._changed_layer(plate["body"]) is not None:
+                        self.changed = True
+                        return True
+            return False
+        if not self.edited or params.get("object_id") != self.target or name != {
+                "image": "image_export", "video": "video_export", "page": "page_check"}[self.kind]:
+            return False
+        from backend.workspace import board_tools as bt
+        plate = bt.board_open({"object_id": self.target}, bt.BoardToolContext(self.project))
+        if plate.get("version") != self.edited or not plate.get("body") or plate["body"] == self.original:
+            return False
+        if self.kind == "page":
+            checks = data.get("interactions")
+            expected = str(params.get("expected_text") or "").strip()
+            sizes = set(re.findall(r"(?i)\b(phone|tablet|desktop)\b", self.task.lower()))
+            if not (data.get("version") == self.edited and expected and expected in self.task
+                    and sizes.issubset(checks or {})
+                    and checks and all(checks.values()) and not data.get("problems")):
+                return False
+            if re.search(r"(?i)\b(keep|preserve|unchanged)\b", self.task):
+                from bs4 import BeautifulSoup
+                if (BeautifulSoup(self.original, "html.parser").get_text(" ", strip=True)
+                        != BeautifulSoup(plate["body"], "html.parser").get_text(" ", strip=True)):
+                    return False
+            self.evidence = f"Clicking {params.get('click')} showed “{expected}” on {', '.join(checks)}."
+        else:
+            render = next((r for r in plate.get("renders", []) if r["current"] and not r.get("layer")
+                           and r["address"] == data.get("plate") and r["version"] == data.get("version")), None)
+            if not render or params.get("draft") or render.get("preset") == "draft":
+                return False
+            if self.kind == "image":
+                previous = self.best
+                if not self._picture(plate["body"], data):
+                    return self.best < previous
+            else:
+                level = (data.get("check") or {}).get("loudness_lufs")
+                goal = re.search(r"(?i)(-?\d+(?:\.\d+)?)\s*LUFS", self.task)
+                old, new = json.loads(self.original), json.loads(plate["body"])
+                if (not goal or not data.get("verified") or level is None or abs(level - float(goal[1])) > 0.5
+                        or old.pop("mix", None) == new.pop("mix", None) or old != new):
+                    return False
+                self.evidence = f"The export measured {level} LUFS. Only the mix settings changed."
+            self.render, self.render_version = render["address"], render["version"]
+        self.checked = self.edited
+        self.hint = f"Verified {plate['title']} v{self.checked}. {self.evidence}"
+        if self.render:
+            self.hint += f"\nSaved to {data['path']}"
+        return True
+
+    def _changed_layer(self, body):
+        before, after = json.loads(self.original), json.loads(body)
+        old, new = before.pop("layers"), after.pop("layers")
+        if len(old) != len(new) or before != after:
+            return None
+        changed = [i for i, layer in enumerate(old) if layer != new[i]]
+        if len(changed) != 1 or old[changed[0]]["id"] != new[changed[0]]["id"]:
+            return None
+        parts = re.split(r"(?i)\b(?:keep|preserve|without)\b", self.task, maxsplit=1)
+        request = parts[0].casefold()
+        name = str(old[changed[0]].get("name") or "").casefold()
+        if name and len(parts) > 1 and name in parts[1].casefold():
+            return None
+        named = [i for i, l in enumerate(old) if l.get("name") and
+                 re.search(r"(?<!\w)" + re.escape(l["name"].casefold()) + r"(?!\w)", request)]
+        if named and named != changed:
+            return None
+        # This verifier measures recoloring. A changed mask, transform, source
+        # or unrelated effect cannot ride along on the measured hue change.
+        def protected(layer):
+            effects = {k: v for k, v in (layer.get("effects") or {}).items() if k != "hue"}
+            return {**{k: v for k, v in layer.items() if k not in ("color", "fill")}, "effects": effects}
+
+        if protected(old[changed[0]]) != protected(new[changed[0]]):
+            return None
+        return new[changed[0]]
+
+    def _picture(self, body, data):
+        from backend.workspace.board_service import get_board_service
+        from PIL import Image, ImageChops
+        layer = self._changed_layer(body)
+        if not layer or not self.baseline or not data.get("image_path"):
+            return False
+        base = get_board_service().blob_path(self.project, self.baseline)
+        with Image.open(base) as a, Image.open(data["image_path"]) as b:
+            if b.format != "PNG" or a.size != b.size or b.width * b.height > 16777216:
+                return False
+            if ("A" in a.getbands() or "A" in b.getbands()) and ImageChops.difference(
+                    a.convert("RGBA").getchannel("A"), b.convert("RGBA").getchannel("A")).getbbox():
+                return False
+            mask = ImageChops.difference(a.convert("RGB"), b.convert("RGB")).convert("L")
+            if not mask.getbbox():
+                return False
+            peak = self._hue(b, mask)
+            if peak is None:
+                return False
+            note = self._rotation(peak, (layer.get("effects") or {}).get("hue", 0))
+            if not note:
+                return False
+            self.hint = f"{self.target} v{self.edited}, {layer.get('name')}: {note}"
+            logger.info("[repair] project=%s %s", self.project, self.hint)
+            distance = abs((self.desired - peak + 180) % 360 - 180)
+            self.best = min(self.best, distance)
+            # Nearest 30-degree color wheel sector. Blue and magenta
+            # must not qualify as violet just because pixels changed.
+            if distance > 15:
+                return False
+            siblings = [l.get("name") or l["id"] for l in json.loads(body)["layers"] if l["id"] != layer["id"]]
+            self.evidence = (f"The PNG check found a change on {layer.get('name') or layer['id']}. "
+                             f"The dominant hue of changed pixels went from {self._hue(a, mask)}° to {peak}°.")
+            if siblings:
+                self.evidence += f" The saved layer data for {', '.join(siblings)[:240]} stayed unchanged."
+            return True
+
+
+def _workspace_proof(required, name, params, raw):
+    if not isinstance(raw, dict) or _failed(raw):
+        return False
+    data = raw.get("result") if isinstance(raw.get("result"), dict) else raw
+    if _failed(data):
+        return False
+    op = str(params.get("op") or "").lower()
+    if required == "blueprint":
+        return name == "board_blueprint" and bool(data.get("order") and data.get("address") and data.get("version"))
+    if required == "export":
+        return name.endswith("_export") and not params.get("draft") and bool(data.get("plate") or data.get("path"))
+    if required == "review":
+        return name == "video_review" and bool(data.get("contact_sheet"))
+    if name == "video_export":
+        return bool(data.get("plate") or data.get("path"))
+    if name == "video_edit":
+        program = data.get("program")
+        return op not in {"read", "preview", "source", "storyboard"} and isinstance(program, dict) and bool(
+            program.get("items") and data.get("version"))
+    if required == "timeline":
+        return False
+    if name in {"board_add", "board_update", "scene_edit", "image_edit", "page_edit"}:
+        return op not in {"read", "list", "preview"} and bool(data.get("address") and data.get("version"))
+    return name in NODE_PRODUCING_TOOLS and name not in {"video_import", "board_blueprint", "board_library"} and bool(
+        data.get("media") or data.get("path") or data.get("plate"))
+
+
+_OUTPUT_HINT = {
+    "code_image": "Create the code with board_add kind=code, render its address via image_edit op=from_code, then image_export the returned image address as PNG. A lookup alone leaves the image missing.",
+    "repair": "A repair requires a changed target and a checked current result.",
+    "blueprint": "Save the creative direction with board_blueprint op=write. Supply the blueprint object. Repair any returned fix list until it has an address and ordered parts.",
+    "timeline": "Build the missing edit with video_edit. Create an editable video plate, then add actual clips. An empty timeline or a search cannot be reviewed.",
+    "export": "Export the finished artifact and verify its output path or plate. If the source is missing, create it first.",
+    "review": "Inspect the rendered edit with video_review. If no edit exists, build the missing timeline first and render a draft. Do not keep searching for it.",
+    "asset": "Make the requested asset and check the resulting media or plate revision. Reading a plan alone leaves this step open.",
+}
+
+
 def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     """Run one node to completion. Never raises."""
     allowed = {t.get("function", {}).get("name") for t in ctx.tools}
@@ -1113,6 +1487,26 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         except Exception:  # noqa: BLE001 - observability never blocks a step
             pass
     repair = board_repair_brief(ctx.task) if "board_open" in allowed or ctx.wb_node else ""
+    pair = code_image_pair(ctx.task) if ctx.required_output == "code_image" else None
+    if pair:
+        repair = (f"Edit the existing source. First board_open object_id={pair[0]}. "
+                  "Use board_update on that code address with base_version and edits=[{old:exact substring,"
+                  "new:replacement}]. Replace the defective logic, keeping layer names. "
+                  f"Then image_edit op=rebuild object_id={pair[1]}. Check source_pixels for actual change. "
+                  f"Finally image_export object_id={pair[1]} format=png. Verify export_pixels.")
+    elif ctx.required_output == "code_image":
+        repair = (_OUTPUT_HINT["code_image"] +
+                  " Write original JavaScript or find examples with board_library op=list. For a suitable example "
+                  "use board_add(kind=code, title=..., library_id=...) without copying its body. "
+                  "For original work, board_open the copy and use board_update edits BEFORE rendering. "
+                  "Change actual forms, positions or light to match the requested composition. "
+                  "Use iris.layer(name) canvases and window.render=t=>{...}. Reserve layers back to front "
+                  "before drawing. Extend rear surfaces under silhouettes. Clip details to the same path. "
+                  "Use integer coordinates for pixel art. For requested overlaps, anchor both elements "
+                  "in the same units and check image_export overlap=[layer1,layer2] at output size.")
+    if ctx.repair and ctx.repair.kind == "video":
+        repair += (" To change integrated loudness use video_edit op=settings with lufs, then "
+                   "video_export draft=false. Compare check.loudness_lufs to the requested level.")
     if repair and ctx.wb_node:
         repair += (" For a lookup, finish in one script. Use the actual title in query, then "
                    "rows=[r for group in tools.board_read(query=title)['regions'].values() for r in group]. "
@@ -1124,12 +1518,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         {"role": "user", "content": _relative(
             _user_message(goal, ctx.task, ctx.prior_results, _step_clip(ctx)[0],
                           ctx.expected, ctx.parent_goal, ctx.review_note,
-                          prior_limit=_step_clip(ctx)[1], brief=ctx.brief)
+                          prior_limit=_step_clip(ctx)[1], brief="" if ctx.wb_node else ctx.brief)
             + (("\n\nMEMORY (earlier statements, with their source):\n"
                 + ctx.memory_facts) if ctx.memory_facts else "")
             + _landmark_section(ctx.landmarks)
             + _ledger_section(ctx.dead_ends)
-            + (("\n\nBRIEF (from the planner):\n" + ctx.brief) if ctx.brief else "")
+            + (("\n\nBRIEF (from the planner):\n" + ctx.brief) if ctx.wb_node and ctx.brief else "")
             + (("\n\n" + ctx.ground) if ctx.ground else ""),
             ctx.workdir)},
     ]
@@ -1161,6 +1555,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         return None
 
     offloaded_ids: set = set()  # result ids this node set aside (PREMATURE_EVICTION)
+    plate_previews: Dict[str, str] = {}
 
     def _band(tokens: int) -> None:
         """The view's size right now, to the pill's live band. Never raises."""
@@ -1309,9 +1704,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
 
                 # AC2: an unresolved error leaves only WITH the unit's slip.
                 _open = list(unit.open_items)
+                preview = plate_previews.get(ids[0]) if len(unit.results) == len(ids) == 1 else None
                 d = offload_decision(view, unit, _whole,
                                      reason=("; ".join(_open) if _open
-                                             else " ".join(unit.tool_names()) or "tool result"),
+                                             else preview or " ".join(unit.tool_names()) or "tool result"),
                                      carried=_open)
                 if d.allowed:
                     chosen.append((unit, d.placeholder, ids, d.saving))
@@ -1368,6 +1764,14 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     helped = ""
     edit_failures = 0
     picture_nudged = False
+    missing = ctx.repair.hint if ctx.repair else _OUTPUT_HINT.get(ctx.required_output, "")
+    code_address = design_address = stale_design = None
+    code_version = None
+    if pair:
+        code_address, stale_design = pair
+        missing = repair
+    png_call = None
+    nudged = False
     check_failures = 0
     checked_outputs = set()
     failed_window = 0
@@ -1398,6 +1802,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     deadline = time.monotonic() + ctx.budget_s
     progress = {"last": 0, "stop": ""}     # the progress window (stall_calls / fold_at)
     last_code_content = ""                # code mode: the previous run_python result
+    seen_code = set()                     # only hashes, bounded by this node's backstop
     text = ""
     # REQ-10/REQ-14 (Wave 5): the closing-claim measurement hook. The loop
     # RECORDS claims and REPORTS its exits; it never reads anything back -
@@ -1425,7 +1830,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             # and never a tool the node does not offer.
             gen_tools = tools
             gen_extra: Dict[str, Any] = {}
-            if ctx.choose_tool is not None and not malformed:
+            if ctx.choose_tool is not None and not malformed and not (missing and nudged):
                 try:
                     forced = ctx.choose_tool()
                 except Exception as exc:  # noqa: BLE001 - the model decides
@@ -1447,10 +1852,23 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     gen_extra["tool_choice"] = forced
             _shrink(gen_tools)
             _msgs = _outgoing()
-            _band(_note_peak(ctx, _msgs, gen_tools))
+            prompt_tokens = _note_peak(ctx, _msgs, gen_tools)
+            _band(prompt_tokens)
+            # The newest unit cannot leave. If it still crowds the router's
+            # answer reserve, yield answer space before losing the step goal.
+            answer_tokens = ctx.max_tokens
+            if ctx.window and calls:
+                room = ctx.window - prompt_tokens - 256
+                # Fold only if the next call is still full after eligible
+                # results have left. An offload may have made room to proceed.
+                if ctx.fold_at and (room < 256 or prompt_tokens >= ctx.fold_at * ctx.window):
+                    progress["stop"] = "fold"
+                    break
+                if room < ctx.window // 2:
+                    answer_tokens = min(answer_tokens, max(256, room))
             try:
                 text, _think, tool_calls = ctx.generate(
-                    role, _msgs, tools=gen_tools, max_tokens=ctx.max_tokens,
+                    role, _msgs, tools=gen_tools, max_tokens=answer_tokens,
                     temperature=0.2, timeout_s=min(remaining, 300.0), thinking=False,
                     **gen_extra,
                 )
@@ -1480,6 +1898,13 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 # through the model's own status, not the closing rule.
                 _resolve_claims("untested")
                 ok, reason, summary = _status(text or "")
+                if ok and missing:
+                    if not nudged:
+                        nudged = True
+                        _add(ASSISTANT_ANSWER, {"role": "assistant", "content": text or ""})
+                        _add(HARNESS_NOTE, {"role": "user", "content": missing})
+                        continue
+                    ok, reason = False, missing
                 # A step that must SHOW a page closes only with a picture taken
                 # (live 2026-10-12: "successfully captured its detail page
                 # screenshot" - no screenshot tool ran; the user got no image).
@@ -1498,6 +1923,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     continue
                 logger.info("[run_node] conv=%s done: %d call(s), success=%s, last_cmd_failed=%s",
                             ctx.conv_id, len(calls), ok, bool(last_command_failed))
+                if last_data and last_data[1][1] in ("board_open", "recall_memory"):
+                    summary = (summary + "\n\nTool results:\n" + last_data[0]).strip()
                 return NodeResult(ok, summary, calls, reason if not ok else "",
                                   last_command_failed=bool(last_command_failed), helped=helped)
             _add(ASSISTANT_TOOL_CALLS, {"role": "assistant", "content": text or None, "tool_calls": tool_calls})
@@ -1513,6 +1940,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             _escalated_now = False       # E2: an escalation was written in this batch
             batch_changed = False
             batch_page_moved = False     # a browser_act moved the page (no same-answer close)
+            batch_needs_read = False
             batch_summaries: List[str] = []
             pending_shot = ""
             _batch_claimed = False
@@ -1664,7 +2092,54 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                               "out": _output_excerpt(raw),
                               "args": {k: params[k] for k in _ID_KEYS
                                        if isinstance(params, dict) and params.get(k)}})
-                if not failed and name in NODE_PRODUCING_TOOLS:
+                if ctx.repair:
+                    ctx.repair.idle += 1
+                    try:
+                        if ctx.repair.observe(name, params or {}, raw):
+                            ctx.repair.idle = 0
+                            progress["last"] = len(calls)
+                        missing = "" if ctx.repair.current() else ctx.repair.hint
+                    except Exception:
+                        logger.exception("[repair] conv=%s verification failed", ctx.conv_id)
+                        missing = _OUTPUT_HINT["repair"]
+                elif ctx.required_output == "code_image" and not failed and isinstance(raw, dict):
+                    data = raw["result"] if isinstance(raw.get("result"), dict) else raw
+                    args = params or {}
+                    if name in ("board_add", "board_update", "image_edit") and png_call is not None:
+                        png_call.pop("image_png", None)
+                        png_call = None
+                        missing = _OUTPUT_HINT["code_image"]
+                    if name == "board_add" and args.get("kind") == "code":
+                        code_address, design_address, stale_design = data.get("address"), None, None
+                        missing = _OUTPUT_HINT["code_image"]
+                    elif name == "board_update" and code_address and args.get("object_id") == code_address:
+                        code_version = None if data.get("branched") else data.get("version")
+                        if design_address:
+                            missing = f"Rebuild {design_address} from the edited code before exporting."
+                            stale_design, design_address = design_address, None
+                    elif (name == "image_edit" and data.get("media") and not data.get("branched")
+                          and ((args.get("op") == "from_code" and code_address and args.get("object_id") == code_address)
+                               or (args.get("op") == "rebuild" and stale_design and data.get("address") == stale_design))):
+                        changed = any(v.get("status") == "changed" for v in (data.get("source_pixels") or {}).values())
+                        if pair and not (code_version and code_version == data.get("code_version") and changed):
+                            missing = "No changed source pixels from the requested edit. " + repair
+                            design_address = None
+                            stale_design = pair[1]
+                        else:
+                            design_address = data.get("address")
+                            stale_design = None
+                            missing = f"Now image_export object_id={design_address} format=png."
+                    elif (name == "image_export" and design_address and args.get("object_id") == design_address
+                          and not args.get("layer") and str(data.get("path", "")).lower().endswith(".png")
+                          and (not pair or (data.get("export_pixels") or {}).get("status") == "changed")
+                          and data.get("plate") and data.get("bytes")):
+                        png_call = calls[-1]
+                        png_call["image_png"] = {"path": data["path"], "design": design_address,
+                                                 "code": code_address, "size": data.get("size")}
+                        missing = ""
+                elif missing and not failed and _workspace_proof(ctx.required_output, name, params or {}, raw):
+                    missing = ""
+                if not ctx.repair and not failed and producing_call(name, params):
                     progress["last"] = len(calls)          # the progress window restarts
                 logger.info("[run_node] conv=%s %s %s -> %s", ctx.conv_id, name,
                             _target(params or {}),
@@ -1682,6 +2157,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         calls[-1]["ref"] = f"tool_result:{_rid}"
                 content = _clip(_full, _turn_clip(ctx, len(tool_calls)),
                                 f"tool_result:{_rid}" if _rid else "")
+                if ctx.repair and name in ("image_edit", "image_export", "video_edit", "page_edit", "board_update"):
+                    content += "\nRepair check: " + ctx.repair.hint
                 # No progress also shows as the SAME result for the same tool and
                 # target right after itself, even when the arguments jitter
                 # (2026-10-02: read_file start_line 51 of a 6-line file, 224x).
@@ -1689,8 +2166,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if name == "run_python":
                     # code mode runs on the same progress window: a NEW result restarts it,
                     # a repeated one does not (2026-12-09)
-                    if not failed and _code_call_produced(content, last_code_content):
+                    fingerprint = hash(content.strip())
+                    if (not ctx.repair and not failed and fingerprint not in seen_code
+                            and _code_call_produced(content, last_code_content)):
                         progress["last"] = len(calls)
+                        seen_code.add(fingerprint)
                     last_code_content = content
                 if res_key == last_res_key:
                     repeats += 1
@@ -1726,6 +2206,62 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if name in _DATA_TOOLS and not failed:
                     batch_has_data = True
                     last_data = (batch_results[-1], batch_refs[-1])
+                if name == "board_open" and _rid and not failed:
+                    # A close written before seeing the plate cannot settle a
+                    # dependent read. Keep the full body in this view, but carry
+                    # only an excerpt and its readable reference into later steps.
+                    batch_needs_read = batch_has_data = True
+                    # A bare "board_open" slip makes every earlier plate look
+                    # alike. Keep its address and a bounded excerpt in the slip.
+                    if isinstance(raw, dict) and isinstance(raw.get("body"), str):
+                        # Keep the addressed header for cross-step link checks.
+                        # A reference line or the agent's summary is not a read.
+                        if "board_open" in ctx.task and raw.get("address") == calls[-1]["target"]:
+                            header = raw["body"][:PLACEHOLDER_MAX_CHARS + 1].partition("\n")[0].strip()
+                            if header and len(header) <= PLACEHOLDER_MAX_CHARS:
+                                calls[-1]["board_header"] = header
+                                calls[-1]["out"] = f"{raw['address']} first line: {header}"
+                        plate_previews[_rid] = (
+                            f"{_target(params or {})} excerpt: {raw['body'][:PLACEHOLDER_MAX_CHARS]}"
+                        )
+                    evidence = batch_results[-1]
+                    try:
+                        if ctx.ref_readable and ctx.ref_readable(_rid):
+                            evidence = _clip(evidence, NODE_BLOCK_HEAD, batch_refs[-1][0])
+                    except Exception as exc:  # keep the usual evidence on a failed read
+                        logger.warning("[run_node] conv=%s plate ref check failed: %r", ctx.conv_id, exc)
+                    last_data = (evidence, batch_refs[-1])
+                if (name == "recall_memory" and not failed
+                        and str((params or {}).get("expand") or "").startswith("tool_result:")):
+                    # Expanding an offloaded result is the same read. Its
+                    # content cannot be confirmed before the model sees it.
+                    batch_needs_read = True
+                    # A separate confirmation step can close without a summary.
+                    # Carry the page it actually read, without recording it again.
+                    if isinstance(raw, dict) and isinstance(raw.get("content"), str) and raw["content"]:
+                        ref = params["expand"]
+                        page = raw["content"]
+                        excerpt = page[:NODE_BLOCK_HEAD]
+                        offset = raw.get("offset", 0)
+                        total = raw.get("chars")
+                        partial = bool(offset or "next_offset" in raw or raw.get("note")
+                                       or total != len(page))
+                        if partial:
+                            label = (f"Partial recall of {raw.get('tool') or 'result'}: "
+                                     f"{len(page)} characters at offset {offset} "
+                                     f"of {total or 'unknown'} stored. Only this page was read.")
+                        else:
+                            label = f"Recalled {raw.get('tool') or 'result'} ({len(page)} characters)."
+                        if len(page) > len(excerpt):
+                            label += f" Showing the first {len(excerpt)} characters."
+                        if raw.get("note"):
+                            label += " " + str(raw["note"])[:120]
+                        if raw.get("tool") == "board_open" and raw.get("ref") == ref and not offset:
+                            calls[-1]["recalled_board"] = ref
+                            calls[-1]["recalled_head"] = excerpt[:512]
+                            calls[-1]["out"] = label
+                        last_data = (f"[{label}]\n{excerpt}", (ref, name, ""))
+                        batch_has_data = True
                 _blk = _add(TOOL_RESULT, {
                     "role": "tool", "tool_call_id": tc.get("id") or name, "name": name,
                     "content": (f"[ref tool_result:{_rid}]\n" if _rid else "") + content,
@@ -1861,12 +2397,19 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             if batch_page_moved and (batch_done or _STATUS.search(text or "")):
                 logger.info("[run_node] conv=%s no same-answer close: the page moved",
                             ctx.conv_id)
-            if (not batch_failed and not batch_changed and not batch_page_moved
+            if (not batch_failed and not batch_changed and not batch_page_moved and not batch_needs_read
                     and (batch_done or _STATUS.search(text or ""))):
                 ok, _reason, summary = _status(text or "")
                 if batch_done:
                     ok = True
                     summary = "\n".join(batch_summaries) or summary
+                if ok and missing:
+                    _resolve_claims("premature")
+                    if nudged:
+                        return NodeResult(False, missing, calls, missing, helped=helped)
+                    nudged = True
+                    _add(HARNESS_NOTE, {"role": "user", "content": missing})
+                    continue
                 if ok:
                     logger.info("[run_node] conv=%s done in the tool answer: %d call(s), "
                                 "last_cmd_failed=%s", ctx.conv_id, len(calls),
@@ -1903,6 +2446,13 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                       calls, last_command_failed=bool(last_command_failed),
                                       helped=helped)
                 _resolve_claims("premature")
+            if ctx.repair and not missing and not batch_failed:
+                _resolve_claims("correct")
+                return NodeResult(True, ctx.repair.hint, calls, helped=helped)
+            if ctx.repair and ctx.stall_calls and ctx.repair.idle >= ctx.stall_calls:
+                ctx.repair.stalled = True
+                progress["stop"] = "stall"
+                break
             if ctx.wb_node and failed_window >= 6:
                 repair_stalled = True
                 progress["stop"] = "stall"
@@ -1910,14 +2460,6 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             if ctx.stall_calls and len(calls) - progress["last"] >= ctx.stall_calls:
                 progress["stop"] = "stall"     # no producing call in the window: not progress
                 break
-            if ctx.fold_at and ctx.window and calls:
-                try:
-                    _now = _estimate_tokens(_outgoing(), ctx.tools) / float(ctx.window)
-                except Exception:  # noqa: BLE001 - no estimate: no fold
-                    _now = 0.0
-                if _now >= ctx.fold_at:
-                    progress["stop"] = "fold"  # a natural break: a fresh continuation goes on
-                    break
             if len(calls) >= call_cap:
                 # E2: an escalation is never the last call - its repaired attempt gets ONE more.
                 if _escalated_now and not extra_call_used:
@@ -1953,6 +2495,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         ok = ok and bool(_STATUS.search(text or ""))
         if repair_stalled:
             ok, reason = False, why
+        if missing:
+            ok, reason = False, missing
         logger.info("[run_node] conv=%s closed (%s): %d call(s), success=%s",
                     ctx.conv_id, why, len(calls), ok)
         body = summary if ok else (text or "")
