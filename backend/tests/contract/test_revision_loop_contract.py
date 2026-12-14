@@ -160,3 +160,17 @@ def test_a_list_tail_does_not_swallow_the_next_sentences():
                              'Check it on phone and desktop.')
     assert facts[-3:] == ("a notice that shows Seat reserved after the button is clicked",
                           "It must fit a phone without sideways scrolling", "Check it on phone and desktop")
+
+
+def test_a_code_mode_check_feeds_the_revision_loop_like_a_menu_call():
+    """Code mode (run_python callbacks) recorded neither defects nor the plate a call made,
+    so the agent's own checks there never reached the revision loop."""
+    from backend.agent.kernel.der.node import _wb_callback_handler
+
+    calls = []
+    handler = _wb_callback_handler(lambda tool, args: {"success": True, "result": PAGE_BROKEN},
+                                   {"page_check"}, calls, lambda: None)
+    handler("page_check", {"object_id": "obj:page1"})
+    assert calls and calls[0]["via"] == "run_python"
+    assert any(x["measure"] == "interaction" for x in calls[0]["defects"])
+    assert "obj:page1" in d.open_defects(calls)

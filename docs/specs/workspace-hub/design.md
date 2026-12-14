@@ -923,7 +923,7 @@ One plate uses another plate's output by **address, version and part**:
   "Interface work: plate references".
 
 <a id="revision-loop"></a>
-### D41 — The revision and verification loop on the DER (owner 2026-12-14, top priority) — DRAFT
+### D41 — The revision and verification loop on the DER (owner 2026-12-14, top priority) — slice 1 built
 
 **Goal.** Every Workspace artifact goes through *create → inspect → name defects →
 correct → show the improvement*, for any model, through the same tools the user has.
@@ -966,10 +966,33 @@ same spot again and the paragraphs around it. The DER already has the editor's d
    interface can show and act on them, and a user's comment becomes a defect record with
    `source: user`. The same loop runs whichever model is bound (no per-model logic).
 
-**First slice (proposed).** Images and pages: defects from `image_export` (overlap,
-pixel delta, repair hue) and `page_check` (problems, interactions); correction child;
-same-evidence re-measure; before/after in the reply. Then video (export problems,
-lints with purpose and `ui_px`, blueprint diff rows), then scene.
+**Slice 1, built 2026-12-14** (commits 223ce995, 7cf95fb5, e463824f; guards
+`test_revision_loop_contract.py`):
+- `backend/workspace/defects.py`: `from_tool` turns `page_check` (failed interaction,
+  script errors, overflow; accessibility = low), `video_export` problems and
+  `scene_render` "incomplete" into records; `call_plate` reads the measured plate from
+  a call record (recorded args do not keep `object_id`); `open_defects` lets the latest
+  measurement per plate decide; `revision_goal` writes the ONE correction goal.
+- Recording: `node_executor.run_node` and code-mode callbacks (`_wb_callback_handler`)
+  store `defects` and the `plate` a producing call made on every call record.
+- `kernel/der/node.py` `_der_auto_inspect`: a page plate the step made or changed
+  without checking it gets an engine `page_check` (phone, desktop) — the same for every
+  model; its line reaches `result.calls` and so the step evidence and the reply.
+  `_der_propose_revision`: open high/medium defects propose one revision goal per plate
+  through `plan_expand`'s path (bounds, dedupe); at most 2 rounds; a round that did not
+  reduce the count earns none; a repair turn keeps its own checker.
+- Evidence: `goal_contract.plate_content_facts` credits a fact whose own terms (≥ 60 %,
+  5-letter stems, page words mapped to tags) appear in a plate the turn wrote —
+  presence, not correctness. `extract_required` splits the last list item at sentence
+  ends. Making a new page or picture keeps `board_add` and the medium's tools on a cut menu.
+- Live (Inkling, `repair-447` driver, `pagebuild`): iris-471 made a chat artifact
+  (fixed); iris-472 C = 0.25; iris-473 page built and verified on phone, tablet and
+  desktop, C = 0.75; the sentence-split fix aims at 1.0 and is not yet proven live.
+
+**Next slices.** (2) Click facts take passed `page_check` interactions as evidence;
+video export problems and lints (purpose, `ui_px`) as defects; blueprint part `check` to
+`item.check` (`run.py` drops it); before/after pairs in the reply. (3) Scene inspection
+and image overlap; the agent's own revision runs re-measure at the same coordinates.
 
 **Guards.** A contract per producer (record shape), a behavioral test that drives a
 defective artifact through the loop and asserts: defect named, correction made on the

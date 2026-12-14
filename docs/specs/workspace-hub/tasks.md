@@ -59,15 +59,19 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
 **Revision and verification loop, owner 2026-12-14 (top priority).**
 [D41](design.md#revision-loop) (draft); inventory `pin_598604340189`.
 
-- [ ] T17.1 Defect record and producers for images and pages: `image_export`
+- [~] T17.1 Defect record and producers for images and pages: `image_export`
   (pixel delta, overlap, repair hue) and `page_check` (problems, interactions)
   emit `{plate, version, where, measure, observed, expected, source, severity}`.
   `page_check` problems stop reading as ok.
+  - 2026-12-14 built for pages, Reel export and scene status (`defects.py`);
+    image records still open. Engine `page_check` on unchecked page plates.
 - [ ] T17.2 Blueprint part `check` reaches `item.check`; an inspect pass runs
   the named look tool after a producing part settles, at fixed coordinates.
-- [ ] T17.3 Open defects (UNVERIFIED included) graft one correction child per
+- [~] T17.3 Open defects (UNVERIFIED included) graft one correction child per
   part with `expected_head` at the pinned version; at most 2 rounds; no round
   without a measurable change.
+  - 2026-12-14 built as one revision goal per plate via `plan_expand` (2 rounds,
+    must improve). `expected_head` is named in the goal text, not yet enforced.
 - [ ] T17.4 Same-evidence re-measure plus unchanged neighbors; keep, roll back
   or stop; before/after pairs (pinned refs, both values) in the reply.
 - [ ] T17.5 Video (export problems, lints with purpose and `ui_px`, blueprint

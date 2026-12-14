@@ -993,9 +993,25 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
         except Exception as exc:  # noqa: BLE001 - the script sees a ToolError
             raw = {"success": False, "error": f"{type(exc).__name__}: {exc}", "error_type": "exception"}
         failed = _failed(raw)
+        # D41: a script's own measurements and the plates it made feed the revision loop
+        # exactly like a menu call's (code mode recorded neither before 2026-12-14).
+        extra = {}
+        try:
+            from backend.workspace.defects import from_tool as _defects_of
+            from backend.agent.node_executor import NODE_PRODUCING_TOOLS, _MEASURE_TOOLS
+
+            _found = _defects_of(tool, dict(args), raw) if not failed else []
+            if _found or tool in _MEASURE_TOOLS:
+                extra["defects"] = _found
+            _res = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
+            _made = str((_res or {}).get("address") or "") if isinstance(_res, dict) else ""
+            if not failed and tool in NODE_PRODUCING_TOOLS and _made.startswith("obj:"):
+                extra["plate"] = _made
+        except Exception as exc:  # noqa: BLE001 - a measurement is never lost to its reader
+            logger.warning("[workbench] defects unreadable from %s: %r", tool, exc)
         calls.append({"tool": tool, "target": _target(args), "ok": not failed, "ok_call": not failed,
                       "out": _output_excerpt(raw), "via": "run_python",
-                      "args": {k: args[k] for k in _ID_KEYS if args.get(k)}})
+                      "args": {k: args[k] for k in _ID_KEYS if args.get(k)}, **extra})
         try:
             count()
         except Exception as exc:  # noqa: BLE001 - bookkeeping never fails a call

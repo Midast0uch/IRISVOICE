@@ -128,6 +128,13 @@ plate edit lets the worker repeat an identical inspection on the new revision.
 Repeat protection still applies between edits. Pages that exceed the inline size
 limit use the same versioned text source in the plate, editor and browser check.
 
+**Revision loop (D41).** A script's callbacks feed the same loop as menu calls: each
+callback record carries `defects` (from `backend/workspace/defects.py`) and the `plate`
+a producing call made (`_wb_callback_handler`). After the node, the engine inspects any
+page plate the step made without checking it (`_der_auto_inspect`), and open defects
+propose one bounded revision goal (`_der_propose_revision`). A script needs no extra
+code for this; it only has to measure with the board's own tools.
+
 For image and video steps, `board_open` also returns `renders` for linked outputs with
 matching provenance, including their source version and freshness. Absence is unknown.
 Follow `code_source.code_plate` to inspect a JS producer. Compare the intended region
