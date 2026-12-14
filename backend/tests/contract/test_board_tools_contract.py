@@ -434,6 +434,27 @@ def test_a_page_plate_is_edited_by_its_dom_and_checked_at_three_sizes(svc):
     assert any("image without alt" in i for i in chk["accessibility"])
 
 
+def test_page_check_says_its_measurement_in_words_that_survive_the_step_excerpt(svc):
+    """Live iris-475 (2026-12-14): a passed page_check reached the step result only as a
+    300-character head+tail of its dict, the per-size views were cut, and "It must fit a phone
+    without sideways scrolling" stayed open (C=0.833, status error). The measurement is a plain
+    `output` line that the excerpt keeps whole: fit, script errors and each click per size."""
+    from backend.agent.node_executor import _output_excerpt
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    page = bt.run("board_add", {"kind": "page", "title": "Night desk", "body":
+                                "<!doctype html><html><body><h1>Night desk</h1><button id='go'>Reserve</button>"
+                                "<p id='n'></p><script>go.onclick=()=>{n.textContent='Seat reserved'}</script>"
+                                "</body></html>"}, ctx)["address"]
+    chk = bt.run("page_check", {"object_id": page, "sizes": ["phone", "desktop"], "click": "#go",
+                                "observe": "#n", "expected_text": "Seat reserved"}, ctx)
+    assert chk["ok"] and chk["problems"] == []
+    ex = _output_excerpt(chk)
+    for size in ("phone", "desktop"):
+        assert f"{size}: fits the width, no sideways scrolling" in ex, ex
+    assert 'showed "Seat reserved"' in ex, ex
+
+
 def test_every_craft_notebook_has_a_glossary_lenses_critique_and_stays_small():
     """D29, changed by the owner 2026-12-08: the instructional GRAMMAR (rules like "cut on the
     beat" made every promo the same) became a GLOSSARY - every artist's terms in families, each

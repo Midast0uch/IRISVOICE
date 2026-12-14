@@ -271,7 +271,18 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     interactions = {v["size"]: v["interaction"]["passed"] for v in views} if click else {}
     logger.info("[page_check] project=%s turn=%s object=%s version=%s interactions=%s problems=%d",
                 ctx.project_id, ctx.turn_id, oid, obj["head_version"], interactions, len(problems))
-    return {"ok": True, "version": obj["head_version"], "interactions": interactions,
+    # The measurement in words, first: a step result keeps only a 300-character head+tail
+    # of a dict (node_executor._output_excerpt), so the per-size views were cut and a passed
+    # check left "fit a phone without sideways scrolling" open (live iris-475: C=0.833).
+    lines = []
+    for v in views:
+        parts = ["wider than the screen (sideways scrolling)" if v["overflow_x"] else "fits the width, no sideways scrolling",
+                 f"{len(v['errors'])} script error(s)" if v["errors"] else "no script errors"]
+        if click:
+            parts.append(f"click on {click} showed \"{expected}\"" if v["interaction"]["passed"]
+                         else f"click on {click} did not show \"{expected}\"")
+        lines.append(f"{v['size']}: " + ", ".join(parts))
+    return {"output": "; ".join(lines), "ok": True, "version": obj["head_version"], "interactions": interactions,
             "problems": problems, "views": views, "accessibility": issues,
             "note": ("Check each interaction.passed and problems. Reopen the version after a repair."
                      if click else "Layout only. For behavior, read board_open body and run page_check with "
