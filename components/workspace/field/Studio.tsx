@@ -6,6 +6,20 @@ import { History, ArrowUp, Maximize2, Minimize2, PanelLeft, PanelRight, Search, 
 import { boardApi, type BoardObject, type CommentThread } from '@/lib/workspace/boardApi'
 import s from './Studio.module.css'
 
+// Stable star positions across plate changes, without an animation loop.
+const sky=Array.from({length:3},(_,depth)=>{
+  let seed=427+depth
+  function draw(){seed=(seed*16807)%2147483647;return seed/2147483647}
+  return Array.from({length:[500,190,44][depth]},()=>`M${Math.round(1200*draw())} ${Math.round(800*draw())}h.1`).join('')
+})
+
+const Firmament=React.memo(function Firmament(){
+  return <svg className={s.sky} viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" role="presentation" aria-hidden>
+    {sky.map((d,i)=><path key={i} d={d} stroke={i===1?'var(--accent)':'#e5f6ff'} strokeLinecap="round"
+      strokeWidth={[.9,1.4,2][i]} opacity={[.36,.55,.8][i]}/>)}
+  </svg>
+})
+
 type Context = { projectId:string; o:BoardObject; target?:string; anchor?:CommentThread['anchor'] }
 type Props = Context & {
   label:string; icon:React.ReactNode; tools?:React.ReactNode; actions?:React.ReactNode
@@ -136,8 +150,9 @@ export function Studio({label,icon,left,leftTitle='Layers',right,rightTitle='Ins
     onKeyDown={e=>{
       if(e.key==='Escape' && (focus || narrow && drawer)){e.stopPropagation();if(focus)view(false);else dismiss()}
     }}>
+    <Firmament/>
     <header hidden={focus} className={s.header}>
-      <div className={s.brand}>{icon}<strong>{label}</strong><small>v{context.o.head_version}</small></div>
+      <div className={s.brand}><span className={s.signal}>{icon}</span><strong>{label}</strong><small>v{context.o.head_version}</small></div>
       <div className={s.tools} onClick={e=>{if((e.target as Element).closest("[data-inspect]")){toggleRight(true);if(narrow)setDrawer("right")}}}>{tools}</div>
       <div className={s.actions}>{actions}
         <button title="Related plates and comments" aria-label="Plate review" onClick={()=>setReview(true)}><History/>{count>0&&<span className={s.count}>{count}</span>}</button>

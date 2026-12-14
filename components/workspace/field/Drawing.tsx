@@ -6,8 +6,9 @@ import { useBoardStore } from '@/stores/boardStore'
 import { paint } from '@/lib/workspace/paint'
 
 import { Studio, Navigator } from './Studio'
+import {LayerSpace,DepthMark} from './LayerSpace'
 import styles from './Studio.module.css'
-import { Brush, ChevronDown, ChevronUp, Eye, EyeOff, Layers, Minus, Pause, PenTool, Play, Plus, Square, Droplets, Paintbrush, Maximize, Hand } from 'lucide-react'
+import { Brush, ChevronDown, ChevronUp, Eye, EyeOff, Minus, Pause, PenTool, Play, Plus, Square, Droplets, Paintbrush, Maximize, Hand } from 'lucide-react'
 import ui from './Drawing.module.css'
 
 const ns = 'http://www.w3.org/2000/svg'
@@ -148,12 +149,12 @@ export function Drawing({ body, projectId, o }: { body: string; projectId: strin
   return <Studio projectId={projectId} o={o} label="Drawing" icon={<PenTool/>} target={layerName}
     anchor={{type:'part',value:{name:layerName,index:active}}} dirty={busy||draft!==null}
     tools={<>
-      <button title="Pan when zoomed" aria-pressed={!pen} onClick={() => setPen(false)}><Hand/></button>
+      <button title="Pan when zoomed" aria-pressed={!pen} onClick={() => {setSpread(false);setPen(false)}}><Hand/></button>
       {([['ink',PenTool,'Ink'],['wash',Droplets,'Wash'],['dry',Paintbrush,'Dry brush']] as const).map(([id,Icon,label]) =>
         <button key={id} disabled={locked} title={label} aria-pressed={pen && brush===id}
           onClick={() => { setSpread(false); setPen(true); setBrush(id) }}><Icon/><span>{label}</span></button>)}
       <button className={ui.push} title="Separate layers" disabled={locked} aria-pressed={spread}
-        onClick={() => { setPen(false); zoomTo(1); setSpread(!spread) }}><Layers/><span>Separate layers</span></button>
+        onClick={() => { setPen(false); zoomTo(1); setSpread(!spread) }}><DepthMark/><span>Depth</span></button>
     </>}
     left={<>
         <div className={ui.bar}><small>{layers.length} of 32 layers</small>
@@ -210,7 +211,7 @@ export function Drawing({ body, projectId, o }: { body: string; projectId: strin
         </div>
       </section>
     </>}
-    footer={<>
+    footer={spread?<span>Drag to orbit / Flat to edit</span>:<>
           <button className={ui.push} title="Zoom out" disabled={zoom===1} onClick={() => zoomTo(zoom/2)}><Minus/></button>
           <button title="Fit artwork" onClick={() => zoomTo(1)}><Maximize/>{zoom===1?'Fit':zoom+'×'}</button>
           <button title="Zoom in" disabled={spread || zoom>=8} onClick={() => zoomTo(zoom*2)}><Plus/></button>
@@ -226,7 +227,12 @@ export function Drawing({ body, projectId, o }: { body: string; projectId: strin
           <output>{count===null ? 'Timelapse' : layers[frame-1]?.getAttribute('data-layer') || 'Start'}</output>
         </div>
     }>
-        <div className={ui.viewport} ref={viewport}
+        <LayerSpace open={spread} active={String(active)} ratio={w/h} onClose={()=>setSpread(false)}
+          onPick={id=>{setDraft(null);select(Number(id))}} layers={layers.map((g,i)=>({
+            id:String(i),name:g.getAttribute('data-layer')||'Layer '+(i+1),hidden:g.getAttribute('display')==='none',
+            art:<img src={images[i]} alt=""/>
+          })).reverse()}/>
+        <div className={ui.viewport} inert={spread} ref={viewport}
           onPointerDown={e => {
             if (pen || zoom===1 || !e.isPrimary || e.button!==0) return
             e.currentTarget.setPointerCapture(e.pointerId)
@@ -238,14 +244,11 @@ export function Drawing({ body, projectId, o }: { body: string; projectId: strin
           }}
           onLostPointerCapture={() => { drag.current=null }}>
           <div className={ui.sheet} style={{width:zoom*100+'%',height:zoom*100+'%'}}>
-            <div className={ui.paper} style={{width:'min(100%, '+(100*w/h)+'cqh)', aspectRatio:w/h,boxShadow:spread?'none':undefined}}>
+            <div className={ui.paper} style={{width:'min(100%, '+(100*w/h)+'cqh)', aspectRatio:w/h}}>
               <canvas ref={painted} width={Math.max(1,Math.round(w*scale))} height={Math.max(1,Math.round(h*scale))}
-                style={{position:'absolute',inset:0,width:'100%',height:'100%',visibility:spread || fallback?'hidden':'visible'}} />
+                style={{position:'absolute',inset:0,width:'100%',height:'100%',visibility:fallback?'hidden':'visible'}} />
               {images.map((src,i) => <img key={i} src={src} alt="" draggable={false} style={{position:'absolute', inset:0, width:'100%',height:'100%',
-                opacity:(!spread && !fallback) || i >= frame ? 0 : spread && active !== i ? .55 : 1,
-                transform:spread ? 'translateY(' + (31 - 62*i/Math.max(1,images.length-1)) + '%) rotateX(65deg) rotateZ(-23deg) scale(.62)' : 'none',
-                outline:spread ? '2px solid #95d4d6' : undefined,
-                transition:window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'none' : 'transform .65s cubic-bezier(.2,.7,.2,1), opacity .3s'}} />)}
+                opacity:!fallback || i>=frame?0:1}} />)}
               <svg aria-label={o.title} role="img" viewBox={[x,y,w,h].join(' ')} style={{width:'100%',height:'100%',position:'absolute',inset:0,touchAction:pen || zoom>1?'none':'auto',cursor:pen?'crosshair':zoom>1?'grab':'default'}}
                 onPointerDown={e => {
                   if (!pen || locked || !e.isPrimary || e.button !== 0) return

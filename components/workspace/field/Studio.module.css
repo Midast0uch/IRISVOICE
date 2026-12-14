@@ -3,10 +3,13 @@
   --edge:color-mix(in oklab,var(--fg) 12%,transparent);
   --quiet:color-mix(in oklab,var(--muted) 62%,var(--fg));
   --wash:color-mix(in oklab,var(--accent) 13%,var(--ink-3));
-  --surface:color-mix(in oklab,var(--ink-2) 75%,var(--ink-3));
+  --surface:linear-gradient(135deg, #13233a70,transparent 46%),#080c19e6;
+  --beam:color-mix(in oklab,var(--accent) 64%,#94faff);
+  --aura:color-mix(in oklab,var(--accent) 22%,transparent);
   container-type:inline-size; position:relative; isolation:isolate; display:flex; flex-direction:column;
-  width:100%; height:100%; min-height:240px; min-width:0; overflow:hidden; border:1px solid var(--edge); border-radius:10px;
-  background:var(--ink-2); color:var(--fg); color-scheme:dark; font:13px/1.45 var(--sans);
+  width:100%; height:100%; min-height:240px; min-width:0; overflow:hidden; border:1px solid var(--edge); border-radius:20px 6px;
+  background:radial-gradient(ellipse at 42% 60%,color-mix(in oklab,var(--accent) 11%,transparent),transparent 64%),
+    radial-gradient(ellipse at 70% 14%,#1f467142,transparent 47%),var(--ink); color:var(--fg); color-scheme:dark; font:13px/1.45 var(--sans);
 }
 .studio * { box-sizing:border-box }
 .studio [hidden] { display:none!important }
@@ -24,7 +27,7 @@
 .studio input[type=range] { width:100%; cursor:pointer; height:16px }
 .studio small,.note { color:var(--quiet); font-size:11px; line-height:1.55; overflow-wrap:anywhere }
 .header,.brand,.tools,.actions,.heading,.footer,.footer>div,.prompt>div,.row,.line,.tabs,.dock { display:flex; align-items:center; gap:5px }
-.header { padding:7px 10px; background:var(--surface); border-bottom:1px solid var(--edge); gap:12px; flex:none }
+.header { padding:7px 10px; background:linear-gradient(180deg,#0e1526e6,#091022a8); border-bottom:1px solid var(--aura); gap:12px; flex:none }
 .brand { gap:9px; white-space:nowrap; min-width:0 }
 .brand svg,.ask svg,.heading svg { color:var(--accent) }
 .brand strong { font-weight:600; font-size:13px }
@@ -34,7 +37,7 @@
 .actions { margin-left:auto; flex:none; gap:3px }
 .body,.center,.stage { display:flex; min-height:0; min-width:0; position:relative; flex:1 }
 .center { flex-direction:column; overflow:hidden }
-.stage { overflow:auto; isolation:isolate; background:radial-gradient(circle,color-mix(in oklab,var(--fg) 11%,transparent) .8px,transparent 1px) 0 0/18px 18px,var(--ink) }
+.stage { overflow:auto; isolation:isolate; background:transparent }
 .left,.right { flex:none; display:flex; flex-direction:column; min-height:0; background:var(--surface); min-width:0 }
 .left { width:clamp(178px,18cqw,247px); border-right:1px solid var(--edge) }
 .right { width:clamp(226px,22cqw,306px); border-left:1px solid var(--edge) }
@@ -45,7 +48,7 @@
 .studio .search input[type=search] { padding-left:30px }
 .rows { padding:0 7px 10px }
 .row { border:1px solid transparent; border-radius:7px; margin:2px 0; gap:1px }
-.row[data-current=true] { background:var(--wash); border-color:color-mix(in oklab,var(--accent) 26%,transparent) }
+.row[data-current=true] { background:linear-gradient(90deg,var(--aura),transparent); border-color:transparent; box-shadow:inset 2px 0 var(--beam) }
 .studio[data-focus] .row button:first-child { flex:1; justify-content:flex-start; text-align:left; min-width:0; white-space:normal; background:transparent; gap:9px; min-height:39px }
 .studio[data-focus] .row button:first-child span { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .row img { width:36px; height:32px; object-fit:contain; border:1px solid var(--edge); background:repeating-conic-gradient(var(--ink-4) 0 25%,var(--ink-2) 0 50%) 0 0/10px 10px; border-radius:5px; flex:none }
@@ -60,9 +63,9 @@
 .prompt textarea { resize:vertical; min-height:65px }
 .timeline { flex:none; min-width:0; background:var(--surface); border-top:1px solid var(--edge) }
 .studio[data-focus] .exit { position:absolute; top:12px; right:12px; background:var(--ink-3); color:var(--fg); border-color:var(--edge); box-shadow:0 3px 15px #0004 }
-.studio[data-focus=true] .stage { background:var(--ink) }
+.studio[data-focus=true] .sky { opacity:.45 }
 .studio[data-focus=true] .dock { display:none }
-.dock { position:absolute; z-index:2; bottom:14px; left:50%; transform:translateX(-50%); padding:4px; border-radius:10px; border:1px solid var(--edge); background:var(--ink-3); box-shadow:0 6px 18px #0006; width:max-content; max-width:96%; overflow:auto; scrollbar-width:thin }
+.dock { position:absolute; z-index:2; bottom:14px; left:50%; transform:translateX(-50%); padding:4px; border-radius:10px; border:1px solid var(--edge); background:linear-gradient(95deg,#141e32ee,#080d1bf2); box-shadow:0 6px 18px #0006,0 0 18px var(--aura); width:max-content; max-width:96%; overflow:auto; scrollbar-width:thin }
 .section { display:grid; gap:10px; padding:14px; border-top:1px solid var(--edge); grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere }
 .section strong { font-weight:600; font-size:12px; color:var(--fg) }
 .section p { margin:0; font-size:12px; color:var(--quiet); line-height:1.6 }
@@ -176,3 +179,26 @@
 .section pre { white-space:pre-wrap; font:12px/1.5 var(--mono); overflow-wrap:anywhere }
 .count { color:var(--accent); font:11px var(--mono) }
 @container (max-width:380px) { .count { display:none } }
+.sky { position:absolute; inset:0; height:100%; width:100%; pointer-events:none; z-index:-1 }
+.header { position:relative; padding:8px 14px }
+.header::after { content:''; position:absolute; inset:auto 22% -1px; height:1px; background:linear-gradient(90deg,transparent,var(--beam),transparent); box-shadow:0 1px 8px var(--aura); pointer-events:none }
+.signal { width:31px; height:31px; display:grid; place-items:center; position:relative; color:var(--beam); border-radius:50%; background:radial-gradient(var(--aura),transparent); border:1px solid var(--aura); box-shadow:0 0 15px var(--aura) }
+.signal::before,.signal::after { content:''; position:absolute; inset:-2px; border:1px solid transparent; border-left-color:currentColor; border-right-color:currentColor; border-radius:50%; transform:rotate(32deg) }
+.signal::after { inset:3px; transform:rotate(-34deg); border-style:dotted }
+.brand { gap:12px }
+.brand strong,.heading { font:600 11px var(--mono); letter-spacing:.13em; text-transform:uppercase }
+.heading { gap:10px; padding:16px 14px 12px; color:var(--beam) }
+.heading::after { content:''; flex:1; height:5px; background:linear-gradient(90deg,var(--aura),transparent) left center/100% 1px no-repeat,repeating-linear-gradient(120deg,var(--beam) 0 1px,transparent 1px 4px) right center/17px 5px no-repeat; opacity:.8 }
+.heading button { order:2 }
+.left { border-right-color:var(--aura); box-shadow:8px 0 45px #0003 }
+.right { border-left-color:var(--aura); box-shadow:-8px 0 45px #0003 }
+.footer { background:linear-gradient(0deg,#050915ed,transparent); border-top-color:var(--aura) }
+.studio .tools button[aria-pressed=true],.studio .tabs button[aria-pressed=true] { background:linear-gradient(0deg,var(--aura),transparent); color:var(--beam); border-radius:0; box-shadow:inset 0 -1px var(--beam) }
+.tools button svg,.ask button svg { filter:drop-shadow(0 0 4px var(--aura)) }
+.section input[type=range],.timeline input[type=range],.stage label input[type=range] { appearance:none; background:linear-gradient(90deg,var(--accent),var(--aura)) center/100% 2px no-repeat; margin-block:4px }
+.section input[type=range]::-webkit-slider-thumb,.timeline input[type=range]::-webkit-slider-thumb,.stage label input[type=range]::-webkit-slider-thumb { appearance:none; width:10px; height:10px; transform:rotate(45deg); border:1px solid var(--beam); border-radius:2px; background:var(--ink-3); box-shadow:0 0 9px var(--accent), inset 0 0 0 2px var(--ink),inset 0 0 0 5px var(--beam) }
+.studio .section select,.studio .search input[type=search],.fields label span { background:#040812a6; border-color:var(--aura); border-radius:9px 2px }
+.art { box-shadow:0 18px 42px #0009,0 0 0 1px var(--aura),0 0 40px var(--aura) }
+.studio[data-focus] .primary { background:linear-gradient(120deg,var(--beam),var(--accent)); box-shadow:0 0 14px var(--aura) }
+@container (max-width:760px) { .header { padding:5px 7px } .signal { width:25px; height:25px } }
+.studio [aria-label="Exploded layers"]:focus-visible { outline-offset:-1px; outline-width:1px }

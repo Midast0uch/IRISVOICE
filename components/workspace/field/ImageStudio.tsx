@@ -5,6 +5,7 @@ import { Check,Columns2,Download,Eye,EyeOff,ImageIcon,Layers3,Maximize,Minus,Mov
 import {boardApi,type BoardObject} from '@/lib/workspace/boardApi'
 import {useBoardStore} from '@/stores/boardStore'
 import {Studio,Navigator} from './Studio'
+import {LayerSpace,DepthMark} from './LayerSpace'
 import s from './Studio.module.css'
 
 type Appearance={x?:number;y?:number;scale?:number;rotation?:number;opacity?:number;hidden?:boolean;blend?:string;effects?:Record<string,number>}
@@ -51,6 +52,7 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
   const [active,select]=useState('')
   const [other,setOther]=useState('')
   const [tab,setTab]=useState<'Edit'|'Edges'|'Source'>('Edit')
+  const [depth,setDepth]=useState(false)
   const [mode,setMode]=useState<'pick'|'move'>('pick')
   const [zoom,setZoom]=useState(0)
   const [fit,setFit]=useState(1)
@@ -233,12 +235,14 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
   return <Studio projectId={projectId} o={o} dirty={dirty} target={nameOf(selected)} anchor={{type:'part',value:{id,name:nameOf(selected),version:o.head_version,...(measure?{against:peer.id,pixels:measure.pixels,bounds:measure.bounds_xyxy}:{})}}}
     icon={<Layers3/>} label="Image" leftTitle="Layers" rightTitle="Inspector"
     tools={<>
+      {live&&layers.length>1&&<button disabled={saving} aria-label="Explode layers" title="Inspect the layer stack in depth" aria-pressed={depth}
+        onClick={()=>{resetView();setTab('Edit');setDepth(!depth)}}><DepthMark/>Depth</button>}
       <button aria-label="Undo draft edit" title="Undo draft edit" disabled={saving||history.at===0} onClick={()=>step(-1)}><Undo2/></button>
       <button aria-label="Redo draft edit" title="Redo draft edit" disabled={saving||history.at===history.steps.length-1} onClick={()=>step(1)}><Redo2/></button>
       <i className={s.divider}/>
-      <button aria-label="Select layer" title="Select a visible layer" disabled={!live} aria-pressed={mode==='pick' && tab==='Edit'} onClick={()=>{setMode('pick');setTab('Edit');resetView()}}><MousePointer2/>Select</button>
-      <button aria-label="Move layer" disabled={!live} aria-pressed={mode==='move' && tab==='Edit'} onClick={()=>{setMode('move');setTab('Edit');resetView();art.current?.focus()}}><Move/>Move</button>
-      <button data-inspect aria-label="Inspect edges" aria-pressed={tab==='Edges'} onClick={()=>{setTab('Edges');resetView()}}><ScanLine/>Edges</button>
+      <button aria-label="Select layer" title="Select a visible layer" disabled={!live} aria-pressed={!depth&&mode==='pick' && tab==='Edit'} onClick={()=>{setDepth(false);setMode('pick');setTab('Edit');resetView()}}><MousePointer2/>Select</button>
+      <button aria-label="Move layer" disabled={!live} aria-pressed={!depth&&mode==='move' && tab==='Edit'} onClick={()=>{setDepth(false);setMode('move');setTab('Edit');resetView();art.current?.focus()}}><Move/>Move</button>
+      <button data-inspect aria-label="Inspect edges" aria-pressed={tab==='Edges'} onClick={()=>{setDepth(false);setTab('Edges');resetView()}}><ScanLine/>Edges</button>
     </>}
     actions={<button className={s.primary} aria-label="Export PNG" title="Download this composite as PNG" disabled={!!busy} onClick={()=>void review('export')}><Download/>PNG</button>}
     left={<>
@@ -250,7 +254,7 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
     </>}
     right={<>
       <div className={s.tabs}>{(['Edit','Edges','Source'] as const).map(t=>
-        <button key={t} disabled={t==='Source'&&!hasSource(selected)} aria-pressed={tab===t} onClick={()=>{resetView();setTab(t);setOther('')}}>{t}</button>)}</div>
+        <button key={t} disabled={t==='Source'&&!hasSource(selected)} aria-pressed={tab===t} onClick={()=>{resetView();setDepth(false);setTab(t);setOther('')}}>{t}</button>)}</div>
       <div className={s.section}><div className={s.line}><strong>{nameOf(selected)}</strong>
         <button disabled={!edits[id]||saving} aria-label="Reset this layer" title="Reset this layer" onClick={()=>{const next={...edits};delete next[id];resetView();push(next)}}><RotateCcw/></button></div>
         {tab==='Edit'?<>
@@ -260,7 +264,7 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
               onBlur={e=>{const n=e.target.valueAsNumber;e.target.value=String(value);if(!Number.isFinite(n)||n===value)return
                 change(i===0?{x:.5+n/w}:i===1?{y:.5+n/h}:i===2?{scale:Math.max(1,Math.min(1000,n))/100}:{rotation:n})
               }}/><small>{unit}</small></span></label>)}</div>
-          <p>{live?'Move by dragging or use arrow keys on the canvas. Shift moves 10 px.':'Preview to see placement and masks at output size.'}</p>
+          <p>{depth?'Drag the stack to rotate. Select a plane or use the arrows to isolate it.':live?'Move by dragging or use arrow keys on the canvas. Shift moves 10 px.':'Preview to see placement and masks at output size.'}</p>
         </>:<>
           <label>{source?'Compare source with':'Check against'}
             <select aria-label={source?'Compare source layers':'Boundary reference'} value={source ? ref?.id??'':peer?.id??''} onChange={e=>{setOther(e.target.value);resetView()}}>
@@ -290,7 +294,7 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
         })}
       </section>}
     </>}
-    footer={<>
+    footer={depth?<span>Drag to orbit / Flat to edit</span>:<>
       <button aria-label="Zoom out" onClick={()=>setZoom(Math.max(.04,pixels/1.3))}><Minus/></button>
       <button title="Actual size" onClick={()=>setZoom(1)}>{Math.round(pixels*100)}%</button>
       <button aria-label="Zoom in" onClick={()=>setZoom(Math.min(8,pixels*1.3))}><Plus/></button>
@@ -299,7 +303,9 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
         <option value="">Grid</option><option value="#fff">White</option><option value="#000">Black</option>
       </select></>}
     timeline={ref?<div className={s.split}><Columns2/>{nameOf(selected)}<input aria-label="Source comparison divider" type="range" value={split} onChange={e=>setSplit(+e.target.value)}/>{nameOf(ref)}</div>:undefined}>
-    <div className={s.canvas} ref={viewport}>
+    {live&&<LayerSpace open={depth} active={id} ratio={w/h} onPick={pick} onClose={()=>setDepth(false)}
+      layers={layers.map(l=>({id:l.id,name:nameOf(l),hidden:l.hidden,art:<Passes layers={[l]} projectId={projectId}/>}))}/>}
+    <div className={s.canvas} inert={depth} ref={viewport}>
       <div className={s.art} ref={art} tabIndex={0} role="group" aria-label={'Image canvas · '+nameOf(selected)}
         style={{width:w*pixels,height:h*pixels,backgroundColor:backdrop||undefined,backgroundImage:backdrop?'none':undefined,cursor:mode==='move'?'move':'default',touchAction:mode==='move'?'none':'auto'}}
         onKeyDown={nudge} onPointerDown={down} onPointerMove={move}
@@ -316,7 +322,7 @@ export function ImageStudio({projectId,o,program,revision}:{projectId:string;o:B
       </div>
     </div>
     {(busy||error)&&<div className={s.toast} role={error?'alert':'status'}>{error||({check:'Measuring overlap…',render:'Rendering…',save:'Checking revision…',export:'Preparing PNG…'} as Record<string,string>)[busy]}</div>}
-    <div className={s.dock}>
+    <div className={s.dock} hidden={depth}>
       {dirty?<><button disabled={!!busy} title="Discard edits" aria-label="Discard edits" onClick={reset}><X/></button>
         {live&&<button aria-pressed={before} title="Compare saved version" onClick={()=>{setBefore(!before);setTab('Edit')}}>Before</button>}
         <button disabled={!!busy} onClick={()=>{setTab('Edit');void review('render')}}>Preview</button>

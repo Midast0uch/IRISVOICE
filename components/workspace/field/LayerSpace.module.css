@@ -1,0 +1,35 @@
+.space {
+  position:absolute; inset:0; isolation:isolate; overflow:hidden; z-index:3;
+  container-type:inline-size; color:var(--accent);
+  --ice:color-mix(in oklab,var(--accent) 45%,#7af7ff);
+}
+.sky,.orbit,.planes,.labels { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.sky {
+  background:radial-gradient(ellipse at 36% 53%,color-mix(in oklab,var(--accent) 19%,transparent),transparent 62%),
+    radial-gradient(ellipse at 15% 80%,#017da625,transparent 55%);
+}
+.sky::after { content:""; position:absolute; inset:59% -30% -20%; background:linear-gradient(#8bceff1f 1px, transparent 1px),linear-gradient(90deg,#8bceff1f 1px,transparent 1px); background-size:44px 36px; mask-image:linear-gradient(transparent,#000 80%); transform:perspective(190px) rotateX(56deg) }
+.planes { isolation:isolate; pointer-events:auto; touch-action:none; cursor:grab; user-select:none }
+.planes:active { cursor:grabbing }
+.plane { position:absolute; background:linear-gradient(140deg,#ace9ff19,#95beff05 48%,#c7d8ff18); outline:1px solid #aedaff61; transition:opacity .21s,box-shadow .25s }
+.plane[data-hidden=true] { outline-style:dashed }
+.plane[data-hot=true] { outline:1.5px solid var(--ice); box-shadow:0 0 24px color-mix(in oklab,var(--accent) 34%,transparent),inset 0 0 18px #8de6ff23 }
+.art { position:absolute; inset:0; overflow:hidden; pointer-events:none; isolation:isolate }
+.art img { width:100%; height:100%; max-width:none; max-height:none; display:block; object-fit:fill }
+.orbit { color:var(--ice); overflow:visible }
+.readout { display:flex; align-items:center; gap:9px; position:absolute; top:14px; left:18px; max-width:85%; white-space:nowrap; overflow:hidden; color:var(--ice); font:11px var(--mono); letter-spacing:.06em; pointer-events:none }
+.readout span { opacity:.55 }
+.space .labels button { position:absolute; transform:translateY(-50%); pointer-events:auto; padding:0; background:none; text-align:left; justify-content:flex-start; gap:8px }
+.labels b { display:grid; place-items:center; width:27px; height:27px; flex:none; color:#bfd7ed; border-radius:50%; border:1px solid #99cdee60; font:11px var(--mono); background:var(--ink-3) }
+.labels span { text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
+.space .labels button[data-hot=true] { color:var(--ice); background:transparent }
+.labels [data-hot=true] b { color:var(--ink); background:var(--ice); box-shadow:0 0 18px color-mix(in oklab,var(--ice) 50%,transparent) }
+.control { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); width:max-content; max-width:97%; display:flex; align-items:center; overflow:auto; scrollbar-width:thin; background:#070e1ee8; border:1px solid #a3caff38; border-radius:24px; padding:3px 7px; box-shadow:0 4px 24px #0006 }
+.space .control button { flex:none; border-radius:20px }
+.control label { color:var(--quiet); margin:0 9px; font-size:11px; display:flex; gap:8px; align-items:center }
+.control label input[type=range] { width:clamp(50px,14cqw,122px) }
+.space button.close { color:var(--ice) }
+@container (max-width:490px) { .control label span { display:none } .space .control button { padding:4px 6px } }
+@media (prefers-reduced-motion: reduce) { .plane { transition:none } }
+
+.space:not([hidden]) ~ div[inert] { visibility:hidden }
