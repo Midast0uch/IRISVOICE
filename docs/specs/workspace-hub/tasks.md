@@ -15,10 +15,32 @@
 to T14.3 and the other plates before resuming optional engine work. Keep
 the existing creative acceptance gates and the formal benchmark deferral.
 
-- [ ] T15.1 Shared plate layout, selection, focused viewing, narrow controls and keyboard operation.
-- [ ] T15.2 Image studio with direct positioning, exact controls, source comparison, boundary evidence and a deliberate revision.
-- [ ] T15.3 Carry the hierarchy, contextual tools and lower evidence area into scene, drawing, Reel and playback.
-- [ ] T15.4 Carry the interaction into reading, code, responsive pages and the remaining structured plates. Verify selection-aware requests and cross-plate review.
+- [x] T15.1 Shared plate layout, selection, focused viewing, narrow controls and keyboard operation.
+- [x] T15.2 Image studio with direct positioning, exact controls, source comparison, boundary evidence and a deliberate revision.
+- [x] T15.3 Carry the hierarchy, contextual tools and lower evidence area into scene, drawing, Reel and playback.
+- [x] T15.4 Carry the interaction into reading, code, responsive pages and the remaining structured plates. Verify selection-aware requests and cross-plate review.
+
+**T15 interface evidence, 2026-12-14.** The shared studio covers the
+currently installed plate views. Checked in Next against an isolated board
+API with real media and saved revisions. Widths included 410 and 1320 px.
+
+- Image selection, pointer movement, 1 and 10 px nudges, undo/redo, isolate,
+  wipe, draft PNG, save/reopen and rejected stale second window. Tail / Face
+  measured 7,037 pixels after moving the tail. Independent source alpha counts
+  matched the UI for Letterpress / Crystal (65,326) and Overhead lines /
+  Express (4,125). The threshold is 128 in both isolated passes. Shared area
+  alone cannot establish whether the overlap is artistically intended.
+- Verified scene lighting and surface inspection, drawing replay and visibility
+  revision, shot selection, waveform, loop selection, 390 px page interaction,
+  document outline, search, syntax and JSON row selection across pages.
+- Followed a design to its code, saved a layer request and reopened a cell
+  request on row 52. Rejected a stale comment. A request here is a comment
+  for the next project turn. Live agent delivery and Tauri window behavior
+  still need the integrated desktop gate.
+- Scope of this pass covers the interface. Keep dedicated CAD, PDF rendering,
+  animation, diagram editing and other module gates open where the workspace
+  still shows source, extracted text or flat artwork. Keep the T14.3 engine
+  evaluation and formal capability benchmarks separate.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
@@ -32,7 +54,7 @@ and `pin_ee7bf2db73c9` supersede the sequencing below. Keep prior acceptance gat
   See [evidence](foundations.md#t142-development-evidence--2026-12-14).
   Retain clean installation, map controls, exchange and cost checks. Continue
   T14.3 on actual image boundary failures alongside these remaining gates.
-- [ ] T14.3 Precision image editing and review. Exercise Paper.js, OpenCV,
+- [~] T14.3 Precision image editing and review. Exercise Paper.js, OpenCV,
   Skia/CanvasKit and OpenColorIO on actual boundary, typography and color gaps.
 - [ ] T14.4 Optional production rendering. Integrate Blender Cycles, Geometry
   Nodes, Cryptomatte, OpenImageDenoise and Poly Haven assets. Evaluate Unreal

@@ -107,6 +107,8 @@ function Review({projectId,o,onClose}:Context & {onClose:()=>void}){
 }
 
 export function Studio({label,icon,left,leftTitle='Layers',right,rightTitle='Inspector',tools,actions,footer,timeline,children,...context}:Props) {
+  const comments=useBoardStore(state=>state.boards[context.projectId]?.comments)
+  const count=React.useMemo(()=>Object.values(comments??{}).filter(t=>t.object_id===context.o.id&&t.state!=='resolved').length,[comments,context.o.id])
   const [review,setReview]=useState(false)
   const [leftOpen,toggleLeft]=useState(true)
   const [rightOpen,toggleRight]=useState(true)
@@ -138,7 +140,7 @@ export function Studio({label,icon,left,leftTitle='Layers',right,rightTitle='Ins
       <div className={s.brand}>{icon}<strong>{label}</strong><small>v{context.o.head_version}</small></div>
       <div className={s.tools} onClick={e=>{if((e.target as Element).closest("[data-inspect]")){toggleRight(true);if(narrow)setDrawer("right")}}}>{tools}</div>
       <div className={s.actions}>{actions}
-        <button title="Related plates and comments" aria-label="Plate review" onClick={()=>setReview(true)}><History/></button>
+        <button title="Related plates and comments" aria-label="Plate review" onClick={()=>setReview(true)}><History/>{count>0&&<span className={s.count}>{count}</span>}</button>
         {left && <button aria-label={leftTitle} title={leftTitle} ref={leftToggle} aria-expanded={showLeft} onClick={()=>narrow?setDrawer(showLeft?null:'left'):toggleLeft(!leftOpen)}><PanelLeft/></button>}
         {right && <button aria-label={rightTitle} title={rightTitle} ref={rightToggle} aria-expanded={showRight} onClick={()=>narrow?setDrawer(showRight?null:'right'):toggleRight(!rightOpen)}><PanelRight/></button>}
         <button title="Focus view" aria-label="Focus view" ref={clean} onClick={()=>view(true)}><Maximize2/></button>

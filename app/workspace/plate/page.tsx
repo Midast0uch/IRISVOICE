@@ -6,7 +6,7 @@
  * (BoardSync in the root layout), and reads view_state, so moving a plate to a
  * window is a re-render, not a reset. Closing the window docks the plate back.
  */
-import React, { Suspense, useEffect, useMemo } from 'react'
+import React, { Suspense, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { boardApi } from '@/lib/workspace/boardApi'
 import { useBoardStore } from '@/stores/boardStore'
@@ -21,7 +21,7 @@ function PlateWindow() {
   const objectId = q.get('object') || ''
   const board = useBoardStore((s) => s.boards[projectId])
   const o = board?.objects[objectId]
-  const threads = useMemo(() => (board ? Object.values(board.comments).filter((t) => t.object_id === objectId) : []), [board, objectId])
+  // Own windows use the studio review dialog. Thread pins open the Lens in the main hub.
 
   useEffect(() => {
     boardApi.read(projectId).then((snap) => useBoardStore.getState().loadSnapshot(snap)).catch(() => { /* shown below */ })
@@ -37,7 +37,7 @@ function PlateWindow() {
         <div className="iris-window" style={{ position: 'relative', flex: 1 }}>
           <Plate projectId={projectId} o={{ ...o, layout: { ...o.layout, x: 0, y: 0, w: window.innerWidth, h: window.innerHeight, folded: false, window: null } }}
             level="near" selected inside dragging={false} held={false} dim={false} unseen={false} working={o.status === 'in_progress'}
-            threads={threads} glide={false} controls={['dock']} onOpenThread={() => { /* threads open in the main hub's Lens */ }}
+            threads={[]} glide={false} controls={['dock']} onOpenThread={() => { /* threads open in the main hub's Lens */ }}
             onAction={(_, a) => { if (a === 'dock') window.close() }} />
         </div>
       )}
