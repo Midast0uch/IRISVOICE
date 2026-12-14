@@ -127,3 +127,60 @@ def test_an_unclear_target_names_the_candidates(svc):
     assert repair.target == ""
     assert first in repair.hint and second in repair.hint and "Name the one" in repair.hint
     assert repair.settle() == "", "nothing was edited, so nothing is restored"
+
+
+PAGE = ('<main><h1>Night desk</h1><p>Desk opens at 8 pm.</p><button id="reserve">Reserve</button>'
+        '<output id="notice">Available</output></main><script>n.textContent="Waitlisted"</script>')
+
+
+def test_keep_allows_only_the_visible_text_the_request_names():
+    """A "keep" clause protects visible text, but text the user asked for literally is
+    the requested change. Without this, the rollback would undo a correct fix."""
+    from backend.agent.node_executor import unrequested_text_change as extra
+
+    task = 'Make the button say Book now and show Seat reserved. Keep the opening hours unchanged.'
+    script_only = PAGE.replace("Waitlisted", "Seat reserved")
+    assert extra(PAGE, script_only, task) == [], "script text is not visible text"
+    asked = PAGE.replace(">Reserve<", ">Book now<")
+    assert extra(PAGE, asked, task) == []
+    hours = asked.replace("8 pm", "9 pm")
+    assert extra(PAGE, hours, task) == ["9"], "an unrequested visible change is named"
+    removed = PAGE.replace("<p>Desk opens at 8 pm.</p>", "")
+    assert extra(PAGE, removed, task), "a removal is never requested by omission"
+
+
+def test_a_correction_routes_to_repair_whatever_its_word_order():
+    """Live iris-455-label (2026-12-14): "On my Night desk Workspace page, rename the Reserve
+    button ..." went down the creative direction path (66.8 s) with no repair checker,
+    because the verb had to open the sentence and "rename" was not a repair verb."""
+    from backend.agent.node_executor import workspace_output
+
+    label = ("On my Night desk Workspace page, rename the Reserve button to Book now and make clicking it "
+             "show Seat reserved instead of Waitlisted. Keep the opening hours unchanged. Check it on phone and desktop.")
+    assert workspace_output("", (), label) == "repair"
+    for known in (TASK,
+                  "Fix the Reserve button on my Night desk Workspace page. It should show Seat reserved.",
+                  "Change the audio mix on my Studio ident Workspace video to -18 LUFS.",
+                  "Change the water in my Pelagia illustration on the Workspace board from blue to deep violet."):
+        assert workspace_output("", (), known) == "repair", known
+    assert workspace_output("", (), "On my Workspace board, make a new poster about tea. Export the PNG.") != "repair"
+
+
+def test_a_requested_label_is_measured_not_assumed():
+    """Live iris-456-label: the click showed Seat reserved, the button said "Book" for the
+    requested "Book now", and the turn still reported Verified. A literal label the request
+    names must be on the page with whole words."""
+    from backend.agent.node_executor import requested_labels, visible_words
+    import re
+
+    task = ("On my Night desk Workspace page, rename the Reserve button to Book now and make clicking it "
+            "show Seat reserved instead of Waitlisted. Keep the opening hours unchanged.")
+    assert requested_labels(task) == ["Book now"]
+    assert requested_labels("Retitle the poster to “Blue Hour”.") == ["Blue Hour"]
+    assert requested_labels(TASK) == [], "a recolor names no label"
+
+    def shows(html, label):
+        return bool(re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", visible_words(html), re.I))
+
+    assert not shows(PAGE.replace(">Reserve<", ">Book<"), "Book now")
+    assert shows(PAGE.replace(">Reserve<", ">Book now<"), "Book now")

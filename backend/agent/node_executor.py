@@ -160,9 +160,12 @@ def board_relevant(goal: str) -> bool:
 
 def board_repair_brief(task: str) -> str:
     """Keep a targeted correction on the existing artifact and its verification tools."""
-    if not re.match(r"(?i)^\s*(?:(?:please|can you|could you|would you|help me)\s+)*"
+    # A lead-in that names the artifact ("On my Night desk page, rename ...") still
+    # opens a correction; the verb, not the word order, makes it a repair.
+    if not re.match(r"(?i)^\s*(?:(?:on|in|inside|for|within)\s+(?:my|the|this|our)\b[^,.;]{0,80},\s*)?"
+                    r"(?:(?:please|can you|could you|would you|help me)\s+)*"
                     r"(?:fix|repair|debug|correct|troubleshoot|diagnose|verify|check|change|adjust|recolou?r|"
-                    r"tweak|retouch|edit|update|replace)\b", task or ""):
+                    r"tweak|retouch|edit|update|replace|rename|relabel|retitle|reword)\b", task or ""):
         return ""
     if not board_relevant(task) or not re.search(r"(?i)\b(?:whiteboard|board|plates?|workspace|reel|cut|timeline|render|design|animation|"
                      r"layers?|illustration|painting|poster|mix|composition|footage|promo)\b", task):
@@ -1140,7 +1143,8 @@ def workspace_output(origin, part_tools, goal):
     if (board_repair_brief(goal) and re.search(
             r"(?i)\b(page|html|website|button|interaction|audio|mix|soundtrack|lufs|video|timeline|"
             r"image|illustration|drawing|painting|layers?|poster|png)\b", goal) and re.search(
-            r"(?i)\b(fix|repair|correct|change|adjust|recolou?r|tweak|retouch|edit|update|replace)\b", goal)):
+            r"(?i)\b(fix|repair|correct|change|adjust|recolou?r|tweak|retouch|edit|update|replace|"
+            r"rename|relabel|retitle|reword)\b", goal)):
         return "repair"
     if origin == "direction":
         return "blueprint"
@@ -1171,6 +1175,39 @@ def workspace_output(origin, part_tools, goal):
     if medium in {"video", "film", "trailer", "reel", "promo"} and verb != "render":
         return "timeline"
     return "asset"
+
+
+def requested_labels(task: str) -> list:
+    """Literal visible text a request asks for: "rename/relabel/retitle ... to X"."""
+    return [m.strip(" \"'“”") for m in re.findall(
+        r"(?i)\b(?:rename|relabel|retitle)\b[^.;]*?\bto\s+(.+?)(?=\s+(?:and|so|then|instead|while)\b|[.;,]|$)",
+        task or "") if m.strip(" \"'“”")]
+
+
+def visible_words(html: str) -> str:
+    from bs4 import BeautifulSoup
+    return " ".join(BeautifulSoup(html, "html.parser").get_text(" ", strip=True).split())
+
+
+def unrequested_text_change(original: str, body: str, task: str) -> list:
+    """Visible page text that changed without the request naming the new words.
+
+    Under "keep ...", the only visible changes allowed are text the user asked
+    for literally. Script and style contents are not visible text.
+    """
+    import difflib
+
+    old, new = visible_words(original).split(), visible_words(body).split()
+    asked = " ".join(task.casefold().split())
+    out = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=old, b=new, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        added = " ".join(new[j1:j2])
+        # A pure removal, or new words the request does not contain, is unrequested.
+        if not added or added.casefold().strip(".,:;!?\"'“”") not in asked:
+            out.append(added or " ".join(old[i1:i2]))
+    return out
 
 
 @dataclass
@@ -1374,16 +1411,28 @@ class WorkspaceRepair:
                     and sizes.issubset(checks or {})
                     and checks and all(checks.values()) and not data.get("problems")):
                 # A requested interaction that ran on this version and failed refutes it.
-                if data.get("version") == self.edited and expected in self.task and checks and not all(checks.values()):
+                if (data.get("version") == self.edited and expected and expected in self.task
+                        and checks and not all(checks.values())):
                     self.refuted = self.edited
                 return False
+            # Every literal label the request names is a measured requirement too:
+            # proof of the click alone cannot close "rename ... to X" (live iris-456-label).
+            shown = visible_words(plate["body"])
+            labels = requested_labels(self.task)
+            missing = [x for x in labels if not re.search(r"(?<!\w)" + re.escape(x) + r"(?!\w)", shown, re.I)]
+            if missing:
+                self.refuted = self.edited
+                self.hint = f"{self.target} v{self.edited} does not show the requested text {missing[0]!r}."
+                return False
             if re.search(r"(?i)\b(keep|preserve|unchanged)\b", self.task):
-                from bs4 import BeautifulSoup
-                if (BeautifulSoup(self.original, "html.parser").get_text(" ", strip=True)
-                        != BeautifulSoup(plate["body"], "html.parser").get_text(" ", strip=True)):
+                extra = unrequested_text_change(self.original, plate["body"], self.task)
+                if extra:
                     self.refuted = self.edited
+                    self.hint = f"{self.target} v{self.edited} changed visible text the request did not ask for: {extra[0]!r}."
                     return False
             self.evidence = f"Clicking {params.get('click')} showed “{expected}” on {', '.join(checks)}."
+            if labels:
+                self.evidence += " The page shows " + ", ".join(f"“{x}”" for x in labels) + "."
         else:
             render = next((r for r in plate.get("renders", []) if r["current"] and not r.get("layer")
                            and r["address"] == data.get("plate") and r["version"] == data.get("version")), None)

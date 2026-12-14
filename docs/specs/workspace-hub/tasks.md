@@ -113,8 +113,16 @@ These are development examples. Neither model has a measured suite score yet.
     the reply now states the measured color. An unclear target (`iris-454-ambig`,
     two posters) ended as an error in 43.4 s naming both plates, with no edit. A
     refuted head is restored at turn end only while still current (contract
-    `test_workspace_repair_contract.py`). Open: lightness/saturation targets,
-    multiple requested edits in one turn, unseen subjects.
+    `test_workspace_repair_contract.py`). A new label case
+    (“On my Night desk Workspace page, rename the Reserve button to Book now …”)
+    first ran as a creative direction turn with no repair check (`iris-455-label`),
+    because the repair verb had to open the request and “rename” was absent. After
+    routing fixes it verified a button saying “Book” (`iris-456-label`, 108.8 s): the
+    click was the only measured requirement. Requested labels are now measured.
+    `iris-457-label` refused v3 (clicks passed, label missing) and verified v4
+    showing “Book now” with hours unchanged in 142.7 s. Known click case still ok
+    (`iris-455-click`, 117.5 s). Open: lightness/saturation targets, other
+    multi-part requests (two layers, two pages), unseen subjects.
   - 2026-12-13 · Five Inkling development runs on the same repair build, before
     the later code-image creation changes. In `repair-447/iris-451-*`, both
     Pelagia replays reached v2 (228.88 and 199.47 s), 280° for 282° requested,
