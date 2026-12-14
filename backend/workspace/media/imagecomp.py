@@ -261,7 +261,7 @@ async def code_layers(source: str, w: int, h: int, t: float):
             await br.close()
 
 
-async def _layer_overlap(el, indices):
+async def _layer_overlap(el, indices, highlight=None):
     """Isolate two painted boxes in the same page, preserving transforms and clips."""
     from io import BytesIO
     from PIL import Image, ImageChops
@@ -280,6 +280,12 @@ async def _layer_overlap(el, indices):
             with Image.open(BytesIO(png)) as im:
                 masks.append(im.getchannel("A") if "A" in im.getbands() else Image.new("L", im.size, 255))
         with ImageChops.darker(*masks) as common, common.point([0]*128 + [255]*128) as core:
+            if highlight:
+                # Only the disposable plate preview gets an overlay. Agent
+                # exports keep their original pixels and the same measurement.
+                with Image.open(highlight) as image, image.convert("RGBA") as marked:
+                    marked.paste((255, 184, 52, 255), mask=core)
+                    marked.save(highlight, "PNG")
             return {"pixels": core.histogram()[255], "bounds_xyxy": core.getbbox(),
                     "layer_pixels": [sum(m.histogram()[128:]) for m in masks],
                     "scope": "Isolated pair, alpha >= 128 in both. Other layers excluded."}
@@ -289,7 +295,7 @@ async def _layer_overlap(el, indices):
 
 
 async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: float = 1.0,
-                 brand: str = "#8fb2ff", quality: int = 92, *, overlap=None) -> Dict[str, Any] | None:
+                 brand: str = "#8fb2ff", quality: int = 92, *, overlap=None, highlight=False) -> Dict[str, Any] | None:
     """Draw the picture to `out` (png / jpeg / webp via FFmpeg from the PNG)."""
     from playwright.async_api import async_playwright
 
@@ -326,7 +332,7 @@ async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: flo
                 await el.screenshot(path=png, type="png", omit_background=True)
                 if overlap and fmt == "png":
                     try:
-                        return await _layer_overlap(el, overlap)
+                        return await _layer_overlap(el, overlap, png if highlight else None)
                     except Exception as exc:  # The full PNG already exists.
                         return {"unavailable": str(exc)[:180]}
         finally:

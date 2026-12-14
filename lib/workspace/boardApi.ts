@@ -224,6 +224,14 @@ export const boardApi = {
   setViews: (p: string, views: unknown[]) => call('PUT', `${base(p)}/views`, { views }),
   viewReport: (p: string, report: Record<string, unknown>) => call('POST', `${base(p)}/view_report`, report),
   blobUrl: (p: string, sha256: string) => `${base(p)}/blobs/${sha256}`,
+  designPreview: async (p:string,id:string,params:{version:number;edits:object;pair?:string[]},signal:AbortSignal)=>{
+    const res=await fetch(`${base(p)}/objects/${encodeURIComponent(id)}/design_preview`,{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params),signal,
+    })
+    if (!res.ok) throw new Error((await res.json().catch(()=>null))?.error || 'Preview unavailable.')
+    if (!res.headers.get('content-type')?.startsWith('image/png')) throw new Error('No preview image received.')
+    return {image:await res.blob(),measure:JSON.parse(res.headers.get('X-IRIS-Overlap') || 'null')}
+  },
   // A preview is transient. Never replay it through the offline edit queue.
   importPanorama: async (p: string, file: File) => {
     if (!file.name.toLowerCase().endsWith('.hdr') || file.size > 32*1024*1024)

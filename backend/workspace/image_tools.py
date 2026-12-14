@@ -361,6 +361,66 @@ def _export_dir() -> Path:
     return d
 
 
+def design_preview(project_id: str, oid: str, params: dict):
+    """Render a revision-local trial without saving a media asset or advancing the head."""
+    from math import isfinite
+    from tempfile import TemporaryDirectory
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import scenes
+
+    ctx = bt.BoardToolContext(project_id=project_id)
+    obj, prog = _load(ctx, oid)
+    if obj["head_version"] != params.get("version"):
+        raise BoardError("This design changed. Reopen it before checking the edges.")
+    try:
+        if prog["w"] * prog["h"] > 16777216:
+            raise BoardError("Full-resolution review supports up to 16 megapixels.")
+        edits = params.get("edits") or {}
+        allowed = {"x", "y", "rotation", "scale", "opacity", "hidden", "blend", "effects"}
+        layers = {ly["id"]: ly for ly in prog["layers"]}
+        if not isinstance(edits, dict) or not edits.keys() <= layers.keys():
+            raise BoardError("Select existing layers for this revision.")
+        for key, patch in edits.items():
+            if not isinstance(patch, dict) or not patch.keys() <= allowed:
+                raise BoardError("Preview accepts placement and appearance edits only.")
+            for field in ("x", "y", "scale", "rotation", "opacity"):
+                if field in patch and (type(patch[field]) not in (int, float) or not isfinite(patch[field])):
+                    raise BoardError(f"Use a finite number for {field}.")
+            if patch.get("scale", 1) <= 0 or not 0 <= patch.get("opacity", 1) <= 1:
+                raise BoardError("Use positive scale and opacity between zero and one.")
+            layers[key].update(patch)
+        errors = imagecomp.validate(prog)
+        if errors:
+            raise BoardError("; ".join(errors[:3]))
+        visible = [ly["id"] for ly in prog["layers"] if not ly.get("hidden")]
+        pair = params.get("pair")
+        indices = None
+        if pair is not None:
+            if (not isinstance(pair, list) or len(pair) != 2 or pair[0] == pair[1]
+                    or any(visible.count(key) != 1 for key in pair)):
+                raise BoardError("Choose two different visible layers.")
+            indices = [visible.index(key) for key in pair]
+        for ly in prog["layers"]:
+            if ly.get("type") == "image":
+                if not str(ly.get("src")).startswith("media:"):
+                    raise BoardError("Import the image into this board before previewing it.")
+                ly["src"] = str(vt._media_path(ctx, ly["src"]))
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "trial.png"
+            measure = vt._run_async(imagecomp.render(prog, str(path), brand=scenes.brand_color(),
+                                                     overlap=indices, highlight=bool(indices)))
+            if indices:
+                if not measure or measure.get("unavailable"):
+                    raise BoardError("Edge inspection unavailable. Try rendering the composite first.")
+                measure["front"] = visible[max(indices)]
+            return path.read_bytes(), measure
+    except BoardError:
+        raise
+    except Exception as exc:
+        logger.warning("[image] preview failed project=%s object=%s: %r", project_id, oid, exc)
+        raise BoardError("Could not preview this design. Verify its sources and layer settings.") from exc
+
+
 def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     from backend.workspace import video_tools as vt
     from backend.workspace.media import scenes

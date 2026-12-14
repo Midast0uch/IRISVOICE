@@ -109,6 +109,21 @@ async def upsert(project_id: str, request: Request):
     )
 
 
+@router.post("/{project_id}/objects/{object_id}/design_preview")
+async def design_preview(project_id: str, object_id: str, request: Request):
+    import json
+    from backend.workspace.image_tools import design_preview as preview
+
+    result = await _call(preview, project_id, object_id, await _json(request))
+    if isinstance(result, JSONResponse):
+        return result
+    data, measure = result
+    headers = {"Cache-Control": "no-store"}
+    if measure:
+        headers["X-IRIS-Overlap"] = json.dumps(measure)
+    return Response(data, media_type="image/png", headers=headers)
+
+
 @router.post("/{project_id}/objects/{object_id}/lighting_preview")
 async def lighting_preview(project_id: str, object_id: str, version: int, environment: str,
                            part: str = "", roughness: Optional[float] = None, clearcoat: Optional[float] = None,

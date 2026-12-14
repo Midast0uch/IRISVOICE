@@ -30,11 +30,11 @@ function PlateWindow() {
 
   return (
     <div className="iris-field-root" style={{ height: '100vh', borderRadius: 0, ...brandVars(brandPalette()) }}>
-      <style>{FIELD_CSS}</style>
+      <style>{FIELD_CSS}{'.iris-window > .ifr-plate{width:100%!important;height:100%!important}'}</style>
       {!o ? (
         <div className="ifr-kempty" style={{ padding: 20 }}>{board ? 'This object is not on the board any more.' : 'Loading…'}</div>
       ) : (
-        <div style={{ position: 'relative', flex: 1 }}>
+        <div className="iris-window" style={{ position: 'relative', flex: 1 }}>
           <Plate projectId={projectId} o={{ ...o, layout: { ...o.layout, x: 0, y: 0, w: window.innerWidth, h: window.innerHeight, folded: false, window: null } }}
             level="near" selected inside dragging={false} held={false} dim={false} unseen={false} working={o.status === 'in_progress'}
             threads={threads} glide={false} controls={['dock']} onOpenThread={() => { /* threads open in the main hub's Lens */ }}
