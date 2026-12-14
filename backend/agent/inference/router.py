@@ -1498,9 +1498,12 @@ class InferenceRouter:
         """
         if not isinstance(parameters, dict) or not parameters:
             return {"type": "object", "properties": {}}
-        if any(k in parameters for k in (
-            "type", "properties", "$ref", "anyOf", "oneOf", "allOf",
-        )):
+        # A schema's "type" is a string or list ("object"); a flat map can hold a
+        # PROPERTY named "type" whose value is its own schema dict (mcp_add_server's
+        # stdio|websocket|http). Reading that property as the keyword skipped the
+        # wrap and sent Cohere a schema with no object type (the 422 again).
+        if any(k in parameters for k in ("properties", "$ref", "anyOf", "oneOf", "allOf")) \
+                or isinstance(parameters.get("type"), (str, list)):
             return parameters
         props = parameters
         # `optional: False` on a property is the only required-marker the
