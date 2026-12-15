@@ -157,16 +157,24 @@ def call_plate(call: Dict[str, Any]) -> str:
     return plate
 
 
+def measure_scope(name: str, params: Dict[str, Any]) -> str:
+    """What part of a plate one measurement covers, when it covers only a part: an
+    image_export overlap looks at ONE layer pair. Two pairs are two measurements - a clean
+    second pair must not close a collision in the first."""
+    pair = (params or {}).get("overlap") if name == "image_export" else None
+    return "overlap:" + "|".join(sorted(str(x) for x in pair)) if isinstance(pair, list) and pair else ""
+
+
 def open_defects(calls: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
-    """The LATEST measurement per (plate, tool) decides; an earlier one it superseded does not."""
+    """The LATEST measurement per (plate, tool, scope) decides; an earlier one it superseded does not."""
     latest: Dict[tuple, List[Dict[str, Any]]] = {}
     for call in calls or []:
         if not isinstance(call, dict) or "defects" not in call:
             continue
-        key = (call.get("measured_plate") or call_plate(call), call.get("tool"))
+        key = (call.get("measured_plate") or call_plate(call), call.get("tool"), call.get("measure_scope") or "")
         latest[key] = list(call.get("defects") or [])
     by_plate: Dict[str, List[Dict[str, Any]]] = {}
-    for (plate, _tool), defects in latest.items():
+    for (plate, _tool, _scope), defects in latest.items():
         serious = [d for d in defects if SEVERITY.get(d.get("severity"), 0) >= SEVERITY["medium"]]
         if serious and plate:
             by_plate.setdefault(plate, []).extend(serious)

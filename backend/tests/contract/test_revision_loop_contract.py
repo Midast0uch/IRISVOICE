@@ -452,3 +452,38 @@ def test_a_click_check_whose_observe_selector_matches_several_elements_is_a_prob
     assert all(x["severity"] == "low" for x in found if x["measure"] == "probe_selector")
     assert "interaction" not in {x["measure"] for x in found}
     assert d.open_defects([{"tool": "page_check", "target": page, "args": {}, "defects": found}]) == {}
+
+
+def test_an_image_step_gets_the_engine_look_at_text_on_text_and_each_pair_counts(tmp_path, monkeypatch):
+    """T17.2 beyond blueprints (image gate prep): an image the step changed gets the engine's
+    image_export on each pair of visible TEXT layers - the one collision that is always a
+    defect. A clean later pair must not close the collision of an earlier pair (open_defects
+    keyed on plate+tool only did)."""
+    from backend.agent.kernel.der.node import _der_auto_inspect, _der_propose_revision
+    from backend.workspace import board_service as bs
+    from backend.workspace import board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    monkeypatch.setenv("IRIS_IMAGE_EXPORT_DIR", str(tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    plate = bt.run("image_edit", {"op": "create", "title": "Poster", "size": [480, 300]}, ctx)["address"]
+    assert bt.run("image_edit", {"object_id": plate, "layers": [
+        {"type": "shape", "shape": "rect", "name": "Back", "x": 0, "y": 0, "w": 1, "h": 1, "fill": "#123"},
+        {"type": "text", "name": "Title", "text": "NIGHT DESK", "x": .1, "y": .3, "w": .8, "h": .25},
+        {"type": "text", "name": "Hours", "text": "OPEN 8 PM", "x": .1, "y": .35, "w": .8, "h": .25}]},
+        ctx)["ok"]
+    item = SimpleNamespace(step_id="s1", description="Make the background darker", proposed_goals=[],
+                           node_call_log=[{"tool": "image_edit", "ok": True, "plate": plate, "args": {}}])
+    bridge = SimpleNamespace(_session_project_ids={"s": "shop"}, _session_projects={})
+    added = _der_auto_inspect(bridge, "s", item, None, "t1", SimpleNamespace(calls=[]))
+    if added and not added[0]["ok"] and "browser" in str(added[0]["out"]).lower():
+        pytest.skip("no headless browser here")
+    assert [a["tool"] for a in added] == ["image_export"] and added[0]["ok"], added
+    lap = [x for x in added[0]["defects"] if x["measure"] == "overlap_pixels"]
+    assert lap and lap[0]["severity"] == "medium", added[0]
+    assert _der_propose_revision(item, None)[0]["goal"].startswith(f"Revise {plate} (round 1 of 2)")
+    # Each pair is its own measurement.
+    clean = {"tool": "image_export", "target": plate, "measured_plate": plate, "measure_scope": "overlap:A|B",
+             "defects": []}
+    assert d.open_defects(item.node_call_log + [clean]), "a clean other pair closed the collision"
+    assert d.measure_scope("image_export", {"overlap": ["Title", "Hours"]}) == added[0]["measure_scope"]

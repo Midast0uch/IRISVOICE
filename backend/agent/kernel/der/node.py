@@ -1001,13 +1001,14 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
             from backend.agent.node_executor import NODE_PRODUCING_TOOLS
 
             _found = _defects_of(tool, dict(args), raw) if not failed else []
-            from backend.workspace.defects import is_measurement, measured_plate, measured_version
+            from backend.workspace.defects import is_measurement, measure_scope, measured_plate, measured_version
 
             if _found or is_measurement(tool, args):
                 extra["defects"] = _found
             if is_measurement(tool, args) and not failed:
                 extra["measured_version"] = measured_version(tool, raw)
                 extra["measured_plate"] = measured_plate(tool, dict(args), raw)
+                extra["measure_scope"] = measure_scope(tool, dict(args))
             _res = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
             _made = str((_res or {}).get("address") or "") if isinstance(_res, dict) else ""
             if not failed and tool in NODE_PRODUCING_TOOLS and _made.startswith("obj:"):
@@ -1378,22 +1379,37 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
         # image plates it made and did not export. The pair the check names (exactly two
         # layer names or ids of the design) is measured for overlap: the same coordinates
         # every round, because the check text does not change between rounds.
+        # Without such a check, an image the step made or changed gets the engine's own
+        # look at the one collision that is always a defect: two visible TEXT layers on the
+        # same pixels (text over a picture or a shape is normal design). Up to 3 pairs.
         part_check = str(getattr(item, "_part_check", "") or "")
-        if "image_export" in part_check:
-            from backend.workspace.image_tools import _load as _load_design, image_export
+        from backend.workspace.image_tools import _load as _load_design, image_export
 
-            exported = {call_plate(c) for c in log
-                        if isinstance(c, dict) and c.get("tool") == "image_export" and c.get("ok")}
-            low = part_check.lower()
-            for plate in made[:3]:
-                if kinds.get(plate) != "image" or plate in exported:
-                    continue
+        exported = {call_plate(c) for c in log
+                    if isinstance(c, dict) and c.get("tool") == "image_export" and c.get("ok")}
+        low = part_check.lower()
+        for plate in made[:3]:
+            if kinds.get(plate) != "image" or plate in exported:
+                continue
+            try:
                 _obj, prog = _load_design(ctx, plate)
-                named = [str(ly.get("name") or ly.get("id")) for ly in prog.get("layers") or []
-                         if not ly.get("hidden") and any(
-                             str(k).lower() in low for k in (ly.get("name"), ly.get("id")) if k and len(str(k)) > 2)]
-                params = {"object_id": plate, **({"overlap": named} if len(named) == 2 else {})}
+            except Exception:  # noqa: BLE001 - a render copy or a picture has no layers to measure
+                continue
+            layers = [ly for ly in prog.get("layers") or [] if not ly.get("hidden")]
+            if "image_export" in part_check:
+                named = [str(ly.get("name") or ly.get("id")) for ly in layers if any(
+                    str(k).lower() in low for k in (ly.get("name"), ly.get("id")) if k and len(str(k)) > 2)]
+                pairs = [named if len(named) == 2 else None]
+            else:
+                # A unique name (the words the model uses too, so both measure one scope), else the id.
+                names = [ly.get("name") for ly in layers]
+                texts = [str(ly["name"] if ly.get("name") and names.count(ly["name"]) == 1 else ly.get("id"))
+                         for ly in layers if ly.get("type") == "text"][:3]
+                pairs = [[a, b] for i, a in enumerate(texts) for b in texts[i + 1:]]
+            for named in pairs:
+                params = {"object_id": plate, **({"overlap": named} if named else {})}
                 out = image_export(params, ctx)
+                named = named or []
                 defects = from_tool("image_export", params, out) if out.get("ok") else []
                 lap = out.get("overlap") or {}
                 summary = (f"engine image_export of {plate}: "
@@ -1403,7 +1419,8 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
                            ) if out.get("ok") else f"engine image_export failed: {out.get('error')}"
                 added.append({"tool": "image_export", "target": f"{plate} (auto)", "ok": bool(out.get("ok")),
                               "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary,
-                              "measured_version": (out.get("export_pixels") or {}).get("to_design")})
+                              "measured_version": (out.get("export_pixels") or {}).get("to_design"),
+                              "measure_scope": "overlap:" + "|".join(sorted(named)) if len(named) == 2 else ""})
                 logger.info("[DER] auto inspect step=%s plate=%s tool=image_export ok=%s pair=%s defects=%d",
                             getattr(item, "step_id", "?"), plate, out.get("ok"), named if len(named) == 2 else None,
                             len(defects))

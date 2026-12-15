@@ -2258,6 +2258,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     from backend.workspace.defects import measured_version as _measured_version
                     from backend.workspace.defects import is_measurement as _is_measurement
                     from backend.workspace.defects import measured_plate as _measured_plate
+                    from backend.workspace.defects import measure_scope as _measure_scope
                     _defects = _defects_of(name, params or {}, raw) if not failed else []
                 except Exception as _dexc:  # noqa: BLE001 - a measurement is never lost to its reader
                     logger.warning("[run_node] conv=%s defects unreadable from %s: %r", ctx.conv_id, name, _dexc)
@@ -2270,7 +2271,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                               **({"plate": _made} if _made.startswith("obj:") else {}),
                               **({"defects": _defects} if _defects or _is_measurement(name, params) else {}),
                               **({"measured_version": _measured_version(name, raw),
-                                  "measured_plate": _measured_plate(name, params, raw)}
+                                  "measured_plate": _measured_plate(name, params, raw),
+                                  "measure_scope": _measure_scope(name, params or {})}
                                  if _is_measurement(name, params) and not failed else {}),
                               "ok_call": bool(_approval_ok),
                               # the call's OUTPUT (bounded head+tail): the
