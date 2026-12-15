@@ -780,3 +780,33 @@ def test_a_scene_plate_state_lists_its_objects_and_carries_no_instruction_text(t
     rows = _der_plate_states(SimpleNamespace(_session_project_ids={"sess": "shop"}), "sess", [step],
                              SimpleNamespace(items=[step]))
     assert len(rows) == 1 and "Open daily" in rows[0] and "outranks" not in rows[0], rows
+
+
+def test_a_good_render_does_not_call_itself_unreviewed(tmp_path, monkeypatch):
+    """Live iris-503 and iris-508 (2026-12-15): scene_render returned the constant status
+    "review_required" on every render, and both replies quoted it as a doubt ("not confirmed as
+    final") over a good still. The status says whether the checks ran: "complete", or "incomplete"
+    when one could not."""
+    from PIL import Image
+    from backend.workspace import board_service as bs, board_tools as bt, scene_tools
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1", session_id="sess")
+    made = bt.run("scene_edit", {"op": "create", "title": "Sign", "size": "960x540", "seconds": 1,
+                                  "objects": [{"id": "sign", "shape": "plane", "size": [4, 2]}]}, ctx)
+    assert made.get("ok"), made
+    scene = made["address"]
+
+    def shot(seen):
+        async def still(page, at, out, size, transparent):
+            Image.new("RGB", size, "#224466").save(out)
+            return dict(seen)
+        monkeypatch.setattr(scene_tools, "_still", still)
+        return bt.run("scene_render", {"object_id": scene, "still_at": 0.5}, ctx)
+
+    good = shot({"time": 0.5})
+    assert good["ok"] and good["inspection"]["status"] == "complete", good
+    assert d.from_tool("scene_render", {"object_id": scene}, good) == []
+    blind = shot({"unavailable": "no depth buffer"})
+    assert blind["inspection"]["status"] == "incomplete", blind
+    assert [m["measure"] for m in d.from_tool("scene_render", {"object_id": scene}, blind)] == ["inspection"]

@@ -379,7 +379,9 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         page = _scene_page(ctx, prog)
     except BoardError as exc:
         return _err(str(exc))
-    inspection = {"size": list(size), "stage": stage, "status": "review_required",
+    # "complete" = every check ran; attach() lowers it to "incomplete". It was the constant
+    # "review_required", which every reply quoted as a doubt about a good render (iris-503, 508).
+    inspection = {"size": list(size), "stage": stage, "status": "complete",
                   "environment": prog.get("environment", "none"),
                   "contact_shading": prog.get("contact_shading", False)}
 
