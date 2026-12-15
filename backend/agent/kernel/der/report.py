@@ -91,6 +91,21 @@ _PLATE_EDIT_TOOLS = frozenset({"board_add", "board_update", "page_edit", "image_
 _PLATE_STATES_MAX = 4
 
 
+def _exported_file(snap: dict, oid: str, obj: dict) -> str:
+    """Which file on disk holds an image or video plate's work, and from which version. A
+    second export never overwrites the first, so after a revision two files exist: live
+    iris-509 (2026-12-15) named the v6 file, whose title still touched the frame edge, while
+    the corrected v7 sat in the other one. "" when the plate was never exported."""
+    suffix = {"video": "-export", "image": "-render"}.get(str(obj.get("kind")))
+    meta = ((snap.get("heads") or {}).get(f"{oid}{suffix}") or {}).get("meta") or {} if suffix else {}
+    if not meta.get("path"):
+        return ""
+    name, made = str(meta["path"]).replace("\\", "/").rsplit("/", 1)[-1], meta.get("from_version")
+    if made == obj.get("head_version"):
+        return f'; the exported file of v{made} is "{name}"'
+    return f'; the last exported file "{name}" is from v{made}, before the last change'
+
+
 def _der_plate_states(bridge, session_id, completed_items, queue) -> list:
     """The FINAL state of each plate the run edited, read from the board - ground truth for the
     reply, whatever story a (compressed, split, superseded) step told. Live iris-505
@@ -137,7 +152,7 @@ def _der_plate_states(bridge, session_id, completed_items, queue) -> list:
                 objs_ = (_json.loads(body).get("objects") or [])[:12]
                 line += ": objects " + _json.dumps([{k: o.get(k) for k in ("id", "shape", "text", "position")
                                                      if o.get(k) is not None} for o in objs_])[:900]
-            lines.append(line)
+            lines.append(line + _exported_file(snap, oid, obj))
         return lines
     except Exception as exc:  # noqa: BLE001 - logged, never blocks a reply
         logger.warning("[DER] plate states unreadable: %r", exc)

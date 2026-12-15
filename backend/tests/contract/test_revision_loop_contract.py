@@ -810,3 +810,43 @@ def test_a_good_render_does_not_call_itself_unreviewed(tmp_path, monkeypatch):
     blind = shot({"unavailable": "no depth buffer"})
     assert blind["inspection"]["status"] == "incomplete", blind
     assert [m["measure"] for m in d.from_tool("scene_render", {"object_id": scene}, blind)] == ["inspection"]
+
+
+def test_the_reply_knows_which_exported_file_holds_the_final_version(tmp_path, monkeypatch):
+    """Live iris-509 (2026-12-15): the first export (v6) had the title on the frame edge, the
+    revision fixed it and exported v7 to a second file (an export never overwrites), and the
+    reply sent the user to the v6 file. The board row names the file of the final version, and
+    says so when the last export is older than the last change."""
+    from backend.agent.kernel.der.report import _der_plate_states
+    from backend.workspace import board_service as bs, board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    monkeypatch.setenv("IRIS_IMAGE_EXPORT_DIR", str(tmp_path / "out"))
+    (tmp_path / "out").mkdir()
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1", session_id="sess")
+    plate = bt.run("image_edit", {"op": "create", "title": "Poster", "size": [480, 300]}, ctx)["address"]
+    step = SimpleNamespace(step_id="s1", node_call_log=[
+        {"tool": "image_edit", "ok": True, "target": plate, "args": {"object_id": plate}}])
+
+    def row():
+        return _der_plate_states(SimpleNamespace(_session_project_ids={"sess": "shop"}), "sess", [step],
+                                 SimpleNamespace(items=[step]))[0]
+
+    def export(name, version):
+        bs.get_board_service().upsert(
+            "shop", object_id=bt._oid(plate, ctx) + "-render", kind="image", title="Poster (render)", by="agent",
+            blob={**bs.get_board_service().put_blob("shop", name.encode(), "image/png"), "name": name},
+            meta={"path": str(tmp_path / "out" / name), "from_version": version})
+
+    def edit(fill):
+        return bt.run("image_edit", {"object_id": plate, "layers": [
+            {"type": "shape", "name": "Background", "shape": "rect", "fill": fill,
+             "x": .5, "y": .5, "w": 1, "h": 1}]}, ctx)["version"]
+
+    assert "exported file" not in row()
+    v1 = edit("#224466")
+    export("Poster.png", v1)
+    v2 = edit("#0e3b2a")
+    assert f'"Poster.png" is from v{v1}, before the last change' in row(), row()
+    export("Poster 2026-12-15 121056.png", v2)
+    assert f'the exported file of v{v2} is "Poster 2026-12-15 121056.png"' in row() and '"Poster.png"' not in row(), row()
