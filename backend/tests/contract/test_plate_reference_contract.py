@@ -279,6 +279,18 @@ def test_putting_existing_parts_into_a_plate_is_an_edit_not_a_new_piece():
     assert creative_turn("Make a promo video on the Workspace board about our tea shop.")
 
 
+def test_changing_a_property_of_an_existing_plate_is_an_edit_not_a_new_piece():
+    """Live iris-488/490 (T17 image gate): "Make the background of my Night desk poster ... dark
+    green" ran a 359-452 s direction node with four rejected blueprints before a one-colour
+    change. Changing the/my existing plate skips direction; a new piece keeps it."""
+    from backend.agent.kernel.der.run import creative_turn
+
+    assert not creative_turn("Make the background of my Night desk poster on the Workspace board dark green.")
+    assert not creative_turn("Change the title of my landing page on the Workspace board to Night desk.")
+    assert creative_turn("Make my tea shop a new poster on the Workspace board.")
+    assert creative_turn("Make a poster for my tea shop on the Workspace board.")
+
+
 def test_a_short_step_goal_does_not_hide_the_request_tools():
     """Live iris-465: the step goal "Open the Promo video plate" gave board_open only, so the
     request's video_edit never reached the menu."""

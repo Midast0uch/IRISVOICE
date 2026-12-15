@@ -3,7 +3,7 @@
  "note": "sha256(ast.dump(node, include_attributes=False)); key = kind:name; methods of AgentKernel and *Mixin classes are one namespace",
  "counts": {
   "method": 242,
-  "function": 137,
+  "function": 138,
   "class": 1
  },
  "entries": {
@@ -12,6 +12,7 @@
   "function:_assembly_edit": "df3db358bf78661d97977a85f46a2704a2e6b2d6a210aaf1a094b24463e31d3c",
   "function:_brief_list": "68ba7906072631dda61dc5e0f5085e7b83b04d1106002c36e8deebefe916b566",
   "function:_brief_text": "951f8f9303cc99b4e52d84ebaf2495f61de935d08bba23eb21f00bca35f16340",
+  "function:_change_edit": "fd1cfedc04b2b3b7731b6e59ce3c2b2f6f9d610cefa7f9329e7bdbe0d11fcf18",
   "function:_claims_missing": "aa5ef04a50ad91f89580a71147425f57715863bd5e2abc88cca52309530411f0",
   "function:_clm_dead_ends": "a248922a625df3d9615e2c8253b371722acab76151598ce3791bfd5f6bb3558c",
   "function:_clm_history_slip": "254a97e1fcb07af0d752c9df616a8f49e7fb86e9c69d608da38ca9061d4346e2",
@@ -126,7 +127,7 @@
   "function:_wb_tool_lines": "4bb1edd0846576b0b8eaefa3ceafb986f5d1c457cdd71331374477ac69a8c518",
   "function:_web_off_reply": "d1dee1a8ee2006cca2d82823a53f2ca1ec359a81c8769e4f3101c4f7a7ddb321",
   "function:cleanup_agent_kernel": "6950146727685eb83fa589c31e51e2253c91cd2426441d72e22665885813e85b",
-  "function:creative_turn": "1dad6fb783478d6d6a8784fd1415d85589d07828fcf03e1c28d5b990a8f2a761",
+  "function:creative_turn": "daa9d5fa7efdc51529a607f99b4774de59cb28636c6ee932af1aeb1b41edb765",
   "function:der_expand_graph": "395522af7f4197b5966cc07b6d384f95250db2a6b870505ba45e15bcecff9006",
   "function:der_note_progress": "510b2827a01de0bc4998070dc299c36f59f35d67ea67fbd941e68e6b6a6ee575",
   "function:der_seed_direction": "dd992dbe299a56f4a98f42ce7f442b6fb83f478708208315f5c920f4b01b54a9",

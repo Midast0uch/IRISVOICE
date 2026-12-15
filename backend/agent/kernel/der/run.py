@@ -208,6 +208,12 @@ DIRECTION_GOAL = (
 _ASSEMBLY_RE = re.compile(
     r"\b(?:add|put|place|insert|append|attach|link|move|use)\s+(?:the|my|this|that|these|those)\b", re.I)
 _MAKE_NEW_RE = re.compile(r"\b(?:new|make|create|design|produce|build|generate|draw|write)\b", re.I)
+# Changing a property of an existing plate: "make the background of my poster dark green",
+# "change the title of my page". Not a new piece (live iris-488/490: 359-452 s of direction,
+# four rejected blueprints, before a one-colour change).
+_CHANGE_RE = re.compile(
+    r"\b(?:make|change|set|recolou?r|rename|resize|turn|darken|lighten)\s+(?:the|my|this|that|its)\b", re.I)
+_NEW_PIECE_RE = re.compile(r"\b(?:new|create|produce|build|generate|draw|write)\b", re.I)
 
 
 def _assembly_edit(task: str) -> bool:
@@ -215,6 +221,12 @@ def _assembly_edit(task: str) -> bool:
     direction node (live iris-465: 5 min 51 s of direction before "add the Caption layer
     of my Pavilion poster as a 3 second shot" in an existing Promo)."""
     return bool(_ASSEMBLY_RE.search(task or "") and not _MAKE_NEW_RE.search(task or ""))
+
+
+def _change_edit(task: str) -> bool:
+    """Changing something on a plate the user already has ("my ...") is an edit, not a new piece."""
+    t = task or ""
+    return bool(_CHANGE_RE.search(t) and re.search(r"\bmy\b", t, re.I) and not _NEW_PIECE_RE.search(t))
 
 
 def creative_turn(task: str) -> bool:
@@ -225,7 +237,7 @@ def creative_turn(task: str) -> bool:
         # A repair needs the existing plate's source and a regression check.
         # Direction offers planning tools only and would block the actual edit.
         return bool(board_relevant(task) and _CREATIVE_RE.search(task or "") and not board_repair_brief(task)
-                    and not _assembly_edit(task))
+                    and not _assembly_edit(task) and not _change_edit(task))
     except Exception:  # noqa: BLE001 - no direction node is the safe default
         return False
 
