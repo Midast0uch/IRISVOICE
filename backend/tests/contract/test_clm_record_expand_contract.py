@@ -184,3 +184,33 @@ def test_the_node_menu_fits_its_share_of_a_small_window_and_keeps_the_core_tools
     assert names == [t["function"]["name"] for t in menu if t in small]   # menu order kept
     assert node._clm_menu_budget(menu, 128000) == menu                    # a big window keeps all
     assert node._clm_menu_budget(menu, 0) == menu                         # no window = no change
+
+
+def test_the_next_node_menu_keeps_the_turn_order_as_its_prefix():
+    """Live iris-507 (Inkling, 2026-12-15): every node start re-read ~9k tokens (~85 s at
+    110 tok/s) - the chat template declares the tools FIRST and each node's menu was a new
+    selection in a new order. The next node keeps the previous menu's order as its prefix,
+    still carries its own board tools, and stays inside the budget."""
+    from backend.agent.context_gauge import estimate_tokens
+    from backend.agent.kernel.der import node
+
+    def tool(name, words):
+        return {"type": "function", "function": {"name": name, "description": "d " * words,
+                "parameters": {"type": "object", "properties": {}}}}
+
+    core = [tool(n, 40) for n in ("read_file", "edit_file", "run_command")]
+    board = [tool(n, 60) for n in ("board_open", "scene_edit", "scene_render", "image_edit", "image_export")]
+    extra = [tool(f"x{i}", 200) for i in range(10)]
+    menu = board + core + [tool("recall_memory", 60)] + extra
+    names = lambda ts: [t["function"]["name"] for t in ts]  # noqa: E731
+    one = node._clm_menu_budget(menu, 8192, frozenset({"board_open", "scene_edit"}))
+    two = node._clm_menu_budget(menu, 8192, frozenset({"board_open", "image_edit", "image_export"}),
+                                previous=tuple(names(one)))
+    shared = 0
+    for a, b in zip(names(one), names(two)):
+        if a != b:
+            break
+        shared += 1
+    assert {"image_edit", "image_export", "board_open"} <= set(names(two)), names(two)
+    assert estimate_tokens([], two) <= int(8192 * node._MENU_SHARE) + 64
+    assert shared >= len(one) - 2, (names(one), names(two))

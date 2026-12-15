@@ -159,34 +159,48 @@ def _clm_landmark_header(kernel, goal: str) -> list:
 _MENU_SHARE = 0.15
 
 
-def _clm_menu_budget(tools: list, window: int, board_need: frozenset = frozenset()) -> list:
+def _clm_menu_budget(tools: list, window: int, board_need: frozenset = frozenset(),
+                     previous: tuple = ()) -> list:
+    """The node's menu within _MENU_SHARE of the window: the step's board tools, then the core
+    tools, then the rest. `previous` (the turn's last menu, names in order) is kept as the
+    menu's PREFIX as far as the budget allows - spare tools fill from it first, it keeps its
+    order, and new tools follow it. A chat template that declares tools FIRST (Inkling) reads
+    a whole new prompt when the menu changes (live iris-507, 2026-12-15: ~85 s per node
+    start at 110 tok/s); a shared prefix is read from the cache."""
     if not window:
         return tools
     from backend.agent.context_gauge import estimate_tokens
 
     room = int(window * _MENU_SHARE)
+    prev_rank = {n: i for i, n in enumerate(previous or ())}
     # A small window can otherwise lose the very board operation the step requests.
-    first, core, rest = [], [], []
+    first, core, again, rest = [], [], [], []
     for t in tools:
         name = (t.get("function") or {}).get("name")
         if board_need and (name in board_need or name == "recall_memory"):
             first.append(t)
         elif name in _NODE_CORE_TOOLS or name == "recall_memory":
             core.append(t)
+        elif name in prev_rank:
+            again.append(t)
         else:
             rest.append(t)
+    again.sort(key=lambda t: prev_rank[(t.get("function") or {}).get("name")])
     kept, used = [], 0
-    for t in first + core + rest:
+    for t in first + core + again + rest:
         cost = estimate_tokens([], [t])
         if kept and used + cost > room:
             continue
         kept.append(t)
         used += cost
     if len(kept) < len(tools):
-        logger.info("[clm] node menu %d -> %d tools (~%d tokens, window %d)",
-                    len(tools), len(kept), used, window)
+        logger.info("[clm] node menu %d -> %d tools (~%d tokens, window %d, %d kept in the turn's order)",
+                    len(tools), len(kept), used, window,
+                    sum(1 for t in kept if (t.get("function") or {}).get("name") in prev_rank))
     order = {id(t): i for i, t in enumerate(tools)}
-    return sorted(kept, key=lambda t: order[id(t)])
+    big = len(order) + 1
+    return sorted(kept, key=lambda t: (prev_rank.get((t.get("function") or {}).get("name"), big),
+                                       order[id(t)]))
 
 
 # -- CLM-11 Workbench code mode (IRIS_WORKBENCH; unset = today's node, byte for byte)
@@ -2831,8 +2845,12 @@ class DerNodeMixin:
                     # The step goal ("Open the Promo plate") and the request ("add ... to my Promo
                     # video") each name tools; a short goal must not hide the request's (iris-465).
                     board_need = named or (board_tools_for_goal(goal, _menu) | board_tools_for_goal(task, _menu))
+                _prev = getattr(self, "_der_menu_prev", None) or ("", ())
                 tools = _clm_menu_budget(
-                    tools, int(self.resolve_context_window_with_source("tool_execution").tokens), board_need)
+                    tools, int(self.resolve_context_window_with_source("tool_execution").tokens), board_need,
+                    previous=_prev[1] if _prev[0] == (_turn_id or "") else ())
+                # One entry, replaced per turn (bounded): the next node keeps this order as its prefix.
+                self._der_menu_prev = ((_turn_id or ""), tuple(t["function"]["name"] for t in tools))
             except Exception as exc:  # noqa: BLE001 - the full menu stays, logged
                 logger.warning("[clm] menu budget skipped: %r", exc)
         # The shadow scores the menu the node's model was OFFERED, not the
