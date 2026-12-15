@@ -95,6 +95,16 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     defects, taste lints stay low. Scene "incomplete" was already a defect.
     Blueprint diff rows (missing = high, changed = medium) are defects on the
     video plate the diff names (`measured_plate`). Open: the live gate.
+  - 2026-12-15 live gate, PAGE plate, Inkling (iris-487, RESULT ok, 1,208 s):
+    seeded `body{min-width:1400px}`, prompt asked only for an "Open daily"
+    line. The engine measured horizontal overflow on v2, opened revision x3,
+    x3 edited v3-v7 from the pinned version, v7 page_check problems=0,
+    outcome "better v2->v7", and the reply carried the before/after pair.
+    Fixes found on the way: no-edit revision called "better" (9175d773),
+    ambiguous click-probe selector as a page defect (63053f24), runaway hidden
+    reasoning (41713cf5). Costs still open: x3 took 916 s (two ~300 s calls
+    with ~300 output tokens - waiting, not decoding); run grade "capped" by
+    s2 match=unclear. Open: image, video and scene gates; a second model.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
