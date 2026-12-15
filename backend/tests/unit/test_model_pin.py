@@ -7,7 +7,7 @@ enforcement is refused until re-calibrated.
 
 from __future__ import annotations
 
-from backend.agent.decision_engine import EngineConfig
+from backend.agent.decision_engine import CURRENT_READOUT_MODE, EngineConfig, decision_identity
 
 
 class TestModelIdentityMatchesCalibrationRows:
@@ -17,10 +17,10 @@ class TestModelIdentityMatchesCalibrationRows:
         variant identity to backend identity."""
         # The calibration rows record the deployed identity; the engine's
         # threshold resolves against it.
-        cfg = EngineConfig(
-            backend_id="gliner25-decide-onnx-int8",
-            backend_thresholds={"gliner25-decide-onnx-int8": 0.40},
-        )
+        # (REQ-2 AC2.1: the key is the full decision identity - model, readout, criteria.)
+        cfg = EngineConfig(backend_id="d1-2b-q4_k_m")
+        cfg.backend_thresholds = {decision_identity(
+            "d1-2b-q4_k_m", CURRENT_READOUT_MODE, "tool_choice", cfg.candidate_cap): 0.40}
         assert cfg.threshold_for("tool_choice") == 0.40
         # A SWAPPED model (identity mismatch) → no entry → stale → fail-closed.
         cfg.backend_id = "some-other-model"
@@ -30,8 +30,8 @@ class TestModelIdentityMatchesCalibrationRows:
     def test_model_hash_recorded_after_load(self):
         """AC6.5: the model file hash is recorded after load — a model swap
         is detectable instead of silently invalidating thresholds."""
-        from backend.agent.decision_backend_onnx import GlinerOnnx
+        from backend.agent.decision_backend_d1 import D1Backend
 
-        backend = GlinerOnnx(model_dir="C:/no/such-dir")
+        backend = D1Backend(model_dir="C:/no/such-dir")
         assert backend.model_hash is None  # None before load
         # After a real load the hash is computed (verified in the bench run).

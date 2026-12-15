@@ -29,6 +29,7 @@ from backend.agent.decision_engine import (
     DecisionEngine,
     DecisionScore,
     EngineConfig,
+    OPTION_CEILING,
     shutdown_decision_engine,
     get_decision_engine,
 )
@@ -66,7 +67,8 @@ class FakeOnnxBackend:
     def availability(self):
         return (True, "loaded")
 
-    def decide(self, consumer_id, options, frame):
+    def decide(self, consumer_id, options, frame, instruction=None):
+        # `instruction`: the engine passes it since the backend seam grew it (D1Backend.decide).
         labels = [o for o in options if isinstance(o, str) and o]
         if not labels:
             return None
@@ -209,9 +211,16 @@ class TestScoring:
         assert probs["crawler_query"] > probs["read_file"] > probs["DELEGATE"] \
             > probs["NONE"]
 
-    def test_unknown_consumer_refused(self):
+    def test_unknown_consumer_is_measured_but_never_decides(self):
+        """Owner 2026-09-27: the declared-set gate is gone, a new decision point is scored in
+        shadow; what stays refused is ENFORCEMENT. (The old "returns None" passed only because
+        the stand-in backend raised on every call.)"""
+        from backend.agent import decision_engine as de
+
         e = make_engine()
-        assert e.decide("not_a_consumer", ["a"], FRAME) is None
+        assert e.decide("not_a_consumer", ["a"], FRAME).chosen == "a"
+        assert de.decides("not_a_consumer") is None
+        assert de.oracle_acts("not_a_consumer", 1.0) is False
 
     def test_all_three_registered_consumers(self):
         e = make_engine()
@@ -241,9 +250,11 @@ class TestScoring:
     def test_candidate_cap_bounded(self):
         e = make_engine()
         e._load()
-        cap = e._cfg.candidate_cap
+        # Since 2026-10-11 the engine's bound is the option-code pool; candidate_cap is the tool
+        # menu's width, applied where the menu is composed (the cut here dropped page elements).
+        cap = OPTION_CEILING
         e._backend.label_logits = {f"t{i}": -float(i) for i in range(cap)}
-        d = e.decide("tool_choice", [f"t{i}" for i in range(40)], FRAME)
+        d = e.decide("tool_choice", [f"t{i}" for i in range(cap + 8)], FRAME)
         assert len(d.distribution) == cap
         assert d.distribution[0].name == "t0"
 

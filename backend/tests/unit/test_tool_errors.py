@@ -265,14 +265,19 @@ class TestAbortedBudgetExclusion:
             dr = box.dispatch(self._tool_decision(box, params={"n": i}))
             assert dr.success is False          # abort propagates as failure…
             assert "exceeded consecutive failure budget" not in (dr.error or "")
-        assert box._tool_fails.get("run_command", 0) == 0   # …but counts nothing
+        # …but counts nothing. Keys are (tool, args) since 2026-12-09: the old bare-name
+        # lookup could no longer see a count.
+        assert not any(k[0] == "run_command" for k in box._tool_fails), box._tool_fails
 
     def test_real_failures_still_hit_budget(self):
         box, tb = self._box_with_bridge({
             "success": False, "error": "API down",
         })
-        for i in range(3):
-            dr = box.dispatch(self._tool_decision(box, params={"n": i}))
+        # The budget is per CALL since 2026-12-09 (tool + arguments; corrected calls do not
+        # share one - test_the_failure_budget_is_per_call_not_per_tool), so the same call
+        # repeats here. Load unchanged: three real failures, then the refused fourth.
+        for _ in range(3):
+            dr = box.dispatch(self._tool_decision(box, params={"n": 1}))
             assert "exceeded consecutive failure budget" not in (dr.error or "")
-        dr = box.dispatch(self._tool_decision(box, params={"n": "over"}))
+        dr = box.dispatch(self._tool_decision(box, params={"n": 1}))
         assert "exceeded consecutive failure budget" in (dr.error or "")

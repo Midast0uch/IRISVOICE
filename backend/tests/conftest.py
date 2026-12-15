@@ -267,6 +267,34 @@ def _search_provider_isolation(monkeypatch):
     monkeypatch.setattr(_sp_mod, "_provider_instance", None)
 
 
+# ── Oracle owner state stays out of a test (2026-12-15) ──────────────────────
+#
+# Three leaks made the Oracle suites fail by ORDER or by the owner's own settings:
+#   1. backend.main and porcupine_detector call load_dotenv() on import, so the first test
+#      that imports one puts the owner's IRIS_DECISION_ENFORCE / IRIS_ORACLE_* into the
+#      process for every later test (test_sampled_rung: a sampled pick "acted").
+#   2. data/oracle_owner_switch.json (the Oracle tab) was read live: alert_triage switched
+#      on there broke test_a_silent_default_is_logged_too.
+#   3. The DER binds the turn id in a ContextVar and pytest runs every test in one thread,
+#      so a later web_intent row was held for the verdict of a turn that never ends
+#      (test_oracle_calibration_contract: no row written).
+# A variable set in the shell that starts pytest stays; a test that wants one sets it itself.
+_ORACLE_ENV = ("IRIS_DECISION_", "IRIS_ORACLE_")
+_ORACLE_ENV_AT_START = frozenset(k for k in os.environ if k.startswith(_ORACLE_ENV))
+
+
+@_pytest.fixture(autouse=True)
+def _oracle_owner_state_isolation(monkeypatch, tmp_path):
+    from backend.agent import decision_engine as _de
+    from backend.agent import oracle_owner_switch as _sw
+
+    for _k in [k for k in os.environ if k.startswith(_ORACLE_ENV) and k not in _ORACLE_ENV_AT_START]:
+        monkeypatch.delenv(_k)
+    monkeypatch.setattr(_sw, "PATH", tmp_path / "oracle_owner_switch.json")
+    _de._SCOPE.set(None)
+    yield
+
+
 # ── Alerts never leave a test (2026-12-01) ───────────────────────────────────
 #
 # notify() queues the alert TRIAGE on its own lane (backend/notifications._triage: an Oracle call, a ledger row,

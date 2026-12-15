@@ -60,7 +60,9 @@ class TestNoLfmSymbolsRemain:
         Comment-only mentions are documentation, not references — stripped."""
         for rel in ("backend/agent/tool_decision.py",
                     "scripts/run_engine_calibration.py",
-                    "scripts/bench_decision_models.py"):
+                    # bench_decision_models.py was deleted with GLiNER (c9a967e0);
+                    # bench_decision_engine.py is the engine bench that remains.
+                    "scripts/bench_decision_engine.py"):
             src = Path(rel).read_text(encoding="utf-8")
             code_only = "\n".join(
                 line.split("#", 1)[0] for line in src.splitlines()
