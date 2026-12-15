@@ -264,3 +264,36 @@ def test_a_blueprint_part_check_naming_image_export_runs_it_on_the_named_pair(tm
     assert "_part_check" in inspect.getsource(der_expand_graph)
     import backend.workspace.blueprint as blueprint_mod
     assert '"check": p["check"]' in inspect.getsource(blueprint_mod.write), "the pending goal keeps the check"
+
+
+def test_a_revision_step_edits_from_the_version_it_measured(tmp_path, monkeypatch):
+    """T17.3: the revision goal names the measured version; the step's edits on that plate
+    carry it as expected_head, so a concurrent edit is refused, not overwritten. Video and
+    scene marks name the PROGRAM version, not the export copy's."""
+    from backend.agent.kernel.der.node import _plate_key, _REVISION_EDIT_TOOLS
+    from backend.tests._kernel_source import kernel_source
+    from backend.workspace import board_service as bs
+    from backend.workspace import board_tools as bt
+
+    goal = d.revision_goal("obj:page1", d.from_tool("page_check", {"object_id": "obj:page1"}, PAGE_BROKEN), "")
+    assert d.revision_pin(goal) == ["obj:page1", 3]
+    assert d.revision_pin("Make a landing page") is None
+    assert _plate_key("obj:page1@v3") == _plate_key("page1") == "page1"
+    assert {"page_edit", "image_edit", "video_edit", "scene_edit", "board_update"} <= _REVISION_EDIT_TOOLS
+    src = kernel_source()
+    assert "_repair_head=_revision[1]" in src and '_revision[1] = raw["version"]' in src
+    video = d.from_tool("video_export", {"object_id": "obj:v1"},
+                        {"ok": False, "version": 9, "from_version": 4, "problems": ["duration 3.0 s, the program says 4.0 s"]})
+    assert video[0]["version"] == 4
+    scene = d.from_tool("scene_render", {"object_id": "obj:s1"}, {"ok": True, "status": "incomplete", "scene_version": 2})
+    assert scene[0]["version"] == 2
+    # The tool side: a page edit pinned to a version the user has since changed is refused.
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    page = bt.run("board_add", {"kind": "page", "title": "Desk", "body": "<h1>Desk</h1>"}, ctx)["address"]
+    bs.get_board_service().upsert("shop", object_id=bt._oid(page, ctx), kind="page", title="Desk",
+                                  body="<h1>Desk by the user</h1>", by="user")
+    edit = {"object_id": page, "op": "set_text", "selector": "h1", "text": "Night desk"}
+    out = bt.run("page_edit", dict(edit, _repair_head=1), ctx)
+    assert out.get("ok") is not True and "changed since v1" in str(out.get("error")), out
+    assert bt.run("page_edit", dict(edit, _repair_head=2), ctx)["ok"] is True, "the current head edits"

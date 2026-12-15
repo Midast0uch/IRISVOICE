@@ -1746,6 +1746,7 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     if lint_notes.get("measured"):
         critic["measured"] = lint_notes["measured"]
     return {"ok": not problems, "path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
+            "from_version": obj["head_version"],
             **({"error": "exported, but the checks found problems: " + "; ".join(str(p) for p in problems)[:600]
                 + " - fix them and export again",
                 # input feedback, not tool failure: the export worked and named what to change,

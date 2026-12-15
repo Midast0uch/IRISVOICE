@@ -19,6 +19,7 @@ SEVERITY = {"high": 3, "medium": 2, "low": 1}
 DEFECTS_MAX = 8
 ROUNDS_MAX = 2
 _ROUND_RE = re.compile(r"^Revise (obj:\S+?) \(round (\d) of \d\): (\d+) defect")
+_PIN_RE = re.compile(r"^Revise (obj:\S+?) \(round \d of \d\): \d+ defect\(s\) measured on v(\d+):")
 
 
 def _rec(plate, version, tool, where, measure, observed, expected, severity) -> Dict[str, Any]:
@@ -52,6 +53,7 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
             out.append(_rec(plate, version, name, {}, "accessibility", issue, None, "low"))
     elif name == "video_export":
         plate = str(params.get("object_id") or plate)
+        version = data.get("from_version")      # data["version"] names the export copy
         for problem in data.get("problems") or data.get("fix") or []:
             text = str(problem)
             measure = ("duration" if "duration" in text else "audio" if "audio" in text
@@ -83,6 +85,7 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
                             "medium" if shared >= 0.01 * smaller else "low"))
     elif name == "scene_render":
         status = data.get("status") or (data.get("inspection") or {}).get("status")
+        version = data.get("scene_version", version)
         if status == "incomplete":
             out.append(_rec(plate, version, name, {}, "inspection", "incomplete", "complete", "medium"))
     return out[:DEFECTS_MAX]
@@ -112,6 +115,12 @@ def open_defects(calls: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, An
         if serious and plate:
             by_plate.setdefault(plate, []).extend(serious)
     return by_plate
+
+
+def revision_pin(step_description: str) -> Optional[list]:
+    """[plate, version] a revision goal measured, or None for any other step."""
+    m = _PIN_RE.match(step_description or "")
+    return [m.group(1), int(m.group(2))] if m else None
 
 
 def _describe(d: Dict[str, Any]) -> str:

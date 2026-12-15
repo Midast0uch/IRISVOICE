@@ -1321,6 +1321,15 @@ def _der_step_brief(item, turn_id) -> str:
 _PROPOSAL_KEYS = ("goal", "after", "before", "why")
 
 
+_REVISION_EDIT_TOOLS = frozenset({"board_update", "image_edit", "page_edit", "video_edit", "scene_edit"})
+
+
+def _plate_key(address) -> str:
+    """obj:abc, abc and obj:abc@v3 name the same plate."""
+    key = str(address or "").split("@")[0].strip()
+    return key[4:] if key.startswith("obj:") else key
+
+
 def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) -> list:
     """D41 "checks become real checks": a page this step made or changed and did not
     check gets a page_check (phone, desktop) run by the engine itself, so every model
@@ -2506,6 +2515,13 @@ class DerNodeMixin:
                         or params.get("base_version") not in (None, base)):
                     return {"success": False, "error": f"Repair only {_repair.target} at v{base}."}
                 params = dict(params, base_version=base, _repair_head=base)
+            _pinned_edit = bool(
+                _revision and name in _REVISION_EDIT_TOOLS and params.get("op") not in ("create", "from_code")
+                and _plate_key(params.get("object_id")) == _plate_key(_revision[0]))
+            if _pinned_edit:
+                params = dict(params, _repair_head=_revision[1])
+                if name == "scene_edit" and params.get("base_version") is None:
+                    params["base_version"] = _revision[1]    # scene_edit pins through base_version
             if name == "plan_expand":            # the step grows the plan (graph expansion)
                 return _der_note_proposal(item, params or {})
             # â”€â”€ Domain guard (2026-10-08) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -2586,6 +2602,8 @@ class DerNodeMixin:
             self._der_after_call(item, name, params, dr, _session, _turn_id,
                                  capture=name in self._WEB_CONTENT_TOOLS)
             raw = getattr(dr, "result", None)
+            if _pinned_edit and isinstance(raw, dict) and raw.get("ok") and isinstance(raw.get("version"), int):
+                _revision[1] = raw["version"]
             # progress inside a long node is progress for the turn (the progress window lets a
             # node run while it produces; the turn's stagnation clock must see that too)
             try:
@@ -2627,6 +2645,10 @@ class DerNodeMixin:
         _part_tools = getattr(item, "_part_tools", ())
         _state = getattr(self, "_goal_contract_state", None) or {}
         _repair = _state.get("repair") if _state.get("turn_id") == _turn_id else None
+        # T17.3: a revision step edits its plate from the version it measured, never over a
+        # concurrent edit. [plate, head]; the head moves with this step's own edits.
+        from backend.workspace.defects import revision_pin
+        _revision = None if _repair else revision_pin(goal)
         _required = "repair" if _repair else workspace_output(_origin, _part_tools, goal)
         if not _repair and workspace_output("", (), task) == "code_image":
             _required = "code_image"

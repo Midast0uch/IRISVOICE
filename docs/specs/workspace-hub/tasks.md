@@ -77,6 +77,9 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
   without a measurable change.
   - 2026-12-14 built as one revision goal per plate via `plan_expand` (2 rounds,
     must improve). `expected_head` is named in the goal text, not yet enforced.
+  - 2026-12-14 enforced: a revision step's edits on its plate carry the measured
+    version as `expected_head`; each own edit moves the pin. Video and scene
+    marks name the program version (`from_version`, `scene_version`).
 - [ ] T17.4 Same-evidence re-measure plus unchanged neighbors; keep, roll back
   or stop; before/after pairs (pinned refs, both values) in the reply.
 - [ ] T17.5 Video (export problems, lints with purpose and `ui_px`, blueprint
