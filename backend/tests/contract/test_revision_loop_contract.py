@@ -850,3 +850,33 @@ def test_the_reply_knows_which_exported_file_holds_the_final_version(tmp_path, m
     assert f'"Poster.png" is from v{v1}, before the last change' in row(), row()
     export("Poster 2026-12-15 121056.png", v2)
     assert f'the exported file of v{v2} is "Poster 2026-12-15 121056.png"' in row() and '"Poster.png"' not in row(), row()
+
+
+def test_the_reply_writer_asks_a_local_model_for_no_long_thinking():
+    """Live iris-494 and iris-511 (Inkling, 2026-12-15): the reply call sent no thinking choice, the
+    template default spent 3,000 tokens of hidden reasoning, the 120 s deadline passed and the user
+    got the raw step dump over finished work. Every write asks for the same bounded thinking a node
+    call gets, the retry after an empty answer too."""
+    from backend.agent.agent_kernel import AgentKernel
+    from backend.agent.agent_kernel import TaskContext
+
+    calls = []
+
+    class Router:
+        last_usage = None
+
+        def health_check_provider(self, role):
+            return {"ok": True}
+
+        def generate(self, role, messages, **kw):
+            calls.append(kw)
+            return ("" if len(calls) == 1 else "The caption is on the last second.", "", [])
+
+    k = object.__new__(AgentKernel)
+    k._router, k._model_router, k.conversation_id = Router(), None, None
+    k._accrue_tokens = lambda *a, **kw: None
+    k.response_max_tokens = lambda: 8192
+    task = TaskContext(task_id="t", user_message="Add the caption", session_id="s", conversation_history=[],
+                       plan={"original_task": "Add the caption"}, step_results=[])
+    assert k._synthesize_response(task, []) == "The caption is on the last second."
+    assert len(calls) == 2 and all(c.get("thinking") is False and c["call_kind"] == "synth" for c in calls), calls

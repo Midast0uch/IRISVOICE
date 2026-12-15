@@ -1752,6 +1752,10 @@ PRIOR RESEARCH lines are results of earlier searches: a fact found only there is
                     _syn_deadline_s = float(DEADLINE_SYNTHESIS_S)
                 except Exception:
                     _syn_deadline_s = 120.0
+                # thinking=False (2026-12-15): only the local transport reads it (low effort plus a
+                # reasoning budget, as node calls have). Without it Inkling wrote the reply at its
+                # template default: 973, 2,520 and 3,000+ tokens for a short summary, and
+                # iris-494 / iris-511 ran out the deadline and served the raw step dump.
                 _syn_text, _syn_think, _syn_tools = self._router.generate(
                     "reasoning",
                     _synthesis_messages(synthesis_prompt, getattr(self, "conversation_id", None)),
@@ -1759,6 +1763,7 @@ PRIOR RESEARCH lines are results of earlier searches: a fact found only there is
                     temperature=0.6,
                     timeout_s=_syn_deadline_s,
                     call_kind="synth",
+                    thinking=False,
                 )
                 self._accrue_tokens(
                     _syn_text, getattr(self._router, "last_usage", None),
@@ -1784,6 +1789,7 @@ PRIOR RESEARCH lines are results of earlier searches: a fact found only there is
                         temperature=0.6,
                         timeout_s=_syn_deadline_s,
                         call_kind="synth",
+                        thinking=False,
                     )
                     self._accrue_tokens(
                         _syn_text, getattr(self._router, "last_usage", None),
@@ -1829,6 +1835,7 @@ PRIOR RESEARCH lines are results of earlier searches: a fact found only there is
                                 temperature=0.6,
                                 timeout_s=_syn_deadline_s,
                                 call_kind="synth",
+                                thinking=False,
                             )
                         )
                         self._accrue_tokens(
