@@ -167,6 +167,23 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     iris-508 (Inkling scene): reply 958 -> 446 s, prompt reading 479 -> 240 s
     (54,407 -> 26,701 tokens), full re-reads 7 -> 5, loop 1 -> 0, grade pass,
     reply asks for 517x517.
+  - 2026-12-15 (second session, iris-509..521). Judged on the saved plate and the
+    pixels, never on the reply or the grade.
+    DeepSeek video iris-510 PASS (136 s); iris-509 named the stale v6 file
+    (b54c2ba8). DeepSeek image iris-506 passed before the cut-text check existed
+    and its poster has a cut title: repeat it.
+    Inkling video, open: 511/512 raw step dump and an export beside the revision
+    (f86feda8, 0a81d364), all 60 tools on the export step (ba0e9f8a), 513 caption
+    on the FIRST second (3f98e78d), 514 vague edge finding (a02615e2), 515 two
+    texts overlap under a declared height (a1d78c23). Not repeated since.
+    Inkling page, open: 516 guessed at "too wide" and shrank the heading
+    (a1d78c23); 517 all right except the strip's padding (52c0d8e4). Not repeated
+    since.
+    Inkling image, open: 518 said "dark green" over a grey poster (3f826db4), 519
+    stopped undone but said so (6d1d8cbe), 520 picture right, reply with garbled
+    numbers (67ea8cd0) and no declared `fill` (fad7437b), 521 see the hand-off pin.
+    Runs up to 518 used a read batch of 64 and a fixed GPU split, slower than the
+    app; from 519 the app sizes the load (e941d41c). Never compare times across.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
