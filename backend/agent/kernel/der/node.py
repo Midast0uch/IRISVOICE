@@ -159,6 +159,17 @@ def _clm_landmark_header(kernel, goal: str) -> list:
 _MENU_SHARE = 0.15
 
 
+# Output kinds whose menu is already cut to a handful of tools where the kind is decided. Every
+# other step keeps the menu budget: "export" skipped it with them (382d8820), so one export call
+# carried all 60 tools - a 29,677-token prompt, 242 s of reading on a local model, with the next
+# step waiting behind it (live iris-494 and iris-511, 2026-12-15).
+_OWN_MENU_OUTPUTS = frozenset({"repair", "code_image", "blueprint"})
+# What proves the other kinds (node_executor._workspace_proof): these never leave the menu.
+_OUTPUT_TOOLS = {"export": frozenset({"video_export", "image_export"}),
+                 "timeline": frozenset({"video_edit", "video_import"}),
+                 "review": frozenset({"video_review", "video_edit", "video_export"})}
+
+
 def _clm_menu_budget(tools: list, window: int, board_need: frozenset = frozenset(),
                      previous: tuple = ()) -> list:
     """The node's menu within _MENU_SHARE of the window: the step's board tools, then the core
@@ -2832,7 +2843,7 @@ class DerNodeMixin:
         # any failure; IRIS_NODE_TOOL_MENU_K=0 disables it.
         if not _required:
             tools = _narrow_node_tools(tools, goal)
-        if not _required and _clm_offload_on():
+        if _required not in _OWN_MENU_OUTPUTS and _clm_offload_on():
             tools = _clm_recall_menu(tools, self._get_openai_tools())
             try:
                 board_need = frozenset()
@@ -2845,6 +2856,7 @@ class DerNodeMixin:
                     # The step goal ("Open the Promo plate") and the request ("add ... to my Promo
                     # video") each name tools; a short goal must not hide the request's (iris-465).
                     board_need = named or (board_tools_for_goal(goal, _menu) | board_tools_for_goal(task, _menu))
+                    board_need |= (_OUTPUT_TOOLS.get(_required, frozenset()) | set(_part_tools or ())) & _menu
                 _prev = getattr(self, "_der_menu_prev", None) or ("", ())
                 tools = _clm_menu_budget(
                     tools, int(self.resolve_context_window_with_source("tool_execution").tokens), board_need,

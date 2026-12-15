@@ -214,3 +214,54 @@ def test_the_next_node_menu_keeps_the_turn_order_as_its_prefix():
     assert {"image_edit", "image_export", "board_open"} <= set(names(two)), names(two)
     assert estimate_tokens([], two) <= int(8192 * node._MENU_SHARE) + 64
     assert shared >= len(one) - 2, (names(one), names(two))
+
+
+@pytest.mark.parametrize("goal,must", [
+    ("Export the edited video", {"video_export"}),
+    ("Build the promo video", {"video_edit", "video_import"}),
+    ("Create a poster for the night desk", {"image_edit"}),
+])
+def test_a_step_that_owes_an_output_keeps_the_menu_budget(monkeypatch, goal, must):
+    """Live iris-494 and iris-511 (Inkling, 2026-12-15): "Export the edited video" carried all 60
+    tools (a 29,677-token prompt, 242 s of reading, the parallel step waiting behind it) because
+    a step that owes an output skipped the budget. The REAL node runs here; the menu its model
+    receives fits the budget and still holds the tool that makes the output."""
+    import types
+
+    from backend.agent.agent_kernel import AgentKernel
+    from backend.agent.context_gauge import estimate_tokens
+    from backend.agent.kernel.der import node
+    from backend.agent.tool_registry import get_registry_tools, to_function_schema
+
+    monkeypatch.setenv("IRIS_CLM_OFFLOAD", "1")
+    monkeypatch.setenv("IRIS_WORKBENCH", "0")
+    seen = []
+
+    class _Router:
+        def generate(self, role, messages, tools=None, **kw):
+            seen.append(list(tools or []))
+            return "STATUS: done", "", []
+
+        def resolve(self, role):
+            return SimpleNamespace(id="m", model="m")
+
+    k = object.__new__(AgentKernel)
+    k.conversation_id, k._der_turn_id, k._der_turn_active = "conv-menu", "turn-1", True
+    k._der_stop_requested, k._tool_bridge, k._memory_interface = False, None, None
+    k._router = _Router()
+    k._get_tool_box = lambda: SimpleNamespace(record_shadow_tool_choice=lambda **kw: None)
+    k._get_openai_tools = lambda: to_function_schema(get_registry_tools())
+    k._accrue_tokens = lambda *a, **kw: None
+    k._der_tool_deadline = lambda name: 30.0
+    k._format_tool_result_for_step = lambda raw, name: str(raw)
+    k.resolve_context_window_with_source = lambda role: SimpleNamespace(tokens=32768, source="test")
+    item = SimpleNamespace(description=goal, objective_anchor="", expected_output="", parent_description="",
+                           review_feedback="", step_id="s3", node_calls=[], node_call_log=[])
+    k._der_run_node(item, "sess", "turn-1", [], task=goal + " on my Workspace board")
+    assert seen, "the node made no model call"
+    names = {t["function"]["name"] for t in seen[0]}
+    assert must <= names, sorted(names)
+    used = sum(estimate_tokens([], [t]) for t in seen[0])
+    # The node loop adds its own close fields to each schema after the cut (~50 tokens a tool):
+    # measured 5,462-6,009 here, 21,702 with all 58 tools on the old code.
+    assert used <= int(32768 * node._MENU_SHARE) * 1.3, (used, len(names))
