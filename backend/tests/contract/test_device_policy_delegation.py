@@ -106,3 +106,5 @@ def test_the_tool_server_prompt_cache_is_bounded():
         cmd = mgr._build_server_cmd(MODEL_PATH, params, purpose="tool")
     assert "--cache-ram" in cmd and cmd[cmd.index("--cache-ram") + 1] == str(LOCAL_PROMPT_CACHE_MIB)
     assert 0 < LOCAL_PROMPT_CACHE_MIB <= 2048
+    # The slot's context checkpoints are separate memory (32 x 48.7 MB by default).
+    assert cmd[cmd.index("--ctx-checkpoints") + 1] == "8"

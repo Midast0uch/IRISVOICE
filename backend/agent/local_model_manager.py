@@ -897,6 +897,8 @@ def _rising_progress(cb):
 
 # Host-RAM prompt cache of the local chat/tool llama-server (see _build_server_cmd).
 LOCAL_PROMPT_CACHE_MIB = 2048
+# Context checkpoints per slot of the same server (llama-server default 32).
+LOCAL_CTX_CHECKPOINTS = 8
 
 class LocalModelManager:
     """
@@ -4611,6 +4613,11 @@ class LocalModelManager:
                 # 16 GB machine free RAM fell under 300 MB: the memory guard stopped iris-478,
                 # 482, 485, 486 and 489. 2048 MiB keeps the two most recent prompts.
                 cmd += ["--cache-ram", str(LOCAL_PROMPT_CACHE_MIB)]
+                # The slot's own context checkpoints (hybrid/SWA models need them to reuse a
+                # prefix) are separate memory: up to 32 x 48.7 MB = 1.5 GB; the T17 runs kept
+                # 20-31 alive and grew 6.1 -> 8.0 GB before the prompt cache filled (iris-490
+                # stopped at 215 MB free). Restores used the newest ones; 8 keep ~390 MB.
+                cmd += ["--ctx-checkpoints", str(LOCAL_CTX_CHECKPOINTS)]
             if params.get("n_ctx"):
                 cmd += ["--ctx-size", str(params["n_ctx"])]
             _n_batch = int(params.get("n_batch") or 0)
