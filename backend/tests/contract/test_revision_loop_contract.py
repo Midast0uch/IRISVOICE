@@ -487,3 +487,39 @@ def test_an_image_step_gets_the_engine_look_at_text_on_text_and_each_pair_counts
              "defects": []}
     assert d.open_defects(item.node_call_log + [clean]), "a clean other pair closed the collision"
     assert d.measure_scope("image_export", {"overlap": ["Title", "Hours"]}) == added[0]["measure_scope"]
+
+
+def test_a_full_export_does_not_hide_a_collision_and_an_unseen_mark_is_not_fixed(tmp_path, monkeypatch):
+    """Live iris-488 (T17 image gate): the revision step exported the poster itself with no
+    overlap pair; the engine skipped the plate because it was "exported", and the outcome
+    called the 516-pixel collision fixed although nothing looked at the pair again."""
+    from backend.agent.kernel.der.node import _der_auto_inspect
+    from backend.workspace import board_service as bs
+    from backend.workspace import board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    monkeypatch.setenv("IRIS_IMAGE_EXPORT_DIR", str(tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    plate = bt.run("image_edit", {"op": "create", "title": "Poster", "size": [480, 300]}, ctx)["address"]
+    assert bt.run("image_edit", {"object_id": plate, "layers": [
+        {"type": "text", "name": "Title", "text": "NIGHT DESK", "x": .1, "y": .3, "w": .8, "h": .25},
+        {"type": "text", "name": "Hours", "text": "OPEN 8 PM", "x": .1, "y": .35, "w": .8, "h": .25}]},
+        ctx)["ok"]
+    full = {"tool": "image_export", "ok": True, "target": plate, "args": {}, "defects": [],
+            "measured_plate": plate, "measure_scope": ""}
+    item = SimpleNamespace(step_id="x4", description="Revise", proposed_goals=[],
+                           node_call_log=[{"tool": "image_edit", "ok": True, "plate": plate, "args": {}}, full])
+    bridge = SimpleNamespace(_session_project_ids={"s": "shop"}, _session_projects={})
+    added = _der_auto_inspect(bridge, "s", item, None, "t1")
+    if added and not added[0]["ok"] and "browser" in str(added[0]["out"]).lower():
+        pytest.skip("no headless browser here")
+    assert [a.get("measure_scope") for a in added] == ["overlap:Hours|Title"], added
+    # The comparison: a mark whose pair was not measured again is not "fixed".
+    mark = {"plate": plate, "version": 4, "tool": "image_export", "where": {"layers": ["Title", "Hours"]},
+            "measure": "overlap_pixels", "observed": 516, "expected": 0, "severity": "medium"}
+    out = d.revision_outcome(plate, {"version": 4, "defects": [mark]}, [], True, 5,
+                             measured_scopes={("image_export", "")})
+    assert out["verdict"] == "unmeasured" and "fixed" not in out["text"], out
+    seen = d.revision_outcome(plate, {"version": 4, "defects": [mark]}, [], True, 5,
+                              measured_scopes={("image_export", "overlap:Hours|Title")})
+    assert seen["verdict"] == "better"

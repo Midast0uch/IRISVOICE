@@ -1385,11 +1385,14 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
         part_check = str(getattr(item, "_part_check", "") or "")
         from backend.workspace.image_tools import _load as _load_design, image_export
 
-        exported = {call_plate(c) for c in log
+        # What the step itself already measured: (plate, scope). A full export without an
+        # overlap pair measures no collision (iris-488: the revision step exported the poster
+        # itself, the engine skipped the plate, and a collision nobody re-measured read "fixed").
+        exported = {(call_plate(c), c.get("measure_scope") or "") for c in log
                     if isinstance(c, dict) and c.get("tool") == "image_export" and c.get("ok")}
         low = part_check.lower()
         for plate in made[:3]:
-            if kinds.get(plate) != "image" or plate in exported:
+            if kinds.get(plate) != "image":
                 continue
             try:
                 _obj, prog = _load_design(ctx, plate)
@@ -1407,6 +1410,8 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
                          for ly in layers if ly.get("type") == "text"][:3]
                 pairs = [[a, b] for i, a in enumerate(texts) for b in texts[i + 1:]]
             for named in pairs:
+                if (plate, "overlap:" + "|".join(sorted(named)) if named else "") in exported:
+                    continue
                 params = {"object_id": plate, **({"overlap": named} if named else {})}
                 out = image_export(params, ctx)
                 named = named or []
@@ -1456,7 +1461,8 @@ def _der_revision_outcome(bridge, session_id, item, turn_id, result=None):
         after = open_defects(mine).get(_measured(mine[-1]), []) if mine else []
         after_version = next((c.get("measured_version") for c in reversed(mine)
                               if c.get("measured_version") is not None), before.get("version"))
-        out = revision_outcome(plate, before, after, bool(mine), after_version)
+        scopes = {(c.get("tool"), c.get("measure_scope") or "") for c in mine}
+        out = revision_outcome(plate, before, after, bool(mine), after_version, measured_scopes=scopes)
         rolled = ""
         if out["verdict"] == "worse" and isinstance(before.get("version"), int) and bridge is not None:
             from backend.workspace import board_tools as bt

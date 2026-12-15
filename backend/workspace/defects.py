@@ -218,8 +218,15 @@ def _key(d: Dict[str, Any]) -> str:
     return f"{d.get('tool')}|{d.get('measure')}|{where}"
 
 
+def defect_scope(d: Dict[str, Any]) -> str:
+    """The measure_scope of the call that can see this defect again (see measure_scope)."""
+    layers = (d.get("where") or {}).get("layers") if d.get("measure") == "overlap_pixels" else None
+    return "overlap:" + "|".join(sorted(str(x) for x in layers)) if isinstance(layers, list) and layers else ""
+
+
 def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, Any]],
-                     measured: bool, after_version: Any) -> Dict[str, Any]:
+                     measured: bool, after_version: Any,
+                     measured_scopes: Optional[set] = None) -> Dict[str, Any]:
     """Compare a revision's re-measurement with the marks it was asked to fix (T17.4).
 
     before = {"version": n, "defects": [...]} from the revision goal; after = the serious
@@ -230,6 +237,12 @@ def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, A
     old = {_key(d): d for d in before.get("defects") or []}
     new = {_key(d): d for d in after or []}
     v0 = before.get("version")
+    # A mark the re-measurement did not look at is neither fixed nor open (iris-488: a
+    # full export without the overlap pair turned a collision into "fixed").
+    unseen = set() if measured_scopes is None else {
+        k for k, d in old.items() if (d.get("tool"), defect_scope(d)) not in measured_scopes}
+    if unseen and len(unseen) == len(old):
+        measured = False
     unchanged = measured and v0 is not None and str(after_version) == str(v0)
     if not measured:
         verdict = "unmeasured"
@@ -238,14 +251,14 @@ def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, A
         # probe-less re-check of the same v3 "better").
         verdict = "unchanged"
     else:
-        fixed_n, new_n = len(old.keys() - new.keys()), len(new.keys() - old.keys())
+        fixed_n, new_n = len(old.keys() - new.keys() - unseen), len(new.keys() - old.keys())
         verdict = ("better" if fixed_n and not new_n else "worse" if new_n and not fixed_n
                    else "mixed" if fixed_n else "same")
     pairs = []
     for k, d in old.items():
         still = new.get(k)
         label = _describe(d).split(": observed")[0]
-        if not measured:
+        if not measured or k in unseen:
             pairs.append(f"{label}: v{v0} observed {d.get('observed')}; not measured again")
         elif unchanged:
             pairs.append(f"{label}: still open, v{v0} observed {d.get('observed')}; no edit made")
