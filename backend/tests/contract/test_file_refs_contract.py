@@ -39,7 +39,10 @@ def _run_turn(monkeypatch, payload_extra):
     seen = {}
 
     class _Kernel:
-        _tool_bridge = object()
+        # The gateway binds the turn's project on the bridge (workspace hub REQ-6 AC2); the
+        # stand-in had no such method and every turn failed before the kernel (2026-12-15).
+        _tool_bridge = type("_Bridge", (), {"set_session_project": lambda self, *a, **k: None,
+                                            "bind_project_workdir": lambda self, *a, **k: None})()
         _pending_thinking = ""
         _last_spoken_text = "ok"
         _selected_reasoning_model = "stub"
