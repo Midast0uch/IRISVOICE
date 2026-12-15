@@ -955,7 +955,7 @@ def test_a_page_too_wide_names_the_element_and_the_reason(tmp_path, monkeypatch)
     assert "body is 1400px wide" in said and "min-width 1400px" in said and "div.strip is 1416px wide" in said, said
     assert "h1" not in said and "div.strip" in raw["output"], raw["output"]
     _, _, marks = check("", "width:100%;padding:8px")       # v4 of the live page
-    assert "div.strip" in marks[0]["expected"] and "box-sizing: content-box" in marks[0]["expected"], marks
+    assert "div.strip" in marks[0]["expected"] and "border-box fits it and keeps the padding" in marks[0]["expected"], marks   # iris-517 deleted it
     page, _, marks = check("", "width:100%;padding:8px;box-sizing:border-box")
     assert not [m for m in marks if m["measure"] == "horizontal_overflow"], marks
 

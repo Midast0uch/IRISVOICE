@@ -181,7 +181,7 @@ _A11Y_JS = r"""() => {
     const pad = parseFloat(c.paddingLeft) + parseFloat(c.paddingRight), why = [];
     if (parseFloat(c.minWidth) > 0) why.push('min-width ' + c.minWidth);
     if (e.style.width) why.push('width ' + e.style.width);
-    if (pad && c.boxSizing === 'content-box') why.push('plus ' + Math.round(pad) + 'px padding outside the width (box-sizing: content-box)');
+    if (pad && c.boxSizing === 'content-box') why.push('plus ' + Math.round(pad) + 'px padding outside the width; box-sizing: border-box fits it and keeps the padding');
     if (c.whiteSpace.startsWith('nowrap') || c.whiteSpace === 'pre') why.push('white-space ' + c.whiteSpace);
     const id = e.id ? '#' + e.id : e.classList.length ? '.' + e.classList[0] : '';
     wide.push(e.tagName.toLowerCase() + id + ' is ' + Math.round(r.width) + 'px wide, ' + Math.round(r.right - innerWidth)
