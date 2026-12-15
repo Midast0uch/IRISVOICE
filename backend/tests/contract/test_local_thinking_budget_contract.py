@@ -117,3 +117,12 @@ def test_a_short_local_question_leaves_room_for_its_answer(monkeypatch):
                  body(endpoint="https://api.example.com/v1"), body(controls=reasons, thinking=True)):
         assert same["max_tokens"] in (400, 8192)
         assert (same.get("chat_template_kwargs") or {}).get("reasoning_effort") != "low", same
+
+
+def test_repetition_control_never_reaches_a_list_of_numbers(monkeypatch):
+    """Live iris-520 (2026-12-15): with an allowed length of 2 the reply wrote "[0.46, 0, 0.45, 0.1]" and
+    a second model "4.45" for "0.45". A layer box or a plate id repeats up to ~20 tokens; the control
+    starts above that and inside its own window."""
+    monkeypatch.delenv("IRIS_LOCAL_DRY", raising=False)
+    body = _body("http://127.0.0.1:8082", monkeypatch, thinking=False)
+    assert 20 < body["dry_allowed_length"] < body["dry_penalty_last_n"] // 2

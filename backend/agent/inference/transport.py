@@ -1428,6 +1428,7 @@ def _local_template_controls(endpoint: str, model: str) -> Optional[Dict[str, An
 
 
 LOCAL_DRY_MULTIPLIER = 0.8
+LOCAL_DRY_ALLOWED = 24
 
 # A short engine question ("what is next?", "which word?") on a local model that reasons first. Its
 # cap is sized for the ANSWER; at the template's default effort the reasoning ate it and the reply
@@ -1737,12 +1738,14 @@ class OpenAICompatTransport:
             # The budget alone did not stop iris-468: the model closed and REOPENED its
             # reasoning about once a second for minutes ("re-activated on new start tag"),
             # resetting the budget each time - a repetition loop, 8,192 tokens, 268 s.
-            # DRY penalizes a sequence repeating inside the last 64 tokens only, so plate ids
-            # and JSON copied from earlier context are not penalized; its default breakers
-            # (newline, colon, quote, star) keep JSON tool arguments safe.
+            # DRY penalizes a sequence repeating inside the last 64 tokens. The allowed length
+            # was 2: number lists repeat pieces like "0.46, 0." and came out wrong, "4.45" for
+            # "0.45" (iris-520; 2026-12-15, replies with every box right: 2/6 and 1/6 on two
+            # models with it, 6/6 and 5/6 without). LOCAL_DRY_ALLOWED tokens pass a box or an
+            # id; a repeated sentence is longer. ReasoningRepeatWatch is the backstop.
             _dry = _local_dry_multiplier()
             if _dry > 0:
-                _body.update(dry_multiplier=_dry, dry_base=1.75, dry_allowed_length=2,
+                _body.update(dry_multiplier=_dry, dry_base=1.75, dry_allowed_length=LOCAL_DRY_ALLOWED,
                              dry_penalty_last_n=64)
 
         if chunk_callback:
