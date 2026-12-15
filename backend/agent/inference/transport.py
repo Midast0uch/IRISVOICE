@@ -1429,6 +1429,14 @@ def _local_template_controls(endpoint: str, model: str) -> Optional[Dict[str, An
 
 LOCAL_DRY_MULTIPLIER = 0.8
 
+# A short engine question ("what is next?", "which word?") on a local model that reasons first. Its
+# cap is sized for the ANSWER; at the template's default effort the reasoning ate it and the reply
+# was empty in 30 T17 runs (iris-519: the turn ended undone). Measured 2026-12-15, 5 seeds a case:
+# default 6/10 right and 0/5 one-word answers, "low" 10/10 and 2/5, "none" 5/10 and 0/5 - so low
+# effort plus room for it. A model that does not reason stops at its answer and pays nothing.
+LOCAL_SHORT_ANSWER_MAX = 1024
+LOCAL_SHORT_ANSWER_ROOM = 512
+
 
 # ── Reasoning that repeats itself (owner 2026-12-14, option A) ─────────────────────
 # A local node call can spend minutes of hidden reasoning going round in circles: live
@@ -1677,6 +1685,10 @@ class OpenAICompatTransport:
         # model ask for no hidden reasoning. llama-server reads
         # chat_template_kwargs at the TOP level of the request; "extra_body" is
         # an OpenAI-client convention it does not read.
+        _short = (thinking is None and not reasoning_effort and not tools
+                  and max_tokens <= LOCAL_SHORT_ANSWER_MAX and _is_local_endpoint(self._endpoint))
+        if _short:
+            thinking = False
         if thinking is not None:
             _body["chat_template_kwargs"] = {"enable_thinking": bool(thinking)}
             _body["extra_body"] = {"chat_template_kwargs": {"enable_thinking": bool(thinking)}}
@@ -1692,6 +1704,8 @@ class OpenAICompatTransport:
         # A local template that names its controls gets the intent in its own words
         # (Inkling: thinking=False -> reasoning_effort "none", not "low").
         _ctl = _local_template_controls(self._endpoint, model) if _is_local_endpoint(self._endpoint) else None
+        if _short and _ctl is not None and _ctl.get("efforts"):
+            _body["max_tokens"] = max_tokens + LOCAL_SHORT_ANSWER_ROOM
         if _ctl is not None and (thinking is not None or reasoning_effort):
             # Policy, measured 2026-12-14 (A/B iris-469 "low" vs iris-470 "none", 7 cases
             # each, 7/7 ok both): with an effort scale, "none" cost more tokens in 6 of 7

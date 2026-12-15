@@ -2380,7 +2380,10 @@ class DerFinalizeMixin:
                         "`done` shadow consult. raw[:120]=%r",
                         raw[:120],
                     )
-                    return None
+                    # No answer is not "nothing left": a required fact that is still open gets
+                    # its step (bounded per fact). Live iris-519 (2026-12-15): the reply spent its
+                    # 400 tokens thinking, came back empty, and the turn ended undone.
+                    return AgentKernel._goal_contract_cover_step(self)
                 data = {"done": _bit_m.group(1).lower() in ("true", "yes")}
             else:
                 data = _json.loads(m.group())

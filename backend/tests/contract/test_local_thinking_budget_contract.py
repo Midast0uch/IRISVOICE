@@ -92,3 +92,28 @@ def test_a_local_call_reads_the_template_once_and_uses_its_words(monkeypatch):
     assert _body("http://127.0.0.1:8082", monkeypatch, reasoning_effort="none")["chat_template_kwargs"] == {
         "reasoning_effort": "none"}
     assert len(calls) == 1, "the template is read once per endpoint and model"
+
+
+def test_a_short_local_question_leaves_room_for_its_answer(monkeypatch):
+    """Live iris-519 (2026-12-15): "what is next?" (cap 400) spent the cap reasoning at the template's
+    default effort, came back empty and the turn ended undone; 30 runs had such an empty reply. A
+    short question with no thinking choice reasons at the low end and gets room for it; a template
+    without efforts, a long answer, a tool call, a remote server and an explicit choice are as before."""
+    def body(endpoint="http://127.0.0.1:8082", controls=None, max_tokens=400, **kw):
+        seen = {}
+        t = tr.OpenAICompatTransport(endpoint)
+        monkeypatch.setattr(tr, "_local_template_controls", lambda *a: controls)
+        monkeypatch.setattr(t, "_nonstream", lambda u, v, b, **k: (seen.update(b), ("ok", "", []))[1])
+        t.generate("m", [{"role": "user", "content": "next?"}], max_tokens=max_tokens, temperature=0.1, **kw)
+        return seen
+
+    reasons = tr.template_controls(INKLING)
+    short = body(controls=reasons)
+    assert short["chat_template_kwargs"]["reasoning_effort"] == "low"
+    assert short["max_tokens"] == 400 + tr.LOCAL_SHORT_ANSWER_ROOM
+    switch = body(controls={"switch": True, "efforts": None})
+    assert switch["chat_template_kwargs"] == {"enable_thinking": False} and switch["max_tokens"] == 400
+    for same in (body(controls=reasons, max_tokens=8192), body(controls=reasons, tools=[{"type": "function"}]),
+                 body(endpoint="https://api.example.com/v1"), body(controls=reasons, thinking=True)):
+        assert same["max_tokens"] in (400, 8192)
+        assert (same.get("chat_template_kwargs") or {}).get("reasoning_effort") != "low", same

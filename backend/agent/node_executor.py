@@ -2418,6 +2418,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     # The same rule as a file change: a close written beside the edit has not seen
                     # WHEN the layer plays (iris-513: "last second", placed on the first).
                     batch_needs_read = True
+                if name == "board_open" and not failed:
+                    # Whatever its length: a step that closes beside the open it asked for has read
+                    # nothing (iris-519: "Set the background" opened a short poster and was done).
+                    batch_needs_read = True
                 if name == "board_open" and _rid and not failed:
                     # A close written before seeing the plate cannot settle a
                     # dependent read. Keep the full body in this view, but carry

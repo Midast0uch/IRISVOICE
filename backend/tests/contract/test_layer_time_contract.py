@@ -151,3 +151,35 @@ def test_two_plates_in_one_step_are_never_guessed_between(video, monkeypatch):
     item = _step("Add a caption to a video on the Workspace board")
     k._der_run_node(item, "sess", "turn-1", [], task=item.description)
     assert results[2][0] == "video_edit" and not results[2][2].get("ok"), results[2]
+
+
+def test_a_step_never_closes_beside_the_plate_it_just_opened(video, monkeypatch):
+    """Live iris-519 (2026-12-15): "Set the poster background to dark green" called board_open with
+    step_done and closed - a short plate has no stored reference, so the read-first rule skipped it."""
+    monkeypatch.setenv("IRIS_WORKBENCH", "0")
+    results = []
+    k = _node_kernel(video, [
+        ("board_open", {"object_id": video.plate, "step_done": True, "step_summary": "Caption added."}),
+        ("video_edit", {"op": "layer_add", "type": "text", "text": "Visit us", "at": 4, "length": 1})], results)
+    item = _step("Add the caption Visit us to my video on the Workspace board")
+    k._der_run_node(item, "sess", "turn-1", [], task=item.description)
+    assert [r[0] for r in results] == ["board_open", "video_edit"], results
+
+
+def test_no_answer_to_what_is_next_never_ends_an_open_request():
+    """Live iris-519: the consult came back empty and "None" read as "no next step"."""
+    from backend.agent.agent_kernel import AgentKernel
+
+    from backend.agent.der_loop import ExecutionMode
+
+    fact = "Make the background of my Night desk poster dark green"
+    k = object.__new__(AgentKernel)
+    k.conversation_id = "conv-next"
+    k.infer = lambda *a, **kw: SimpleNamespace(raw_text="")
+    k._goal_contract_state = {"contract": SimpleNamespace(required=[fact], ceiling=[]), "covered": [], "blocked": [],
+                              "results": []}
+    done = [SimpleNamespace(step_id="s1", step_number=1, description="Find the poster", result="obj:x", tool=None)]
+    step = k._der_plan_next_step(fact, done, ExecutionMode.AGENTIC, "t1", step_outputs=["obj:x"])
+    assert step and "background" in step["description"], step
+    k._goal_contract_state["covered"] = [fact]
+    assert k._der_plan_next_step(fact, done, ExecutionMode.AGENTIC, "t1", step_outputs=["obj:x"]) is None
