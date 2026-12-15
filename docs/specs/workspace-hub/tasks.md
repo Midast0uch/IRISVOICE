@@ -105,6 +105,17 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     reasoning (41713cf5). Costs still open: x3 took 916 s (two ~300 s calls
     with ~300 output tokens - waiting, not decoding); run grade "capped" by
     s2 match=unclear. Open: image, video and scene gates; a second model.
+  - 2026-12-15 live gate, IMAGE plate, Inkling (iris-491, RESULT ok, 746 s):
+    seeded Title/Hours text collision (516 shared pixels), prompt asked only
+    for a dark green background. The engine's new text-pair look found it on
+    v4, revision x4 moved the hours, a real pair re-measure read 0 (reply:
+    "before 516 -> after 0"). Fixes on the way: engine look after any image
+    step (aa21c105), per-pair measure scope, unseen marks never "fixed"
+    (ac2b9e31), node calls streamed for the repeat stop (9dba616b), prompt
+    cache 2 GB + 8 checkpoints (b9e28d0e, ee212459: lowest free RAM 8.5 GB,
+    was ~200 MB and five guard stops), edits are not new pieces (a3699316),
+    node-step grade (83c328b0, bda1896f). Open: video and scene gates; a
+    second model.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
