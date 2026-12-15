@@ -550,6 +550,9 @@ def board_update(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any
         head = _text_head(ctx, data["heads"].get(oid) or {})
         if not isinstance(head, str):
             return _err("edits need a text plate; give body instead")
+        if not isinstance(edits, list) or not all(isinstance(e, dict) for e in edits):
+            # iris-491: a script passed edits as strings and the tool crashed (AttributeError)
+            return _err('edits is a list of {"old": exact text, "new": replacement}')
         for i, e in enumerate(edits):
             old, new = str(e.get("old", "")), str(e.get("new", ""))
             if not old or head.count(old) != 1:

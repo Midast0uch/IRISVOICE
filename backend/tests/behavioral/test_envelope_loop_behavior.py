@@ -476,6 +476,13 @@ def test_a_node_step_that_changed_the_board_is_judged_by_its_change_not_by_plann
     _run_finalize(k, queue, item, "STATUS: done - page_edit applied the change on v2.", True, [],
                   verified="UNVERIFIED")
     assert item.envelope.match == "matched", item.envelope
+    # iris-491: a code-mode node's summary had no success word; the call's success decides.
+    quiet = QueueItem(step_id="s4", step_number=4, description="Put the opening line on the page")
+    quiet.expected_output = "Night desk page shows Open daily below the heading"
+    quiet.node_call_log = [{"tool": "board_update", "ok": True, "via": "run_python"}]
+    _run_finalize(k, queue, quiet, "STATUS: the poster background is now #0d3b1e.", True, [],
+                  verified="UNVERIFIED")
+    assert quiet.envelope.match == "matched", quiet.envelope
     # Only reads: no change was made, so the planner's words still decide.
     reader = QueueItem(step_id="s3", step_number=3, description="Put the opening line on the page")
     reader.expected_output = "Night desk page shows Open daily below the heading"

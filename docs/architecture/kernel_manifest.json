@@ -173,7 +173,7 @@
   "method:_der_apply_steering": "264af2d4a65d07fa38ca8e56df3d3d58d3fc76041c63d53e65a493478d5d0052",
   "method:_der_before_call": "93b52f994ab885c71d0e71244769651c4e0538f94ac4e5f27f875eb21448dbdc",
   "method:_der_bound_step_context": "d586d7744bc5a9ebc253cbca58376d6207a372a1278c1454baa60f23e534a45a",
-  "method:_der_build_step_envelope": "8ea5c5d33f838d6efd90bcd3d590a6ec784e0f93307b8bf01c4bc3aae52039e3",
+  "method:_der_build_step_envelope": "7a4fc0fb82dafafe20e4af7d23d84d24bf909fb3d8bfccffbc33023ee7abdd9f",
   "method:_der_check_steering": "77950e1b8cbd24ee78d76465905bbfaabb542bc656e5352c90226e128817f117",
   "method:_der_choose_coupling_branch": "93fcd79653533b2918696475b3d690718a787d64754362b85fd217cfa0227114",
   "method:_der_count_tool_call": "df897582b4934f642d0381006221720d305dec654a424a5e7c4bb27f143190d8",

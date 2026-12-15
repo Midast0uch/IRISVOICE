@@ -616,6 +616,12 @@ class DerFinalizeMixin:
                 session_id=_session or "",
                 turn_id=_turn_id or "",
             )
+            # The change call's own success is the evidence for a node step; the action bar
+            # also wants a success WORD in the summary, which a code-mode node's summary often
+            # lacks (iris-491: s1 updated the poster with board_update ok, read `unclear`,
+            # and capped the run grade again).
+            if _env_tool and not getattr(item, "tool", None) and item.envelope.match == "unclear":
+                item.envelope.match = "matched"
             # A tool-less follow-up normally has only words to compare to the
             # plan. Here it can recheck the same saved heads as the original step.
             state = getattr(self, "_goal_contract_state", None) or {}

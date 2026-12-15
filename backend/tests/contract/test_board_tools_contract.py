@@ -64,6 +64,9 @@ def test_ct3_bad_calls_come_back_as_readable_errors_not_raises(svc):
     add = bt.run("board_add", {"kind": "note", "title": "n", "body": "aa aa"}, _ctx())
     bad = bt.run("board_update", {"object_id": add["address"], "edits": [{"old": "aa", "new": "b"}]}, _ctx())
     assert bad["ok"] is False and "exactly once" in bad["error"]
+    # iris-491: edits as strings crashed board_update with AttributeError.
+    strs = bt.run("board_update", {"object_id": add["address"], "edits": ["aa aa -> bb"]}, _ctx())
+    assert strs["ok"] is False and '"old"' in strs["error"]
 
 
 def test_board_read_is_a_map_with_addresses_keel_and_user_context(svc):
