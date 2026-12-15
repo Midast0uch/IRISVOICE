@@ -526,7 +526,10 @@ def test_5a_a_script_still_running_after_its_node_ended_dispatches_nothing(rig, 
 def test_5b_a_script_past_the_browser_wall_budget_is_told_the_step_ended(rig, monkeypatch):
     rows, bn = _sink_rows(monkeypatch)
     try:
-        # the node's budget (300 s) minus this margin = a 1.5 s browser wall budget
+        # the node's budget (300 s) minus this margin = a 1.5 s browser wall budget.
+        # a08977ee (owner plan 2026-12-08): a DAG node's budget is now the 1800 s backstop of
+        # its progress window; it is set to the 300 s this test was written for.
+        monkeypatch.setattr(rig.mod, "_NODE_BACKSTOP_S", 300.0)
         monkeypatch.setattr(rig.mod, "_WB_BROWSER_MARGIN_S", 298.5)
         rig.page = URL_OF["a"]
         script = ("tools.browser_observe()\nimport time\ntime.sleep(2.5)\n"

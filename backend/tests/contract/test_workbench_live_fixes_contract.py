@@ -219,7 +219,12 @@ def test_f4_a_nameerror_for_a_name_that_is_not_an_output_is_a_real_failure(repai
     assert k.roles.count("reasoning") == 1
 
 
-def test_f4_a_node_that_only_explores_ends_at_max_calls_with_no_escalation(repair_node):
+def test_f4_a_node_that_only_explores_ends_at_max_calls_with_no_escalation(repair_node, monkeypatch):
+    # a08977ee + 748befdb (owner plan 2026-12-08/09): code mode runs on the progress window with
+    # an 80-call node backstop instead of a flat 6. A new result is progress, so these scripts
+    # run to the backstop; it is set to the old 6 so the same mechanism is measured.
+    import backend.agent.kernel.der.node as _node
+    monkeypatch.setattr(_node, "_NODE_BACKSTOP_CALLS", 6)
     k = repair_node
     k.item.check, k.item.outputs = "result == 42", ["result: int"]
     k.scripts += [f"peek = {i}" for i in range(10)]

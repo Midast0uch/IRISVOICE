@@ -260,7 +260,12 @@ def test_e2_an_escalation_at_the_last_allowed_call_gets_one_more_call(repair_nod
     assert k.roles == ["tool_execution"] * 6 + ["reasoning", "tool_execution"]
 
 
-def test_e2_the_extra_call_is_bounded_to_one_per_node(repair_node):
+def test_e2_the_extra_call_is_bounded_to_one_per_node(repair_node, monkeypatch):
+    # a08977ee + 748befdb (owner plan 2026-12-08/09): code mode runs on the progress window with
+    # an 80-call node backstop instead of a flat 6. A new result is progress, so these scripts
+    # run to the backstop; it is set to the old 6 so the same mechanism is measured.
+    import backend.agent.kernel.der.node as _node
+    monkeypatch.setattr(_node, "_NODE_BACKSTOP_CALLS", 6)
     k = repair_node
     k.scripts += [f"peek = {i}" for i in range(4)] + ["result = 1", "result = 2", "result = 3",
                                                       "exec(skeleton)"]
@@ -270,7 +275,12 @@ def test_e2_the_extra_call_is_bounded_to_one_per_node(repair_node):
     assert k.roles.count("reasoning") == 1
 
 
-def test_e2_no_escalation_no_extra_call(repair_node):
+def test_e2_no_escalation_no_extra_call(repair_node, monkeypatch):
+    # a08977ee + 748befdb (owner plan 2026-12-08/09): code mode runs on the progress window with
+    # an 80-call node backstop instead of a flat 6. A new result is progress, so these scripts
+    # run to the backstop; it is set to the old 6 so the same mechanism is measured.
+    import backend.agent.kernel.der.node as _node
+    monkeypatch.setattr(_node, "_NODE_BACKSTOP_CALLS", 6)
     k = repair_node
     k.scripts += [f"peek = {i}" for i in range(10)]
     _text, ok = _run(k)
