@@ -95,3 +95,72 @@ def test_long_reasoning_that_moves_on_is_not_stopped():
     (text, _thinking, _tools), stream = _run(parts + [_say("STATUS: done")] + ["data: [DONE]"])
     assert stream.read == len(parts) + 2, "every reasoning line and the answer were read"
     assert text == "STATUS: done"
+
+
+def _run_node(lines):
+    """The node path: no chunk callback (_nonstream), local endpoint."""
+    _Client.stream_obj = _CountingStream(lines)
+    _Client.stream_obj.read = 0
+    t = tr.OpenAICompatTransport("http://127.0.0.1:1")
+    with patch("httpx.Client", _Client), patch.object(tr._perf_t, "sleep", lambda s: None):
+        out = t._nonstream("u", "u2", {"model": "Inkling", "max_tokens": 8192})
+    return out, _Client.stream_obj
+
+
+def test_a_node_call_without_a_stream_callback_is_watched_too():
+    """iris-487: node calls pass no chunk callback, so they took one blocking POST and two
+    8,192-token reasoning loops cost 297 s + 301 s before the node could retry."""
+    import pytest
+
+    from backend.agent.inference.errors import EmptyModelResponseError
+
+    loop = [_reason(f"Wait, let me check step {i}. The page has the line under the heading, "
+                    f"so I should call page_edit with selector h1 and insert it. ") for i in range(800)]
+    with pytest.raises(EmptyModelResponseError, match="repeated itself"):
+        _run_node(loop + [_say("STATUS: done")] + ["data: [DONE]"])
+    assert _Client.stream_obj.read < len(loop) // 3
+
+
+def test_a_streamed_node_call_keeps_the_non_streaming_result_shape():
+    call = [{"index": 0, "id": "c1", "type": "function", "function": {"name": "page_edit", "arguments": '{"op":'}}]
+    rest = [{"index": 0, "function": {"arguments": ' "insert"}'}}]
+    lines = [_reason("I will insert the line."),
+             "data: " + json.dumps({"choices": [{"delta": {"tool_calls": call}}]}),
+             "data: " + json.dumps({"choices": [{"delta": {"tool_calls": rest}, "finish_reason": "tool_calls"}]}),
+             "data: " + json.dumps({"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 5,
+                                                              "total_tokens": 15}}),
+             "data: [DONE]"]
+    (text, _thinking, tools), _ = _run_node(lines)
+    assert tools and tools[0]["function"] == {"name": "page_edit", "arguments": '{"op": "insert"}'}
+    (text, _thinking, tools), _ = _run_node([_say("STATUS: "), _say("done"), "data: [DONE]"])
+    assert text == "STATUS: done" and tools == []
+
+
+def test_a_tool_call_the_server_cannot_parse_mid_stream_keeps_its_error_name():
+    import pytest
+
+    from backend.agent.inference.errors import MalformedToolCallError
+
+    err = {"error": {"code": 500, "message": "Failed to parse tool call arguments as JSON: invalid string"}}
+    with pytest.raises(MalformedToolCallError):
+        _run_node([_reason("I will call page_edit."), "data: " + json.dumps(err)])
+
+
+def test_the_turn_budget_stops_a_streamed_node_call_with_its_own_error():
+    import pytest
+
+    class _Spent(RuntimeError):
+        pass
+
+    calls = []
+
+    def spent():
+        calls.append(1)
+        if len(calls) > 3:  # the attempt-entry check passes; the budget runs out mid-stream
+            raise _Spent("turn budget spent")
+
+    _Client.stream_obj = _CountingStream([_reason("thinking ")] * 50 + ["data: [DONE]"])
+    t = tr.OpenAICompatTransport("http://127.0.0.1:1")
+    with patch("httpx.Client", _Client), pytest.raises(_Spent):
+        t._nonstream("u", "u2", {"model": "Inkling"}, budget_check=spent)
+    assert 1 < _Client.stream_obj.read < 50, "stopped inside the stream, not before or after it"

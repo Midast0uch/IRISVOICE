@@ -143,6 +143,21 @@ def test_the_transport_names_a_rejected_tool_call_not_a_dead_server(monkeypatch)
         def post(self, *a, **k):
             return _Resp()
 
+        def stream(self, *a, **k):
+            # 2026-12-15: a LOCAL non-streaming call is read as a stream (the reasoning
+            # repeat stop). The same server reply, served through that request.
+            return _StreamResp()
+
+    class _StreamResp(_Resp):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return self.text.encode("utf-8")
+
     monkeypatch.setattr(httpx, "Client", _Client)
     t = OpenAICompatTransport.__new__(OpenAICompatTransport)
     t._endpoint = "http://127.0.0.1:8082"

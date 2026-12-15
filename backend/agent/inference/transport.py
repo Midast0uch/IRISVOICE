@@ -1487,6 +1487,87 @@ def _is_local_endpoint(endpoint: str) -> bool:
     return host in ("127.0.0.1", "localhost", "::1")
 
 
+class _StreamedResponse:
+    """A local non-streaming call read as a stream (owner option A, 2026-12-14).
+
+    Node calls pass no chunk callback, so they went through ONE blocking POST and nothing
+    could see a loop until it ended: iris-487 x3 lost 297 s + 301 s to two 8,192-token
+    reasoning runs (the first raised EmptyModelResponseError, then the node retried and the
+    retry answered in 12 s). Read as a stream, the hidden reasoning goes through
+    ReasoningRepeatWatch and the request is closed when it repeats itself. The assembled
+    ``json()`` has the non-streaming shape, so everything after the request is unchanged.
+    """
+
+    def __init__(self, client: Any, url: str, headers: Dict[str, str], body: Dict[str, Any],
+                 timeout_s: Optional[float] = None,
+                 budget_check: Optional[Callable[[], None]] = None) -> None:
+        self.status_code = 0
+        self.headers: Any = {}
+        self.text = ""
+        self.repeat_stop: Optional[float] = None
+        self.watch = ReasoningRepeatWatch()
+        self._result: Dict[str, Any] = {}
+        content, reasoning, finish, usage = [], [], None, None
+        calls: Dict[int, Dict[str, Any]] = {}
+        with client.stream("POST", url, headers=headers, json={**body, "stream": True}) as resp:
+            self.status_code, self.headers = resp.status_code, resp.headers
+            if resp.status_code != 200:
+                self.text = resp.read().decode("utf-8", errors="replace")
+                return
+            t0 = _perf_t.monotonic()
+            for line in resp.iter_lines():
+                if budget_check is not None:
+                    try:
+                        budget_check()  # wedge fix parity with _stream: the turn budget still fires
+                    except Exception as exc:
+                        exc._iris_no_url_retry = True  # not a connection failure: no second URL
+                        raise
+                if timeout_s and _perf_t.monotonic() - t0 > timeout_s:
+                    # The blocking request waited timeout_s for the WHOLE answer; a stream's
+                    # read timeout restarts on every line, so the total bound is kept here.
+                    raise TimeoutError(f"no complete answer in {timeout_s:.0f}s")
+                if not line or not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                chunk = _json.loads(data)
+                if chunk.get("error"):
+                    # A streamed request reports a late failure (a tool call the server
+                    # could not parse) as a data line after status 200; give it the status
+                    # a blocking request gets, so the caller names the same error.
+                    err = chunk["error"]
+                    self.status_code = int(err.get("code") or 500) if isinstance(err, dict) else 500
+                    self.text = _json.dumps(chunk)
+                    return
+                usage = _extract_usage(chunk) or usage
+                choices = chunk.get("choices") or []
+                if not choices:
+                    continue
+                delta = choices[0].get("delta") or {}
+                finish = choices[0].get("finish_reason") or finish
+                r = delta.get("reasoning_content") or delta.get("reasoning")
+                if r:
+                    reasoning.append(r)
+                    self.repeat_stop = self.watch.feed(r)
+                    if self.repeat_stop is not None:
+                        finish = "repeat"
+                        break  # leaving the block closes the request; the server stops decoding
+                if delta.get("content"):
+                    content.append(delta["content"])
+                _accumulate_tool_calls(calls, delta.get("tool_calls") or [])
+        message: Dict[str, Any] = {"role": "assistant", "content": "".join(content) or None,
+                                   "reasoning_content": "".join(reasoning)}
+        if calls:
+            message["tool_calls"] = list(calls.values())
+        self._result = {"choices": [{"message": message, "finish_reason": finish}]}
+        if usage:
+            self._result["usage"] = usage
+
+    def json(self) -> Dict[str, Any]:
+        return self._result
+
+
 class OpenAICompatTransport:
     """Local OpenAI-compatible endpoint via httpx (LM Studio, vllm, llama.cpp).
 
@@ -1901,13 +1982,18 @@ class OpenAICompatTransport:
                     _last_5xx = None
                     for _try_url in [url, url_v1]:
                         try:
-                            _resp = _client.post(
-                                _try_url,
-                                headers={
-                                    "Content-Type": "application/json"
-                                },
-                                json=body,
-                            )
+                            if _is_local_endpoint(self._endpoint):
+                                _resp = _StreamedResponse(
+                                    _client, _try_url, {"Content-Type": "application/json"}, body,
+                                    timeout_s=timeout_s or 60.0, budget_check=budget_check)
+                            else:
+                                _resp = _client.post(
+                                    _try_url,
+                                    headers={
+                                        "Content-Type": "application/json"
+                                    },
+                                    json=body,
+                                )
                             if _resp.status_code >= 500:
                                 _last_5xx = _resp
                             if _resp.status_code == 429:
@@ -1932,7 +2018,9 @@ class OpenAICompatTransport:
                                 break
                             if _resp.status_code < 500:
                                 break
-                        except Exception:
+                        except Exception as _url_exc:
+                            if getattr(_url_exc, "_iris_no_url_retry", False):
+                                raise
                             continue
                     else:
                         # The server ANSWERED with a 5xx: say what it said. Only
@@ -1964,6 +2052,23 @@ class OpenAICompatTransport:
                     result = _resp.json()
                     choice = (result.get("choices") or [{}])[0]
                     finish = choice.get("finish_reason")
+                    if getattr(_resp, "repeat_stop", None) is not None:
+                        _w = _resp.watch
+                        logger.warning(
+                            "[OpenAICompat] reasoning repeated itself - stopped model=%s "
+                            "reasoning_chars=%d ratio=%.3f (max %.3f) tail=%r",
+                            body.get("model"), _w.total, _resp.repeat_stop, REPEAT_RATIO_MAX,
+                            (choice.get("message") or {}).get("reasoning_content", "")[-240:])
+                        _m = choice.get("message") or {}
+                        if not parse_thinking(_m.get("content") or "")[1].strip() and not _m.get("tool_calls"):
+                            self.last_usage = _extract_usage(result)
+                            # The same slip a length-exhausted call raises: the node retries.
+                            raise EmptyModelResponseError(
+                                f"Hidden reasoning repeated itself after {_w.total} characters "
+                                f"from {self._endpoint}")
+                    elif getattr(_resp, "watch", None) is not None and _resp.watch.total >= REPEAT_WINDOW_CHARS:
+                        logger.info("[OpenAICompat] long reasoning model=%s chars=%d min_ratio=%.3f",
+                                    body.get("model"), _resp.watch.total, _resp.watch.min_ratio or 0.0)
                     if finish == "length" or length_retry:
                         msg = choice.get("message") or {}
                         visible = parse_thinking(msg.get("content") or "")[1].strip()
