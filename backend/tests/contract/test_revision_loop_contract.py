@@ -668,3 +668,43 @@ def test_a_second_write_that_still_claims_a_gap_does_not_replace_the_first():
     out = _synthesize(kernel, [s1], SimpleNamespace(items=[s1], failed_ids=[]))
     assert len(kernel.seen) == 2, "the gap claim earns one more write"
     assert out.startswith("Done - the Background layer is now dark green"), out
+
+
+def _soft_render(ppt=5.31, source=(64, 64)):
+    return {"ok": True, "scene_version": 3, "inspection": {"status": "review_required", "peak": {
+        "object_id": "sign", "field": "map", "source": list(source), "pixels_per_texel": ppt, "xy": [10, 10]}}}
+
+
+def test_a_texture_no_edit_can_sharpen_is_reported_with_the_size_and_never_revised():
+    """Owner 2026-12-15: report it. iris-501/502: the revision for a 32x32 sign texture explored
+    files, made no edit and closed - no scene edit adds detail a small picture lacks. The mark
+    names the source size that would be sharp and opens no revision round."""
+    from backend.agent.kernel.der.node import _der_propose_revision
+
+    mark = d.from_tool("scene_render", {"object_id": "obj:s1"}, _soft_render())[0]
+    assert mark["needs"] == "a source image of at least 340x340 px (now 64x64)", mark
+    item = SimpleNamespace(step_id="s1", description="Add a caption", proposed_goals=[],
+                           node_call_log=[_call("scene_render", _soft_render(), plate="obj:s1")])
+    assert _der_propose_revision(item, None) == [], "a user mark opens no revision"
+    marks = d.user_marks([item.node_call_log, item.node_call_log])
+    assert len(marks) == 1 and "340x340" in marks[0]["say"] and "sign" in marks[0]["say"], marks
+
+
+def test_every_final_reply_names_a_mark_only_the_user_can_resolve():
+    """iris-501/502: both scene replies said the work was done with no open issue while the
+    texture stretch stayed open. The writer gets the mark as evidence, and a reply that still
+    leaves it out gets one plain sentence appended; a reply that names it is left alone."""
+    from backend.agent.kernel.der.report import _with_user_marks
+
+    s1 = SimpleNamespace(step_id="s1", description="Add the caption and render", result="caption added, v3",
+                         node_call_log=[_call("scene_render", _soft_render(), plate="obj:s1")])
+    queue = SimpleNamespace(items=[s1], failed_ids=[])
+    out = _with_user_marks("Done - the caption is below the sign. No open issues.", [s1], queue)
+    assert out.count("Still open:") == 1 and "340x340" in out, out
+    named = "Done. The sign picture is soft; send one of at least 340 x 340 px."
+    assert _with_user_marks(named, [s1], queue) == named
+    kernel = _ReplyKernel(["Done - the caption is below the sign and the still is rendered at 0.5 s."])
+    reply = _synthesize(kernel, [s1], queue)
+    rows = [r for r in kernel.seen[0] if r["tool"] == "open_mark"]
+    assert rows and "340x340" in rows[0]["result"] and rows[0]["success"] is False, kernel.seen[0]
+    assert reply.startswith("Done - the caption")

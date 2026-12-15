@@ -41,6 +41,7 @@ from backend.agent.kernel.der.node import (
 )
 from backend.agent.kernel.der.report import (
     _der_neighbors_block,
+    _with_user_marks,
 )
 from backend.agent.kernel.turn import (
     _developer_mode,
@@ -2187,6 +2188,10 @@ class DerRunMixin:
             _emit_terminal_event()
             return _repair.hint if verified else "I couldn't verify the requested repair. " + _repair.hint
 
+        def _final_reply(text):
+            # Every final reply names the open marks only the user can resolve.
+            return self._goal_contract_name_blocked(_with_user_marks(text, completed_items, queue))
+
         # Phase 1.5: if any step failed, report the failure unless later steps
         # supplied all the evidence. A recovered attempt is not a failed task.
         if queue.failed_ids and not (step_outputs and AgentKernel._goal_contract_met(self)):
@@ -2209,12 +2214,12 @@ class DerRunMixin:
                 pass
             if _synthesis:
                 _emit_terminal_event()
-                return self._goal_contract_name_blocked(_synthesis)
+                return _final_reply(_synthesis)
             # LLM synthesis unavailable (e.g. model rate-limited â€” the very
             # failure that broke the step) -> deterministic fallback so the user
             # is NEVER left with silence (Part B).
             _emit_terminal_event()
-            return self._goal_contract_name_blocked(
+            return _final_reply(
                 AgentKernel._der_deterministic_failure_summary(
                     plan, completed_items, queue
                 )
@@ -2285,16 +2290,16 @@ class DerRunMixin:
                             "[goal-contract] partial synthesis failed: %s", _ps_err,
                         )
                 if _partial:
-                    return (
+                    return _with_user_marks(
                         _partial.strip()
                         + "\n\nI couldn't fully complete the task — still open: "
                         + _open_facts_txt
-                        + "\nWhat would you like me to do next?"
+                        + "\nWhat would you like me to do next?", completed_items, queue
                     )
-                return (
+                return _with_user_marks(
                     "I couldn't fully complete the task — required work is "
                     f"still open: {_open_facts_txt}\n"
-                    "What would you like me to do next?"
+                    "What would you like me to do next?", completed_items, queue
                 )
             # REQ-12 (AC1/AC2/AC3): synthesize the gathered evidence into a
             # final answer instead of raw-concatenating step outputs. Consumes
@@ -2317,7 +2322,7 @@ class DerRunMixin:
                 pass
             if _synthesis:
                 _emit_terminal_event()
-                return self._goal_contract_name_blocked(_synthesis)
+                return _final_reply(_synthesis)
             # REQ-12 (AC4): synthesis unavailable (e.g. reasoning provider
             # down) -> deterministic success summary mirroring
             # _der_deterministic_failure_summary so the user is never left
@@ -2330,7 +2335,7 @@ class DerRunMixin:
             summary = AgentKernel._der_deterministic_success_summary(
                 plan, completed_items, queue, on_incomplete=mark_incomplete)
             _emit_terminal_event()
-            return self._goal_contract_name_blocked(summary)
+            return _final_reply(summary)
         # â”€â”€ Zero steps (or zero usable outputs) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         # The crawl plan produced no executable URLs (all blocked/filtered
         # by BOT_BLOCKED_DOMAINS, or the LLM couldn't generate any). Return

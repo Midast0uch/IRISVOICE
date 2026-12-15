@@ -135,6 +135,15 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     inspection peak `pixels_per_texel` >= 2 is a medium `texture_stretch`
     mark (opens a revision), 1-2 is low advice. Measured: a 32x32 picture on
     a 4 x 2.25 plane at 960x540 = 16.2 px per texel.
+  - 2026-12-15 gates iris-499..502 (DeepSeek image/page/scene, Inkling
+    scene): page passed; image work right (pixels #0e3b2a) but reply said
+    "not confirmed"; both scene replies hid the open texture mark after a
+    revision that edited nothing (324ae45f). Owner decision: REPORT IT. A
+    mark whose cure needs material the engine lacks carries `needs` (for
+    texture stretch: the source size that would be sharp), opens no
+    revision, and every final reply names it (`defects.user_marks`,
+    `report._with_user_marks`: evidence row, then one appended sentence if
+    the reply still leaves it out). Open: the live proof on both models.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`

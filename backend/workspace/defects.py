@@ -12,6 +12,7 @@ low (advice, never opens a revision by itself).
 """
 from __future__ import annotations
 
+import math
 import re
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -153,9 +154,20 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
         peak = inspection.get("peak") if isinstance(inspection.get("peak"), dict) else {}
         ppt = peak.get("pixels_per_texel")
         if isinstance(ppt, (int, float)) and ppt > 1:
-            out.append(_rec(plate, version, name, {"object": peak.get("object_id"), "map": peak.get("field")},
-                            "texture_stretch", round(float(ppt), 2), 1,
-                            "medium" if ppt >= TEXTURE_STRETCH_MAX else "low"))
+            rec = _rec(plate, version, name, {"object": peak.get("object_id"), "map": peak.get("field")},
+                       "texture_stretch", round(float(ppt), 2), 1,
+                       "medium" if ppt >= TEXTURE_STRETCH_MAX else "low")
+            # Owner 2026-12-15: an edit cannot add detail a small picture does not have, so this
+            # mark is REPORTED with the size that would be sharp - it opens no revision
+            # (iris-501/502: the revision explored files, made no edit and closed).
+            src = peak.get("source")
+            if (isinstance(src, (list, tuple)) and len(src) == 2
+                    and all(isinstance(v, (int, float)) and v > 0 for v in src)):
+                rec["needs"] = (f"a source image of at least {math.ceil(src[0] * ppt)}x"
+                                f"{math.ceil(src[1] * ppt)} px (now {int(src[0])}x{int(src[1])})")
+            else:
+                rec["needs"] = f"a source image about {math.ceil(ppt)} times larger per side"
+            out.append(rec)
     return out[:DEFECTS_MAX]
 
 
@@ -191,6 +203,30 @@ def open_defects(calls: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, An
         if serious and plate:
             by_plate.setdefault(plate, []).extend(serious)
     return by_plate
+
+
+def user_marks(logs: Iterable[Iterable[Dict[str, Any]]]) -> List[Dict[str, str]]:
+    """The open serious marks only the user can resolve (a mark with "needs"), across several
+    steps' call logs; the same mark measured twice is one entry. Each has "line" (evidence for
+    the reply writer), "say" (one plain sentence for the user) and "needs". The reply must name
+    each one - a mark nobody can edit away is reported, never dropped (owner 2026-12-15)."""
+    seen, out = set(), []
+    for log in logs or []:
+        for plate, defects in open_defects(log or []).items():
+            for d in defects:
+                if not d.get("needs") or (plate, _key(d)) in seen:
+                    continue
+                seen.add((plate, _key(d)))
+                where = d.get("where") or {}
+                if d.get("measure") == "texture_stretch":
+                    say = (f"The picture on {where.get('object') or 'an object'} is stretched "
+                           f"({d.get('observed')} screen pixels per image pixel), so it looks soft; "
+                           f"for a sharp result send {d['needs']}.")
+                else:
+                    say = f"{d.get('measure')} on {plate} is still open; it needs {d['needs']}."
+                out.append({"line": f"{plate} {_describe(d)}; needs {d['needs']}", "say": say,
+                            "needs": str(d["needs"])})
+    return out
 
 
 def revision_pin(step_description: str) -> Optional[list]:

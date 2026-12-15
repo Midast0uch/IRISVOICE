@@ -1538,6 +1538,13 @@ def _der_propose_revision(item, repair) -> list:
         proposed = []
         have = list(getattr(item, "proposed_goals", None) or [])
         for plate, defects in open_defects(getattr(item, "node_call_log", None) or []).items():
+            # A mark only the user can resolve ("needs": material the engine lacks) is
+            # reported by the reply (defects.user_marks), never revised (iris-501/502).
+            defects = [x for x in defects if not x.get("needs")]
+            if not defects:
+                logger.info("[DER] revision step=%s plate=%s only user marks - reported, not revised",
+                            getattr(item, "step_id", "?"), plate)
+                continue
             goal = revision_goal(plate, defects, str(getattr(item, "description", "") or ""))
             if goal and len(have) + len(proposed) < 4:
                 version = next((x.get("version") for x in defects if x.get("version")), None)
