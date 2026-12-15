@@ -87,6 +87,12 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     pairs `obj:x@v1 -> obj:x@v2` go into the step result. A worse result
     restores the measured version while the revision's version is the head.
     Unchanged-neighbor comparison is still open.
+  - 2026-12-15 built: when every mark names its layers (image overlap), the
+    outcome compares the layers no mark named between the pinned version and
+    the revision's version: "unmarked layers unchanged", or "also changed,
+    not marked: X" and the verdict "better" becomes "mixed" (reported, not
+    rolled back). Marks without layers (page overflow, video lint area) are
+    not compared by layer.
 - [~] T17.5 Video (export problems, lints with purpose and `ui_px`, blueprint
   diff rows), then scene (inspection status). Live gate: unseen defective
   artifacts per plate kind on two models.

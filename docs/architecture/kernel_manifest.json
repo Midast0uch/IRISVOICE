@@ -47,7 +47,7 @@
   "function:_der_recall_delivered": "bd78015a254e84fbc7f2c897b06aaec3a71c18aca9d4eafaa642b4f586d16cb8",
   "function:_der_record_step_event": "6fe8b49873e322b74117c4626e9f714c061abfbb128f1e3b7d09d21a9a6c228e",
   "function:_der_release": "3d69ffe403c91d28e087ca40749be03da7728b4a13487ebc710ae302c9c1af9f",
-  "function:_der_revision_outcome": "0e74140a7ba639261ffb79c5eee7e23f122be73701ebbc4dfb5d132769478f2c",
+  "function:_der_revision_outcome": "56e9e05e8a1d47ec85e2f71cef3512950d680d89774d0b4a40b0a126517e50b1",
   "function:_der_settle_split": "8bf62155955241cb3095537c02f5789cbe7787b8dc59edf6bb768bd6806ade06",
   "function:_der_start_node": "3562ae1a3a512e070aad3446c7204a074434704c983534e25391929fbbd00a90",
   "function:_der_step_brief": "0c2f64e15b4011c329311c073d087511407c9b7426dca7f18e370b1f4f748e70",

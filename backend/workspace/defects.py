@@ -218,6 +218,49 @@ def _key(d: Dict[str, Any]) -> str:
     return f"{d.get('tool')}|{d.get('measure')}|{where}"
 
 
+def named_layers(defects: List[Dict[str, Any]]) -> Optional[List[str]]:
+    """The layers the marks name, or None when any mark names none (a page overflow, a video
+    lint area): then the revision's fix cannot be told from a side effect by layer."""
+    out: List[str] = []
+    for d in defects or []:
+        layers = (d.get("where") or {}).get("layers")
+        if not isinstance(layers, list) or not layers:
+            return None
+        out += [str(x) for x in layers]
+    return out or None
+
+
+def changed_neighbors(before_body: Any, after_body: Any, named: List[str]) -> Optional[List[str]]:
+    """Layers that differ between two versions of a layered plate and that no mark named
+    (D41 step 4: "unchanged neighbors are compared against the pinned previous version").
+    None when either body is not a layered program."""
+    import json
+
+    try:
+        a, b = json.loads(before_body), json.loads(after_body)
+    except (TypeError, ValueError):
+        return None
+    la, lb = (a.get("layers") if isinstance(a, dict) else None), (b.get("layers") if isinstance(b, dict) else None)
+    if not isinstance(la, list) or not isinstance(lb, list):
+        return None
+
+    def key(ly):
+        return str(ly.get("id") or ly.get("name"))
+
+    old = {key(x): x for x in la if isinstance(x, dict)}
+    new = {key(x): x for x in lb if isinstance(x, dict)}
+    named_set = set(named)
+    out = []
+    for k in sorted(set(old) | set(new)):
+        if old.get(k) == new.get(k):
+            continue
+        ly = new.get(k) or old.get(k)
+        if k in named_set or str(ly.get("name")) in named_set:
+            continue
+        out.append(str(ly.get("name") or k))
+    return out
+
+
 def defect_scope(d: Dict[str, Any]) -> str:
     """The measure_scope of the call that can see this defect again (see measure_scope)."""
     layers = (d.get("where") or {}).get("layers") if d.get("measure") == "overlap_pixels" else None
@@ -226,7 +269,8 @@ def defect_scope(d: Dict[str, Any]) -> str:
 
 def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, Any]],
                      measured: bool, after_version: Any,
-                     measured_scopes: Optional[set] = None) -> Dict[str, Any]:
+                     measured_scopes: Optional[set] = None,
+                     neighbors: Optional[List[str]] = None) -> Dict[str, Any]:
     """Compare a revision's re-measurement with the marks it was asked to fix (T17.4).
 
     before = {"version": n, "defects": [...]} from the revision goal; after = the serious
@@ -268,6 +312,12 @@ def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, A
             pairs.append(f"{label}: fixed, v{v0} {d.get('observed')} -> v{after_version} as expected")
     for k in ([] if unchanged else new.keys() - old.keys()):
         pairs.append(f"{_describe(new[k])}: NEW on v{after_version}")
+    if verdict == "better" and neighbors:
+        verdict = "mixed"   # the marks are fixed, but parts nobody marked changed too
+    if neighbors:
+        pairs.append(f"also changed, not marked: {', '.join(neighbors[:5])}")
+    elif neighbors is not None:
+        pairs.append("unmarked layers unchanged")
     text = (f"revision {plate}@v{v0} -> {plate}@v{after_version}: {verdict}. " + "; ".join(pairs))[:900]
     return {"verdict": verdict, "pairs": pairs, "text": text, "before_version": v0,
             "after_version": after_version}

@@ -523,3 +523,42 @@ def test_a_full_export_does_not_hide_a_collision_and_an_unseen_mark_is_not_fixed
     seen = d.revision_outcome(plate, {"version": 4, "defects": [mark]}, [], True, 5,
                               measured_scopes={("image_export", "overlap:Hours|Title")})
     assert seen["verdict"] == "better"
+
+
+def test_a_revision_compares_the_unmarked_layers_with_the_pinned_version(tmp_path, monkeypatch):
+    """D41 step 4 / T17.4: after a correction, the layers no mark named are compared with the
+    pinned version. Moving the marked Hours keeps "unmarked layers unchanged"; recoloring the
+    unmarked Background too is reported and is not plain "better"."""
+    from backend.agent.kernel.der.node import _der_revision_outcome
+    from backend.workspace import board_service as bs
+    from backend.workspace import board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    plate = bt.run("image_edit", {"op": "create", "title": "Poster", "size": [480, 300]}, ctx)["address"]
+    v1 = bt.run("image_edit", {"object_id": plate, "layers": [
+        {"type": "shape", "shape": "rect", "name": "Background", "x": 0, "y": 0, "w": 1, "h": 1, "fill": "#123"},
+        {"type": "text", "name": "Title", "text": "NIGHT DESK", "x": .1, "y": .3, "w": .8, "h": .25},
+        {"type": "text", "name": "Hours", "text": "OPEN 8 PM", "x": .1, "y": .35, "w": .8, "h": .25}]},
+        ctx)["version"]
+    mark = {"plate": plate, "version": v1, "tool": "image_export", "where": {"layers": ["Title", "Hours"]},
+            "measure": "overlap_pixels", "observed": 516, "expected": 0, "severity": "medium"}
+    bridge = SimpleNamespace(_session_project_ids={"s": "shop"}, _session_projects={})
+
+    def outcome(step, version):
+        clean = {"tool": "image_export", "ok": True, "target": plate, "args": {}, "defects": [],
+                 "measured_plate": plate, "measured_version": version, "measure_scope": "overlap:Hours|Title"}
+        item = SimpleNamespace(step_id=step, description="Revise", proposed_goals=[],
+                               _revision_before={"plate": plate, "version": v1, "defects": [mark]},
+                               node_call_log=[clean])
+        return _der_revision_outcome(bridge, "s", item, "t1")
+
+    v2 = bt.run("image_edit", {"object_id": plate, "op": "layer_update", "layer": "Hours", "y": .6}, ctx)["version"]
+    kept = outcome("x1", v2)
+    assert kept["verdict"] == "better" and "unmarked layers unchanged" in kept["text"], kept
+    v3 = bt.run("image_edit", {"object_id": plate, "op": "layer_update", "layer": "Background",
+                               "fill": "#0b3d2e"}, ctx)["version"]
+    both = outcome("x2", v3)
+    assert both["verdict"] == "mixed" and "also changed, not marked: Background" in both["text"], both
+    # A mark that names no layer (a page overflow): nothing to compare by layer.
+    assert d.named_layers([{"where": {"viewport": "phone"}}]) is None

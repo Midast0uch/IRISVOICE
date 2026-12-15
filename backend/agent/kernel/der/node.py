@@ -1450,7 +1450,8 @@ def _der_revision_outcome(bridge, session_id, item, turn_id, result=None):
     if not isinstance(before, dict) or not before.get("plate"):
         return None
     try:
-        from backend.workspace.defects import call_plate, open_defects, revision_outcome
+        from backend.workspace.defects import (call_plate, changed_neighbors, named_layers, open_defects,
+                                               revision_outcome)
 
         plate = before["plate"]
         log = [c for c in (getattr(item, "node_call_log", None) or []) if isinstance(c, dict)]
@@ -1462,7 +1463,22 @@ def _der_revision_outcome(bridge, session_id, item, turn_id, result=None):
         after_version = next((c.get("measured_version") for c in reversed(mine)
                               if c.get("measured_version") is not None), before.get("version"))
         scopes = {(c.get("tool"), c.get("measure_scope") or "") for c in mine}
-        out = revision_outcome(plate, before, after, bool(mine), after_version, measured_scopes=scopes)
+        neighbors = None
+        named = named_layers(before.get("defects") or [])
+        if named and bridge is not None and after_version != before.get("version"):
+            try:   # D41 step 4: the layers no mark named, against the pinned version
+                from backend.workspace import board_tools as bt
+
+                project = (getattr(bridge, "_session_project_ids", None) or {}).get(session_id) or "personal"
+                nctx = bt.BoardToolContext(project_id=project, turn_id=turn_id, session_id=session_id)
+                vers = {v["n"]: v for v in bt.get_board_service().versions(project, bt._oid(plate, nctx))}
+                b0, b1 = vers.get(before.get("version")), vers.get(after_version)
+                if b0 and b1:
+                    neighbors = changed_neighbors(bt._text_head(nctx, b0), bt._text_head(nctx, b1), named)
+            except Exception as exc:  # noqa: BLE001 - the comparison is reported as not done
+                logger.warning("[DER] revision neighbors unreadable step=%s: %r", getattr(item, "step_id", "?"), exc)
+        out = revision_outcome(plate, before, after, bool(mine), after_version, measured_scopes=scopes,
+                               neighbors=neighbors)
         rolled = ""
         if out["verdict"] == "worse" and isinstance(before.get("version"), int) and bridge is not None:
             from backend.workspace import board_tools as bt
