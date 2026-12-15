@@ -226,3 +226,41 @@ def test_an_image_export_marks_a_collision_and_an_edit_that_changed_no_pixels():
     assert d.open_defects(calls) == {}
     from backend.agent.node_executor import _MEASURE_TOOLS
     assert "image_export" in _MEASURE_TOOLS   # a clean export is recorded, so it closes the mark
+
+
+def test_a_blueprint_part_check_naming_image_export_runs_it_on_the_named_pair(tmp_path, monkeypatch):
+    """T17.2: a blueprint part's check reaches the step (item._part_check; item.check is the
+    workbench's Python expression) and the engine runs the look tool it names on the image
+    plate the step made and did not export, measuring the two layers the check names."""
+    from backend.agent.kernel.der.node import _der_auto_inspect, _der_propose_revision
+    from backend.workspace import board_service as bs
+    from backend.workspace import board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    monkeypatch.setenv("IRIS_IMAGE_EXPORT_DIR", str(tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    plate = bt.run("image_edit", {"op": "create", "title": "Poster", "size": [320, 200]}, ctx)["address"]
+    assert bt.run("image_edit", {"object_id": plate, "layers": [
+        {"type": "shape", "shape": "rect", "name": "Caption", "x": .4, "y": .5, "w": .4, "h": .4, "fill": "#ff0000"},
+        {"type": "shape", "shape": "rect", "name": "Logo", "x": .6, "y": .5, "w": .4, "h": .4, "fill": "#0000ff"}]},
+        ctx)["ok"]
+    check = "Caption does not overlap Logo: 0 shared pixels (look with image_export)"
+    item = SimpleNamespace(step_id="s1", description="Make the poster", proposed_goals=[], _part_check=check,
+                           node_call_log=[{"tool": "image_edit", "ok": True, "plate": plate, "args": {}}])
+    bridge = SimpleNamespace(_session_project_ids={"s": "shop"}, _session_projects={})
+    added = _der_auto_inspect(bridge, "s", item, None, "t1", SimpleNamespace(calls=[]))
+    if added and not added[0]["ok"] and "browser" in str(added[0]["out"]).lower():
+        pytest.skip("no headless browser here")
+    assert [a["tool"] for a in added] == ["image_export"] and added[0]["ok"], added
+    lap = [x for x in added[0]["defects"] if x["measure"] == "overlap_pixels"]
+    assert lap and lap[0]["severity"] == "medium" and lap[0]["where"]["layers"] == ["Caption", "Logo"]
+    assert _der_propose_revision(item, None)[0]["goal"].startswith(f"Revise {plate} (round 1 of 2)")
+    plain = SimpleNamespace(step_id="s2", description="x", proposed_goals=[], _part_check="",
+                            node_call_log=[{"tool": "image_edit", "ok": True, "plate": plate, "args": {}}])
+    assert _der_auto_inspect(bridge, "s", plain, None, "t1") == [], "no check named it: no engine export"
+    # The grafted step carries the part check (run.py dropped it before T17.2).
+    from backend.agent.kernel.der.run import der_expand_graph
+    import inspect
+    assert "_part_check" in inspect.getsource(der_expand_graph)
+    import backend.workspace.blueprint as blueprint_mod
+    assert '"check": p["check"]' in inspect.getsource(blueprint_mod.write), "the pending goal keeps the check"

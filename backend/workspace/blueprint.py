@@ -765,7 +765,7 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         new = [p for p in order if p["id"] not in done]
         goals = [{"id": p["id"], "goal": _goal_text(p, address, p["id"] == bp.get("deliver"), bp.get("features")),
                   "after": [a for a in p["after"]], "why": f"blueprint part {p['id']}", "origin": "blueprint",
-                  "tools": list(p["tools"])}
+                  "tools": list(p["tools"]), "check": p["check"]}
                  for p in new]
         done.update(p["id"] for p in new)
         if goals:

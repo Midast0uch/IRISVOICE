@@ -316,6 +316,9 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
         item._origin_kind = origin
         if origin == "blueprint" and isinstance(g, dict):
             item._part_tools = tuple(g.get("tools") or ())
+            # D41: the part's own "Done when" check, for the engine's inspect pass. Not
+            # item.check: that field is a Python expression the workbench evaluates.
+            item._part_check = str(g.get("check") or "")[:400]
         item._expansion = {"origin": origin, "proposer": proposer, "why": str((g or {}).get("why") or why_default)[:300]
                            if isinstance(g, dict) else why_default}
         queue.items.append(item)

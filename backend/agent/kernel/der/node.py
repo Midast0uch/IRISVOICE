@@ -1359,6 +1359,38 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
                           "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary})
             logger.info("[DER] auto inspect step=%s plate=%s ok=%s defects=%d",
                         getattr(item, "step_id", "?"), plate, out.get("ok"), len(defects))
+        # T17.2: a blueprint part whose check names image_export gets that export on the
+        # image plates it made and did not export. The pair the check names (exactly two
+        # layer names or ids of the design) is measured for overlap: the same coordinates
+        # every round, because the check text does not change between rounds.
+        part_check = str(getattr(item, "_part_check", "") or "")
+        if "image_export" in part_check:
+            from backend.workspace.image_tools import _load as _load_design, image_export
+
+            exported = {call_plate(c) for c in log
+                        if isinstance(c, dict) and c.get("tool") == "image_export" and c.get("ok")}
+            low = part_check.lower()
+            for plate in made[:3]:
+                if kinds.get(plate) != "image" or plate in exported:
+                    continue
+                _obj, prog = _load_design(ctx, plate)
+                named = [str(ly.get("name") or ly.get("id")) for ly in prog.get("layers") or []
+                         if not ly.get("hidden") and any(
+                             str(k).lower() in low for k in (ly.get("name"), ly.get("id")) if k and len(str(k)) > 2)]
+                params = {"object_id": plate, **({"overlap": named} if len(named) == 2 else {})}
+                out = image_export(params, ctx)
+                defects = from_tool("image_export", params, out) if out.get("ok") else []
+                lap = out.get("overlap") or {}
+                summary = (f"engine image_export of {plate}: "
+                           + (f"{lap.get('pixels')} shared pixel(s) between {' and '.join(named)}"
+                              if lap else "full design rendered, no layer pair named in the check")
+                           + f"; pixels {(out.get('export_pixels') or {}).get('status')}"
+                           ) if out.get("ok") else f"engine image_export failed: {out.get('error')}"
+                added.append({"tool": "image_export", "target": f"{plate} (auto)", "ok": bool(out.get("ok")),
+                              "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary})
+                logger.info("[DER] auto inspect step=%s plate=%s tool=image_export ok=%s pair=%s defects=%d",
+                            getattr(item, "step_id", "?"), plate, out.get("ok"), named if len(named) == 2 else None,
+                            len(defects))
     except Exception as exc:  # noqa: BLE001 - an inspection never fails the step, but is logged
         logger.warning("[DER] auto inspect skipped step=%s: %r", getattr(item, "step_id", "?"), exc)
     if added:

@@ -65,8 +65,13 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
   `page_check` problems stop reading as ok.
   - 2026-12-14 built for pages, Reel export and scene status (`defects.py`);
     image records still open. Engine `page_check` on unchecked page plates.
-- [ ] T17.2 Blueprint part `check` reaches `item.check`; an inspect pass runs
+- [~] T17.2 Blueprint part `check` reaches `item.check`; an inspect pass runs
   the named look tool after a producing part settles, at fixed coordinates.
+  - 2026-12-14 the check rides as `item._part_check` (`item.check` is the
+    workbench's Python expression). A check naming `image_export` gets an
+    engine export of the image plate, with overlap on the two layers it names.
+    Pages already get the engine `page_check`. Video and scene look tools wait
+    on T17.5 (a full render per part is too costly to run blind).
 - [~] T17.3 Open defects (UNVERIFIED included) graft one correction child per
   part with `expected_head` at the pinned version; at most 2 rounds; no round
   without a measurable change.
