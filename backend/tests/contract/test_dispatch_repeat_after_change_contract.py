@@ -83,3 +83,17 @@ def test_identical_calls_with_no_change_are_still_a_repeat():
     _call(box, "run_command", tests)
     third = _call(box, "run_command", tests)
     assert not third.success and "loop detected" in (third.error or "")
+
+
+def test_a_repeat_on_an_unchanged_board_returns_the_same_result():
+    """Live iris-507 (2026-12-15): step s3 repeated s2's scene_render on an unchanged board; the
+    guard answered "loop detected", the step failed, the run grade was capped and the reply
+    called a rendered still unverified. A board tool's hash carries the board epoch, so the
+    repeat has the same result: it is returned (not run again), and a file tool still loops."""
+    box, executed = _box()
+    render = {"object_id": "obj:s1", "time": 0.5}
+    for _ in range(3):
+        dr = _call(box, "scene_render", render)
+        assert dr.success, dr.error
+        assert "scene_render ok" in str(dr.result)
+    assert executed.count("scene_render") <= 2, "the repeat is served, not run a third time"

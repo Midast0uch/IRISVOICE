@@ -31,6 +31,8 @@ logger = logging.getLogger(__name__)
 # ── Idempotency (REQ-11) ───────────────────────────────────────────────────
 
 _IDEMPOTENCY_TTL = 86400  # seconds (24 hours)
+# Board tools: their call hash carries the board epoch (an unchanged board = the same call).
+_BOARD_HASH_PREFIXES = ("board_", "page_", "image_", "video_", "scene_")
 
 # REQ-27 AC27.2: the engine cache's documented bound. A long-lived backend
 # accumulates one entry per distinct question; past this the oldest entry is
@@ -702,6 +704,9 @@ class ToolDecisionBox:
         self._idem_cache: Dict[str, tuple[Any, float]] = {}  # key -> (result, expiry_ts) REQ-11
         self._tool_fails: Dict[str, int] = {}  # tool_name -> consecutive failures REQ-12
         self._last_call: Dict[str, tuple[str, bool, int]] = {}  # tool -> (args_hash, success, repeat_count) REQ-12
+        # Board tools: tool -> (args_hash, result) of the last SUCCESS, one entry per tool. Their hash
+        # carries the board epoch, so an identical repeat on an unchanged board has this same result.
+        self._last_ok: Dict[str, tuple] = {}
         # Count of successful file changes (_FILE_CHANGE_TOOLS). Part of every
         # repeat/cache/replay key: the same call on changed files is not a repeat.
         self._change_epoch = 0
@@ -2494,6 +2499,7 @@ class ToolDecisionBox:
                 # refused in 4 of 6 consecutive turns).
                 if turn_id and turn_id != getattr(self, "_last_call_turn", None):
                     self._last_call.clear()
+                    self.__dict__.setdefault("_last_ok", {}).clear()
                     self._last_call_turn = turn_id
                 # ── Duplicate-call detection (REQ-12 AC2) — before execute ──
                 # "@epoch": the same args on changed files are a new call.
@@ -2501,7 +2507,7 @@ class ToolDecisionBox:
                     json.dumps(decision.params, sort_keys=True, default=str).encode()
                 ).hexdigest()[:12]
                 _args_hash = f"{_raw_hash}@{self._change_epoch}"
-                if (decision.tool or "").startswith(("board_", "page_", "image_", "video_", "scene_")):
+                if (decision.tool or "").startswith(_BOARD_HASH_PREFIXES):
                     _args_hash += f".{self._board_epoch}"
                 _prev = self._last_call.get(decision.tool)  # (args_hash, success)
                 # Duplicate: same args, last was success, AND we've already
@@ -2540,6 +2546,20 @@ class ToolDecisionBox:
                     and _prev[1]
                 ):
                     _repeat = _prev[2]
+                    _same = (getattr(self, "_last_ok", None) or {}).get(decision.tool)
+                    if _repeat >= 1 and _same and _same[0] == _args_hash:
+                        # A board tool on an unchanged board (the hash carries the board epoch):
+                        # the repeat has the same result - return it, not a failure. Live iris-507
+                        # (2026-12-15): s3's render repeated s2's; "loop detected" failed the
+                        # step, capped the run grade and the reply called the still unverified.
+                        # run_node's own "unchanged result" detector still stops a real loop.
+                        logger.info(
+                            "[TOOL_DISPATCH] repeat on an unchanged board tool=%s args=%s - same result returned conv=%s",
+                            decision.tool, _args_hash, conversation_id,
+                        )
+                        dr = DispatchResult(success=True, result=_same[1], duration_ms=0, error_type=None)
+                        dr.duration_ms = int((time.perf_counter() - start) * 1000)
+                        return dr
                     if _repeat >= 1:  # second+ consecutive repeat → loop
                         logger.warning(
                             "[TOOL_DISPATCH] DUPLICATE CALL tool=%s args=%s repeat=%d conv=%s",
@@ -2803,6 +2823,8 @@ class ToolDecisionBox:
                     _prev = self._last_call.get(decision.tool)
                     if _prev and _prev[0] == _args_hash:
                         self._last_call[decision.tool] = (_args_hash, success, _prev[2])
+                    if success and (decision.tool or "").startswith(_BOARD_HASH_PREFIXES):
+                        self.__dict__.setdefault("_last_ok", {})[decision.tool] = (_args_hash, result)
 
             elif decision.kind == DecisionKind.REASON:
                 prompt = reasoning_prompt or decision.rationale or ""
@@ -2868,6 +2890,7 @@ class ToolDecisionBox:
         """
         self._tool_fails.clear()
         self._last_call.clear()
+        (getattr(self, "_last_ok", None) or {}).clear()
         self._tool_call_nodes.clear()
 
     # ── REMOVED (session 366): the LOCAL-workspace web veto ────────────────
