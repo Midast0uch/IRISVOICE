@@ -126,6 +126,11 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
                 and delta.get("from_design") != delta.get("to_design")):
             out.append(_rec(plate, version, name, {"from_version": delta.get("from_design")},
                             "pixel_change", "identical", "changed", "medium"))
+        for c in (data.get("cut_text") or [])[:4]:
+            out.append(_rec(plate, version, name, {"layers": [c.get("name")]}, "cut_text",
+                            f"the {' and '.join(c.get('sides') or [])} edge cuts {c.get('text')!r}",
+                            f"the whole text inside the picture: layer {c.get('layer')} fits at {c.get('fits')}",
+                            "medium"))
         lap = data.get("overlap") or {}
         shared = lap.get("pixels")
         if isinstance(shared, int) and shared > 0:
@@ -197,6 +202,9 @@ def open_defects(calls: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, An
         if not isinstance(call, dict) or "defects" not in call:
             continue
         key = (call.get("measured_plate") or call_plate(call), call.get("tool"), call.get("measure_scope") or "")
+        for other in latest:            # cut text is read on the WHOLE picture, whatever pair was asked
+            if other[:2] == key[:2] and other != key:
+                latest[other] = [d for d in latest[other] if d.get("measure") != "cut_text"]
         latest[key] = list(call.get("defects") or [])
     by_plate: Dict[str, List[Dict[str, Any]]] = {}
     for (plate, _tool, _scope), defects in latest.items():
@@ -234,6 +242,9 @@ def final_marks(logs: Iterable[Iterable[Dict[str, Any]]]) -> List[Dict[str, str]
                 say = (f"{' and '.join(str(x) for x in where['layers'])} still overlap "
                        f"({d.get('observed')} shared pixels).")
                 word = "overlap"
+            elif m == "cut_text":
+                say = f"In the picture, {d.get('observed')}."
+                word = "cut"
             elif m == "horizontal_overflow":
                 say = f"The page still scrolls sideways at {where.get('viewport') or 'some widths'}."
                 word = "sideways"

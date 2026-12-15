@@ -344,6 +344,11 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                                      f"got {p['size']!r}")
                 prog["w"], prog["h"] = wh
             if "bg" in p:
+                cover = imagecomp.covering_layer(prog)
+                if cover and not p.get("size"):
+                    raise BoardError(f"bg would change nothing you can see: layer {cover['id']} "
+                                     f"({cover.get('name') or 'shape'}, fill {cover['fill']}) covers the whole canvas. "
+                                     f"Use op=layer_update layer={cover['id']} fill={p['bg']!r}")
                 prog["bg"] = p["bg"]
         else:
             raise BoardError("Use board_open(object_id=address) to inspect layers and code_source. "
@@ -494,7 +499,9 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         out = _export_dir() / f"{name} {time.strftime('%Y-%m-%d %H%M%S')}{ext}"
     t0 = time.perf_counter()
     with vt._RENDER_SLOTS:
-        measure = asyncio.run(imagecomp.render(run, str(out), fmt, scale, scenes.brand_color(), overlap=indices))
+        cut: list = []
+        measure = asyncio.run(imagecomp.render(run, str(out), fmt, scale, scenes.brand_color(), overlap=indices,
+                                               cut_text=cut))
     took = time.perf_counter() - t0
     data = out.read_bytes()
     mime = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}[fmt]
@@ -541,6 +548,7 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                 ctx.project_id, oid, fmt, scale, len(data), took)
     return {"ok": True, "path": str(out), "image_path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
             "export_pixels": delta,
+            **({"cut_text": cut} if cut else {}),
             **({"overlap": {"layers": pair, "front": pair[indices.index(max(indices))], **measure}}
                if indices else {}),
             "media": vt._mname(blob["sha256"]), "size": [w, h], "bytes": len(data), "render_seconds": round(took, 1),

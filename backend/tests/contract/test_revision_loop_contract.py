@@ -965,3 +965,64 @@ def test_a_page_too_wide_names_the_element_and_the_reason(tmp_path, monkeypatch)
     row, = _der_plate_states(SimpleNamespace(_session_project_ids={"sess": "shop"}), "sess", [step],
                              SimpleNamespace(items=[step]))
     assert "Night desk | Open daily | Seats by the window" in row, "the reply writer reads the page's words"
+
+
+@pytest.fixture()
+def poster(tmp_path, monkeypatch):
+    """The T17 poster: a full-size Background layer, the title's box centred near the left edge."""
+    from backend.workspace import board_service as bs, board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    monkeypatch.setenv("IRIS_IMAGE_EXPORT_DIR", str(tmp_path / "out"))
+    (tmp_path / "out").mkdir()
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1", session_id="sess")
+    plate = bt.run("image_edit", {"op": "create", "title": "Night desk poster", "size": [1080, 1350]}, ctx)["address"]
+
+    def edit(**kw):
+        return bt.run("image_edit", {"object_id": plate, **kw}, ctx)
+
+    assert edit(layers=[
+        {"type": "shape", "shape": "rect", "name": "Background", "x": .5, "y": .5, "w": 1, "h": 1, "fill": "#2a2a2a"},
+        {"type": "text", "name": "Title", "text": "NIGHT DESK", "x": .08, "y": .30, "w": .84, "h": .14}])["ok"]
+    return SimpleNamespace(plate=plate, edit=edit, export=lambda: bt.run("image_export", {"object_id": plate}, ctx))
+
+
+def test_a_canvas_colour_no_one_can_see_is_refused_with_the_edit_that_shows(poster):
+    """Live iris-518 (Inkling, 2026-12-15): "make the background dark green" set the canvas colour under
+    a full-size grey layer; the poster stayed grey and the reply said it is dark green. The tool says
+    nothing would change and gives the call that does; the board row tells the reply writer too."""
+    from backend.agent.kernel.der.report import _der_plate_states
+
+    out = poster.edit(op="settings", bg="#0d3b1e")
+    assert not out["ok"] and "layer_update layer=l1 fill='#0d3b1e'" in out["error"], out
+    wrong = poster.edit(op="layer_update", layer="l1", style={"background": "#0d3b1e"})
+    assert not wrong["ok"] and "fill='#0d3b1e'" in wrong["error"], wrong
+    step = SimpleNamespace(step_id="s1", node_call_log=[{"tool": "image_edit", "ok": True, "target": poster.plate,
+                                                        "args": {"object_id": poster.plate}}])
+    row, = _der_plate_states(SimpleNamespace(_session_project_ids={"sess": "shop"}), "sess", [step],
+                             SimpleNamespace(items=[step]))
+    assert "bg_not_visible" in row and "covers the whole canvas with #2a2a2a" in row, row
+    assert poster.edit(op="layer_update", layer="l1", fill="#0d3b1e")["ok"]
+    assert poster.edit(op="layer_update", layer="l1", w=.5)["ok"]
+    assert poster.edit(op="settings", bg="#224466")["ok"], "a canvas that shows may be painted"
+
+
+def test_text_the_picture_edge_cuts_is_a_defect_with_the_position_that_fits(poster):
+    """Found by eye in iris-518: every T17 poster showed "K" of "NIGHT DESK" and nothing said so."""
+    import re
+
+    raw = poster.export()
+    if not raw.get("ok"):
+        pytest.skip(f"no renderer here: {raw.get('error')}")
+    first = d.from_tool("image_export", {"object_id": poster.plate}, raw)
+    mark, = [m for m in first if m["measure"] == "cut_text"]
+    assert mark["severity"] == "medium" and "left edge cuts 'NIGHT DESK'" in mark["observed"], mark
+    assert d.revision_goal(poster.plate, [mark], "Make the background green")
+    x = float(re.search(r"fits at x=([0-9.]+)", mark["expected"]).group(1))
+    assert poster.edit(op="layer_update", layer="l2", x=x)["ok"]
+    clean = d.from_tool("image_export", {"object_id": poster.plate}, poster.export())
+    assert not [m for m in clean if m["measure"] == "cut_text"], clean
+    pair = {"tool": "image_export", "ok": True, "target": poster.plate, "args": {}, "defects": first,
+            "measure_scope": "overlap:Hours|Title"}
+    whole = {**pair, "defects": clean, "measure_scope": ""}
+    assert not [m for m in d.open_defects([pair, whole]).get(poster.plate, []) if m["measure"] == "cut_text"]

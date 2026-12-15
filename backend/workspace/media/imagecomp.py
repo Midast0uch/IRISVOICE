@@ -17,10 +17,13 @@ from __future__ import annotations
 
 import html as _html
 import json
+import logging
 import math
 from typing import Any, Dict, List
 
 from backend.workspace.media import layers as lay
+
+logger = logging.getLogger(__name__)
 
 BLENDS_CSS = {"normal": "normal", "multiply": "multiply", "screen": "screen", "overlay": "overlay",
               "lighten": "lighten", "darken": "darken", "add": "plus-lighter", "difference": "difference",
@@ -147,7 +150,9 @@ def validate(program: Dict[str, Any]) -> List[str]:
             # A shape paints from its own fill/stroke; a color in style was accepted and drawn
             # nowhere (live iris-496: the "dark green background" edit saved style.fill, the
             # poster stayed #2a2a2a and the reply said it was done).
-            errs.append(f"{p}.style: a shape is painted by fill and stroke, not style; set fill instead")
+            paint = next(st[k] for k in ("fill", "background", "color") if k in st)
+            errs.append(f"{p}.style: a shape is painted by fill and stroke, not style; set fill instead: "
+                        f"fill={paint!r} beside layer, without style")
         m = (ly.get("mask") or {}).get("shape")
         if m and m not in MASKS:
             errs.append(f"{p}.mask.shape: one of {list(MASKS)}")
@@ -300,9 +305,43 @@ async def _layer_overlap(el, indices, highlight=None):
             mask.close()
 
 
+# Text the canvas edge cuts, measured on the drawn letters (a Range, not the layout box), with the
+# centre that brings it back inside a 4 % margin. Every T17 poster showed "K / pm" of "NIGHT DESK /
+# Opens at 8 pm" and nothing said so (found by eye, iris-518, 2026-12-15).
+_CUT_TEXT_JS = """() => [...document.querySelectorAll('#C > div')].flatMap(box => {
+  const r = document.createRange(); r.selectNodeContents(box);
+  const t = [...r.getClientRects()].filter(q => q.width > 1 && q.height > 1);
+  if (!(box.innerText || '').trim() || !t.length || +getComputedStyle(box).opacity === 0) return [];
+  const a = {l: Math.min(...t.map(q => q.left)), t: Math.min(...t.map(q => q.top)),
+             r: Math.max(...t.map(q => q.right)), b: Math.max(...t.map(q => q.bottom))};
+  const W = innerWidth, H = innerHeight, sides = [];
+  if (a.l < -1) sides.push('left'); if (a.r > W + 1) sides.push('right');
+  if (a.t < -1) sides.push('top'); if (a.b > H + 1) sides.push('bottom');
+  if (!sides.length) return [];
+  const fit = (lo, hi, size) => hi - lo > size * .92 ? null : lo < size * .04 ? size * .04 - lo : hi > size * .96 ? size * .96 - hi : 0;
+  return [{id: box.dataset.id, sides, dx: fit(a.l, a.r, W), dy: fit(a.t, a.b, H), w: W, h: H}];
+})"""
+
+
+def _cut_text(program: Dict[str, Any], found: list) -> list:
+    by_id = {str(ly.get("id", "")): ly for ly in program.get("layers") or []}
+    out = []
+    for f in found or []:
+        ly = by_id.get(f["id"]) or {}
+        moves = [f"{axis}={float(ly.get(axis, .5)) + f['d' + axis] / f[size]:.3f}"
+                 for axis, size in (("x", "w"), ("y", "h")) if f["d" + axis]]
+        big = f["dx"] is None or f["dy"] is None
+        out.append({"layer": f["id"], "name": ly.get("name") or f["id"], "text": str(ly.get("text") or "")[:40],
+                    "sides": f["sides"],
+                    "fits": "a smaller style.size" if big else f"{', '.join(moves)} (x, y = the CENTRE of its box)"})
+    return out[:6]
+
+
 async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: float = 1.0,
-                 brand: str = "#8fb2ff", quality: int = 92, *, overlap=None, highlight=False) -> Dict[str, Any] | None:
-    """Draw the picture to `out` (png / jpeg / webp via FFmpeg from the PNG)."""
+                 brand: str = "#8fb2ff", quality: int = 92, *, overlap=None, highlight=False,
+                 cut_text: list | None = None) -> Dict[str, Any] | None:
+    """Draw the picture to `out` (png / jpeg / webp via FFmpeg from the PNG). `cut_text`, a list, is
+    filled with the text layers the canvas edge cuts."""
     from playwright.async_api import async_playwright
 
     from backend.workspace.media import chromium
@@ -336,6 +375,11 @@ async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: flo
                 await _fresh(pg, compose_html(program, brand))
                 el = await pg.query_selector("#C")
                 await el.screenshot(path=png, type="png", omit_background=True)
+                if cut_text is not None:
+                    try:
+                        cut_text += _cut_text(program, await pg.evaluate(_CUT_TEXT_JS))
+                    except Exception as exc:  # noqa: BLE001 - the picture stands without the measurement
+                        logger.warning("[image] cut-text check failed: %r", exc)
                 if overlap and fmt == "png":
                     try:
                         return await _layer_overlap(el, overlap, png if highlight else None)
@@ -354,8 +398,28 @@ async def render(program: Dict[str, Any], out: str, fmt: str = "png", scale: flo
         os.remove(png)
 
 
+def covering_layer(program: Dict[str, Any]) -> Dict[str, Any] | None:
+    """The plain layer that hides the canvas colour completely, if any. Live iris-518
+    (2026-12-15): bg was set to green under a full-size grey rectangle, the poster stayed grey,
+    and the reply said the background is now dark green."""
+    for ly in program.get("layers") or []:
+        fill = str(ly.get("fill") or "none").strip().lower()
+        solid = fill.startswith("#") and len(fill) in (4, 7)
+        if (ly.get("type") == "shape" and (ly.get("shape") or "rect") == "rect" and solid and not ly.get("hidden")
+                and float(ly.get("w") or 0) * float(ly.get("scale") or 1) >= 1
+                and float(ly.get("h") or 0) * float(ly.get("scale") or 1) >= 1
+                and float(ly.get("x", .5)) == .5 and float(ly.get("y", .5)) == .5
+                and float(ly.get("opacity", 1)) >= 1 and (ly.get("blend") or "normal") == "normal"
+                and not any(ly.get(k) for k in ("mask", "crop", "rotation", "radius", "effects"))):
+            return ly
+    return None
+
+
 def summary(program: Dict[str, Any]) -> Dict[str, Any]:
+    cover = covering_layer(program)
     return {"canvas": [program.get("w"), program.get("h")], "bg": program.get("bg"),
+            **({"bg_not_visible": f"layer {cover.get('id')} {cover.get('name') or ''!s} covers the whole canvas "
+                                  f"with {cover['fill']}".replace("  ", " ")} if cover else {}),
             "layers": [{"id": l.get("id"), "type": l.get("type"),
                         **({"name": l["name"]} if l.get("name") else {}),
                         **({"text": str(l.get("text"))[:40]} if l.get("text") else {}),
