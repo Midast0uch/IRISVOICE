@@ -22,6 +22,7 @@ DEFECTS_MAX = 8
 # are taste: advice that never opens a revision by itself.
 READING_LINTS = frozenset({"legibility", "text", "safe", "caption"})
 ROUNDS_MAX = 2
+TEXTURE_STRETCH_MAX = 2.0   # screen pixels per texel at which a scene texture is plainly soft
 _ROUND_RE = re.compile(r"^Revise (obj:\S+?) \(round (\d) of \d\): (\d+) defect")
 _PIN_RE = re.compile(r"^Revise (obj:\S+?) \(round \d of \d\): \d+ defect\(s\) measured on v(\d+):")
 
@@ -141,9 +142,20 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
             out.append(_rec(plate, version, name, {"claim": r.get("claim")}, "blueprint_row",
                             r.get("found"), r.get("planned"), "high" if r["status"] == "missing" else "medium"))
     elif name == "scene_render":
-        status = data.get("status") or (data.get("inspection") or {}).get("status")
+        inspection = data.get("inspection") or {}
+        status = data.get("status") or inspection.get("status")
         if status == "incomplete":
             out.append(_rec(plate, version, name, {}, "inspection", "incomplete", "complete", "medium"))
+        # Owner 2026-12-15: texture stretch is a scene defect. The render measures, per mapped
+        # texture, how many screen pixels one texel covers at the most magnified visible
+        # sample; above 1 the picture is up-scaled. 2 or more is plainly soft (medium, it opens
+        # a revision); between 1 and 2 is advice (low).
+        peak = inspection.get("peak") if isinstance(inspection.get("peak"), dict) else {}
+        ppt = peak.get("pixels_per_texel")
+        if isinstance(ppt, (int, float)) and ppt > 1:
+            out.append(_rec(plate, version, name, {"object": peak.get("object_id"), "map": peak.get("field")},
+                            "texture_stretch", round(float(ppt), 2), 1,
+                            "medium" if ppt >= TEXTURE_STRETCH_MAX else "low"))
     return out[:DEFECTS_MAX]
 
 

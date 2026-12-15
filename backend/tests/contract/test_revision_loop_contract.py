@@ -562,3 +562,18 @@ def test_a_revision_compares_the_unmarked_layers_with_the_pinned_version(tmp_pat
     assert both["verdict"] == "mixed" and "also changed, not marked: Background" in both["text"], both
     # A mark that names no layer (a page overflow): nothing to compare by layer.
     assert d.named_layers([{"where": {"viewport": "phone"}}]) is None
+
+
+def test_a_stretched_scene_texture_is_a_defect():
+    """Owner 2026-12-15: texture stretch is a scene defect. One texel over 2+ screen pixels is
+    plainly soft (medium, it opens a revision); between 1 and 2 it is advice."""
+    def render(ppt):
+        return {"ok": True, "scene_version": 3, "inspection": {"status": "review_required", "peak": {
+            "object_id": "wall", "field": "map", "source": [64, 64], "pixels_per_texel": ppt, "xy": [10, 10]}}}
+    soft = d.from_tool("scene_render", {"object_id": "obj:s1"}, render(5.31))
+    assert [(x["measure"], x["severity"], x["observed"], x["version"]) for x in soft] == [
+        ("texture_stretch", "medium", 5.31, 3)]
+    assert soft[0]["where"] == {"object": "wall", "map": "map"}
+    assert [x["severity"] for x in d.from_tool("scene_render", {"object_id": "obj:s1"}, render(1.4))] == ["low"]
+    assert d.from_tool("scene_render", {"object_id": "obj:s1"}, render(0.8)) == []
+    assert list(d.open_defects([_call("scene_render", render(5.31), plate="obj:s1")])) == ["obj:s1"]

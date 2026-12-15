@@ -131,6 +131,10 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     not change (6a4c14e6). The reply writer timed out once (iris-494) and
     the timeout resent to the second URL; fixed (fe91fcbc). Open: scene
     gate; a second model; T17.4 unchanged-neighbor comparison.
+  - 2026-12-15 (owner): texture stretch is a scene defect. scene_render's
+    inspection peak `pixels_per_texel` >= 2 is a medium `texture_stretch`
+    mark (opens a revision), 1-2 is low advice. Measured: a 32x32 picture on
+    a 4 x 2.25 plane at 960x540 = 16.2 px per texel.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
