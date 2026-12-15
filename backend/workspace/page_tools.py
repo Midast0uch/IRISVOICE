@@ -228,9 +228,16 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                             target = pg.locator("css=" + observe)
                             if await target.count() == 1 and await target.is_visible():
                                 probe["before"] = (await target.inner_text(timeout=1000)).strip()[:300]
-                            await pg.locator("css=" + click).click(timeout=2500)
-                            await expect(target).to_have_text(expected, use_inner_text=True, timeout=2000)
+                            # Bounds on waits, not on the page: a working page returns at once. The
+                            # phone view is the FIRST page of a fresh browser; on a cold hard disk
+                            # its first frame can take seconds, and a 2.5 s click bound failed the
+                            # phone click while desktop (second page) passed on the same page and
+                            # arguments (live iris-475, iris-477; never seen warm in 50+ runs).
+                            t0 = time.monotonic()
+                            await pg.locator("css=" + click).click(timeout=10000)
+                            await expect(target).to_have_text(expected, use_inner_text=True, timeout=5000)
                             probe["passed"] = await target.is_visible()
+                            probe["ms"] = int((time.monotonic() - t0) * 1000)
                         except (PlaywrightError, AssertionError) as exc:
                             probe["error"] = str(exc)[:240]
                         try:
@@ -271,6 +278,13 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     interactions = {v["size"]: v["interaction"]["passed"] for v in views} if click else {}
     logger.info("[page_check] project=%s turn=%s object=%s version=%s interactions=%s problems=%d",
                 ctx.project_id, ctx.turn_id, oid, obj["head_version"], interactions, len(problems))
+    if click:
+        # The probe's own record: a failed click without its arguments and error could not be
+        # diagnosed (live iris-475/477 logged only phone=False).
+        logger.info("[page_check] probe project=%s turn=%s click=%r observe=%r expected=%r %s",
+                    ctx.project_id, ctx.turn_id, click, observe, expected,
+                    "; ".join(f"{v['size']}: passed={v['interaction']['passed']} ms={v['interaction'].get('ms')} "
+                              f"error={str(v['interaction'].get('error') or '')[:160]!r}" for v in views))
     # The measurement in words, first: a step result keeps only a 300-character head+tail
     # of a dict (node_executor._output_excerpt), so the per-size views were cut and a passed
     # check left "fit a phone without sideways scrolling" open (live iris-475: C=0.833).
