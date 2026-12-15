@@ -735,3 +735,27 @@ def test_a_mark_the_engine_left_open_is_named_and_a_later_fix_closes_it():
     x3.node_call_log = [export([])]                      # the revision re-measured it clean
     assert _with_open_marks("Done - the background is now dark green.", [s2], queue) == \
         "Done - the background is now dark green."
+
+
+def test_the_reply_reads_each_edited_plate_from_the_board_not_from_a_step_story(tmp_path, monkeypatch):
+    """Live iris-505 (2026-12-15): sub-step s2_s0 made the poster green (v3); the winning sub-step
+    s2_s0_s0 only saw "unchanged result", the evidence carried the winner alone, and the reply
+    said the change could not be confirmed - while every exported pixel was dark green. The reply
+    writer gets each edited plate's FINAL saved state from the board, whatever a step reported."""
+    from backend.workspace import board_service as bs, board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1", session_id="sess")
+    plate = bt.run("image_edit", {"op": "create", "title": "Poster", "size": [480, 300]}, ctx)["address"]
+    assert bt.run("image_edit", {"object_id": plate, "layers": [
+        {"type": "shape", "name": "Background", "shape": "rect", "fill": "#0e3b2a",
+         "x": .5, "y": .5, "w": 1, "h": 1}]}, ctx)["ok"]
+    edit = {"tool": "image_edit", "ok": True, "target": plate, "args": {"object_id": plate}}
+    maker = SimpleNamespace(step_id="s2_s0", description="Recolor", result="", node_call_log=[edit])
+    winner = SimpleNamespace(step_id="s2_s0_s0", description="Recolor", node_call_log=[dict(edit)],
+                             result="image_edit: unchanged result (nothing new saved)")
+    kernel = _ReplyKernel(["Done - the background is dark green."])
+    kernel._tool_bridge = SimpleNamespace(_session_project_ids={"sess": "shop"})
+    _synthesize(kernel, [winner], SimpleNamespace(items=[maker, winner], failed_ids=[]))
+    rows = [r for r in kernel.seen[0] if r["tool"] == "board_state"]
+    assert len(rows) == 1 and "#0e3b2a" in rows[0]["result"] and "Background" in rows[0]["result"], kernel.seen[0]

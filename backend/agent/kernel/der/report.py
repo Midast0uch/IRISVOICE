@@ -87,6 +87,63 @@ def _der_open_marks(completed_items, queue) -> list:
         return []
 
 
+_PLATE_EDIT_TOOLS = frozenset({"board_add", "board_update", "page_edit", "image_edit", "scene_edit"})
+_PLATE_STATES_MAX = 4
+
+
+def _der_plate_states(bridge, session_id, completed_items, queue) -> list:
+    """The FINAL state of each plate the run edited, read from the board - ground truth for the
+    reply, whatever story a (compressed, split, superseded) step told. Live iris-505
+    (2026-12-15): sub-step s2_s0 made the poster green, the winning sub-step s2_s0_s0 only saw
+    "unchanged result", and the reply said the change could not be confirmed. Module level
+    (stand-in kernels); a read failure is logged and gives none."""
+    try:
+        import json as _json
+
+        from backend.workspace import board_tools as bt
+        from backend.workspace.defects import call_plate
+        from backend.workspace.media import imagecomp
+
+        items = list(getattr(queue, "items", None) or [])
+        ids = {id(x) for x in items}
+        items += [x for x in (completed_items or []) if id(x) not in ids]
+        plates = []
+        for it in items:
+            for c in getattr(it, "node_call_log", None) or []:
+                if not isinstance(c, dict) or not c.get("ok"):
+                    continue
+                tool = str(c.get("tool") or "")
+                if tool in _PLATE_EDIT_TOOLS or tool.startswith("video_"):
+                    plate = call_plate(c)
+                    if plate and plate not in plates:
+                        plates.append(plate)
+        if not plates or bridge is None:
+            return []
+        project = (getattr(bridge, "_session_project_ids", None) or {}).get(session_id) or "personal"
+        ctx = bt.BoardToolContext(project_id=project, turn_id="", session_id=session_id)
+        snap = bt.get_board_service().read(project)
+        objs = {o["id"]: o for o in snap["objects"]}
+        lines = []
+        for plate in plates[:_PLATE_STATES_MAX]:
+            oid = bt._oid(plate, ctx)
+            obj, head = objs.get(oid), (snap.get("heads") or {}).get(oid)
+            if not obj or not head:
+                continue
+            line = f"{plate} ({obj.get('kind')}) is now at v{obj.get('head_version')}"
+            body = bt._text_head(ctx, head)
+            if obj.get("kind") == "image" and body:
+                line += ": " + _json.dumps(imagecomp.summary(_json.loads(body)))[:900]
+            elif obj.get("kind") == "scene" and body:
+                objs_ = (_json.loads(body).get("objects") or [])[:12]
+                line += ": objects " + _json.dumps([{k: o.get(k) for k in ("id", "shape", "text", "position")
+                                                     if o.get(k) is not None} for o in objs_])[:900]
+            lines.append(line)
+        return lines
+    except Exception as exc:  # noqa: BLE001 - logged, never blocks a reply
+        logger.warning("[DER] plate states unreadable: %r", exc)
+        return []
+
+
 def _named_in(text: str, mark: dict) -> bool:
     """The reply already tells the user this mark (it contains the mark's word: the needed
     size, "overlap", "sideways", or the measure's name)."""
@@ -676,6 +733,9 @@ class DerReportMixin:
                 f"USER TASK: {plan.original_task}\n\n"
                 f"STEPS EXECUTED:\n{_done}\n\n"
                 f"STEPS THAT FAILED:\n{_failed}\n\n"
+                + "".join(f"FINAL BOARD STATE (outranks any step's report): {_l}\n"
+                          for _l in _der_plate_states(getattr(self, "_tool_bridge", None), _session,
+                                                      completed_items, queue))
                 + "".join(f"STILL OPEN AT THE END: {_m['line']}\n"
                           for _m in _der_open_marks(completed_items, queue))
                 + "Provide a friendly, user-facing summary of what was accomplished, "
@@ -831,6 +891,16 @@ class DerReportMixin:
                         "bounded": True,
                         "success": False,
                     })
+            for _line in _der_plate_states(getattr(self, "_tool_bridge", None), _session,
+                                           completed_items, queue):
+                _step_results.append({
+                    "tool": "board_state",
+                    "action": "the plate's final saved state (read from the board after all steps)",
+                    "result": _line + ". This is what the user now has; it outranks any step's "
+                              "own report of what it changed.",
+                    "bounded": True,
+                    "success": True,
+                })
             for _m in _der_open_marks(completed_items, queue):
                 _step_results.append({
                     "tool": "open_mark",

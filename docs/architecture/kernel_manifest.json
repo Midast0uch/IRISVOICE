@@ -3,7 +3,7 @@
  "note": "sha256(ast.dump(node, include_attributes=False)); key = kind:name; methods of AgentKernel and *Mixin classes are one namespace",
  "counts": {
   "method": 242,
-  "function": 142,
+  "function": 143,
   "class": 1
  },
  "entries": {
@@ -42,6 +42,7 @@
   "function:_der_note_proposal": "18202730ae04b5fa790bad58c53ea9da67fe0d95fb5e4cb4583d518d67f361c1",
   "function:_der_open_marks": "ea7ee7f773f30c09facc30db58254f906b3ba187a8be98afe6847697b80588bf",
   "function:_der_physics_settle": "73ea68d175becb713593c25a11437ee458b567eece777c509e85cb2cc33e5423",
+  "function:_der_plate_states": "42fcf50dfb841cf04a59f20c2c15f6bbdb13abcd7ae439d9d1f87012c8afc15c",
   "function:_der_post_step": "e96a670c8869dc487c071ff0bc256f13be223a85860b0d73312d5d4248706d6b",
   "function:_der_prior_research_delivered": "e15f4d913f1a36248f0dc1cda5ab339215f2542b0925c3398a0bbc047ff68d06",
   "function:_der_productive_stop": "236ac86bd66568dbc2477487ac4438ebbf786285d5bbf7fb348b5a5f9ddbc892",
@@ -222,8 +223,8 @@
   "method:_der_submit_physics": "c76c6124f1fbe600de6943df02b0726dba901ee707c9b52f276a7be3e5403859",
   "method:_der_surface_branch_candidates": "06ce3c4e4399cd511445bd7335316138a1e93fe3365a1a010f10e46389ab11cb",
   "method:_der_suspend_task": "ad7d23d747c936379621ba5a577e0725a9cf50fb512269eac7188719a74d49b0",
-  "method:_der_synthesize_outcome": "801451d1ae060da89375e29b9d9fd5ca9f86fb0dc8fce07524add1acc0909c84",
-  "method:_der_synthesize_success_outcome": "723cc24402fb58a2ab5ba2dc1721431bd56b9fad0de43b129418d12479ce0fa0",
+  "method:_der_synthesize_outcome": "4d7841764710e3a0c695f1463dae01cec483a22d2ad80b432c1dea60f3580dde",
+  "method:_der_synthesize_success_outcome": "5b10aad0b47eb4d8c199e58c578d4a122474acb833e6c96e773bd5df7a96bba1",
   "method:_der_tool_deadline": "d7477b5ab168a19a95d8e9f5fa291db9ce1b2badf5ec0c2a069de1a38521098e",
   "method:_der_topic_domain": "c1d4efa4b22058b7eea2b7f791b4729f3c88e57e30fc24e4413ebad9bd45d6b5",
   "method:_der_trace_task_id": "f506d5c2cc40c3d401d53a484101de5df10414cc1c2db438431a87063952f54a",
