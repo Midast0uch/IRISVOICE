@@ -197,3 +197,32 @@ def test_a_call_that_did_not_run_and_was_retried_is_not_reported_as_open():
     assert "Retried" not in NodeResult(True, "x", [call("obj:e5", True), call("obj:e2", False)]).as_step_result()
     assert "Retried" not in NodeResult(True, "x", [call("obj:e5", False, ran=True),
                                                    call("obj:e5", True)]).as_step_result()
+
+def test_an_image_export_marks_a_collision_and_an_edit_that_changed_no_pixels():
+    # The shape image_tools.image_export returns: plate/version name the RENDER copy,
+    # export_pixels.to_design names the design version the marks belong to.
+    def export(delta, overlap=None):
+        return {"ok": True, "plate": "obj:poster-render", "version": 7,
+                "export_pixels": delta, **({"overlap": overlap} if overlap else {})}
+    hit = {"layers": ["Caption", "Logo"], "front": "Logo", "pixels": 900,
+           "bounds_xyxy": [10, 10, 40, 40], "layer_pixels": [3000, 12000]}
+    found = d.from_tool("image_export", {"object_id": "obj:poster"},
+                        export({"status": "changed", "from_design": 2, "to_design": 3}, hit))
+    assert [(x["measure"], x["severity"], x["plate"], x["version"]) for x in found] == [
+        ("overlap_pixels", "medium", "obj:poster", 3)]
+    assert found[0]["where"]["layers"] == ["Caption", "Logo"] and found[0]["expected"] == 0
+    touch = dict(hit, pixels=5)        # an anti-aliased touch, not a collision: advice only
+    assert [x["severity"] for x in d.from_tool("image_export", {"object_id": "obj:poster"},
+                                               export({"status": "changed"}, touch))] == ["low"]
+    still = d.from_tool("image_export", {"object_id": "obj:poster"},
+                        export({"status": "identical", "from_design": 3, "to_design": 4}))
+    assert [(x["measure"], x["observed"], x["severity"]) for x in still] == [
+        ("pixel_change", "identical", "medium")]
+    assert d.from_tool("image_export", {"object_id": "obj:poster"},
+                       export({"status": "identical", "from_design": 4, "to_design": 4})) == []
+    calls = [_call("image_export", export({"status": "changed"}, hit), plate="obj:poster")]
+    assert list(d.open_defects(calls)) == ["obj:poster"]
+    calls.append(_call("image_export", export({"status": "changed"}, dict(hit, pixels=0)), plate="obj:poster"))
+    assert d.open_defects(calls) == {}
+    from backend.agent.node_executor import _MEASURE_TOOLS
+    assert "image_export" in _MEASURE_TOOLS   # a clean export is recorded, so it closes the mark

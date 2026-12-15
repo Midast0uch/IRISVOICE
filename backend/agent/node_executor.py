@@ -796,7 +796,7 @@ _ID_KEYS = ("path", "file_path", "command", "pattern", "query", "url", "handle")
 _CHANGE_TOOLS = frozenset({"edit_file", "write_file", "create_directory"})
 # D41: tools whose results are measurements; an empty defect list from them is a CLEAN
 # measurement and supersedes an earlier one on the same plate.
-_MEASURE_TOOLS = frozenset({"page_check", "video_export", "scene_render"})
+_MEASURE_TOOLS = frozenset({"page_check", "video_export", "scene_render", "image_export"})
 
 
 def _page_changed(name: str, raw: Any) -> bool:

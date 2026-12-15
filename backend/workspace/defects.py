@@ -61,6 +61,26 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
                             "high" if measure in ("duration", "audio") else "medium"))
         for finding in ((data.get("critic") or {}).get("lints") or [])[:3]:
             out.append(_rec(plate, version, name, {}, "lint", finding, None, "low"))
+    elif name == "image_export":
+        # The marks belong to the DESIGN (object_id) at the design version this render
+        # came from; data["plate"]/["version"] name the render copy, which nobody edits.
+        delta = data.get("export_pixels") or {}
+        version = delta.get("to_design", version)
+        if (delta.get("status") == "identical" and delta.get("from_design") is not None
+                and delta.get("from_design") != delta.get("to_design")):
+            out.append(_rec(plate, version, name, {"from_version": delta.get("from_design")},
+                            "pixel_change", "identical", "changed", "medium"))
+        lap = data.get("overlap") or {}
+        shared = lap.get("pixels")
+        if isinstance(shared, int) and shared > 0:
+            # Anti-aliased edges of two touching layers share a few pixels at alpha >= 128.
+            # Below 1 % of the smaller layer it is a touch, not a collision: advice only.
+            smaller = min([p for p in (lap.get("layer_pixels") or []) if p] or [shared])
+            out.append(_rec(plate, version, name,
+                            {"layers": lap.get("layers"), "front": lap.get("front"),
+                             "bounds": lap.get("bounds_xyxy")},
+                            "overlap_pixels", shared, 0,
+                            "medium" if shared >= 0.01 * smaller else "low"))
     elif name == "scene_render":
         status = data.get("status") or (data.get("inspection") or {}).get("status")
         if status == "incomplete":
