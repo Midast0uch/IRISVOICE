@@ -1427,6 +1427,49 @@ def _local_template_controls(endpoint: str, model: str) -> Optional[Dict[str, An
 LOCAL_DRY_MULTIPLIER = 0.8
 
 
+# ── Reasoning that repeats itself (owner 2026-12-14, option A) ─────────────────────
+# A local node call can spend minutes of hidden reasoning going round in circles: live
+# iris-466/468 ended at max_tokens 8,192 (290 s, 268 s) for a 275-char answer, iris-484
+# decoded 5,766+ reasoning tokens in 521 s and never answered. DRY makes the loop vary a
+# little, so exact-repeat checks miss it; compression does not: looping text compresses
+# far better than reasoning that moves on. ONLY the hidden reasoning is watched. The
+# visible answer and tool bodies (long code writes, data files) are never cut here -
+# MEASURED 2026-12-14 on 6,089 8,000-char windows of repo code/docs/data: data files reach
+# a 0.054 ratio, so a content cut would hit real writes; synthetic reasoning loops measure
+# 0.046-0.066. A call stopped here returns like the max_tokens cut, only sooner.
+REPEAT_WINDOW_CHARS = 8000
+REPEAT_CHECK_EVERY_CHARS = 1000
+REPEAT_RATIO_MAX = 0.07
+
+
+class ReasoningRepeatWatch:
+    """Watches the hidden-reasoning stream of ONE call; says when its tail repeats."""
+
+    __slots__ = ("tail", "since", "total", "min_ratio")
+
+    def __init__(self) -> None:
+        self.tail = ""
+        self.since = 0
+        self.total = 0
+        self.min_ratio: Optional[float] = None
+
+    def feed(self, piece: str) -> Optional[float]:
+        """The tail's compression ratio when it is at or under REPEAT_RATIO_MAX, else None."""
+        import zlib
+
+        self.tail = (self.tail + piece)[-REPEAT_WINDOW_CHARS:]
+        self.since += len(piece)
+        self.total += len(piece)
+        if self.since < REPEAT_CHECK_EVERY_CHARS or len(self.tail) < REPEAT_WINDOW_CHARS:
+            return None
+        self.since = 0
+        raw = self.tail.encode("utf-8", errors="replace")
+        ratio = len(zlib.compress(raw, 6)) / len(raw)
+        if self.min_ratio is None or ratio < self.min_ratio:
+            self.min_ratio = ratio
+        return ratio if ratio <= REPEAT_RATIO_MAX else None
+
+
 def _local_dry_multiplier() -> float:
     """DRY repetition penalty for no-thinking local calls (0 = off)."""
     import os
@@ -1637,6 +1680,8 @@ class OpenAICompatTransport:
         _tool_calls_acc: Dict[int, Dict[str, Any]] = {}
         _tool_calls: List[Dict[str, Any]] = []
         _rate_limited = False
+        _repeat_stop: Optional[float] = None
+        _watch = ReasoningRepeatWatch()
 
         for attempt in range(3):
             _record_attempt(self)
@@ -1649,6 +1694,7 @@ class OpenAICompatTransport:
             _reasoning_buf = []
             _tool_calls_acc = {}
             _emitted = False
+            _watch = ReasoningRepeatWatch()
             try:
                 with _httpx.Client(
                     timeout=_httpx.Timeout(timeout_s or 60.0), verify=get_ssl_context()
@@ -1746,6 +1792,11 @@ class OpenAICompatTransport:
                                 if reasoning_callback:
                                     _emitted = True
                                     reasoning_callback(_r)
+                                _repeat_stop = _watch.feed(_r)
+                                if _repeat_stop is not None:
+                                    # Leaving the loop closes the stream; llama-server
+                                    # stops decoding the cancelled request.
+                                    break
 
                             _c = _delta.get("content")
                             if _c:
@@ -1789,6 +1840,23 @@ class OpenAICompatTransport:
             raise RateLimitedError(
                 getattr(self, "_provider_id", "unknown"), attempt + 1
             )
+
+        if _repeat_stop is not None:
+            logger.warning(
+                "[OpenAICompat] reasoning repeated itself - stopped model=%s "
+                "reasoning_chars=%d ratio=%.3f (max %.3f) secs=%.1f tail=%r",
+                body.get("model"), _watch.total, _repeat_stop, REPEAT_RATIO_MAX,
+                _perf_t.perf_counter() - _t0, reasoning_text[-240:],
+            )
+            if not full_reply.strip() and not _tool_calls:
+                return (f"[stopped: the hidden reasoning repeated itself after "
+                        f"{_watch.total} characters; no answer was written]",
+                        reasoning_text, [])
+        elif _watch.total >= REPEAT_WINDOW_CHARS:
+            # The distribution of long reasoning that did NOT trip the stop: the data
+            # that keeps REPEAT_RATIO_MAX honest (HIDDEN FAILURES rule 1).
+            logger.info("[OpenAICompat] long reasoning model=%s chars=%d min_ratio=%.3f",
+                        body.get("model"), _watch.total, _watch.min_ratio or 0.0)
 
         if not full_reply.strip() and reasoning_text.strip() and not _tool_calls:
             return reasoning_text, reasoning_text, []
