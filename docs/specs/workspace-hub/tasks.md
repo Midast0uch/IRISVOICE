@@ -150,8 +150,16 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     no edit, and the reply said only "Done" over the open collision: the rule
     now covers EVERY serious mark still open at the end (`final_marks`, logs
     read together in plan order so a later fix closes it). iris-504 also ran
-    run_command 15x with no socket AssertionError. Open: image rerun, then
-    the Inkling scene gate.
+    run_command 15x with no socket AssertionError. iris-505: work right, reply
+    "can't confirm" - the winning sub-step saw only "unchanged"; the reply
+    now gets each edited plate's final saved state from the board
+    (c481939e). iris-506 (DeepSeek image, 67 s): PASS - reply "#14532d",
+    pixels 20,83,45, collision 516 -> 0, verdict better. iris-507 (Inkling
+    scene, 958 s): report path PASS (3x "reported, not revised", reply asks
+    for 517x517); the state row's instruction wording leaked into the reply
+    and scene plates (kind model3d) lacked objects - fixed. Open: run grade
+    capped on s3 match=unclear; Inkling 958 s; rect shapes default to a 4 px
+    brand outline + 18 px radius (a full-bleed background shows a frame).
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`

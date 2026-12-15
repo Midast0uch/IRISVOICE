@@ -133,7 +133,7 @@ def _der_plate_states(bridge, session_id, completed_items, queue) -> list:
             body = bt._text_head(ctx, head)
             if obj.get("kind") == "image" and body:
                 line += ": " + _json.dumps(imagecomp.summary(_json.loads(body)))[:900]
-            elif obj.get("kind") == "scene" and body:
+            elif obj.get("kind") in ("scene", "model3d") and body:
                 objs_ = (_json.loads(body).get("objects") or [])[:12]
                 line += ": objects " + _json.dumps([{k: o.get(k) for k in ("id", "shape", "text", "position")
                                                      if o.get(k) is not None} for o in objs_])[:900]
@@ -733,7 +733,7 @@ class DerReportMixin:
                 f"USER TASK: {plan.original_task}\n\n"
                 f"STEPS EXECUTED:\n{_done}\n\n"
                 f"STEPS THAT FAILED:\n{_failed}\n\n"
-                + "".join(f"FINAL BOARD STATE (outranks any step's report): {_l}\n"
+                + "".join(f"FINAL SAVED STATE: {_l}\n"
                           for _l in _der_plate_states(getattr(self, "_tool_bridge", None), _session,
                                                       completed_items, queue))
                 + "".join(f"STILL OPEN AT THE END: {_m['line']}\n"
@@ -895,9 +895,8 @@ class DerReportMixin:
                                            completed_items, queue):
                 _step_results.append({
                     "tool": "board_state",
-                    "action": "the plate's final saved state (read from the board after all steps)",
-                    "result": _line + ". This is what the user now has; it outranks any step's "
-                              "own report of what it changed.",
+                    "action": "final saved state on the board",
+                    "result": _line,
                     "bounded": True,
                     "success": True,
                 })

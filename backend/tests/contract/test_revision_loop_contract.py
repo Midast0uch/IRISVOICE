@@ -759,3 +759,24 @@ def test_the_reply_reads_each_edited_plate_from_the_board_not_from_a_step_story(
     _synthesize(kernel, [winner], SimpleNamespace(items=[maker, winner], failed_ids=[]))
     rows = [r for r in kernel.seen[0] if r["tool"] == "board_state"]
     assert len(rows) == 1 and "#0e3b2a" in rows[0]["result"] and "Background" in rows[0]["result"], kernel.seen[0]
+
+
+def test_a_scene_plate_state_lists_its_objects_and_carries_no_instruction_text(tmp_path, monkeypatch):
+    """Live iris-507 (Inkling, 2026-12-15): scene plates are kind "model3d", so the state row had
+    no objects; and its instruction sentence ("outranks any step's own report") was quoted to the
+    user and made the reply doubt a still that was rendered. The row is the plain saved state."""
+    from backend.agent.kernel.der.report import _der_plate_states
+    from backend.workspace import board_service as bs, board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1", session_id="sess")
+    made = bt.run("board_add", {"kind": "model3d", "title": "Sign scene",
+                                "body": '{"objects": [{"id": "caption", "shape": "text", "text": "Open daily",'
+                                        ' "position": [0, -0.4, 0]}]}'}, ctx)
+    assert made.get("ok"), made
+    plate = made["address"]
+    step = SimpleNamespace(step_id="s1", node_call_log=[{"tool": "board_add", "ok": True, "target": plate,
+                                                        "args": {"object_id": plate}}])
+    rows = _der_plate_states(SimpleNamespace(_session_project_ids={"sess": "shop"}), "sess", [step],
+                             SimpleNamespace(items=[step]))
+    assert len(rows) == 1 and "Open daily" in rows[0] and "outranks" not in rows[0], rows
