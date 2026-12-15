@@ -491,9 +491,11 @@ def test_a_node_step_that_changed_the_board_is_judged_by_its_change_not_by_plann
     assert reader.envelope.match == "unclear", "a read that returned almost nothing proves nothing"
     # DeepSeek iris-495: "find the page" read the plate (substantial content) -> matched.
     finder = QueueItem(step_id="s5", step_number=5, description="Find the Night desk page on the board")
-    finder.expected_output = "the page address"
+    # The planner's words ("located", "identified", "reference") are not in the read result,
+    # so the old `direct` judgement read `unclear`; the read itself resolved the plate.
+    finder.expected_output = "Located target identified with its reference"
     finder.node_call_log = [{"tool": "board_read", "ok": True}, {"tool": "board_open", "ok": True}]
-    _run_finalize(k, queue, finder, "Found obj:8e5a226d1be1 'Night desk' (page, v1): <h1>Night desk</h1>"
-                  "<p>Desk opens at 8 pm</p> in the make region of the Workspace board.", True, [],
-                  verified="UNVERIFIED")
+    _run_finalize(k, queue, finder, "obj:8e5a226d1be1 'Night desk' (v1): <h1>Night desk</h1>"
+                  "<p>Desk opens at 8 pm</p><div class=strip style='width:1400px'>Seats by the window</div>",
+                  True, [], verified="UNVERIFIED")
     assert finder.envelope.match == "matched", finder.envelope
