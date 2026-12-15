@@ -929,3 +929,39 @@ def test_a_revision_goal_with_many_marks_reaches_its_step_whole():
     new, = der_expand_graph(kernel, q, [{"goal": goal, "revision": {"plate": "obj:f18b1adb28df", "version": 7}}],
                             proposer="s2")
     assert next(i for i in q.items if i.step_id == new).description == goal
+
+
+def test_a_page_too_wide_names_the_element_and_the_reason(tmp_path, monkeypatch):
+    """Live iris-516 (Inkling page, 2026-12-15): "the page is wider than the screen" named no element;
+    the revision guessed six times (545 s) and shrank the heading and the strip text on the way. Real
+    browser: the check says which element, how far, and why - and is quiet once that is fixed."""
+    from backend.workspace import board_service as bs, board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1", session_id="sess")
+
+    def check(head, strip):
+        body = ('<!doctype html><html lang="en"><head><title>Night desk</title><meta name="viewport" '
+                f'content="width=device-width,initial-scale=1"><style>{head}</style></head><body><h1>Night desk</h1>'
+                f'<p>Open daily</p><div class="strip" style="{strip}">Seats by the window</div></body></html>')
+        page = bt.run("board_add", {"kind": "page", "title": "Night desk", "body": body}, ctx)["address"]
+        raw = bt.run("page_check", {"object_id": page, "sizes": ["phone"]}, ctx)
+        if not raw.get("ok"):
+            pytest.skip(f"no browser here: {raw.get('error')}")
+        return page, raw, d.from_tool("page_check", {"object_id": page}, raw)
+
+    _, raw, marks = check("body{min-width:1400px}", "width:1400px;padding:8px")
+    said = marks[0]["expected"]
+    assert "body is 1400px wide" in said and "min-width 1400px" in said and "div.strip is 1416px wide" in said, said
+    assert "h1" not in said and "div.strip" in raw["output"], raw["output"]
+    _, _, marks = check("", "width:100%;padding:8px")       # v4 of the live page
+    assert "div.strip" in marks[0]["expected"] and "box-sizing: content-box" in marks[0]["expected"], marks
+    page, _, marks = check("", "width:100%;padding:8px;box-sizing:border-box")
+    assert not [m for m in marks if m["measure"] == "horizontal_overflow"], marks
+
+    from backend.agent.kernel.der.report import _der_plate_states
+    step = SimpleNamespace(step_id="s1", node_call_log=[{"tool": "page_edit", "ok": True, "target": page,
+                                                        "args": {"object_id": page}}])
+    row, = _der_plate_states(SimpleNamespace(_session_project_ids={"sess": "shop"}), "sess", [step],
+                             SimpleNamespace(items=[step]))
+    assert "Night desk | Open daily | Seats by the window" in row, "the reply writer reads the page's words"

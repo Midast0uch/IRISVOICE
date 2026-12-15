@@ -182,17 +182,65 @@ def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0, prog=None) -> 
             "end_card_delta": end_card_delta, "actor_frames": actor_frames}
 
 
+def _line_px(text: str, px: int, bold: bool) -> float:
+    """Width of one line in the layer font (Segoe UI, letter-spacing -0.02em)."""
+    try:
+        from PIL import ImageFont
+
+        font = _FONTS.get((px, bold)) or _FONTS.setdefault(
+            (px, bold), ImageFont.truetype("segoeuib.ttf" if bold else "segoeui.ttf", px))
+        if len(_FONTS) > 64:
+            _FONTS.clear()
+        return font.getlength(text) - 0.02 * px * len(text)
+    except Exception:  # noqa: BLE001 - no such font on this machine: a mean glyph width
+        return 0.55 * px * len(text)
+
+
+_FONTS: Dict[tuple, Any] = {}
+
+
+def _drawn_height(ly: Dict[str, Any], W: int, H: int) -> tuple:
+    """(top, bottom) of a text layer's letters around its y, 0..1, as layers.py draws it: `w` wraps
+    the text, `h` does nothing. Live iris-515 (2026-12-15): a title declared 0.15 high wrapped to two
+    lines, 0.36 of the frame, and the caption printed on it passed the collision lint."""
+    st = ly.get("style") or {}
+    size, weight = int(float(st.get("size") or 72)), st.get("weight", 680)
+    bold = not isinstance(weight, (int, float)) or weight >= 600
+    pad = int(float(st.get("pad", 22))) if st.get("bg") else 0
+    room = max(1.0, float(ly.get("w", .5)) * W - (2 * (pad + 10) if pad else 0))
+    lines = 0
+    for part in str(ly.get("text") or "").split("\n"):
+        line = ""
+        for word in part.split() or [""]:
+            longer = f"{line} {word}".strip()
+            if line and _line_px(longer, size, bold) > room:
+                lines, line = lines + 1, word
+            else:
+                line = longer
+        lines += 1
+    half = (lines * size * 1.05 + 2 * pad + (52 if ly.get("sub") else 0) + (30 if ly.get("kicker") else 0)) / 2
+    # the line box is taller than its letters: measured 0.19 em empty above capitals, 0.10 em below
+    top = half - (0 if pad or ly.get("kicker") else 0.15 * size)
+    bottom = half - (0 if pad or ly.get("sub") else 0.10 * size)
+    return top / H, bottom / H
+
+
 def program_text(prog: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Every text the program puts on screen: (size px at program height, box 0..1, backed)."""
+    """Every text the program puts on screen: (size px at program height, box 0..1, backed).
+    `box` has the layout width and the DRAWN height; `y` is the layer's own y (its centre)."""
     out = []
+    W, H = (int(v) for v in (prog.get("size") or [1920, 1080])[:2])
     for ly in prog.get("layers") or []:
         if ly.get("type") != "text":
             continue
         st = ly.get("style") or {}
-        w, h = float(ly.get("w", .5)), float(ly.get("h", .2))
-        box = (float(ly.get("x", .5)) - w / 2, float(ly.get("y", .5)) - h / 2, w, h)
+        w = float(ly.get("w", .5))
+        top, bottom = _drawn_height(ly, W, H)
+        y = float(ly.get("y", .5))
+        box = (float(ly.get("x", .5)) - w / 2, y - top, w, top + bottom)
         sizes = [int(st.get("size") or 72)] + ([28] if ly.get("sub") else []) + ([20] if ly.get("kicker") else [])
         out.append({"id": ly.get("id"), "on": ly.get("on"), "at": ly.get("at"), "box": box, "px": min(sizes),
+                    "y": y,
                     "backed": bool(st.get("bg")), "text": str(ly.get("text") or "")[:40]})
     return out
 
@@ -207,6 +255,18 @@ def _iou(a, b) -> float:
     return inter / union if union > 0 else 0.0
 
 
+def _clear_of(a: Dict[str, Any], b: Dict[str, Any]) -> str:
+    """Where the later text `b` clears `a`, inside the safe area - below it, else above it."""
+    (_, ay, _, ah), (_, by, _, h) = a["box"], b["box"]
+    top, bottom = b["y"] - by, by + h - b["y"]
+    below, above = ay + ah + 0.02 + top, ay - 0.02 - bottom
+    y = below if below + bottom <= 0.92 else above if above - top >= 0.08 else None
+    if y is None:
+        return (f": no room above or below {a['id']} at these sizes (heights {ah:.2g} and {h:.2g} of the frame) - "
+                f"make a text smaller or wider")
+    return f": layer {b['id']} fits at y={y:.3f}"
+
+
 def _fits_at(b: Dict[str, Any]) -> str:
     """The numbers that put a text box inside the safe area. "Keep it inside 0.08..0.92" left
     the arithmetic to the model: iris-514 (Inkling) reasoned 137 s about it and set x 0.1 with
@@ -214,13 +274,17 @@ def _fits_at(b: Dict[str, Any]) -> str:
     if not b.get("layer") or len(b.get("box") or ()) != 4:
         return ""
     x, y, w, h = b["box"]
+    mid = {"x": 0.0, "y": float(b.get("y", y + h / 2)) - (y + h / 2)}     # letters sit off the y centre
     out = []
     for axis, lo, size, hit in (("x", x, w, {"left", "right"}), ("y", y, h, {"top", "bottom"})):
         if not hit & set(b["sides"]):
             continue
+        if axis == "y" and size > 0.82:
+            out.append("a smaller style.size or a larger w")     # the drawn height is not a field
+            continue
         fit = min(size, 0.82)          # 0.01 inside the edge, so a rounded value still fits
         centre = min(max(lo + size / 2, 0.09 + fit / 2), 0.91 - fit / 2)
-        out.append(f"{axis}={centre:.3g}" + (f" with {'w' if axis == 'x' else 'h'}={fit:.2g}" if fit < size else ""))
+        out.append(f"{axis}={centre + mid[axis]:.3g}" + (f" with {'w' if axis == 'x' else 'h'}={fit:.2g}" if fit < size else ""))
     return f": layer {b['layer']} fits at {', '.join(out)} (x, y = the CENTRE of its box)" if out else ""
 
 
@@ -270,7 +334,7 @@ def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float
         sides = [s for s, bad in (("left", x < 0.08), ("top", y < 0.08),
                                  ("right", x + w > 0.92), ("bottom", y + h > 0.92)) if bad]
         if sides:
-            bleed.append({"layer": t["id"], "text": t["text"], "sides": sides,
+            bleed.append({"layer": t["id"], "text": t["text"], "sides": sides, "y": t["y"],
                           "box": [round(v, 3) for v in (x, y, w, h)]})
     for i, ov in enumerate(prog.get("overlays") or []):
         if not isinstance(ov, dict) or not ov.get("w"):
@@ -283,14 +347,20 @@ def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float
             bleed.append({"overlay": ov.get("id") or i, "sides": sides})
     out["ink_clipped_at_edge"] = bleed[:8]
     collisions = []
+    plays = {ly["id"]: (ly["at"], ly["at"] + ly["length"])
+             for ly in reel.resolve_composition(prog)["layers"]} if prog.get("items") else {}
     for i, a in enumerate(texts):
         for b in texts[i + 1:]:
             if a.get("on") and b.get("on") and a["on"] != b["on"]:
                 continue
+            ta, tb = plays.get(a["id"]), plays.get(b["id"])
+            if ta and tb and min(ta[1], tb[1]) - max(ta[0], tb[0]) <= 0.1:
+                continue                               # never on screen together
             iou = _iou(a["box"], b["box"])
-            if iou > 0.05:
+            if iou > 0.02:      # drawn heights are exact, so a small overlap is already letters on letters
                 collisions.append({"a": a["text"], "b": b["text"], "iou": round(iou, 2),
-                                   "at_s": a.get("at") or b.get("at")})
+                                   "at_s": max(ta[0], tb[0]) if ta and tb else a.get("at") or b.get("at"),
+                                   "fits": _clear_of(a, b)})
     out["text_collisions"] = collisions[:8]
     empty = []
     for i, ov in enumerate(prog.get("overlays") or []):
@@ -521,7 +591,7 @@ def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
             f"keep text and banners inside 0.08..0.92{_fits_at(b)}, or make the bleed deliberate")
     for c in (m.get("text_collisions") or [])[:4]:
         add("text", f"'{c['a']}' covers '{c['b']}' (IoU {c['iou']}) at {c.get('at_s')}",
-            "move one, shorten it, or back the top one")
+            f"move one, shorten it, or back the top one{c.get('fits') or ''}")
     for e in (m.get("overlay_empty") or [])[:4]:
         add("overlay", f"overlay {e['overlay']} at {e.get('at_s')} has no ink",
             "fill it with words or a shape, or remove it")

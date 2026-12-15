@@ -172,7 +172,23 @@ _A11Y_JS = r"""() => {
   if (!document.documentElement.lang) out.push('html has no lang');
   if (!document.title) out.push('page has no title');
   const over = document.documentElement.scrollWidth > window.innerWidth + 1;
-  return {issues: out.slice(0, 30), overflow_x: over, height: document.documentElement.scrollHeight};
+  // WHAT is too wide (iris-516: "the page is wider than the screen" alone cost six guesses, 545 s,
+  // and shrank a heading nobody asked about): elements that stick out of their parent and the screen.
+  const wide = [];
+  if (over) for (const e of document.body ? [document.body, ...document.body.querySelectorAll('*')] : []) {
+    const r = e.getBoundingClientRect(), p = e.parentElement.getBoundingClientRect(), c = getComputedStyle(e);
+    if (r.width < 1 || r.right <= innerWidth + 1 || r.right <= p.right + 1) continue;
+    const pad = parseFloat(c.paddingLeft) + parseFloat(c.paddingRight), why = [];
+    if (parseFloat(c.minWidth) > 0) why.push('min-width ' + c.minWidth);
+    if (e.style.width) why.push('width ' + e.style.width);
+    if (pad && c.boxSizing === 'content-box') why.push('plus ' + Math.round(pad) + 'px padding outside the width (box-sizing: content-box)');
+    if (c.whiteSpace.startsWith('nowrap') || c.whiteSpace === 'pre') why.push('white-space ' + c.whiteSpace);
+    const id = e.id ? '#' + e.id : e.classList.length ? '.' + e.classList[0] : '';
+    wide.push(e.tagName.toLowerCase() + id + ' is ' + Math.round(r.width) + 'px wide, ' + Math.round(r.right - innerWidth)
+      + 'px past the ' + innerWidth + 'px screen' + (why.length ? ' (' + why.join(', ') + ')' : ''));
+    if (wide.length >= 4) break;
+  }
+  return {issues: out.slice(0, 30), overflow_x: over, too_wide: wide, height: document.documentElement.scrollHeight};
 }"""
 
 
@@ -285,7 +301,8 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         if v["errors"]:
             problems.append(f"{v['size']}: {len(v['errors'])} script error(s)")
         if v["overflow_x"]:
-            problems.append(f"{v['size']}: the page is wider than the screen (horizontal scroll)")
+            problems.append(f"{v['size']}: the page is wider than the screen (horizontal scroll)"
+                            + (": " + "; ".join(v["too_wide"]) if v.get("too_wide") else ""))
     issues = sorted({i for v in views for i in v["issues"]})
     # A completed browser run can still have failed checks. Preserve that distinction
     # even when the model only sees the first part of the result.
@@ -304,7 +321,8 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     # check left "fit a phone without sideways scrolling" open (live iris-475: C=0.833).
     lines = []
     for v in views:
-        parts = ["wider than the screen (sideways scrolling)" if v["overflow_x"] else "fits the width, no sideways scrolling",
+        wide = ": " + "; ".join(v["too_wide"][:2]) if v.get("too_wide") else ""
+        parts = [f"wider than the screen (sideways scrolling){wide}" if v["overflow_x"] else "fits the width, no sideways scrolling",
                  f"{len(v['errors'])} script error(s)" if v["errors"] else "no script errors"]
         if click:
             parts.append(f"click on {click} showed \"{expected}\"" if v["interaction"]["passed"]

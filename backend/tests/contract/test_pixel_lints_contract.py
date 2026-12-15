@@ -210,3 +210,34 @@ def test_the_safe_edge_finding_gives_numbers_that_clear_it():
         fixed = dict(zip("xywh", box))
         fixed.update({k: float(v) for k, v in re.findall(r"\b([xywh])=([0-9.]*[0-9])", note["fix"])})
         assert not lints.text_lints(prog(**fixed))["ink_clipped_at_edge"], (box, note["fix"])
+
+
+def _texts(*layers, size=(640, 360)):
+    return {"size": list(size), "items": [{"id": "s1", "clip": "media:a", "in": 0, "out": 4}],
+            "layers": [{"type": "text", "length": 4, "at": 0, "id": f"l{i + 2}", **ly} for i, ly in enumerate(layers)]}
+
+
+TITLE = {"text": "Studio ident", "x": .29, "y": .5, "w": .4, "h": .15}
+
+
+def test_a_caption_printed_on_a_wrapped_title_is_a_collision():
+    """Live iris-515 (Inkling, 2026-12-15): the title wrapped to two lines (drawn 0.33-0.69, declared
+    0.15 high), the caption at y 0.72 printed over "ident", the lint read the declared height and the
+    reply said the overlap was fixed. The check reads the drawn size; the numbers it gives clear it."""
+    import re
+
+    prog = _texts(TITLE, {"text": "Visit us", "at": "3.0", "length": 1.0, "y": .72})
+    _x, y, _w, h = lints.program_text(prog)[0]["box"]
+    assert abs(y - .328) < .02 and abs(y + h - .689) < .02, (y, y + h)      # the pixels of the export
+    note, = [n for n in lints.findings(lints.text_lints(prog)) if n["area"] == "text"]
+    prog["layers"][1]["y"] = float(re.search(r"layer l3 fits at y=([0-9.]+)", note["fix"]).group(1))
+    m = lints.text_lints(prog)
+    assert not m["text_collisions"], m["text_collisions"]
+    assert not [b for b in m["ink_clipped_at_edge"] if b["layer"] == "l3"], (m, note)
+
+
+def test_texts_that_never_share_the_screen_or_the_space_do_not_collide():
+    assert not lints.text_lints(_texts({**TITLE, "length": 2}, {"text": "Visit us", "at": 2.5, "length": 1,
+                                                              "x": .29, "y": .5}))["text_collisions"]
+    side = {"text": "Hi", "x": .8, "y": .5, "w": .2}
+    assert not lints.text_lints(_texts(TITLE, side))["text_collisions"]

@@ -95,8 +95,9 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
                 out.append(_rec(plate, version, name, {"viewport": size}, "script_errors",
                                 len(view["errors"]), 0, "high"))
             if view.get("overflow_x"):
-                out.append(_rec(plate, version, name, {"viewport": size}, "horizontal_overflow",
-                                True, False, "medium"))
+                wide = "; ".join(str(x) for x in view.get("too_wide") or [])
+                out.append(_rec(plate, version, name, {"viewport": size}, "horizontal_overflow", True,
+                                f"no sideways scrolling. Too wide: {wide}" if wide else False, "medium"))
         for issue in (data.get("accessibility") or [])[:4]:
             out.append(_rec(plate, version, name, {}, "accessibility", issue, None, "low"))
     elif name == "video_export":

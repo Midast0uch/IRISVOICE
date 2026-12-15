@@ -148,6 +148,14 @@ def _der_plate_states(bridge, session_id, completed_items, queue) -> list:
             body = bt._text_head(ctx, head)
             if obj.get("kind") == "image" and body:
                 line += ": " + _json.dumps(imagecomp.summary(_json.loads(body)))[:900]
+            elif obj.get("kind") == "page" and body:
+                # the words on the page: live iris-516 wrote "not confirmed" twice over a line that
+                # was there, because this row said only the version
+                from bs4 import BeautifulSoup
+                soup = BeautifulSoup(body, "html.parser")
+                for t in soup(["script", "style", "title"]):
+                    t.decompose()
+                line += ": the page reads " + _json.dumps(soup.get_text(" | ", strip=True)[:700], ensure_ascii=False)
             elif obj.get("kind") == "video" and body:
                 times = reel.layer_times(_json.loads(body))
                 line += (": " + "; ".join(times))[:900] if times else ""
