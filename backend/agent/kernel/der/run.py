@@ -319,6 +319,8 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
             # D41: the part's own "Done when" check, for the engine's inspect pass. Not
             # item.check: that field is a Python expression the workbench evaluates.
             item._part_check = str(g.get("check") or "")[:400]
+        if isinstance(g, dict) and isinstance(g.get("revision"), dict):
+            item._revision_before = g["revision"]   # T17.4: the marks this revision must fix
         item._expansion = {"origin": origin, "proposer": proposer, "why": str((g or {}).get("why") or why_default)[:300]
                            if isinstance(g, dict) else why_default}
         queue.items.append(item)

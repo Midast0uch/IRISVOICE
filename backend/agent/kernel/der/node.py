@@ -1003,6 +1003,10 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
             _found = _defects_of(tool, dict(args), raw) if not failed else []
             if _found or tool in _MEASURE_TOOLS:
                 extra["defects"] = _found
+            if tool in _MEASURE_TOOLS and not failed:
+                from backend.workspace.defects import measured_version
+
+                extra["measured_version"] = measured_version(tool, raw)
             _res = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
             _made = str((_res or {}).get("address") or "") if isinstance(_res, dict) else ""
             if not failed and tool in NODE_PRODUCING_TOOLS and _made.startswith("obj:"):
@@ -1365,7 +1369,8 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
                           else "no script errors and no sideways scrolling on phone or desktop")
                        + "; interactions not tested by the engine") if out.get("ok") else f"engine check failed: {out.get('error')}"
             added.append({"tool": "page_check", "target": f"{plate} (auto)", "ok": bool(out.get("ok")),
-                          "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary})
+                          "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary,
+                          "measured_version": out.get("version")})
             logger.info("[DER] auto inspect step=%s plate=%s ok=%s defects=%d",
                         getattr(item, "step_id", "?"), plate, out.get("ok"), len(defects))
         # T17.2: a blueprint part whose check names image_export gets that export on the
@@ -1396,7 +1401,8 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
                            + f"; pixels {(out.get('export_pixels') or {}).get('status')}"
                            ) if out.get("ok") else f"engine image_export failed: {out.get('error')}"
                 added.append({"tool": "image_export", "target": f"{plate} (auto)", "ok": bool(out.get("ok")),
-                              "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary})
+                              "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary,
+                              "measured_version": (out.get("export_pixels") or {}).get("to_design")})
                 logger.info("[DER] auto inspect step=%s plate=%s tool=image_export ok=%s pair=%s defects=%d",
                             getattr(item, "step_id", "?"), plate, out.get("ok"), named if len(named) == 2 else None,
                             len(defects))
@@ -1410,6 +1416,52 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
         if result is not None and isinstance(getattr(result, "calls", None), list):
             result.calls.extend(dict(a) for a in added)
     return added
+
+
+def _der_revision_outcome(bridge, session_id, item, turn_id, result=None):
+    """T17.4: when a revision step settles, compare its latest measurement of the plate with
+    the marks it was asked to fix and put the before/after pairs in the step result (so they
+    reach the reply). A worse result - new marks and none fixed - is rolled back to the
+    measured version while the revision's own version is still the head."""
+    before = getattr(item, "_revision_before", None)
+    if not isinstance(before, dict) or not before.get("plate"):
+        return None
+    try:
+        from backend.workspace.defects import call_plate, open_defects, revision_outcome
+
+        plate = before["plate"]
+        log = [c for c in (getattr(item, "node_call_log", None) or []) if isinstance(c, dict)]
+        mine = [c for c in log if "defects" in c and _plate_key(call_plate(c)) == _plate_key(plate)]
+        after = open_defects(mine).get(call_plate(mine[-1]), []) if mine else []
+        after_version = next((c.get("measured_version") for c in reversed(mine)
+                              if c.get("measured_version") is not None), before.get("version"))
+        out = revision_outcome(plate, before, after, bool(mine), after_version)
+        rolled = ""
+        if out["verdict"] == "worse" and isinstance(before.get("version"), int) and bridge is not None:
+            from backend.workspace import board_tools as bt
+
+            project = (getattr(bridge, "_session_project_ids", None) or {}).get(session_id) or "personal"
+            ctx = bt.BoardToolContext(project_id=project, turn_id=turn_id, session_id=session_id)
+            svc = bt.get_board_service()
+            oid = bt._oid(plate, ctx)
+            head = next((o.get("head_version") for o in svc.read(project)["objects"] if o["id"] == oid), None)
+            if head is not None and head != before["version"] and head == after_version:
+                svc.restore_version(project, oid, before["version"], by="agent", group=turn_id)
+                rolled = f" Rolled back to {plate}@v{before['version']} (the revision made it worse)."
+            else:
+                rolled = f" Not rolled back: the head is v{head}, not this revision's v{after_version}."
+        line = {"tool": "revision", "target": f"{plate} (auto)", "ok": out["verdict"] in ("better", "mixed"),
+                "auto": True, "out": out["text"] + rolled}
+        item.node_call_log = log + [line]
+        if result is not None and isinstance(getattr(result, "calls", None), list):
+            result.calls.append(dict(line))
+        logger.info("[DER] revision outcome step=%s plate=%s verdict=%s v%s->v%s rolled=%s",
+                    getattr(item, "step_id", "?"), plate, out["verdict"], before.get("version"),
+                    after_version, bool(rolled.startswith(" Rolled")))
+        return out
+    except Exception as exc:  # noqa: BLE001 - a missing comparison never fails the step, but is logged
+        logger.warning("[DER] revision outcome skipped step=%s: %r", getattr(item, "step_id", "?"), exc)
+        return None
 
 
 def _der_propose_revision(item, repair) -> list:
@@ -1427,8 +1479,10 @@ def _der_propose_revision(item, repair) -> list:
         for plate, defects in open_defects(getattr(item, "node_call_log", None) or []).items():
             goal = revision_goal(plate, defects, str(getattr(item, "description", "") or ""))
             if goal and len(have) + len(proposed) < 4:
+                version = next((x.get("version") for x in defects if x.get("version")), None)
                 proposed.append({"goal": goal, "after": "this",
-                                 "why": f"revision: {len(defects)} measured defect(s) on {plate}"})
+                                 "why": f"revision: {len(defects)} measured defect(s) on {plate}",
+                                 "revision": {"plate": plate, "version": version, "defects": defects}})
             logger.info("[DER] revision step=%s plate=%s defects=%d proposed=%s",
                         getattr(item, "step_id", "?"), plate, len(defects), bool(goal))
         if proposed:
@@ -3296,6 +3350,7 @@ class DerNodeMixin:
         # Every "what did this step do" reader goes through _step_calls(item).
         item.node_call_log = [dict(c) for c in (result.calls or [])]
         _der_auto_inspect(getattr(self, "_tool_bridge", None), _session, item, _repair, _turn_id, result)
+        _der_revision_outcome(getattr(self, "_tool_bridge", None), _session, item, _turn_id, result)
         _der_propose_revision(item, _repair)   # D41: open defects -> one bounded revision goal
         item.bound_stop = bool(getattr(result, "bound_stop", False))
         item.plate_discovered = item.bound_stop and bool(_node_state.get("plate_discovered"))

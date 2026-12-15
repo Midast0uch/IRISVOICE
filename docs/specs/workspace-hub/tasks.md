@@ -80,8 +80,13 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
   - 2026-12-14 enforced: a revision step's edits on its plate carry the measured
     version as `expected_head`; each own edit moves the pin. Video and scene
     marks name the program version (`from_version`, `scene_version`).
-- [ ] T17.4 Same-evidence re-measure plus unchanged neighbors; keep, roll back
+- [~] T17.4 Same-evidence re-measure plus unchanged neighbors; keep, roll back
   or stop; before/after pairs (pinned refs, both values) in the reply.
+  - 2026-12-14 built: `_der_revision_outcome` compares the revision's latest
+    measurement with its marks (better, worse, mixed, same, unmeasured). The
+    pairs `obj:x@v1 -> obj:x@v2` go into the step result. A worse result
+    restores the measured version while the revision's version is the head.
+    Unchanged-neighbor comparison is still open.
 - [ ] T17.5 Video (export problems, lints with purpose and `ui_px`, blueprint
   diff rows), then scene (inspection status). Live gate: unseen defective
   artifacts per plate kind on two models.

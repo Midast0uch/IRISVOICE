@@ -27,13 +27,29 @@ def _rec(plate, version, tool, where, measure, observed, expected, severity) -> 
             "observed": observed, "expected": expected, "severity": severity}
 
 
+def measured_version(name: str, raw: Any) -> Any:
+    """The version of the MEASURED plate. An export's own "version" names its render copy:
+    image_export -> export_pixels.to_design, video_export -> from_version,
+    scene_render -> scene_version, page_check -> version (the page itself)."""
+    data = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
+    if not isinstance(data, dict):
+        return None
+    if name == "image_export":
+        return (data.get("export_pixels") or {}).get("to_design")
+    if name == "video_export":
+        return data.get("from_version")
+    if name == "scene_render":
+        return data.get("scene_version")
+    return data.get("version")
+
+
 def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any]]:
     """Defects in ONE tool result. Unknown tools and failed calls give none."""
     data = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
     if not isinstance(data, dict):
         return []
     plate = str((params or {}).get("object_id") or data.get("address") or "")
-    version = data.get("version")
+    version = measured_version(name, raw)
     out: List[Dict[str, Any]] = []
     if name == "page_check" and data.get("ok") is not False:
         for view in data.get("views") or []:
@@ -53,7 +69,6 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
             out.append(_rec(plate, version, name, {}, "accessibility", issue, None, "low"))
     elif name == "video_export":
         plate = str(params.get("object_id") or plate)
-        version = data.get("from_version")      # data["version"] names the export copy
         for problem in data.get("problems") or data.get("fix") or []:
             text = str(problem)
             measure = ("duration" if "duration" in text else "audio" if "audio" in text
@@ -67,7 +82,6 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
         # The marks belong to the DESIGN (object_id) at the design version this render
         # came from; data["plate"]/["version"] name the render copy, which nobody edits.
         delta = data.get("export_pixels") or {}
-        version = delta.get("to_design", version)
         if (delta.get("status") == "identical" and delta.get("from_design") is not None
                 and delta.get("from_design") != delta.get("to_design")):
             out.append(_rec(plate, version, name, {"from_version": delta.get("from_design")},
@@ -85,7 +99,6 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
                             "medium" if shared >= 0.01 * smaller else "low"))
     elif name == "scene_render":
         status = data.get("status") or (data.get("inspection") or {}).get("status")
-        version = data.get("scene_version", version)
         if status == "incomplete":
             out.append(_rec(plate, version, name, {}, "inspection", "incomplete", "complete", "medium"))
     return out[:DEFECTS_MAX]
@@ -147,3 +160,42 @@ def revision_goal(plate: str, defects: List[Dict[str, Any]], step_description: s
             f"v{version}: {lines}. Change only what these defects name, editing from v{version}. "
             f"Then run {', '.join(tools)} again with the same parameters and report each defect as "
             f"fixed or still open, with the before and after values.")
+
+
+def _key(d: Dict[str, Any]) -> str:
+    where = ",".join(f"{k}={v}" for k, v in sorted((d.get("where") or {}).items()) if k != "bounds")
+    return f"{d.get('tool')}|{d.get('measure')}|{where}"
+
+
+def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, Any]],
+                     measured: bool, after_version: Any) -> Dict[str, Any]:
+    """Compare a revision's re-measurement with the marks it was asked to fix (T17.4).
+
+    before = {"version": n, "defects": [...]} from the revision goal; after = the serious
+    defects of the latest measurement on the same plate (same tools, same parameters).
+    verdict: better (some fixed, none new), worse (new marks and none fixed), mixed,
+    same (nothing fixed, nothing new), unmeasured (the step never measured again)."""
+    old = {_key(d): d for d in before.get("defects") or []}
+    new = {_key(d): d for d in after or []}
+    v0 = before.get("version")
+    if not measured:
+        verdict = "unmeasured"
+    else:
+        fixed_n, new_n = len(old.keys() - new.keys()), len(new.keys() - old.keys())
+        verdict = ("better" if fixed_n and not new_n else "worse" if new_n and not fixed_n
+                   else "mixed" if fixed_n else "same")
+    pairs = []
+    for k, d in old.items():
+        still = new.get(k)
+        label = _describe(d).split(": observed")[0]
+        if not measured:
+            pairs.append(f"{label}: v{v0} observed {d.get('observed')}; not measured again")
+        elif still:
+            pairs.append(f"{label}: still open, v{v0} {d.get('observed')} -> v{after_version} {still.get('observed')}")
+        else:
+            pairs.append(f"{label}: fixed, v{v0} {d.get('observed')} -> v{after_version} as expected")
+    for k in new.keys() - old.keys():
+        pairs.append(f"{_describe(new[k])}: NEW on v{after_version}")
+    text = (f"revision {plate}@v{v0} -> {plate}@v{after_version}: {verdict}. " + "; ".join(pairs))[:900]
+    return {"verdict": verdict, "pairs": pairs, "text": text, "before_version": v0,
+            "after_version": after_version}

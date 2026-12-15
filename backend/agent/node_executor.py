@@ -2255,6 +2255,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     _tgt = (_tgt + " (read)").strip()   # a read op of a write tool is not a change
                 try:   # D41: the marked page, while the full result exists
                     from backend.workspace.defects import from_tool as _defects_of
+                    from backend.workspace.defects import measured_version as _measured_version
                     _defects = _defects_of(name, params or {}, raw) if not failed else []
                 except Exception as _dexc:  # noqa: BLE001 - a measurement is never lost to its reader
                     logger.warning("[run_node] conv=%s defects unreadable from %s: %r", ctx.conv_id, name, _dexc)
@@ -2266,6 +2267,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 calls.append({"tool": name, "target": _tgt, "ok": not failed,
                               **({"plate": _made} if _made.startswith("obj:") else {}),
                               **({"defects": _defects} if _defects or name in _MEASURE_TOOLS else {}),
+                              **({"measured_version": _measured_version(name, raw)}
+                                 if name in _MEASURE_TOOLS and not failed else {}),
                               "ok_call": bool(_approval_ok),
                               # the call's OUTPUT (bounded head+tail): the
                               # goal-contract coverage reads it as outside

@@ -297,3 +297,50 @@ def test_a_revision_step_edits_from_the_version_it_measured(tmp_path, monkeypatc
     out = bt.run("page_edit", dict(edit, _repair_head=1), ctx)
     assert out.get("ok") is not True and "changed since v1" in str(out.get("error")), out
     assert bt.run("page_edit", dict(edit, _repair_head=2), ctx)["ok"] is True, "the current head edits"
+
+
+def test_a_revision_shows_before_and_after_and_a_worse_one_is_rolled_back(tmp_path, monkeypatch):
+    """T17.4: the revision step's re-measurement is compared with the marks it was given.
+    Better -> the pairs (pinned versions, both values) reach the step result. Worse (new
+    marks, none fixed) -> the plate goes back to the measured version."""
+    from backend.agent.kernel.der.node import _der_auto_inspect, _der_propose_revision, _der_revision_outcome
+    from backend.workspace import board_service as bs
+    from backend.workspace import board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    head = ('<!doctype html><html lang="en"><head><title>Night desk</title>'
+            '<meta name="viewport" content="width=device-width,initial-scale=1"></head><body><h1>Night desk</h1>')
+    wide = head + '<div id="w" style="width:2000px">Desk opens at 8 pm</div></body></html>'
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    page = bt.run("board_add", {"kind": "page", "title": "Night desk", "body": wide}, ctx)["address"]
+    oid = bt._oid(page, ctx)
+    bridge = SimpleNamespace(_session_project_ids={"s": "shop"}, _session_projects={})
+    first = SimpleNamespace(step_id="s1", description="Create a landing page", proposed_goals=[],
+                            node_call_log=[{"tool": "board_add", "ok": True, "plate": page, "args": {}}])
+    added = _der_auto_inspect(bridge, "s", first, None, "t1")
+    if added and not added[0]["ok"]:
+        pytest.skip("no headless browser here")
+    proposal = _der_propose_revision(first, None)[0]
+    assert proposal["revision"]["version"] == 1 and proposal["revision"]["plate"] == page
+
+    def revise(body, step):
+        v = bs.get_board_service().upsert("shop", object_id=oid, kind="page", title="Night desk", body=body,
+                                          by="agent", expected_head=1)["version"]
+        item = SimpleNamespace(step_id=step, description=proposal["goal"], proposed_goals=[],
+                               _revision_before=proposal["revision"],
+                               node_call_log=[{"tool": "page_edit", "ok": True, "plate": page, "args": {}}])
+        result = SimpleNamespace(calls=[])
+        _der_auto_inspect(bridge, "s", item, None, "t1", result)       # the same measurement again
+        return v, _der_revision_outcome(bridge, "s", item, "t1", result), result
+
+    v2, out, result = revise(head + '<p>Desk opens at 8 pm</p></body></html>', "x1")
+    assert out["verdict"] == "better" and out["before_version"] == 1 and out["after_version"] == v2
+    line = result.calls[-1]["out"]
+    assert f"{page}@v1 -> {page}@v{v2}" in line and "horizontal_overflow" in line and "fixed" in line
+    # Worse: the overflow stays and a script error is new. The head goes back to v1 first, so
+    # this second revision also starts from the measured version.
+    bs.get_board_service().restore_version("shop", oid, 1, by="agent")
+    v3, out, result = revise(wide.replace("</body>", "<script>null.x()</script></body>"), "x2")
+    assert out["verdict"] == "worse", out
+    assert "Rolled back" in result.calls[-1]["out"]
+    assert next(o for o in bs.get_board_service().read("shop")["objects"] if o["id"] == oid)["head_version"] == 1
