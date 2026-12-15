@@ -242,7 +242,11 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                         except (PlaywrightError, AssertionError) as exc:
                             probe["error"] = str(exc)[:240]
                         try:
-                            if await target.count() == 1 and await target.is_visible():
+                            # After the click (a click may create the element): a selector that
+                            # matches 0 or several elements cannot measure the claim at all -
+                            # defects.py treats that as a faulty probe, not a faulty page.
+                            probe["matches"] = await target.count()
+                            if probe["matches"] == 1 and await target.is_visible():
                                 after = " ".join((await target.inner_text(timeout=5000)).split())
                                 probe["after"] = after[:300]
                                 probe["passed"] = (probe["passed"] and after == " ".join(expected.split())

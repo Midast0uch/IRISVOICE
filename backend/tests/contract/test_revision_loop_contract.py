@@ -426,3 +426,29 @@ def test_a_revision_that_made_no_new_version_is_unchanged_and_earns_no_next_roun
     assert _der_revision_outcome(None, "s", item, "t1", result)["verdict"] == "unchanged"
     assert result.calls[-1]["ok"] is False
     assert _der_propose_revision(item, None) == [], "no edit: no round 2"
+
+
+def test_a_click_check_whose_observe_selector_matches_several_elements_is_a_probe_fault(tmp_path, monkeypatch):
+    """Live iris-484: the model probed observe "p" on a page with two paragraphs. The check
+    could not measure the claim, yet it became a HIGH interaction defect and opened a revision
+    of a page that was right. Several matches -> a low probe_selector mark, no revision."""
+    from backend.workspace import board_service as bs
+    from backend.workspace import board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    body = ('<!doctype html><html lang="en"><head><title>Night desk</title><meta name="viewport" '
+            'content="width=device-width,initial-scale=1"></head><body><h1>Night desk</h1>'
+            '<p>Open daily</p><p>Desk opens at 8 pm</p></body></html>')
+    page = bt.run("board_add", {"kind": "page", "title": "Night desk", "body": body}, ctx)["address"]
+    params = {"object_id": page, "click": "h1", "observe": "p", "expected_text": "Open daily"}
+    raw = bt.run("page_check", params, ctx)
+    if not raw.get("ok"):
+        pytest.skip("no headless browser here")
+    probes = [v["interaction"] for v in raw["views"] if v.get("interaction")]
+    assert probes and all(p.get("matches") == 2 for p in probes), probes
+    found = d.from_tool("page_check", params, raw)
+    assert {x["measure"] for x in found if x["tool"] == "page_check"} >= {"probe_selector"}
+    assert all(x["severity"] == "low" for x in found if x["measure"] == "probe_selector")
+    assert "interaction" not in {x["measure"] for x in found}
+    assert d.open_defects([{"tool": "page_check", "target": page, "args": {}, "defects": found}]) == {}

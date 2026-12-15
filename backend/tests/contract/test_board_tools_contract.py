@@ -555,4 +555,5 @@ def test_every_export_carries_the_pixel_lints(svc, tmp_path):
     notes = vt._export_lints(ctx, prog, out)
     assert any("almost black" in f for f in notes["findings"]), notes
     assert notes["measured"]["luma_median"] < 16 and notes["measured"]["longest_take_pct"] == 1.0
-    assert "_export_lints(ctx, prog, out)" in inspect.getsource(vt.video_export)
+    # T17.5 (9317c638) passes the export purpose as a 4th argument; the pin stays "lints the file it wrote".
+    assert "_export_lints(ctx, prog, out, " in inspect.getsource(vt.video_export)

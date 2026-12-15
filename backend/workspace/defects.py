@@ -79,7 +79,13 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
         for view in data.get("views") or []:
             size = view.get("size")
             inter = view.get("interaction") or {}
-            if inter and inter.get("passed") is False:
+            if inter and inter.get("passed") is False and (inter.get("matches") or 1) > 1:
+                # The observe selector matched several elements: the probe could not measure
+                # the claim (iris-484: observe "p" on a page with two paragraphs opened a
+                # revision of a page that was right). A probe fault, not a page fault.
+                out.append(_rec(plate, version, name, {"viewport": size, "selector": inter.get("observe")},
+                                "probe_selector", f"{inter['matches']} elements match", 1, "low"))
+            elif inter and inter.get("passed") is False:
                 out.append(_rec(plate, version, name, {"viewport": size, "selector": inter.get("observe")},
                                 "interaction", inter.get("after") or inter.get("error"),
                                 inter.get("expected") or (params or {}).get("expected_text"), "high"))
