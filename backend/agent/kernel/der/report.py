@@ -117,7 +117,7 @@ def _der_plate_states(bridge, session_id, completed_items, queue) -> list:
 
         from backend.workspace import board_tools as bt
         from backend.workspace.defects import call_plate
-        from backend.workspace.media import imagecomp
+        from backend.workspace.media import imagecomp, reel
 
         items = list(getattr(queue, "items", None) or [])
         ids = {id(x) for x in items}
@@ -148,6 +148,9 @@ def _der_plate_states(bridge, session_id, completed_items, queue) -> list:
             body = bt._text_head(ctx, head)
             if obj.get("kind") == "image" and body:
                 line += ": " + _json.dumps(imagecomp.summary(_json.loads(body)))[:900]
+            elif obj.get("kind") == "video" and body:
+                times = reel.layer_times(_json.loads(body))
+                line += (": " + "; ".join(times))[:900] if times else ""
             elif obj.get("kind") in ("scene", "model3d") and body:
                 objs_ = (_json.loads(body).get("objects") or [])[:12]
                 line += ": objects " + _json.dumps([{k: o.get(k) for k in ("id", "shape", "text", "position")

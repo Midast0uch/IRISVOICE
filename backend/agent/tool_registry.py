@@ -1019,8 +1019,9 @@ def _board_tool_specs() -> List[ToolSpec]:
             "whole video; a shot's own settings win). Captions animate (caption.animation: rise, fade, scale, slide, "
             "blur; caption.style kinetic or typewriter for word motion) - a caption is its own text LAYER. LAYERS: every "
             "picture element is its own layer above the shots, with its own time and look: layer_add {type: text | "
-            "image | shape | html, on: a shot id (defaults to that shot's length; an explicit length may extend "
-            "across cuts) or at + length (absolute seconds, may span shots), x, y (centre 0..1), "
+            "image | shape | html, at + length (seconds on the video, may span shots) or on: a shot id (starts WITH "
+            "the shot and lasts as long; at starts it later; an explicit length may extend across cuts), "
+            "x, y (centre 0..1), "
             "w, h, keys {x|y|scale|rotation|opacity: [[t, v, ease]]}, enter/exit {anim: fade, rise, drop, "
             "slide-left, slide-right, scale, blur, pop, wipe; dur}, effects {blur, shadow, glow, brightness, "
             "contrast, saturate, hue, glitch, chroma}, blend: normal | screen | add | multiply | overlay | lighten | "
@@ -1083,7 +1084,7 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "layers": {"type": "array", "items": {"type": "object"}, "description": "Many layers in one call, each like op=layer_add", **o},
                         "layer": {"type": "string", "description": "layer_update/remove/move: the layer id (l3)", **o},
                         "type": {"type": "string", "description": "layer_add: text, image, shape or html", **o},
-                        "on": {"type": "string", "description": "layer_add: the shot id it rides on (s2)", **o},
+                        "on": {"type": "string", "description": "layer_add: the shot id it rides on (s2); starts with the shot unless at is given", **o},
                         "length": {"type": "number", "description": "layer_add: seconds", **o},
                         "enter": {"type": "object", "description": "layer: {anim, dur}", **o},
                         "exit": {"type": "object", "description": "layer: {anim, dur}", **o},

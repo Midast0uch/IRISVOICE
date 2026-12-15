@@ -853,7 +853,7 @@ def _next_id(prog: Dict[str, Any], kind: str) -> str:
     return f"{kind}{n}"
 
 
-LAYER_KEYS = ("type", "at", "on", "length", "x", "y", "w", "h", "keys", "enter", "exit", "effects", "blend",
+LAYER_KEYS = ("type", "at", "on", "at_offset", "length", "x", "y", "w", "h", "keys", "enter", "exit", "effects", "blend",
               "opacity", "text", "sub", "kicker", "style", "src", "fit", "radius", "shape", "fill", "stroke",
               "stroke_w", "html")
 LAYERS_MAX = 120
@@ -879,7 +879,26 @@ def _layer_from(params: Dict[str, Any], prog: Dict[str, Any], ctx) -> Dict[str, 
         raise BoardError("; ".join(errs))
     if not ly.get("on") and ly.get("at") is None:
         raise BoardError("a layer needs at (seconds on the video) or on (a shot id, e.g. s3)")
+    _start_in_shot(ly, prog)
     return ly
+
+
+def _start_in_shot(ly: Dict[str, Any], prog: Dict[str, Any]) -> None:
+    """`on` with `at`: the start inside the shot (at_offset). The renderer reads only
+    at_offset for a bound layer, so `at` used to be dropped without a word and the layer
+    played from the shot's first frame. `at` is a time on the video when it falls inside the
+    shot, else seconds into the shot."""
+    from backend.workspace.media import reel
+
+    k = next((n for n, it in enumerate(prog["items"]) if it.get("id") == ly.get("on")), None)
+    if k is None or ly.get("at") is None:
+        return
+    at, start, length = float(ly.pop("at")), reel.timeline(prog)[k], reel._len(prog["items"][k])
+    offset = at - start if start <= at < start + length else at
+    if not 0 <= offset < length:
+        raise BoardError(f"at {at:g} s is outside shot {ly['on']} ({start:g}-{start + length:g} s); "
+                         f"leave out `on` to place the layer by its time on the video")
+    ly["at_offset"] = round(offset, 3)
 
 
 def _media_len(ctx, ref: str) -> float:
@@ -1015,6 +1034,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     snapshot = svc.read(ctx.project_id) if op == "source" else None
     obj, prog = _load(ctx, oid, data=snapshot)
     items: List[Dict[str, Any]] = prog["items"]
+    placed: List[str] = []      # layers this call added or changed
 
     if op == "source":
         group = str(params.get("group") or "items")
@@ -1202,6 +1222,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             ly = _layer_from(params, prog, ctx)
             ly["id"] = _next_id(prog, "l")
             prog["layers"].append(ly)
+            placed.append(ly["id"])
         elif op in ("layer_update", "layer_remove", "layer_move"):
             lid = str(params.get("layer") or params.get("id") or "").removeprefix("layer:")
             k = next((n for n, l in enumerate(prog["layers"]) if l.get("id") == lid), None)
@@ -1214,9 +1235,12 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 prog["layers"].insert(max(0, min(int(params.get("to", len(prog["layers"]))), len(prog["layers"]))), ly)
             else:
                 merged = {**prog["layers"][k], **{kk: params[kk] for kk in LAYER_KEYS if kk in params}}
+                if merged.get("on") and "at" not in params:
+                    merged.pop("at", None)       # an older time never moves a bound layer
                 ly = _layer_from(merged, prog, ctx)
                 ly["id"] = lid
                 prog["layers"][k] = ly
+                placed.append(lid)
         elif op == "overlay_add":
             if len(prog["overlays"]) >= OVERLAYS_MAX:
                 return _err(f"at most {OVERLAYS_MAX} overlays")
@@ -1349,7 +1373,11 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     res = svc.upsert(ctx.project_id, object_id=oid, kind="video", title=obj["title"],
                      expected_head=params.get("_repair_head"),
                      body=json.dumps(prog, indent=1), by="agent", group=ctx.turn_id)
-    out = {"ok": True, "address": bt._addr(oid), "version": res["version"], "program": _summary(ctx, prog)}
+    out = {"ok": True, "address": bt._addr(oid), "version": res["version"],
+           # when each touched layer plays: iris-513 asked for the LAST second, bound the caption
+           # to the shot's start and closed the step without seeing that it plays 0-1 s
+           **({"placed": reel.layer_times(prog, placed)} if placed else {}),
+           "program": _summary(ctx, prog)}
     if pinned:
         out["references_pinned"] = [p for _, p in pinned][:plateref.REFS_SHOWN]
     return out

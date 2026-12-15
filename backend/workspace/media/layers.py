@@ -178,6 +178,9 @@ def layer_html(layer: Dict[str, Any], length: float, W: int, H: int, brand: str)
 
 
 _DICT_FIELDS = ("effects", "enter", "exit", "keys", "style")
+_STYLE_NUMBERS = ("size", "weight", "radius", "pad")
+_WEIGHTS = {"thin": 100, "light": 300, "normal": 400, "regular": 400, "medium": 500, "semibold": 600,
+            "semi-bold": 600, "bold": 700, "extrabold": 800, "extra-bold": 800, "black": 900, "heavy": 900}
 
 
 def normalize_layer(layer: Dict[str, Any]) -> Dict[str, Any]:
@@ -200,6 +203,19 @@ def normalize_layer(layer: Dict[str, Any]) -> Dict[str, Any]:
                 out[k] = {"anim": t}
             elif not t:
                 out.pop(k, None)
+    st = out.get("style")
+    if isinstance(st, dict):
+        # CSS words and units: {"weight": "bold"} was saved as it came and int("bold") then
+        # failed every export (iris-513, 2026-12-15).
+        st = out["style"] = dict(st)
+        for k in _STYLE_NUMBERS:
+            if isinstance(st.get(k), str):
+                t = st[k].strip().lower().removesuffix("px").strip()
+                st[k] = _WEIGHTS.get(t, t) if k == "weight" else t
+                try:
+                    st[k] = int(float(st[k]))
+                except ValueError:
+                    pass                         # validate_layer names it
     return out
 
 
@@ -210,6 +226,10 @@ def validate_layer(layer: Dict[str, Any], path: str) -> list:
             errs.append(f"{path}.{k}: an object, e.g. {{\"shadow\": 0.6}}")
     if errs:
         return errs
+    for k in _STYLE_NUMBERS:
+        v = (layer.get("style") or {}).get(k)
+        if v is not None and not isinstance(v, (int, float)):
+            errs.append(f"{path}.style.{k}: a number, e.g. {'700' if k == 'weight' else '40'} (got {v!r})")
     if layer.get("type") not in LAYER_TYPES + ("clip",):
         errs.append(f"{path}.type: one of {list(LAYER_TYPES + ('clip',))}")
     for which in ("enter", "exit"):

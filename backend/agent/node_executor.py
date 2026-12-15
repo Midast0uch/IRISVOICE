@@ -2414,6 +2414,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if name in _DATA_TOOLS and not failed:
                     batch_has_data = True
                     last_data = (batch_results[-1], batch_refs[-1])
+                if name == "video_edit" and not failed and isinstance(raw, dict) and raw.get("placed"):
+                    # The same rule as a file change: a close written beside the edit has not seen
+                    # WHEN the layer plays (iris-513: "last second", placed on the first).
+                    batch_needs_read = True
                 if name == "board_open" and _rid and not failed:
                     # A close written before seeing the plate cannot settle a
                     # dependent read. Keep the full body in this view, but carry

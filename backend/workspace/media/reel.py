@@ -387,6 +387,17 @@ def resolve_composition(program: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def layer_times(program: Dict[str, Any], ids: Optional[List[str]] = None, cap: int = 12) -> List[str]:
+    """When each picture layer plays, in words: 'l3 "Visit us" plays 3-4 s of 4 s'."""
+    clock = resolve_composition(program)
+    words = {str(ly.get("id")): str(ly.get("text") or ly.get("type") or "layer")[:40]
+             for ly in program.get("layers") or [] if isinstance(ly, dict)}
+    rows = [(str(ly["id"]), f"plays {ly['at']:.4g}-{ly['at'] + ly['length']:.4g} s of {clock['total_s']:.4g} s")
+            for ly in clock["layers"]]
+    rows += [(ly["id"], f"does not play: {ly['reason']}") for ly in clock["skipped_layers"]]
+    return [f'{i} "{words.get(i, "")}" {when}' for i, when in rows if ids is None or i in ids][:cap]
+
+
 def validate(program: Dict[str, Any], check_files: bool = True) -> List[str]:
     """Problems with a program, by JSON path (empty = renderable)."""
     errs: List[str] = []
