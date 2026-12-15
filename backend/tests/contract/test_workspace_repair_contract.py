@@ -246,3 +246,35 @@ def test_a_workspace_change_is_covered_by_a_board_write_not_a_read():
     wrote = read + "\n- video_edit obj:abc -> ok"
     assert mark_coverage(contract, ["UNVERIFIED"], [wrote]).C == 1.0
     assert mark_coverage(contract, ["FAILED"], [wrote]).C == 0.0
+
+
+def test_a_verified_mix_repair_still_tells_a_serious_mark_it_did_not_change(svc, tmp_path):
+    """Live iris-493 (T17 video gate): the mix repair verified (-18 LUFS, only the mix changed)
+    but the same export measured the title past the left safe edge - a reading defect - and
+    the reply said nothing. A repair does not revise it (only what was asked changes); it
+    tells it."""
+    from PIL import Image
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="setup", project_root=str(tmp_path))
+    Image.new("RGB", (640, 360), "#1b293b").save(tmp_path / "record.png")
+    clip = bt.run("video_import", {"path": "record.png"}, ctx)
+    if not clip.get("ok"):
+        pytest.skip(f"no media tools here: {clip.get('error')}")
+    tone = bt.run("video_sound", {"kind": "chime", "seconds": 2}, ctx)["media"]
+    oid = bt.run("video_edit", {"op": "create", "size": "640x360", "title": "Studio ident"}, ctx)["address"]
+    bt.run("video_edit", {"object_id": oid, "op": "add", "clip": clip["media"], "seconds": 4}, ctx)
+    bt.run("video_edit", {"object_id": oid, "op": "audio_add", "src": tone, "at": .25, "gain_db": -8}, ctx)
+    bt.run("video_edit", {"object_id": oid, "op": "layer_add", "type": "text", "text": "Studio ident",
+                          "at": 0, "length": 4, "x": .15, "y": .5, "w": .4, "h": .15}, ctx)
+    bt.run("video_edit", {"object_id": oid, "op": "settings", "lufs": -24}, ctx)
+    assert bt.run("video_export", {"object_id": oid}, ctx)["ok"]
+    repair = WorkspaceRepair("Change the audio mix on my Studio ident video on the Workspace board "
+                             "to -18 LUFS, then export it.", "shop")
+    assert repair.target == oid
+    turn = bt.BoardToolContext(project_id="shop", turn_id="turn", project_root=str(tmp_path))
+    for name, params in (("video_edit", {"object_id": oid, "op": "settings", "lufs": -18}),
+                         ("video_export", {"object_id": oid})):
+        repair.observe(name, params, bt.run(name, params, turn))
+    assert repair.current(), repair.hint
+    assert "Only the mix settings changed" in repair.hint
+    assert "Also measured, not changed" in repair.hint and "safe" in repair.hint, repair.hint

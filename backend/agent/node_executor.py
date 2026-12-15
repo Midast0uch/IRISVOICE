@@ -1490,6 +1490,18 @@ class WorkspaceRepair:
             self.render, self.render_version = render["address"], render["version"]
         self.checked = self.edited
         self.hint = f"Verified {plate['title']} v{self.checked}. {self.evidence}"
+        # A repair changes only what was asked (no revision loop), but a serious mark the same
+        # export measured is still told, never dropped (live iris-493: the title ran past the
+        # left safe edge and the reply said nothing about it).
+        try:
+            from backend.workspace.defects import SEVERITY, _describe, from_tool
+
+            other = [x for x in from_tool(name, params or {}, raw) if SEVERITY.get(x.get("severity"), 0) >= 2]
+            if other:
+                self.hint += ("\nAlso measured, not changed because the request was only this: "
+                              + "; ".join(_describe(x) for x in other[:3]))
+        except Exception as exc:  # noqa: BLE001 - the verified repair stands without the note
+            logger.debug("[repair] other marks unreadable: %r", exc)
         if self.render:
             self.hint += f"\nSaved to {data['path']}"
         return True
