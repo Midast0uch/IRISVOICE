@@ -1525,7 +1525,12 @@ class _StreamedResponse:
                 if timeout_s and _perf_t.monotonic() - t0 > timeout_s:
                     # The blocking request waited timeout_s for the WHOLE answer; a stream's
                     # read timeout restarts on every line, so the total bound is kept here.
-                    raise TimeoutError(f"no complete answer in {timeout_s:.0f}s")
+                    # The server IS answering: never resend to the second URL (that doubled
+                    # the wait and ended "Could not connect" - iris-494's reply: 2 x 120 s,
+                    # then a raw fallback) and never retry the attempt; say what happened.
+                    exc = RuntimeError(f"{url}: no complete answer in {timeout_s:.0f}s")
+                    exc._iris_no_url_retry = True
+                    raise exc
                 if not line or not line.startswith("data:"):
                     continue
                 data = line[5:].strip()

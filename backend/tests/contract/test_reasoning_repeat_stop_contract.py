@@ -164,3 +164,25 @@ def test_the_turn_budget_stops_a_streamed_node_call_with_its_own_error():
     with patch("httpx.Client", _Client), pytest.raises(_Spent):
         t._nonstream("u", "u2", {"model": "Inkling"}, budget_check=spent)
     assert 1 < _Client.stream_obj.read < 50, "stopped inside the stream, not before or after it"
+
+
+def test_a_streamed_node_call_past_its_time_limit_fails_once_with_the_reason():
+    """iris-494: the reply writer's call ran past its 120 s limit; the timeout sent the same
+    request to the second URL (another 120 s) and ended "Could not connect"."""
+    import pytest
+
+    clock = iter(range(0, 10_000, 50))  # every read of the clock is 50 s later
+    _Client.stream_obj = _CountingStream([_say("word ")] * 20 + ["data: [DONE]"])
+    sent = []
+    orig = _Client.stream
+
+    def counting_stream(self, *a, **kw):
+        sent.append(a[1] if len(a) > 1 else kw.get("url"))
+        return orig(self, *a, **kw)
+
+    t = tr.OpenAICompatTransport("http://127.0.0.1:1")
+    with patch("httpx.Client", _Client), patch.object(_Client, "stream", counting_stream), \
+            patch.object(tr._perf_t, "monotonic", lambda: next(clock)), \
+            pytest.raises(RuntimeError, match="no complete answer in 120s"):
+        t._nonstream("u", "u2", {"model": "Inkling"}, timeout_s=120)
+    assert sent == ["u"], f"resent to {sent}"
