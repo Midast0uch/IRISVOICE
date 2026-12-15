@@ -109,7 +109,8 @@ def repair_node(monkeypatch):
             if role == "reasoning":                 # the Brain: the repair brief
                 return _BRIEF_TEXT, "", []
             n = roles.count("tool_execution")
-            if kw.get("tools") is not None and n <= len(scripts):
+            # tool_choice="none" (the closing call keeps its tool block, 2026-12-15): no call
+            if kw.get("tools") is not None and kw.get("tool_choice") != "none" and n <= len(scripts):
                 return "", "", [_run_call(n, scripts[n - 1])]
             return "Gave up.\nSTATUS: failed: check", "", []
 
@@ -181,7 +182,7 @@ def test_the_brain_is_called_once_per_node_and_the_node_ends_at_max_calls(repair
     assert ok is False                                        # goes to DER recovery as before
     assert k.roles.count("reasoning") == 1                    # a 4th and 5th failure: no second call
     # max_calls (6) bound the node: six run_python attempts, then the node's own forced
-    # closing STATUS call (tools=None) - that one is not an attempt and runs no script
+    # closing STATUS call (tool_choice="none") - that one is not an attempt and runs no script
     assert k.roles.count("tool_execution") == 7
     assert k.roles[:4] == ["tool_execution", "tool_execution", "reasoning", "tool_execution"]
     assert sum("escalated to the Brain" in r.getMessage() for r in caplog.records) == 1

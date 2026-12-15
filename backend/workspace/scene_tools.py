@@ -237,6 +237,17 @@ def _save(ctx, oid: str, obj: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str,
                      else "scene_render to film it (seconds, still_at for one picture, transparent for a layer)")}
 
 
+def _missing_id(op: str, target: str, prog: Dict[str, Any]) -> str:
+    """The update/remove miss, with the exact form. Live iris-507 (2026-12-15): "no object,
+    light or rig ''" 18 times in one step - the id sat inside objects=[...] or ids=[...],
+    and the message never said it is a top-level argument."""
+    ids = [i.get("id") for c in ("objects", "lights", "rigs") for i in prog.get(c) or []]
+    head = f"no object, light or rig {target!r}" if target else f"{op} needs the item's id"
+    example = ("id='caption', position=[0, -0.4, 0]" if op == "update" else "id='caption'")
+    return (f"{head}. Name ONE item with the top-level argument id (not inside objects=[...]): "
+            f"scene_edit(object_id=..., op='{op}', {example}). ids: {ids}")
+
+
 def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     from backend.workspace.video_tools import _size_of
 
@@ -302,15 +313,14 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                     continue
                 break
             else:
-                return _err(f"no object, light or rig {target!r}; ids: "
-                            f"{[i.get('id') for c in ('objects', 'lights', 'rigs') for i in prog[c]]}")
+                return _err(_missing_id("update", target, prog))
         elif op == "remove":
             target = str(params.get("id") or "")
             before = sum(len(prog[c]) for c in ("objects", "lights", "rigs"))
             for coll in ("objects", "lights", "rigs"):
                 prog[coll] = [i for i in prog[coll] if i.get("id") != target]
             if sum(len(prog[c]) for c in ("objects", "lights", "rigs")) == before:
-                return _err(f"no object, light or rig {target!r}")
+                return _err(_missing_id("remove", target, prog))
         elif op == "camera":
             prog["camera"] = {**(prog.get("camera") or {}),
                               **{k: params[k] for k in ("fov", "position", "target", "orbit", "keys") if k in params}}

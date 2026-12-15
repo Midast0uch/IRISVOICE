@@ -103,3 +103,34 @@ def test_the_code_mode_budget_is_a_backstop_not_a_flat_six():
     assert der_node._CODE_BACKSTOP_CALLS >= 10
     src = kernel_source()
     assert "_CODE_BACKSTOP_CALLS)," in src and "else 6)" not in src
+
+
+def test_the_closing_call_keeps_the_tool_block_so_the_prompt_cache_holds():
+    """Live iris-507 (Inkling, 2026-12-15): the closing summary went out with tools=None. Inkling's
+    chat template declares the tools FIRST, so the prompt changed at token 2 and llama-server read
+    the whole history again - 10,237 tokens in 81 s for a 193-token summary. The closing call
+    sends the node's same tool block with tool_choice="none" (no tool may be called)."""
+    reads = [("", [_call("read_file", {"path": f"f{i}.py"})]) for i in range(8)]   # the stall window
+    ctx, _seen, _executed = _ctx(reads + [("Looked in eight files.\nSTATUS: failed: still looking", [])],
+                                 {"read_file": {"success": True, "content": "x"}}, max_calls=80, stall_calls=8)
+    sent = []
+    inner = ctx.generate
+
+    def gen(role, messages, **k):
+        sent.append(k)
+        return inner(role, messages, **k)
+
+    ctx.generate = gen
+    r = run_node("Find where the bug is", ctx)
+    assert len(sent) == 9 and not r.success, "8 stalled work calls, then ONE closing call"
+    work, closing = sent[-2], sent[-1]
+    assert closing.get("tools") and closing["tools"] == work["tools"], "same tool block as the work calls"
+    assert closing.get("tool_choice") == "none"
+    assert r.summary.startswith("Looked in eight files")
+
+
+def test_tool_choice_none_and_auto_go_out_as_words():
+    from backend.agent.inference.transport import _tool_choice_field
+
+    assert _tool_choice_field("none") == "none" and _tool_choice_field("auto") == "auto"
+    assert _tool_choice_field("read_file") == {"type": "function", "function": {"name": "read_file"}}

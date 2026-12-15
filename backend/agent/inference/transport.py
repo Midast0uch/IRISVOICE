@@ -577,7 +577,10 @@ _FIXED_TEMPERATURE = {"subq": 1.0}
 
 def _tool_choice_field(name: Optional[str]) -> Any:
     """The OpenAI `tool_choice` value: "auto", or the named function the
-    model must call (the Oracle's binding tool pick)."""
+    model must call (the Oracle's binding tool pick). The OpenAI words pass through:
+    "none" keeps the tool block in the prompt (its cache) while no tool may be called."""
+    if name in ("none", "auto", "required"):
+        return name
     if name:
         return {"type": "function", "function": {"name": str(name)}}
     return "auto"

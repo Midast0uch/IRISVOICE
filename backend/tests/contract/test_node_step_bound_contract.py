@@ -24,7 +24,7 @@ def _wanderer(final_text):
     seen = {"calls": 0, "closing": None}
 
     def gen(role, messages, tools=None, **kw):
-        if tools is None:  # the close: no tools offered
+        if tools is None or kw.get("tool_choice") == "none":  # the close: no tool may be called
             seen["closing"] = messages[-1]["content"]
             return final_text, "", []
         seen["calls"] += 1

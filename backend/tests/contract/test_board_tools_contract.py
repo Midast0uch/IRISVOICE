@@ -597,3 +597,24 @@ def test_an_image_edit_result_shows_the_paint_it_saved(tmp_path, monkeypatch):
     layers = {l.get("name"): l for l in r["design"]["layers"]}
     assert layers["Background"]["fill"] == "#0e3b2a" and layers["Background"]["stroke"] == "#ffffff"
     assert layers["Title"]["color"] == "#f5e6c8"
+
+
+def test_a_scene_update_or_remove_without_a_top_level_id_says_the_exact_form(tmp_path, monkeypatch):
+    """Live iris-507 (2026-12-15): "no object, light or rig ''" came back 18 times in one step - the
+    model put the id inside objects=[...] and the message never said id is a top-level argument.
+    The miss names the form and lists the ids, for update AND remove."""
+    from backend.workspace import scene_tools as st
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    made = bt.run("scene_edit", {"op": "create", "title": "Sign"}, ctx)
+    assert made.get("ok"), made
+    plate = made["address"]
+    assert bt.run("scene_edit", {"object_id": plate, "op": "add",
+                                 "objects": [{"id": "caption", "shape": "text", "text": "Open daily"}]}, ctx)["ok"]
+    for op in ("remove", "update"):
+        r = bt.run("scene_edit", {"object_id": plate, "op": op, "objects": [{"id": "caption"}]}, ctx)
+        msg = str(r.get("error") or r)
+        assert not r.get("ok") and "top-level argument id" in msg and "'caption'" in msg, (op, msg)
+        assert f"op='{op}'" in msg
+    assert st._missing_id("remove", "nope", {"objects": [{"id": "a"}]}).startswith("no object, light or rig 'nope'")

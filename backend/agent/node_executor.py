@@ -2704,11 +2704,23 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             "missing>`.")})
         # CLM TG-2 replay finding: the closing call skipped the shrink, so on a
         # small window the router cut it blind. Off when ctx.window is 0.
-        _shrink([])
+        # The closing call keeps the node's tool block with tool_choice="none": a chat
+        # template that declares tools FIRST (Inkling) re-read the whole history when the
+        # block vanished - live iris-507, 10,237 tokens in 81 s for a 193-token summary.
+        _shrink(tools)
         _msgs = _outgoing()
-        _band(_note_peak(ctx, _msgs, None))
-        text, _think, _ = ctx.generate(role, _msgs, tools=None, max_tokens=1024,
-                                       temperature=0.2, timeout_s=120.0)
+        _band(_note_peak(ctx, _msgs, tools))
+        try:
+            text, _think, _ = ctx.generate(role, _msgs, tools=tools or None, tool_choice="none",
+                                           max_tokens=1024, temperature=0.2, timeout_s=120.0)
+        except TypeError:   # a generate that takes no tool_choice: the plain closing call
+            text = ""
+        if not (text or "").strip():
+            # A provider that ignores "none" answered with a call: write the summary plainly.
+            logger.info("[run_node] conv=%s closing call gave no text with tools - asking without",
+                        ctx.conv_id)
+            text, _think, _ = ctx.generate(role, _msgs, tools=None, max_tokens=1024,
+                                           temperature=0.2, timeout_s=120.0)
         # AC14.2: a call-limit or time-budget break never adjudicated a claim
         # (the forced STATUS is the same model grading itself with no fresh
         # evidence) - UNTESTED, excluded from the fit and counted.
