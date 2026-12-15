@@ -618,3 +618,18 @@ def test_a_scene_update_or_remove_without_a_top_level_id_says_the_exact_form(tmp
         assert not r.get("ok") and "top-level argument id" in msg and "'caption'" in msg, (op, msg)
         assert f"op='{op}'" in msg
     assert st._missing_id("remove", "nope", {"objects": [{"id": "a"}]}).startswith("no object, light or rig 'nope'")
+
+
+@pytest.mark.parametrize("tool, module", [("image_edit", "image_tools"), ("video_edit", "video_tools")])
+def test_every_layer_field_the_tool_reads_is_declared_to_the_model(tool, module):
+    """Live iris-496, 518 and 520 (2026-12-14/15): image_edit's refusals said "set fill", but `fill` was
+    only in the prose, not in the parameters; a model that sends declared fields only could never
+    recolour a shape (4 refused edits in a row) and the poster stayed grey."""
+    import importlib
+
+    from backend.agent.tool_registry import get_registry_tools
+
+    keys = set(importlib.import_module(f"backend.workspace.{module}").LAYER_KEYS)
+    spec = next(t for t in get_registry_tools() if t["name"] == tool)["parameters"]
+    declared = set(spec.get("properties", spec))
+    assert not keys - declared, sorted(keys - declared)

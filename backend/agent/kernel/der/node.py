@@ -2869,7 +2869,10 @@ class DerNodeMixin:
         # any failure; IRIS_NODE_TOOL_MENU_K=0 disables it.
         if not _required:
             tools = _narrow_node_tools(tools, goal)
-        if _required not in _OWN_MENU_OUTPUTS and _clm_offload_on():
+        # A goal worded as a repair ("Change the background ...") in a turn that is none has no
+        # repair target, so no short menu either: all 60 tools, 28,726 tokens, and the step closed
+        # with a full context (live iris-520, 2026-12-15).
+        if (_required not in _OWN_MENU_OUTPUTS or (_required == "repair" and not _repair)) and _clm_offload_on():
             tools = _clm_recall_menu(tools, self._get_openai_tools())
             try:
                 board_need = frozenset()

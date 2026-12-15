@@ -220,6 +220,7 @@ def test_the_next_node_menu_keeps_the_turn_order_as_its_prefix():
     ("Export the edited video", {"video_export"}),
     ("Build the promo video", {"video_edit", "video_import"}),
     ("Create a poster for the night desk", {"image_edit"}),
+    ("Change the background of the Night desk poster to dark green", {"image_edit"}),     # iris-520
 ])
 def test_a_step_that_owes_an_output_keeps_the_menu_budget(monkeypatch, goal, must):
     """Live iris-494 and iris-511 (Inkling, 2026-12-15): "Export the edited video" carried all 60
