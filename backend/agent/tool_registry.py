@@ -1102,7 +1102,8 @@ def _board_tool_specs() -> List[ToolSpec]:
             "to look at before you tell the user it is done."),
             parameters={"object_id": {"type": "string", "description": "The video plate"},
                         "name": {"type": "string", "description": "File name (default: the plate title)", **o},
-                        "draft": {"type": "boolean", "description": "A quick low-resolution check render", **o}},
+                        "draft": {"type": "boolean", "description": "A quick low-resolution check render", **o},
+                        "purpose": {"type": "string", "description": "promo, social, trailer, explainer, music-video, podcast, vlog", **o}},
             required=["object_id"], long_running=True, **ro),
         ToolSpec(name="image_edit", description=(
             "For procedural art board_add kind=code with JavaScript window.render=t=>{const c=iris.layer('Sky'); "

@@ -87,9 +87,13 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     pairs `obj:x@v1 -> obj:x@v2` go into the step result. A worse result
     restores the measured version while the revision's version is the head.
     Unchanged-neighbor comparison is still open.
-- [ ] T17.5 Video (export problems, lints with purpose and `ui_px`, blueprint
+- [~] T17.5 Video (export problems, lints with purpose and `ui_px`, blueprint
   diff rows), then scene (inspection status). Live gate: unseen defective
   artifacts per plate kind on two models.
+  - 2026-12-14: export lints get the `purpose` parameter and the filmed
+    `ui_px`; reading lints (legibility, text, safe, caption) are medium
+    defects, taste lints stay low. Scene "incomplete" was already a defect.
+    Open: blueprint diff rows as defects, and the live gate.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`

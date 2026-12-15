@@ -1645,18 +1645,22 @@ def _ui_px(ctx: bt.BoardToolContext, prog: Dict[str, Any]) -> Optional[float]:
     return round(vals[len(vals) // 2], 1) if vals else None
 
 
-def _export_lints(ctx: bt.BoardToolContext, prog: Dict[str, Any], path: Path) -> Dict[str, Any]:
+def _export_lints(ctx: bt.BoardToolContext, prog: Dict[str, Any], path: Path,
+                  purpose: str = "promo") -> Dict[str, Any]:
     """The pixel lints of a finished render. B22 (2026-12-09): they ran only in video_review;
     the review step did not complete, so the agent never learned that 100 % of its frames were
     almost black and that the whole film was one look. Every export now carries them."""
     from backend.workspace.media import lints
 
     try:
-        m = lints.lint(ff.ffmpeg_bin(), str(path), prog, _source_frame_fn(ctx), "promo", float(prog.get("fps") or 30))
+        # T17.5: the real purpose and the filmed plate type size, as video_review measures them
+        m = lints.lint(ff.ffmpeg_bin(), str(path), prog, _source_frame_fn(ctx), purpose,
+                       float(prog.get("fps") or 30), ui_px=_ui_px(ctx, prog))
     except Exception as exc:  # noqa: BLE001 - an export never fails on its critic
         logger.debug("[video] lints skipped path=%s: %s", path, exc)
         return {}
     return {"findings": [f"{n['finding']} -> {n['fix']}" for n in (m.get("findings") or [])[:6]],
+            "areas": [dict(n) for n in (m.get("findings") or [])[:6]],
             "measured": {k: m.get(k) for k in ("hard_cuts", "unique_looks", "uniform_pct", "luma_median",
                                                 "tonal_range", "longest_take_pct", "min_text_px", "shot_motion", "longest_freeze_s")}}
 
@@ -1738,11 +1742,12 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                   "more": "video_review for every note and the contact sheet"}
     except Exception as exc:  # noqa: BLE001 - an export never fails on its critic
         logger.debug("[video] critic skipped plate=%s: %s", oid, exc)
-    lint_notes = _export_lints(ctx, prog, out)
+    lint_notes = _export_lints(ctx, prog, out, str(params.get("purpose") or "promo"))
     if critic:
         critic["self_review"] = review.self_review(rv["evidence"], lint_notes.get("findings"))
     if lint_notes.get("findings"):
         critic["lints"] = lint_notes["findings"]
+        critic["lint_areas"] = lint_notes["areas"]
     if lint_notes.get("measured"):
         critic["measured"] = lint_notes["measured"]
     return {"ok": not problems, "path": str(out), "plate": bt._addr(exp_id), "version": res["version"],

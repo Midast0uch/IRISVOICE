@@ -344,3 +344,33 @@ def test_a_revision_shows_before_and_after_and_a_worse_one_is_rolled_back(tmp_pa
     assert out["verdict"] == "worse", out
     assert "Rolled back" in result.calls[-1]["out"]
     assert next(o for o in bs.get_board_service().read("shop")["objects"] if o["id"] == oid)["head_version"] == 1
+
+
+def test_export_lints_use_the_real_purpose_and_type_size_and_reading_lints_are_defects(monkeypatch):
+    """T17.5: video_export ran its lints as a "promo" with no filmed type size, so a social
+    clip got promo advice and type too small to read was never measured at export. Lints
+    that stop a viewer reading the words are defects; taste lints stay advice."""
+    from pathlib import Path
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import lints
+
+    seen = {}
+
+    def fake_lint(ffmpeg, path, prog, source_frame=None, purpose="promo", native_fps=30.0, ui_px=None):
+        seen.update(purpose=purpose, ui_px=ui_px)
+        return {"findings": [{"area": "legibility", "finding": "the plate type is 9 px on screen", "fix": "film closer"},
+                             {"area": "looks", "finding": "4 shots share 1 look(s)", "fix": "vary the picture"}]}
+
+    monkeypatch.setattr(lints, "lint", fake_lint)
+    monkeypatch.setattr(vt, "_source_frame_fn", lambda ctx: None)
+    monkeypatch.setattr(vt, "_ui_px", lambda ctx, prog: 9.0)
+    notes = vt._export_lints(SimpleNamespace(), {"fps": 30, "items": []}, Path("x.mp4"), "social")
+    assert seen == {"purpose": "social", "ui_px": 9.0}
+    assert [n["area"] for n in notes["areas"]] == ["legibility", "looks"]
+    found = d.from_tool("video_export", {"object_id": "obj:v1"},
+                        {"ok": True, "from_version": 5, "critic": {"lint_areas": notes["areas"]}})
+    assert [(x["where"], x["severity"], x["version"]) for x in found] == [
+        ({"area": "legibility"}, "medium", 5), ({"area": "looks"}, "low", 5)]
+    assert list(d.open_defects([_call("video_export", {"ok": True, "from_version": 5,
+                                                         "critic": {"lint_areas": notes["areas"]}},
+                                      plate="obj:v1")])) == ["obj:v1"]

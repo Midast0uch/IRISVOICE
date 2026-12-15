@@ -17,6 +17,10 @@ from typing import Any, Dict, Iterable, List, Optional
 
 SEVERITY = {"high": 3, "medium": 2, "low": 1}
 DEFECTS_MAX = 8
+# Video lint areas that stop a viewer READING the words (too small, text on text, at the
+# frame edge, on busy picture) are defects. Looks, tone, cuts, rhythm, motion and the rest
+# are taste: advice that never opens a revision by itself.
+READING_LINTS = frozenset({"legibility", "text", "safe", "caption"})
 ROUNDS_MAX = 2
 _ROUND_RE = re.compile(r"^Revise (obj:\S+?) \(round (\d) of \d\): (\d+) defect")
 _PIN_RE = re.compile(r"^Revise (obj:\S+?) \(round \d of \d\): \d+ defect\(s\) measured on v(\d+):")
@@ -76,8 +80,15 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
                        else "black_picture" if "black" in text else "export_check")
             out.append(_rec(plate, version, name, {}, measure, text, None,
                             "high" if measure in ("duration", "audio") else "medium"))
-        for finding in ((data.get("critic") or {}).get("lints") or [])[:3]:
-            out.append(_rec(plate, version, name, {}, "lint", finding, None, "low"))
+        critic = data.get("critic") or {}
+        if critic.get("lint_areas"):
+            for n in critic["lint_areas"][:6]:
+                area = str(n.get("area") or "")
+                out.append(_rec(plate, version, name, {"area": area}, "lint", n.get("finding"), n.get("fix"),
+                                "medium" if area in READING_LINTS else "low"))
+        else:
+            for finding in (critic.get("lints") or [])[:3]:
+                out.append(_rec(plate, version, name, {}, "lint", finding, None, "low"))
     elif name == "image_export":
         # The marks belong to the DESIGN (object_id) at the design version this render
         # came from; data["plate"]/["version"] name the render copy, which nobody edits.
