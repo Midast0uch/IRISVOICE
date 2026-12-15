@@ -570,6 +570,17 @@ class DerFinalizeMixin:
                         pass
             except Exception:
                 _elapsed = 0.0
+            # A node step has no planned tool (item.tool is None); its calls are the evidence.
+            # Judged as `direct` (the planner's words) a node that edited the page read
+            # `unclear` and capped the run grade (iris-487: "step s2 load-bearing
+            # match=unclear"). A successful board/media change - the tool's own success
+            # report - makes it an action step; otherwise the old label stands.
+            _env_tool = getattr(item, "tool", None)
+            if not _env_tool and step_success:
+                from backend.agent.tool_envelope import tool_family as _tf
+                _acts = [c.get("tool") for c in _step_calls(item)
+                         if c.get("ok", True) and _tf(c.get("tool")) == "action"]
+                _env_tool = _acts[-1] if _acts else None
             item.envelope = build_envelope(
                 result_text=str(step_result or ""),
                 step_success=step_success,
@@ -579,7 +590,7 @@ class DerFinalizeMixin:
                     or item.description
                     or ""
                 ),
-                tool=getattr(item, "tool", None),
+                tool=_env_tool,
                 params_digest=_step_digest(item),
                 verified_fraction=_env_frac,
                 prev_verified_fraction=_prev_frac,

@@ -410,7 +410,9 @@ def _extract_warm_coroutine():
     for node in ast.walk(tree):
         if isinstance(node, ast.AsyncFunctionDef) and node.name == "_warm_embedding_service":
             code = compile(ast.Module(body=[node], type_ignores=[]), "<warm>", "exec")
-            ns = {"asyncio": asyncio, "logger": MagicMock()}
+            # 227b5ffe: the warm-up first waits for the TTS worker (_after_tts_ready, a
+            # main.py module function); the extracted coroutine needs it in its namespace.
+            ns = {"asyncio": asyncio, "logger": MagicMock(), "_after_tts_ready": lambda *a, **k: None}
             exec(code, ns)
             return ns["_warm_embedding_service"]
     raise AssertionError("_warm_embedding_service not found in main.py")
@@ -459,3 +461,25 @@ def test_bt3_warm_encodes_warmup_on_the_shared_singleton():
         if saved is not None:
             sys.modules["backend.memory.embedding"] = saved
     assert calls == ["warmup"], "exactly one warmup encode on the singleton"
+
+
+def test_a_node_step_that_changed_the_board_is_judged_by_its_change_not_by_planner_words():
+    """Live iris-487 (T17 page gate): s2 edited the page with page_edit (ok), but a node step
+    has no planned tool, so it was judged `direct` against the planner's words, read
+    `unclear`, and capped the run grade ("step s2 load-bearing match=unclear"). Its own
+    successful change call is the evidence: the step is an action step."""
+    k = _Kernel()
+    queue = DirectorQueue(objective="o", items=[])
+    item = QueueItem(step_id="s2", step_number=2, description="Put the opening line on the page")
+    item.expected_output = "Night desk page shows Open daily below the heading"
+    item.node_call_log = [{"tool": "board_open", "ok": True}, {"tool": "page_edit", "ok": True}]
+    _run_finalize(k, queue, item, "STATUS: done - page_edit applied the change on v2.", True, [],
+                  verified="UNVERIFIED")
+    assert item.envelope.match == "matched", item.envelope
+    # Only reads: no change was made, so the planner's words still decide.
+    reader = QueueItem(step_id="s3", step_number=3, description="Put the opening line on the page")
+    reader.expected_output = "Night desk page shows Open daily below the heading"
+    reader.node_call_log = [{"tool": "board_open", "ok": True}]
+    _run_finalize(k, queue, reader, "STATUS: done - page_edit applied the change on v2.", True, [],
+                  verified="UNVERIFIED")
+    assert reader.envelope.match == "unclear"

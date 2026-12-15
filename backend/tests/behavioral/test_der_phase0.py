@@ -16,6 +16,7 @@ Validates the honest-signal fixes (D0.1-D0.10) before any empowerment work:
 import sys
 import types
 import sqlite3
+import threading
 import pytest
 
 
@@ -163,10 +164,16 @@ def test_episodic_unlearn(tmp_path, monkeypatch):
         source_channel TEXT DEFAULT 'websocket', node_id TEXT DEFAULT 'local',
         origin TEXT DEFAULT 'local', embedding BLOB, timestamp TEXT)""")
     store.db.commit()
+    store._migrate_embedding_backend()  # the store's own migration: the provenance column
     # Fake embed so store() doesn't need a real model
     class _Embed:
         def encode(self, text):
             return [0.1, 0.2, 0.3]
+
+        def encode_with_meta(self, text):
+            # EpisodicStore.store now keeps the vector's provenance (Embedding); same vector.
+            from backend.memory.embedding import BACKEND_LFM, Embedding
+            return Embedding(vector=self.encode(text), backend=BACKEND_LFM, chunk_count=1, truncated=False)
     store._embed = _Embed()
     store._cosine_similarity = lambda a, b: 0.99  # force duplicate path
 
@@ -199,7 +206,9 @@ def test_failure_zone_canonical(monkeypatch):
     import pathlib
     _root = pathlib.Path(__file__).resolve().parents[2]
     from backend.tests._kernel_source import kernel_source
-    src = kernel_source(encoding=None, errors="strict")
+    # encoding=None decoded with the OS code page (cp1252 here) and failed on UTF-8 bytes
+    # before the assertion ran; the kernel files are UTF-8.
+    src = kernel_source(encoding="utf-8", errors="strict")
     assert 'zone="failure"' not in src, "off-vocab failure zone must be removed"
 
 
@@ -213,6 +222,7 @@ def test_recovery_has_fan_summary(monkeypatch, tmp_path):
     traj_path = tmp_path / "traj.sqlite"
     rec = CaduceanTrajectoryRecorder.__new__(CaduceanTrajectoryRecorder)
     rec._conn = sqlite3.connect(str(traj_path))
+    rec._write_lock = threading.Lock()  # set by __init__, which __new__ skips
     rec._ensure_table()
     rec.record_fan_trace(session_id="s9", step_id="st1", tool="crawler_query",
                          args_hash="abc123", outcome="ok", u=0.91, xi=0.2)
