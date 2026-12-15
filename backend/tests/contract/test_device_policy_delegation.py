@@ -90,3 +90,19 @@ class TestCT6DevicePolicyDelegation:
         with patch.object(mgr, "get_hardware_info", return_value={"cuda_available": True, "gpu_name": "RTX 3070", "vram_total_gb": 8.0, "vram_free_gb": 7.0}):
             cmd = mgr._build_server_cmd(MODEL_PATH, eco_params, purpose="chat")
         assert cmd[cmd.index("--n-gpu-layers") + 1] == "-1", "eco 0 must be rejected for chat"
+
+
+def test_the_tool_server_prompt_cache_is_bounded():
+    """T17 gates 2026-12-14/15: the default 8192 MiB host prompt cache grew to 3.2-3.9 GB per
+    run beside the ~6.8 GB model; on the 16 GB box free RAM fell under 300 MB and the memory
+    guard stopped five live runs. The cache stays (it restores ~10k tokens per node switch)
+    but bounded."""
+    from backend.agent.local_model_manager import LOCAL_PROMPT_CACHE_MIB
+
+    mgr = _mgr()
+    params = dict(PROFILES["balanced"])
+    with patch.object(mgr, "get_hardware_info", return_value={"cuda_available": True, "gpu_name": "RTX 3070",
+                                                              "vram_total_gb": 8.0, "vram_free_gb": 7.0}):
+        cmd = mgr._build_server_cmd(MODEL_PATH, params, purpose="tool")
+    assert "--cache-ram" in cmd and cmd[cmd.index("--cache-ram") + 1] == str(LOCAL_PROMPT_CACHE_MIB)
+    assert 0 < LOCAL_PROMPT_CACHE_MIB <= 2048

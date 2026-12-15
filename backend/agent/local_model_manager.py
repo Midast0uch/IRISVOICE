@@ -895,6 +895,9 @@ def _rising_progress(cb):
     return _cb
 
 
+# Host-RAM prompt cache of the local chat/tool llama-server (see _build_server_cmd).
+LOCAL_PROMPT_CACHE_MIB = 2048
+
 class LocalModelManager:
     """
     Manages GGUF model loading via llama-cpp-python server mode subprocess.
@@ -4599,6 +4602,15 @@ class LocalModelManager:
             _is_d1 = is_d1_build(model_path)
             if _is_d1:
                 cmd += ["--cache-ram", "0"]
+            else:
+                # The chat/tool server: a BOUNDED host-RAM prompt cache. It pays - two node
+                # steps taking turns on one slot restored ~10k cached tokens in ~45 ms per
+                # switch (iris-488: 8 restores; re-processing is ~100 tok/s, so ~100 s each).
+                # But the 8192 MiB default grew to 3.2-3.9 GB per T17 gate run (one 17.8k-token
+                # prompt with its checkpoints = 1.08 GB) on top of the ~6.8 GB model, and on a
+                # 16 GB machine free RAM fell under 300 MB: the memory guard stopped iris-478,
+                # 482, 485, 486 and 489. 2048 MiB keeps the two most recent prompts.
+                cmd += ["--cache-ram", str(LOCAL_PROMPT_CACHE_MIB)]
             if params.get("n_ctx"):
                 cmd += ["--ctx-size", str(params["n_ctx"])]
             _n_batch = int(params.get("n_batch") or 0)
