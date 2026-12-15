@@ -261,6 +261,17 @@ def _ancestors(queue, step_id: str) -> set:
     return seen
 
 
+def _builds_on(queue, step_id: str) -> list:
+    """The steps that depend on `step_id`, or on the step it was split from. A revision of that
+    step's plate goes before them: live iris-511 and iris-512 (2026-12-15) ran "Export the
+    edited video" beside the revision, so the exported file was the version BEFORE the fix."""
+    roots, cur = {step_id}, step_id
+    while "_s" in cur:
+        cur = cur.rsplit("_s", 1)[0]
+        roots.add(cur)
+    return [it.step_id for it in queue.items if _ancestors(queue, it.step_id) & roots]
+
+
 def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: bool = True,
                      inflight=(), plan=None, origin: str = "discovery", why_default: str = "",
                      per_step: int = 0, per_turn: int = 0, counter: str = "_der_expansion_count",
@@ -308,6 +319,8 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
         after = [local.get(a, a) for a in (after if isinstance(after, list) else [after]) if isinstance(a, str)]
         after = [a for a in after if a in known and a not in failed]
         before = g.get("before") if isinstance(g, dict) else None
+        if not before and isinstance(g, dict) and g.get("revision"):
+            before = _builds_on(queue, proposer)
         before = [b for b in (before if isinstance(before, list) else ([before] if before else []))
                   if isinstance(b, str) and b in known and b not in started]
         n = len(queue.items) + 1

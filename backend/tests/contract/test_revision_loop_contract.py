@@ -880,3 +880,32 @@ def test_the_reply_writer_asks_a_local_model_for_no_long_thinking():
                        plan={"original_task": "Add the caption"}, step_results=[])
     assert k._synthesize_response(task, []) == "The caption is on the last second."
     assert len(calls) == 2 and all(c.get("thinking") is False and c["call_kind"] == "synth" for c in calls), calls
+
+
+@pytest.mark.parametrize("proposer", ["s2", "s2_s0"])
+def test_the_final_export_waits_for_the_revision_of_the_step_it_builds_on(proposer):
+    """Live iris-511 and iris-512 (Inkling video, 2026-12-15): s2 added the caption and measured a
+    title on the frame edge; the revision and the planned "Export the edited video" started
+    together, so the last file held the version BEFORE the fix (v11 of v12, v6 of v8). A planned
+    step that builds on the revised step waits until the revision settles - done or failed. An
+    unrelated step does not wait."""
+    from backend.agent.der_loop import DirectorQueue, QueueItem
+    from backend.agent.kernel.der.run import der_expand_graph
+
+    def step(sid, deps=()):
+        return QueueItem(step_id=sid, step_number=0, description=f"goal {sid} of the work", depends_on=list(deps))
+
+    items = [step("s2"), step("s3", ["s2"]), step("other")]
+    if proposer != "s2":
+        items.append(step(proposer))
+    q = DirectorQueue(objective="caption and export", items=items)
+    for sid in {"s2", proposer}:
+        q.mark_complete(sid)
+    kernel = SimpleNamespace(conversation_id="t", _current_turn_id="turn-1", _der_card_terminal_emitted=set(),
+                             _der_expansion_count=0)
+    new, = der_expand_graph(kernel, q, [{"goal": "Revise obj:x (round 1 of 2): 1 defect(s) measured on v6",
+                                         "after": "this", "revision": {"plate": "obj:x", "version": 6}}],
+                            proposer=proposer)
+    assert {i.step_id for i in q.all_ready_items()} == {new, "other"}
+    q.mark_failed(new)
+    assert "s3" in {i.step_id for i in q.all_ready_items()}, "a failed revision must not block the export"

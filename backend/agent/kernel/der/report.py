@@ -1685,6 +1685,7 @@ Tool execution results:
 
 Based on the tool results above, provide a natural response to the user's request.
 If any tools failed, address those issues in your response.
+The work is over: nothing runs after this reply. Say what is done and what is not done; never announce an action you will take.
 Cover every part of the user's request. If the results lack some asked part, say which part is missing in one line — never skip it in silence.
 If a CROSS-CHECK section is present, say which facts are confirmed since the earlier date and which changed.
 PRIOR RESEARCH lines are results of earlier searches: a fact found only there is NOT missing - give it with its date.
