@@ -1073,6 +1073,7 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "lufs": {"type": "number", "description": "settings: loudness target (default -14)", **o},
                         "background": {"type": "string", "description": "settings: color behind see-through shots #rrggbb", **o},
                         "look": {"type": "string", "description": "settings: tech, energetic, cinematic or clean", **o},
+                        "looks": {"type": "object", "description": "settings: named looks for shots, {name: {grade, contrast, vignette, ...}}", **o},
                         "effects": {"type": "array", "items": {"type": "string"}, "description": "Shot effects: punch, shake, glitch, flash, chroma, drift", **o},
                         "fx": {"type": "object", "description": "audio_add / audio_update / music: sound effects - reverb 0..1, echo {delay_ms, decay}, eq {low_db, mid_db, high_db}, highpass Hz, lowpass Hz, compress ratio, pitch semitones, telephone, chorus, reverse, width", **o},
                         "beats": {"type": "number", "description": "The shot's length in beats of the music", **o},

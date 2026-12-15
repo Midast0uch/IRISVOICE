@@ -629,7 +629,10 @@ def test_every_layer_field_the_tool_reads_is_declared_to_the_model(tool, module)
 
     from backend.agent.tool_registry import get_registry_tools
 
-    keys = set(importlib.import_module(f"backend.workspace.{module}").LAYER_KEYS)
+    mod = importlib.import_module(f"backend.workspace.{module}")
+    keys = set(mod.LAYER_KEYS)
+    if tool == "video_edit":       # `looks`: its refusal names it. `still` is read from the file, never sent.
+        keys |= (set(mod.ITEM_KEYS) | set(mod.OVERLAY_KEYS) | {"looks"}) - {"still"}
     spec = next(t for t in get_registry_tools() if t["name"] == tool)["parameters"]
     declared = set(spec.get("properties", spec))
     assert not keys - declared, sorted(keys - declared)
