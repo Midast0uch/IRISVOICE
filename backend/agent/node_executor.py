@@ -244,6 +244,13 @@ def board_tools_for_goal(goal: str, allowed, limit: int = 5) -> frozenset:
     ):
         picked.extend(n for n in ("board_open", "board_update", "image_edit", "image_export", "board_read")
                       if n in allowed)
+    # A 3D scene plate: "scene" alone named no scene tool (only 3d/mesh/terrain/turntable did), so
+    # the small-window menu cut dropped scene_edit and the step could not edit the scene (live
+    # iris-498: "Add the text Open daily below the sign in my Night desk sign scene" got image and
+    # board_view tools, failed four times on the stage). In a video goal "scene" means a shot.
+    if any(t.startswith(("scene", "3d", "model3d")) for t in toks) and not any(
+            t.startswith(("video", "promo", "reel", "film", "clip", "timeline", "trailer", "footage")) for t in toks):
+        picked.extend(n for n in ("board_open", "scene_edit", "scene_render") if n in allowed and n not in picked)
     # Making a NEW board piece needs the board's own creation tools (live iris-471: the menu cut
     # dropped board_add for "Create a one-screen landing page", the step made a chat artifact
     # instead of a plate, and page_check found no page to check).

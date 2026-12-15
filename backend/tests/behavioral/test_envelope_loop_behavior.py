@@ -483,10 +483,17 @@ def test_a_node_step_that_changed_the_board_is_judged_by_its_change_not_by_plann
     _run_finalize(k, queue, quiet, "STATUS: the poster background is now #0d3b1e.", True, [],
                   verified="UNVERIFIED")
     assert quiet.envelope.match == "matched", quiet.envelope
-    # Only reads: no change was made, so the planner's words still decide.
+    # Only reads: judged by the read bar (did the reference resolve), never auto-matched.
     reader = QueueItem(step_id="s3", step_number=3, description="Put the opening line on the page")
     reader.expected_output = "Night desk page shows Open daily below the heading"
     reader.node_call_log = [{"tool": "board_open", "ok": True}]
-    _run_finalize(k, queue, reader, "STATUS: done - page_edit applied the change on v2.", True, [],
+    _run_finalize(k, queue, reader, "STATUS: done.", True, [], verified="UNVERIFIED")
+    assert reader.envelope.match == "unclear", "a read that returned almost nothing proves nothing"
+    # DeepSeek iris-495: "find the page" read the plate (substantial content) -> matched.
+    finder = QueueItem(step_id="s5", step_number=5, description="Find the Night desk page on the board")
+    finder.expected_output = "the page address"
+    finder.node_call_log = [{"tool": "board_read", "ok": True}, {"tool": "board_open", "ok": True}]
+    _run_finalize(k, queue, finder, "Found obj:8e5a226d1be1 'Night desk' (page, v1): <h1>Night desk</h1>"
+                  "<p>Desk opens at 8 pm</p> in the make region of the Workspace board.", True, [],
                   verified="UNVERIFIED")
-    assert reader.envelope.match == "unclear"
+    assert finder.envelope.match == "matched", finder.envelope

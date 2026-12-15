@@ -306,3 +306,18 @@ def test_schema_bracket_notation_is_read_as_the_reference():
     assert plateref.parse("obj:dfa74a1c4877[@v3][#l2]") == ("obj:dfa74a1c4877", 3, "l2")
     assert plateref.parse("obj:dfa74a1c4877[@v3]#l2") == ("obj:dfa74a1c4877", 3, "l2")
     assert plateref.parse("obj:dfa74a1c4877@v3#l2") == ("obj:dfa74a1c4877", 3, "l2")
+
+
+def test_a_scene_goal_keeps_the_scene_tools_on_the_menu():
+    """Live iris-498 (T17 scene gate): the scene step's menu had image tools and board_view but
+    no scene_edit, so it could not edit the scene. "scene" names the scene tools; in a video
+    goal "scene" is a shot and does not."""
+    from backend.agent.node_executor import board_tools_for_goal
+
+    allowed = {"board_open", "board_read", "board_view", "scene_edit", "scene_render", "image_edit",
+               "image_export", "video_edit", "video_text", "board_add"}
+    need = board_tools_for_goal("Add the text Open daily below the sign in my Night desk sign scene "
+                                "on the Workspace board, then render a still at 0.5 s.", allowed)
+    assert {"scene_edit", "scene_render", "board_open"} <= need, need
+    video = board_tools_for_goal("Add a new intro scene to my Promo video on the Workspace board.", allowed)
+    assert "scene_edit" not in video, video

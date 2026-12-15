@@ -576,11 +576,17 @@ class DerFinalizeMixin:
             # match=unclear"). A successful board/media change - the tool's own success
             # report - makes it an action step; otherwise the old label stands.
             _env_tool = getattr(item, "tool", None)
+            _env_acted = False
             if not _env_tool and step_success:
                 from backend.agent.tool_envelope import tool_family as _tf
-                _acts = [c.get("tool") for c in _step_calls(item)
-                         if c.get("ok", True) and _tf(c.get("tool")) == "action"]
-                _env_tool = _acts[-1] if _acts else None
+                _ok_calls = [c.get("tool") for c in _step_calls(item) if c.get("ok", True)]
+                _acts = [t for t in _ok_calls if _tf(t) == "action"]
+                # A node that only READ (find the page, open the plate) is judged by the read
+                # bar - did the reference resolve - not by the planner's words (DeepSeek
+                # iris-495: s1 "find the page" read `unclear` and capped the run grade).
+                _reads = [t for t in _ok_calls if _tf(t) == "read"]
+                _env_tool = _acts[-1] if _acts else (_reads[-1] if _reads else None)
+                _env_acted = bool(_acts)
             item.envelope = build_envelope(
                 result_text=str(step_result or ""),
                 step_success=step_success,
@@ -620,7 +626,7 @@ class DerFinalizeMixin:
             # also wants a success WORD in the summary, which a code-mode node's summary often
             # lacks (iris-491: s1 updated the poster with board_update ok, read `unclear`,
             # and capped the run grade again).
-            if _env_tool and not getattr(item, "tool", None) and item.envelope.match == "unclear":
+            if _env_acted and item.envelope.match == "unclear":
                 item.envelope.match = "matched"
             # A tool-less follow-up normally has only words to compare to the
             # plan. Here it can recheck the same saved heads as the original step.
