@@ -62,3 +62,19 @@ def test_humanize_unwraps_a_tool_envelope():
         '{"success": true, "content": "- one\\n- two"}'
     ) == "- one\n- two"
     assert AgentKernel._humanize_evidence("plain text") == "plain text"
+
+
+def test_node_protocol_tokens_and_raw_tool_results_never_reach_the_user_line():
+    """Live iris-494: the reply writer timed out and the fallback showed node summaries as
+    written - "STATUS: doneBoth defects are fixed", "(no summary) Actions: ...", and
+    "Tool results: [video_export obj:...] {json}"."""
+    fixed = _Envelope(summary='STATUS: doneBoth defects are fixed. I moved the "Studio ident" text layer (l2).')
+    out = AgentKernel._der_user_facing_evidence(_Item(fixed))
+    assert out.startswith("Both defects are fixed") and "STATUS" not in out, out
+    exported = _Envelope(summary='Exported the video with the caption Tool results: [video_export obj:6ab2] '
+                                 '{"ok": true, "path": "./Studio ident.mp4"}')
+    out = AgentKernel._der_user_facing_evidence(_Item(exported))
+    assert out == "Exported the video with the caption", out
+    quiet = _Envelope(summary="(no summary) Actions: - run_python Open the video -> ok")
+    out = AgentKernel._der_user_facing_evidence(_Item(quiet))
+    assert "(no summary)" not in out and "run_python Open the video" in out, out

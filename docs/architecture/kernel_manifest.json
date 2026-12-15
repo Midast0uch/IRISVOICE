@@ -3,7 +3,7 @@
  "note": "sha256(ast.dump(node, include_attributes=False)); key = kind:name; methods of AgentKernel and *Mixin classes are one namespace",
  "counts": {
   "method": 242,
-  "function": 138,
+  "function": 139,
   "class": 1
  },
  "entries": {
@@ -14,6 +14,7 @@
   "function:_brief_text": "951f8f9303cc99b4e52d84ebaf2495f61de935d08bba23eb21f00bca35f16340",
   "function:_change_edit": "fd1cfedc04b2b3b7731b6e59ce3c2b2f6f9d610cefa7f9329e7bdbe0d11fcf18",
   "function:_claims_missing": "aa5ef04a50ad91f89580a71147425f57715863bd5e2abc88cca52309530411f0",
+  "function:_clean_step_line": "45f557ec44ac3bb50c797c619aa1b8edf8561ed170390545c8b1f4dd98dc224c",
   "function:_clm_dead_ends": "a248922a625df3d9615e2c8253b371722acab76151598ce3791bfd5f6bb3558c",
   "function:_clm_history_slip": "254a97e1fcb07af0d752c9df616a8f49e7fb86e9c69d608da38ca9061d4346e2",
   "function:_clm_landmark_header": "a74007184b21fbb84304bf5d8c31d817736bac423772912036fcacf8fb609895",
@@ -223,7 +224,7 @@
   "method:_der_tool_deadline": "d7477b5ab168a19a95d8e9f5fa291db9ce1b2badf5ec0c2a069de1a38521098e",
   "method:_der_topic_domain": "c1d4efa4b22058b7eea2b7f791b4729f3c88e57e30fc24e4413ebad9bd45d6b5",
   "method:_der_trace_task_id": "f506d5c2cc40c3d401d53a484101de5df10414cc1c2db438431a87063952f54a",
-  "method:_der_user_facing_evidence": "39ef4c8fa17c88b708a19990e9af4e09b76e537866ec15bb8c2b15db625e8632",
+  "method:_der_user_facing_evidence": "5c024d2a1756181071bb3667549ebbd7544379c0845d34fb144e7e7ec75fcc92",
   "method:_der_verify_strictness": "1dfc7c5dde5d2beb845fe709cf59adb1c4aee9b62d10968c047a0441008432d3",
   "method:_der_visited_block": "883d483b6b068ddc8aff2186915da245bfb5333e14bac7cf04ea80b546a53f3a",
   "method:_der_warm_vision_browser": "657c8715e30d08ae42643dcfbfbcb437251e8eb9e47eac71ae095d0001cd4c74",

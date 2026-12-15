@@ -24,6 +24,22 @@ from backend.agent.context_view import (
 )
 
 
+
+# "STATUS: doneBoth defects ..." (iris-494) has no space: the token ends where a lower-case
+# letter does not follow.
+_STATUS_TOKEN = re.compile(r"(?:^|\s)STATUS:\s*(?:done|partial|failed)(?![a-z]):?\s*")
+
+
+def _clean_step_line(text: str) -> str:
+    """A node's summary as a user line: no "STATUS: done" protocol token, no "(no summary)"
+    placeholder, and nothing from "Tool results:" on (raw JSON). Live iris-494: the reply
+    writer timed out and the fallback showed all three to the user."""
+    t = str(text or "")
+    t = re.split(r"\s*Tool results:", t, maxsplit=1)[0]
+    t = _STATUS_TOKEN.sub(" ", t.replace("(no summary)", ""))
+    return re.sub(r"[ \t]{2,}", " ", t).strip()
+
+
 def _synthesis_messages(prompt: str, conversation_id: Any) -> List[Dict[str, Any]]:
     """CLM-1 (T1.3): the synthesis request through a ContextView - one block,
     rendered fresh per call (byte-equal to the old one-message list). A view
@@ -934,6 +950,7 @@ class DerReportMixin:
                 str(getattr(_env, "summary", "") or "")
             )
             _error = str(getattr(_env, "error_type", "") or "").strip()
+            _summary = _clean_step_line(_summary)
             if _summary:
                 _out = f"{_summary} (error: {_error})" if _error else _summary
                 return AgentKernel._smart_excerpt(
@@ -942,7 +959,7 @@ class DerReportMixin:
             _status = str(getattr(_env, "status", "") or "").strip()
             if _status:
                 return _status
-        _ev = AgentKernel._der_node_record_evidence(item)
+        _ev = _clean_step_line(AgentKernel._der_node_record_evidence(item) or "")
         if _ev:
             _ev = _strip_result_refs(AgentKernel._no_raw_source_dump(_ev))
         return AgentKernel._smart_excerpt(_ev, 400) if _ev else ""
