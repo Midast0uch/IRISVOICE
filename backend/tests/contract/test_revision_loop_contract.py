@@ -686,7 +686,7 @@ def test_a_texture_no_edit_can_sharpen_is_reported_with_the_size_and_never_revis
     item = SimpleNamespace(step_id="s1", description="Add a caption", proposed_goals=[],
                            node_call_log=[_call("scene_render", _soft_render(), plate="obj:s1")])
     assert _der_propose_revision(item, None) == [], "a user mark opens no revision"
-    marks = d.user_marks([item.node_call_log, item.node_call_log])
+    marks = d.final_marks([item.node_call_log, item.node_call_log])
     assert len(marks) == 1 and "340x340" in marks[0]["say"] and "sign" in marks[0]["say"], marks
 
 
@@ -694,17 +694,44 @@ def test_every_final_reply_names_a_mark_only_the_user_can_resolve():
     """iris-501/502: both scene replies said the work was done with no open issue while the
     texture stretch stayed open. The writer gets the mark as evidence, and a reply that still
     leaves it out gets one plain sentence appended; a reply that names it is left alone."""
-    from backend.agent.kernel.der.report import _with_user_marks
+    from backend.agent.kernel.der.report import _with_open_marks
 
     s1 = SimpleNamespace(step_id="s1", description="Add the caption and render", result="caption added, v3",
                          node_call_log=[_call("scene_render", _soft_render(), plate="obj:s1")])
     queue = SimpleNamespace(items=[s1], failed_ids=[])
-    out = _with_user_marks("Done - the caption is below the sign. No open issues.", [s1], queue)
+    out = _with_open_marks("Done - the caption is below the sign. No open issues.", [s1], queue)
     assert out.count("Still open:") == 1 and "340x340" in out, out
     named = "Done. The sign picture is soft; send one of at least 340 x 340 px."
-    assert _with_user_marks(named, [s1], queue) == named
+    assert _with_open_marks(named, [s1], queue) == named
     kernel = _ReplyKernel(["Done - the caption is below the sign and the still is rendered at 0.5 s."])
     reply = _synthesize(kernel, [s1], queue)
     rows = [r for r in kernel.seen[0] if r["tool"] == "open_mark"]
     assert rows and "340x340" in rows[0]["result"] and rows[0]["success"] is False, kernel.seen[0]
     assert reply.startswith("Done - the caption")
+
+
+def test_a_mark_the_engine_left_open_is_named_and_a_later_fix_closes_it():
+    """Live iris-504 (2026-12-15): s2 measured Title/Hours overlapping, the revision x3 failed on a
+    provider rate limit and made no edit, and the reply said only "Done". Every serious mark still
+    open at the end is named - not only the ones the user must resolve. The steps' logs are read
+    together in plan order: a mark a later step re-measured clean is not reported."""
+    from backend.agent.kernel.der.report import _with_open_marks
+
+    plate = "obj:poster"
+    mark = {"plate": plate, "version": 7, "tool": "image_export", "where": {"layers": ["Title", "Hours"]},
+            "measure": "overlap_pixels", "observed": 516, "expected": 0, "severity": "medium"}
+
+    def export(defects):
+        return {"tool": "image_export", "ok": True, "target": plate, "args": {}, "measured_plate": plate,
+                "measure_scope": "overlap:Hours|Title", "defects": defects}
+
+    s2 = SimpleNamespace(step_id="s2", description="Make the background dark green", result="done",
+                         node_call_log=[export([mark])])
+    x3 = SimpleNamespace(step_id="x3", description="Revise obj:poster (round 1 of 2)", result="",
+                         node_call_log=[])
+    queue = SimpleNamespace(items=[s2, x3], failed_ids=["x3"])
+    out = _with_open_marks("Done - the background is now dark green.", [s2], queue)
+    assert "Title and Hours still overlap (516 shared pixels)" in out, out
+    x3.node_call_log = [export([])]                      # the revision re-measured it clean
+    assert _with_open_marks("Done - the background is now dark green.", [s2], queue) == \
+        "Done - the background is now dark green."

@@ -205,27 +205,44 @@ def open_defects(calls: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, An
     return by_plate
 
 
-def user_marks(logs: Iterable[Iterable[Dict[str, Any]]]) -> List[Dict[str, str]]:
-    """The open serious marks only the user can resolve (a mark with "needs"), across several
-    steps' call logs; the same mark measured twice is one entry. Each has "line" (evidence for
-    the reply writer), "say" (one plain sentence for the user) and "needs". The reply must name
-    each one - a mark nobody can edit away is reported, never dropped (owner 2026-12-15)."""
-    seen, out = set(), []
-    for log in logs or []:
-        for plate, defects in open_defects(log or []).items():
-            for d in defects:
-                if not d.get("needs") or (plate, _key(d)) in seen:
-                    continue
-                seen.add((plate, _key(d)))
-                where = d.get("where") or {}
-                if d.get("measure") == "texture_stretch":
-                    say = (f"The picture on {where.get('object') or 'an object'} is stretched "
-                           f"({d.get('observed')} screen pixels per image pixel), so it looks soft; "
-                           f"for a sharp result send {d['needs']}.")
-                else:
-                    say = f"{d.get('measure')} on {plate} is still open; it needs {d['needs']}."
-                out.append({"line": f"{plate} {_describe(d)}; needs {d['needs']}", "say": say,
-                            "needs": str(d["needs"])})
+def final_marks(logs: Iterable[Iterable[Dict[str, Any]]]) -> List[Dict[str, str]]:
+    """Every serious mark still open at the end of a run, for the reply. The logs are read
+    TOGETHER in plan order, so a later step's re-measurement closes an earlier mark; the same
+    mark is one entry. Each entry has "line" (evidence for the reply writer), "say" (one plain
+    sentence for the user), "word" (what a reply that names it contains) and "needs" (set only
+    when the user must supply something). Owner 2026-12-15: report it - a mark is never dropped
+    (iris-501/502 hid a soft texture; iris-504 hid a text collision its revision never edited)."""
+    calls = [c for log in (logs or []) for c in (log or [])]
+    out = []
+    for plate, defects in open_defects(calls).items():
+        seen = set()
+        for d in defects:
+            if _key(d) in seen:
+                continue
+            seen.add(_key(d))
+            where = d.get("where") or {}
+            needs = str(d.get("needs") or "")
+            m = d.get("measure")
+            if m == "texture_stretch":
+                say = (f"The picture on {where.get('object') or 'an object'} is stretched "
+                       f"({d.get('observed')} screen pixels per image pixel), so it looks soft; "
+                       f"for a sharp result send {needs}.")
+                size = re.search(r"\d+x\d+", needs)
+                word = size.group(0) if size else "larger"
+            elif m == "overlap_pixels" and isinstance(where.get("layers"), list):
+                say = (f"{' and '.join(str(x) for x in where['layers'])} still overlap "
+                       f"({d.get('observed')} shared pixels).")
+                word = "overlap"
+            elif m == "horizontal_overflow":
+                say = f"The page still scrolls sideways at {where.get('viewport') or 'some widths'}."
+                word = "sideways"
+            else:
+                say = (f"{str(m).replace('_', ' ')} on {plate} is still open (observed "
+                       f"{d.get('observed')}, expected {d.get('expected')})"
+                       + (f"; it needs {needs}." if needs else "."))
+                word = str(m).replace("_", " ")
+            out.append({"line": f"{plate} {_describe(d)}" + (f"; needs {needs}" if needs else ""),
+                        "say": say, "word": word, "needs": needs})
     return out
 
 

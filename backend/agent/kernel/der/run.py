@@ -41,7 +41,7 @@ from backend.agent.kernel.der.node import (
 )
 from backend.agent.kernel.der.report import (
     _der_neighbors_block,
-    _with_user_marks,
+    _with_open_marks,
 )
 from backend.agent.kernel.turn import (
     _developer_mode,
@@ -2190,7 +2190,7 @@ class DerRunMixin:
 
         def _final_reply(text):
             # Every final reply names the open marks only the user can resolve.
-            return self._goal_contract_name_blocked(_with_user_marks(text, completed_items, queue))
+            return self._goal_contract_name_blocked(_with_open_marks(text, completed_items, queue))
 
         # Phase 1.5: if any step failed, report the failure unless later steps
         # supplied all the evidence. A recovered attempt is not a failed task.
@@ -2290,13 +2290,13 @@ class DerRunMixin:
                             "[goal-contract] partial synthesis failed: %s", _ps_err,
                         )
                 if _partial:
-                    return _with_user_marks(
+                    return _with_open_marks(
                         _partial.strip()
                         + "\n\nI couldn't fully complete the task — still open: "
                         + _open_facts_txt
                         + "\nWhat would you like me to do next?", completed_items, queue
                     )
-                return _with_user_marks(
+                return _with_open_marks(
                     "I couldn't fully complete the task — required work is "
                     f"still open: {_open_facts_txt}\n"
                     "What would you like me to do next?", completed_items, queue

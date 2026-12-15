@@ -143,7 +143,15 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     texture stretch: the source size that would be sharp), opens no
     revision, and every final reply names it (`defects.user_marks`,
     `report._with_user_marks`: evidence row, then one appended sentence if
-    the reply still leaves it out). Open: the live proof on both models.
+    the reply still leaves it out). 
+    Live: iris-503 (DeepSeek scene, 121 s) reported "send a source image of
+    at least 517x517 px (now 32x32)", no revision. iris-504 (DeepSeek image)
+    got the green right but the revision x3 hit a provider rate limit, made
+    no edit, and the reply said only "Done" over the open collision: the rule
+    now covers EVERY serious mark still open at the end (`final_marks`, logs
+    read together in plan order so a later fix closes it). iris-504 also ran
+    run_command 15x with no socket AssertionError. Open: image rerun, then
+    the Inkling scene gate.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`

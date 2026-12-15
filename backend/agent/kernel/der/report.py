@@ -72,34 +72,33 @@ def _claims_missing(reply: str) -> bool:
     # Emphasis marks hid "do **not** confirm" from the pattern (iris-499).
     return bool(_CLAIMS_MISSING_RE.search(re.sub(r"[*_]+", "", reply or "")))
 
-def _der_user_marks(completed_items, queue) -> list:
-    """Open marks only the user can resolve, from every step of the run (done or not).
-    Module level (stand-in kernels). A read failure is logged and reports none."""
+def _der_open_marks(completed_items, queue) -> list:
+    """Every serious mark still open at the end of the run (defects.final_marks), the logs
+    read together in plan order. Module level (stand-in kernels). A read failure is logged."""
     try:
-        from backend.workspace.defects import user_marks
+        from backend.workspace.defects import final_marks
 
-        items = list(completed_items or [])
+        items = list(getattr(queue, "items", None) or [])
         ids = {id(x) for x in items}
-        items += [x for x in (getattr(queue, "items", None) or []) if id(x) not in ids]
-        return user_marks(getattr(x, "node_call_log", None) or [] for x in items)
+        items += [x for x in (completed_items or []) if id(x) not in ids]
+        return final_marks(getattr(x, "node_call_log", None) or [] for x in items)
     except Exception as exc:  # noqa: BLE001 - counted in the log, never blocks a reply
-        logger.warning("[DER] user marks unreadable: %r", exc)
+        logger.warning("[DER] open marks unreadable: %r", exc)
         return []
 
 
 def _named_in(text: str, mark: dict) -> bool:
-    """The reply already tells the user this mark: it names the needed size (NxM) or, when
-    the need has no size, says 'larger'."""
-    norm = re.sub(r"\s*[x\u00d7]\s*", "x", (text or "").lower())
-    size = re.search(r"\d+x\d+", mark.get("needs", ""))
-    return (size.group(0) in norm) if size else ("larger" in norm)
+    """The reply already tells the user this mark (it contains the mark's word: the needed
+    size, "overlap", "sideways", or the measure's name)."""
+    norm = re.sub(r"\s*[x\u00d7]\s*(?=\d)", "x", (text or "").lower())
+    return str(mark.get("word") or "").lower() in norm
 
 
-def _with_user_marks(text: str, completed_items, queue) -> str:
-    """Every final reply names each open mark only the user can resolve (owner 2026-12-15:
-    report it; iris-501/502 replies said "No open issues"). The writer gets the marks as
-    evidence; a reply that still leaves one out gets one plain sentence per mark appended."""
-    missing = [m for m in _der_user_marks(completed_items, queue) if not _named_in(text, m)]
+def _with_open_marks(text: str, completed_items, queue) -> str:
+    """Every final reply names each serious mark still open (owner 2026-12-15: report it;
+    iris-501/502 and iris-504 replies said "Done" over an open mark). The writer gets the
+    marks as evidence; a reply that still leaves one out gets one plain sentence per mark."""
+    missing = [m for m in _der_open_marks(completed_items, queue) if not _named_in(text, m)]
     if not missing:
         return text
     return (text or "").rstrip() + "\n\nStill open: " + " ".join(m["say"] for m in missing)
@@ -677,8 +676,8 @@ class DerReportMixin:
                 f"USER TASK: {plan.original_task}\n\n"
                 f"STEPS EXECUTED:\n{_done}\n\n"
                 f"STEPS THAT FAILED:\n{_failed}\n\n"
-                + "".join(f"STILL OPEN, ONLY THE USER CAN RESOLVE: {_m['line']}\n"
-                          for _m in _der_user_marks(completed_items, queue))
+                + "".join(f"STILL OPEN AT THE END: {_m['line']}\n"
+                          for _m in _der_open_marks(completed_items, queue))
                 + "Provide a friendly, user-facing summary of what was accomplished, "
                 "what failed, and what to do next.\n\n"
                 "Cover every part of the user's request. If the results lack "
@@ -832,11 +831,12 @@ class DerReportMixin:
                         "bounded": True,
                         "success": False,
                     })
-            for _m in _der_user_marks(completed_items, queue):
+            for _m in _der_open_marks(completed_items, queue):
                 _step_results.append({
                     "tool": "open_mark",
-                    "action": "measured and still open - only the user can resolve it",
-                    "result": _m["line"] + ". Tell the user and ask for it.",
+                    "action": "measured and still open at the end of the run",
+                    "result": _m["line"] + (". Tell the user and ask for it." if _m["needs"]
+                                            else ". Tell the user it is still open."),
                     "bounded": True,
                     "success": False,
                 })
