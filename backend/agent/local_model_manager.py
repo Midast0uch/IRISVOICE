@@ -220,7 +220,53 @@ def _int_param(params: Dict[str, Any], key: str, lo: int, hi: int) -> Optional[i
         logger.warning(f"[LocalModelManager] custom param {key}={params.get(key)!r} is not a number; ignored")
         return None
 _MOE_COMPUTE_MIB = 350
-_MOE_UBATCH = 256
+
+# The read batch (--ubatch-size) of a model with weights in system RAM, MoE or dense. llama.cpp copies
+# those weights to the GPU once per batch, so a larger batch pays the copy less often. Measured
+# 2026-12-15 on an RTX 3070 8 GB, 10k-token step prompts (D:/IRIS/scratch/local-speed):
+#   MoE, 11 expert layers in RAM:  256 -> 246 tok/s, 512 -> 382, 1024 -> 563; VRAM +165 / +508 MiB
+#   dense 8B, 20 layers on GPU:    512 -> 770 tok/s, 1024 -> 1090, 2048 -> 1440; VRAM +79 / +381 MiB
+# Writing speed did not change. A model wholly on the GPU keeps the server default.
+_PARTIAL_UBATCH = 1024
+_UBATCH_MIB_PER_TOKEN = 0.66      # compute buffer growth above 256, from the MoE rows
+
+
+def _partial_ubatch(params: Dict[str, Any]) -> int:
+    """The user's own value, else _PARTIAL_UBATCH, never above the logical batch."""
+    own = _int_param(params, "n_ubatch", 1, 8192)
+    return own or min(_PARTIAL_UBATCH, _int_param(params, "n_batch", 32, 8192) or 2048)
+
+
+# Bytes per KV element, block headers included (q8_0 = 34 bytes per 32 values).
+_KV_ELEMENT_BYTES = {"f32": 4.0, "f16": 2.0, "bf16": 2.0, "q8_0": 1.0625, "q5_1": 0.75, "q5_0": 0.6875,
+                     "q4_1": 0.625, "q4_0": 0.5625}
+
+
+def _kv_cache_mib(meta: Dict[str, Any], n_ctx: int, ubatch: int, cache_type: str) -> Optional[float]:
+    """The KV cache llama-server allocates, from the model's own layer facts; None when they are missing.
+    A sliding-window layer keeps window + read batch cells, not the context; a layer without attention keeps
+    none; a looped layer keeps one cache per pass. Checked against the server log of an SWA + loop model
+    (32k, q4_0, ubatch 64 -> 256-cell padding): 288.00 + 56.25 MiB. Ignoring the window reserved ~1 GB too much
+    and pushed expert layers to the CPU."""
+    arch = meta.get("architecture")
+    layers, dim = meta.get("block_count"), meta.get("head_dim")
+    heads = meta.get(f"{arch}.attention.head_count_kv") or meta.get("n_head_kv")
+    element = _KV_ELEMENT_BYTES.get(str(cache_type or "f16").lower())
+    if not (arch and layers and dim and heads and element and n_ctx):
+        return None
+    window = int(meta.get(f"{arch}.attention.sliding_window") or 0)
+    pattern = meta.get(f"{arch}.attention.sliding_window_pattern")
+    pattern = pattern if window and isinstance(pattern, (list, tuple)) and len(pattern) == layers else [False] * layers
+    heads = heads if isinstance(heads, (list, tuple)) and len(heads) == layers else \
+        None if isinstance(heads, (list, tuple, str)) else [heads] * layers
+    if heads is None:
+        return None
+    start, end = int(meta.get(f"{arch}.loop.start") or 0), int(meta.get(f"{arch}.loop.end") or 0)
+    count = int(meta.get(f"{arch}.loop.count") or 1)
+    swa_cells = min(n_ctx, -(-(window + ubatch) // 256) * 256)
+    cells = sum((swa_cells if pattern[i] else n_ctx) * int(heads[i]) * (count if start <= i < end else 1)
+                for i in range(layers))
+    return cells * int(dim) * 2 * element / 1024 ** 2
 
 
 def _moe_cpu_layers(per_layer: Dict[int, int], budget_bytes: int, loop: Optional[Tuple[int, int, int]],
@@ -4389,6 +4435,19 @@ class LocalModelManager:
         # Fall back to current interpreter even without CUDA
         return sys.executable
 
+    def _dense_partly_on_cpu(self, model_path: str, n_gpu: Any) -> bool:
+        """Some layers on the GPU and some in system RAM (-1 = all on the GPU, 0 = none)."""
+        try:
+            n = int(n_gpu)
+            if n <= 0:
+                return False
+            meta = self.parse_gguf_metadata(Path(model_path))
+            layers = int(meta.get(f"{meta.get('architecture')}.block_count") or meta.get("block_count") or 0)
+            return 0 < n < layers
+        except Exception as exc:  # noqa: BLE001 - unknown = the server default batch
+            logger.info(f"[LocalModelManager] layer count of {model_path} unknown ({exc}); default read batch")
+            return False
+
     def _moe_offload_args(self, model_path: str, params: Dict[str, Any]) -> List[str]:
         """llama-server args for 'MoE: experts in RAM'. Fills the free VRAM with experts (see _moe_cpu_layers)
         and keeps the rest in RAM with -ot; --cpu-moe (all in RAM) when nothing fits or a value is unknown."""
@@ -4407,7 +4466,12 @@ class LocalModelManager:
         kv_bytes = 1 if str(params.get("cache_type_k", "f16")).lower() in _ONE_BYTE_KV_TYPES else 2
         n_ctx = params.get("n_ctx", 8192)
         kv_b = max(0.0, self.estimate_vram_gb(meta, n_ctx=n_ctx, file_size_gb=1.0, kv_bytes=kv_bytes) - 1.05) * 1024 ** 3
-        budget = int(free_mib * 1024 ** 2 - (_MOE_MARGIN_MIB + _MOE_COMPUTE_MIB) * 1024 ** 2
+        ubatch = _partial_ubatch(params)
+        exact = _kv_cache_mib(meta, int(n_ctx), ubatch, str(params.get("cache_type_k", "f16")))
+        if exact is not None:
+            kv_b = exact * 1024 ** 2
+        compute_mib = _MOE_COMPUTE_MIB + _UBATCH_MIB_PER_TOKEN * max(0, ubatch - 256)
+        budget = int(free_mib * 1024 ** 2 - (_MOE_MARGIN_MIB + compute_mib) * 1024 ** 2
                      - (file_b - expert_b) * 1.05 - kv_b)
         arch = meta.get("architecture")
         loop = None
@@ -4427,7 +4491,7 @@ class LocalModelManager:
         )
         if len(cpu) == len(per_layer):
             return ["--cpu-moe"]
-        args = ["--ubatch-size", str(_int_param(params, "n_ubatch", 1, 8192) or _MOE_UBATCH)]
+        args = ["--ubatch-size", str(ubatch)]
         if cpu:
             args += ["-ot", "blk\\.(" + "|".join(str(i) for i in cpu) + ")\\.ffn_.*_exps\\.=CPU"]
         return args
@@ -4644,6 +4708,8 @@ class LocalModelManager:
                 if _is_d1:
                     cmd += ["--ubatch-size", str(_n_batch)]
             _n_ubatch = _int_param(params, "n_ubatch", 1, 8192)
+            if not _n_ubatch and ("--cpu-moe" in cmd or self._dense_partly_on_cpu(model_path, n_gpu)):
+                _n_ubatch = _partial_ubatch(params)
             if _n_ubatch and not _is_d1 and "--ubatch-size" not in cmd:
                 cmd += ["--ubatch-size", str(_n_ubatch)]
             _fa = params.get("flash_attn")
