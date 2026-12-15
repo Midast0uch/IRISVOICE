@@ -796,7 +796,7 @@ _ID_KEYS = ("path", "file_path", "command", "pattern", "query", "url", "handle")
 _CHANGE_TOOLS = frozenset({"edit_file", "write_file", "create_directory"})
 # D41: tools whose results are measurements; an empty defect list from them is a CLEAN
 # measurement and supersedes an earlier one on the same plate.
-_MEASURE_TOOLS = frozenset({"page_check", "video_export", "scene_render", "image_export"})
+from backend.workspace.defects import MEASURE_TOOLS as _MEASURE_TOOLS  # noqa: E402 - one rule, in defects
 
 
 def _page_changed(name: str, raw: Any) -> bool:
@@ -2256,6 +2256,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 try:   # D41: the marked page, while the full result exists
                     from backend.workspace.defects import from_tool as _defects_of
                     from backend.workspace.defects import measured_version as _measured_version
+                    from backend.workspace.defects import is_measurement as _is_measurement
+                    from backend.workspace.defects import measured_plate as _measured_plate
                     _defects = _defects_of(name, params or {}, raw) if not failed else []
                 except Exception as _dexc:  # noqa: BLE001 - a measurement is never lost to its reader
                     logger.warning("[run_node] conv=%s defects unreadable from %s: %r", ctx.conv_id, name, _dexc)
@@ -2266,9 +2268,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     _made = str(_res.get("address") or "") if isinstance(_res, dict) else ""
                 calls.append({"tool": name, "target": _tgt, "ok": not failed,
                               **({"plate": _made} if _made.startswith("obj:") else {}),
-                              **({"defects": _defects} if _defects or name in _MEASURE_TOOLS else {}),
-                              **({"measured_version": _measured_version(name, raw)}
-                                 if name in _MEASURE_TOOLS and not failed else {}),
+                              **({"defects": _defects} if _defects or _is_measurement(name, params) else {}),
+                              **({"measured_version": _measured_version(name, raw),
+                                  "measured_plate": _measured_plate(name, params, raw)}
+                                 if _is_measurement(name, params) and not failed else {}),
                               "ok_call": bool(_approval_ok),
                               # the call's OUTPUT (bounded head+tail): the
                               # goal-contract coverage reads it as outside

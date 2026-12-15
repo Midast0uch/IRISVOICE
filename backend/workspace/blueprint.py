@@ -1016,6 +1016,7 @@ def diff(params: Dict[str, Any], ctx) -> Dict[str, Any]:
     for r in rows:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     return {"ok": True, "blueprint": bpr.get("address"), "plate": bt._addr(obj["id"]),
+            "version": int(obj.get("head_version") or 0),
             "export": bt._addr(export["id"]) if export else None,
             "rows": rows, "counts": counts,
             "program": {"total_s": round(reel.total_length(prog), 2),

@@ -374,3 +374,33 @@ def test_export_lints_use_the_real_purpose_and_type_size_and_reading_lints_are_d
     assert list(d.open_defects([_call("video_export", {"ok": True, "from_version": 5,
                                                          "critic": {"lint_areas": notes["areas"]}},
                                       plate="obj:v1")])) == ["obj:v1"]
+
+
+def test_blueprint_diff_rows_are_defects_on_the_video_not_the_blueprint():
+    """T17.5: board_blueprint op=diff rows were read only by the model. A missing or changed
+    row is a mark against the VIDEO plate the diff names (the call names the blueprint),
+    and a later clean diff closes it."""
+    from backend.agent.node_executor import _MEASURE_TOOLS
+
+    params = {"op": "diff", "object_id": "obj:bp1"}
+    rows = [{"claim": "export plate", "planned": "one export of this cut", "found": "none", "status": "missing"},
+            {"claim": "loudness", "planned": -14, "found": -21.5, "status": "changed"},
+            {"claim": "size", "planned": [1920, 1080], "found": [1920, 1080], "status": "aligned"}]
+    result = {"ok": True, "blueprint": "obj:bp1", "plate": "obj:cut", "version": 6, "rows": rows}
+    found = d.from_tool("board_blueprint", params, result)
+    assert [(x["plate"], x["version"], x["where"]["claim"], x["severity"]) for x in found] == [
+        ("obj:cut", 6, "export plate", "high"), ("obj:cut", 6, "loudness", "medium")]
+    assert d.from_tool("board_blueprint", {"op": "write"}, result) == [], "only a diff measures"
+    assert d.is_measurement("board_blueprint", params) and not d.is_measurement("board_blueprint", {"op": "read"})
+    assert d.measured_plate("board_blueprint", params, result) == "obj:cut"
+    assert _MEASURE_TOOLS is d.MEASURE_TOOLS
+
+    def call(res):
+        return {"tool": "board_blueprint", "target": "obj:bp1", "args": {},
+                "measured_plate": d.measured_plate("board_blueprint", params, res),
+                "defects": d.from_tool("board_blueprint", params, res)}
+    assert list(d.open_defects([call(result)])) == ["obj:cut"]
+    clean = dict(result, rows=[dict(r, status="aligned") for r in rows])
+    assert d.open_defects([call(result), call(clean)]) == {}
+    goal = d.revision_goal("obj:cut", d.open_defects([call(result)])["obj:cut"], "")
+    assert d.revision_pin(goal) == ["obj:cut", 6] and "board_blueprint again" in goal

@@ -998,15 +998,16 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
         extra = {}
         try:
             from backend.workspace.defects import from_tool as _defects_of
-            from backend.agent.node_executor import NODE_PRODUCING_TOOLS, _MEASURE_TOOLS
+            from backend.agent.node_executor import NODE_PRODUCING_TOOLS
 
             _found = _defects_of(tool, dict(args), raw) if not failed else []
-            if _found or tool in _MEASURE_TOOLS:
-                extra["defects"] = _found
-            if tool in _MEASURE_TOOLS and not failed:
-                from backend.workspace.defects import measured_version
+            from backend.workspace.defects import is_measurement, measured_plate, measured_version
 
+            if _found or is_measurement(tool, args):
+                extra["defects"] = _found
+            if is_measurement(tool, args) and not failed:
                 extra["measured_version"] = measured_version(tool, raw)
+                extra["measured_plate"] = measured_plate(tool, dict(args), raw)
             _res = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
             _made = str((_res or {}).get("address") or "") if isinstance(_res, dict) else ""
             if not failed and tool in NODE_PRODUCING_TOOLS and _made.startswith("obj:"):
@@ -1431,8 +1432,11 @@ def _der_revision_outcome(bridge, session_id, item, turn_id, result=None):
 
         plate = before["plate"]
         log = [c for c in (getattr(item, "node_call_log", None) or []) if isinstance(c, dict)]
-        mine = [c for c in log if "defects" in c and _plate_key(call_plate(c)) == _plate_key(plate)]
-        after = open_defects(mine).get(call_plate(mine[-1]), []) if mine else []
+        def _measured(c):
+            return c.get("measured_plate") or call_plate(c)
+
+        mine = [c for c in log if "defects" in c and _plate_key(_measured(c)) == _plate_key(plate)]
+        after = open_defects(mine).get(_measured(mine[-1]), []) if mine else []
         after_version = next((c.get("measured_version") for c in reversed(mine)
                               if c.get("measured_version") is not None), before.get("version"))
         out = revision_outcome(plate, before, after, bool(mine), after_version)

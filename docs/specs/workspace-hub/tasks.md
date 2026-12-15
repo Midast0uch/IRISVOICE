@@ -93,7 +93,8 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
   - 2026-12-14: export lints get the `purpose` parameter and the filmed
     `ui_px`; reading lints (legibility, text, safe, caption) are medium
     defects, taste lints stay low. Scene "incomplete" was already a defect.
-    Open: blueprint diff rows as defects, and the live gate.
+    Blueprint diff rows (missing = high, changed = medium) are defects on the
+    video plate the diff names (`measured_plate`). Open: the live gate.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`

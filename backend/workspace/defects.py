@@ -31,6 +31,26 @@ def _rec(plate, version, tool, where, measure, observed, expected, severity) -> 
             "observed": observed, "expected": expected, "severity": severity}
 
 
+MEASURE_TOOLS = frozenset({"page_check", "video_export", "scene_render", "image_export"})
+
+
+def is_measurement(name: str, params: Optional[Dict[str, Any]]) -> bool:
+    """A call whose result is a measurement of a plate (a clean one closes earlier marks).
+    board_blueprint measures only as op=diff; its other ops write or read the plan."""
+    return name in MEASURE_TOOLS or (name == "board_blueprint"
+                                     and str((params or {}).get("op") or "").lower() == "diff")
+
+
+def measured_plate(name: str, params: Optional[Dict[str, Any]], raw: Any) -> str:
+    """The plate a measurement is ABOUT. A blueprint diff is called on the blueprint but
+    measures the video plate it names in its result."""
+    data = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
+    data = data if isinstance(data, dict) else {}
+    if name == "board_blueprint":
+        return str(data.get("plate") or "")
+    return str((params or {}).get("object_id") or data.get("address") or "")
+
+
 def measured_version(name: str, raw: Any) -> Any:
     """The version of the MEASURED plate. An export's own "version" names its render copy:
     image_export -> export_pixels.to_design, video_export -> from_version,
@@ -52,7 +72,7 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
     data = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
     if not isinstance(data, dict):
         return []
-    plate = str((params or {}).get("object_id") or data.get("address") or "")
+    plate = measured_plate(name, params, raw)
     version = measured_version(name, raw)
     out: List[Dict[str, Any]] = []
     if name == "page_check" and data.get("ok") is not False:
@@ -108,6 +128,12 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
                              "bounds": lap.get("bounds_xyxy")},
                             "overlap_pixels", shared, 0,
                             "medium" if shared >= 0.01 * smaller else "low"))
+    elif name == "board_blueprint" and is_measurement(name, params):
+        # Claim-to-evidence rows of the video against its blueprint: a missing promise is
+        # broken work, a changed one is a defect until repaired or re-planned with a reason.
+        for r in [r for r in data.get("rows") or [] if r.get("status") in ("missing", "changed")][:DEFECTS_MAX]:
+            out.append(_rec(plate, version, name, {"claim": r.get("claim")}, "blueprint_row",
+                            r.get("found"), r.get("planned"), "high" if r["status"] == "missing" else "medium"))
     elif name == "scene_render":
         status = data.get("status") or (data.get("inspection") or {}).get("status")
         if status == "incomplete":
@@ -131,7 +157,7 @@ def open_defects(calls: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, An
     for call in calls or []:
         if not isinstance(call, dict) or "defects" not in call:
             continue
-        key = (call_plate(call), call.get("tool"))
+        key = (call.get("measured_plate") or call_plate(call), call.get("tool"))
         latest[key] = list(call.get("defects") or [])
     by_plate: Dict[str, List[Dict[str, Any]]] = {}
     for (plate, _tool), defects in latest.items():
