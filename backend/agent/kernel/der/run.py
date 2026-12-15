@@ -336,7 +336,10 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
         before = [b for b in before if b not in anc]
         if cyc:
             log_amendment(task_id=task_id, kind="refused", cause="expansion_cycle", detail=f"{sid} before={cyc}")
-        item = QueueItem(step_id=sid, step_number=n, description=goal[:desc_max], tool=None, params={},
+        # A revision goal IS its marks: at 600 chars the second mark lost "run the export again"
+        # and a third was dropped whole (8 marks at most, ~150 chars each).
+        room = max(desc_max, 2000) if isinstance(g, dict) and g.get("revision") else desc_max
+        item = QueueItem(step_id=sid, step_number=n, description=goal[:room], tool=None, params={},
                          critical=critical, depends_on=after,
                          objective_anchor=(getattr(plan, "original_task", "") if plan else "") or "")
         item._origin_kind = origin

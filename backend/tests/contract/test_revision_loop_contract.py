@@ -909,3 +909,23 @@ def test_the_final_export_waits_for_the_revision_of_the_step_it_builds_on(propos
     assert {i.step_id for i in q.all_ready_items()} == {new, "other"}
     q.mark_failed(new)
     assert "s3" in {i.step_id for i in q.all_ready_items()}, "a failed revision must not block the export"
+
+
+def test_a_revision_goal_with_many_marks_reaches_its_step_whole():
+    """2026-12-15: der_expand_graph cut every goal at 600 characters; a revision with two marks
+    lost "run video_export again", and later marks never reached the step."""
+    from backend.agent.der_loop import DirectorQueue, QueueItem
+    from backend.agent.kernel.der.run import der_expand_graph
+
+    marks = [{"plate": "obj:f18b1adb28df", "version": 7, "tool": "video_export", "where": {"area": "safe"},
+              "measure": "lint", "observed": f"'Line {i}' touches the left frame edge", "severity": "medium",
+              "expected": f"keep text and banners inside 0.08..0.92: layer l{i} fits at x=0.29 (x, y = the CENTRE "
+                          f"of its box), or make the bleed deliberate"} for i in range(d.DEFECTS_MAX)]
+    goal = d.revision_goal("obj:f18b1adb28df", marks, "Add the captions")
+    q = DirectorQueue(objective="captions", items=[QueueItem(step_id="s2", step_number=2, description="Add the captions")])
+    q.mark_complete("s2")
+    kernel = SimpleNamespace(conversation_id="t", _current_turn_id="turn-1", _der_card_terminal_emitted=set(),
+                             _der_expansion_count=0)
+    new, = der_expand_graph(kernel, q, [{"goal": goal, "revision": {"plate": "obj:f18b1adb28df", "version": 7}}],
+                            proposer="s2")
+    assert next(i for i in q.items if i.step_id == new).description == goal

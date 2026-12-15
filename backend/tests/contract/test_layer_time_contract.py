@@ -93,3 +93,61 @@ def test_the_reply_writer_reads_when_each_layer_plays(video):
     row, = _der_plate_states(SimpleNamespace(_session_project_ids={"sess": "shop"}), "sess", [step],
                              SimpleNamespace(items=[step]))
     assert '"Visit us" plays 0-1 s of 5.5 s' in row, row
+
+
+def _node_kernel(video, calls, results):
+    """The REAL _der_run_node over the real board; the model is a script of tool calls."""
+    from backend.agent.agent_kernel import AgentKernel
+
+    k = object.__new__(AgentKernel)
+    k.conversation_id, k._der_turn_id, k._der_turn_active = "conv-fill", "turn-1", True
+    k._der_stop_requested, k._tool_bridge, k._memory_interface = False, None, None
+    script = [("", "", [{"id": f"c{i}", "type": "function", "function": {"name": n, "arguments": json.dumps(a)}}])
+              for i, (n, a) in enumerate(calls)]
+
+    def dispatch(decision, **kw):
+        raw = bt.run(decision.tool, decision.params, video.ctx)
+        results.append((decision.tool, decision.params.get("object_id"), raw))
+        return SimpleNamespace(result=raw, error="")
+
+    k._router = SimpleNamespace(
+        last_usage=None, resolve=lambda role: SimpleNamespace(id="m", model="m"),
+        generate=lambda role, messages, **kw: script.pop(0) if script else ("Done.\nSTATUS: done", "", []))
+    k._get_tool_box = lambda: SimpleNamespace(dispatch=dispatch, record_shadow_tool_choice=lambda **kw: None,
+                                              record_tool_call=lambda *a, **kw: None)
+    k._get_openai_tools = lambda: [{"type": "function", "function": {
+        "name": n, "description": n, "parameters": {"type": "object", "properties": {}}}}
+        for n in ("board_open", "video_edit", "video_export")]
+    k._accrue_tokens = lambda *a, **kw: None
+    k._der_tool_deadline = lambda name: 30.0
+    k._format_tool_result_for_step = lambda raw, name: json.dumps(raw)[:2000]
+    return k
+
+
+def _step(goal):
+    return SimpleNamespace(description=goal, objective_anchor="", expected_output="", parent_description="",
+                           review_feedback="", step_id="s2", node_calls=[], node_call_log=[])
+
+
+def test_an_edit_without_an_id_goes_to_the_plate_the_step_works_on(video, monkeypatch):
+    monkeypatch.setenv("IRIS_WORKBENCH", "0")
+    results = []
+    k = _node_kernel(video, [("board_open", {"object_id": video.plate}),
+                             ("video_edit", {"object_id": "obj:", "op": "layer_add", "type": "text", "text": "Visit us",
+                                             "at": 4, "length": 1})], results)
+    item = _step("Add the caption Visit us to my video on the Workspace board")
+    k._der_run_node(item, "sess", "turn-1", [], task=item.description)
+    tool, plate, raw = results[1]
+    assert raw["ok"] and plate == video.plate, results[1]
+    assert item.node_call_log[1]["target"] == video.plate, "the call record names the plate it changed"
+
+
+def test_two_plates_in_one_step_are_never_guessed_between(video, monkeypatch):
+    monkeypatch.setenv("IRIS_WORKBENCH", "0")
+    other = bt.run("video_edit", {"op": "create", "size": "640x360", "title": "Other"}, video.ctx)["address"]
+    results = []
+    k = _node_kernel(video, [("board_open", {"object_id": video.plate}), ("board_open", {"object_id": other}),
+                             ("video_edit", {"op": "layer_add", "type": "text", "text": "Hi", "at": 1})], results)
+    item = _step("Add a caption to a video on the Workspace board")
+    k._der_run_node(item, "sess", "turn-1", [], task=item.description)
+    assert results[2][0] == "video_edit" and not results[2][2].get("ok"), results[2]

@@ -1355,6 +1355,25 @@ _PROPOSAL_KEYS = ("goal", "after", "before", "why")
 _REVISION_EDIT_TOOLS = frozenset({"board_update", "image_edit", "page_edit", "video_edit", "scene_edit"})
 
 
+_PLATE_TOOLS = _REVISION_EDIT_TOOLS | {"video_export", "image_export", "page_check", "scene_render"}
+
+
+def _fill_plate(name: str, params, repair, revision, used: dict) -> None:
+    """A plate call without its object_id gets the plate this step is about: the repair's target,
+    the revision's plate, or the ONE plate the step has used. Measured on Inkling (2026-12-15):
+    4 of 6 first edits after a board_open left the id out, ~25 s each to hear so (iris-511..514).
+    Two plates in use = no guess, the tool's own error names the choices. Filled IN PLACE: the
+    node's call record reads the same dict, and a measurement without a plate is lost."""
+    if (name not in _PLATE_TOOLS or not isinstance(params, dict) or _plate_key(params.get("object_id"))
+            or params.get("op") in ("create", "from_code") or params.get("html")):
+        return
+    plate = (repair.target if repair else revision[0] if revision
+             else next(iter(used)) if len(used) == 1 else "")
+    if plate:
+        params["object_id"] = plate
+        logger.info("[DER] %s had no object_id - the step's plate %s", name, plate)
+
+
 def _plate_key(address) -> str:
     """obj:abc, abc and obj:abc@v3 name the same plate."""
     key = str(address or "").split("@")[0].strip()
@@ -2633,6 +2652,7 @@ class DerNodeMixin:
             return out
 
         _held: List[str] = []
+        _used_plates: dict = {}     # the plates this step opened or changed (an export file = its plate)
         _band_key = ""
         _wb_bound: List[str] = []   # C8: the scratch folder bound to the session for this node
 
@@ -2643,6 +2663,7 @@ class DerNodeMixin:
         def _execute(name, params):
             if not _turn_live():
                 return {"success": False, "error": _ended, "error_type": "aborted"}
+            _fill_plate(name, params, _repair, _revision, _used_plates)
             if _pair and name in ("board_update", "image_edit", "image_export"):
                 source, image = _pair
                 if name == "board_update":
@@ -2749,6 +2770,11 @@ class DerNodeMixin:
             self._der_after_call(item, name, params, dr, _session, _turn_id,
                                  capture=name in self._WEB_CONTENT_TOOLS)
             raw = getattr(dr, "result", None)
+            if (name == "board_open" or name in _PLATE_TOOLS) and isinstance(raw, dict) and raw.get("ok"):
+                _plate = re.sub(r"-(?:draft|export|render)$", "", _plate_key(
+                    params.get("object_id") or raw.get("address")))
+                if _plate:
+                    _used_plates[f"obj:{_plate}"] = True
             if _pinned_edit and isinstance(raw, dict) and raw.get("ok") and isinstance(raw.get("version"), int):
                 _revision[1] = raw["version"]
             # progress inside a long node is progress for the turn (the progress window lets a

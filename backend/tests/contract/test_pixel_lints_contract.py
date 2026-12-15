@@ -190,3 +190,23 @@ def test_held_elements_and_varied_motion_do_not_force_a_style():
     assert m["layer_longest_span_shots"] >= 2
     areas = {n["area"] for n in lints.findings(m)}
     assert not {"rhythm", "motion", "continuity"} & areas
+
+
+def test_the_safe_edge_finding_gives_numbers_that_clear_it():
+    """Live iris-514 (Inkling, 2026-12-15): "keep text inside 0.08..0.92" left the arithmetic to
+    the model; it set x 0.1 with w 0.8 and the title stayed on the edge. The finding names the
+    layer and the centre that fits, and setting exactly those values clears the finding."""
+    import re
+
+    def prog(x, y, w, h):
+        return {"size": [640, 360], "items": [{"id": "s1", "clip": "media:a", "in": 0, "out": 3}],
+                "layers": [{"id": "l2", "type": "text", "on": "s1", "x": x, "y": y, "w": w, "h": h,
+                            "text": "Studio ident"}]}
+
+    live = [n for n in lints.findings(lints.text_lints(prog(.15, .5, .4, .15))) if n["area"] == "safe"]
+    assert len(live) == 1 and "layer l2 fits at x=0.29 (x, y = the CENTRE" in live[0]["fix"], live
+    for box in ((.15, .5, .4, .15), (.97, .5, .333, .1), (.5, .02, .3, .17), (.1, .95, 1.0, .3), (.1, .5, .8, .15)):
+        note, = [n for n in lints.findings(lints.text_lints(prog(*box))) if n["area"] == "safe"]
+        fixed = dict(zip("xywh", box))
+        fixed.update({k: float(v) for k, v in re.findall(r"\b([xywh])=([0-9.]*[0-9])", note["fix"])})
+        assert not lints.text_lints(prog(**fixed))["ink_clipped_at_edge"], (box, note["fix"])

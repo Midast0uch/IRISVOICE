@@ -207,6 +207,23 @@ def _iou(a, b) -> float:
     return inter / union if union > 0 else 0.0
 
 
+def _fits_at(b: Dict[str, Any]) -> str:
+    """The numbers that put a text box inside the safe area. "Keep it inside 0.08..0.92" left
+    the arithmetic to the model: iris-514 (Inkling) reasoned 137 s about it and set x 0.1 with
+    w 0.8, because nothing said that x is the CENTRE of the box."""
+    if not b.get("layer") or len(b.get("box") or ()) != 4:
+        return ""
+    x, y, w, h = b["box"]
+    out = []
+    for axis, lo, size, hit in (("x", x, w, {"left", "right"}), ("y", y, h, {"top", "bottom"})):
+        if not hit & set(b["sides"]):
+            continue
+        fit = min(size, 0.82)          # 0.01 inside the edge, so a rounded value still fits
+        centre = min(max(lo + size / 2, 0.09 + fit / 2), 0.91 - fit / 2)
+        out.append(f"{axis}={centre:.3g}" + (f" with {'w' if axis == 'x' else 'h'}={fit:.2g}" if fit < size else ""))
+    return f": layer {b['layer']} fits at {', '.join(out)} (x, y = the CENTRE of its box)" if out else ""
+
+
 def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float], Any]] = None) -> Dict[str, Any]:
     """Smallest text, and unbacked text over busy picture (edge strength of the SOURCE shot
     behind the text box - measured without the text itself)."""
@@ -501,7 +518,7 @@ def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
             "entrance/exit treatment; separate ideas can keep separate layers")
     for b in (m.get("ink_clipped_at_edge") or [])[:4]:
         add("safe", f"{(b.get('text') or b.get('overlay'))!r} touches the {', '.join(b['sides'])} frame edge",
-            "keep text and banners inside 0.08..0.92, or make the bleed deliberate")
+            f"keep text and banners inside 0.08..0.92{_fits_at(b)}, or make the bleed deliberate")
     for c in (m.get("text_collisions") or [])[:4]:
         add("text", f"'{c['a']}' covers '{c['b']}' (IoU {c['iou']}) at {c.get('at_s')}",
             "move one, shorten it, or back the top one")
