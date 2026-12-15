@@ -142,6 +142,12 @@ def validate(program: Dict[str, Any]) -> List[str]:
                         errs.append(f"{p}.effects.{key}: use a finite number, nonnegative except for hue")
         if ly.get("type") == "shape" and ly.get("shape") and ly["shape"] not in lay.SHAPES:
             errs.append(f"{p}.shape: one of {list(lay.SHAPES)}")
+        st = ly.get("style")
+        if ly.get("type") == "shape" and isinstance(st, dict) and any(k in st for k in ("fill", "color", "background")):
+            # A shape paints from its own fill/stroke; a color in style was accepted and drawn
+            # nowhere (live iris-496: the "dark green background" edit saved style.fill, the
+            # poster stayed #2a2a2a and the reply said it was done).
+            errs.append(f"{p}.style: a shape is painted by fill and stroke, not style; set fill instead")
         m = (ly.get("mask") or {}).get("shape")
         if m and m not in MASKS:
             errs.append(f"{p}.mask.shape: one of {list(MASKS)}")

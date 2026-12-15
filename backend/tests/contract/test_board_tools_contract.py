@@ -560,3 +560,20 @@ def test_every_export_carries_the_pixel_lints(svc, tmp_path):
     assert notes["measured"]["luma_median"] < 16 and notes["measured"]["longest_take_pct"] == 1.0
     # T17.5 (9317c638) passes the export purpose as a 4th argument; the pin stays "lints the file it wrote".
     assert "_export_lints(ctx, prog, out, " in inspect.getsource(vt.video_export)
+
+
+def test_a_color_in_a_shape_style_is_refused_not_saved_as_a_no_op(svc):
+    """Live iris-496 (T17 image gate on DeepSeek): "make the background dark green" saved
+    style.fill on the Background shape; the renderer paints a shape from fill, the poster
+    stayed #2a2a2a and the reply said it was done. The edit is refused with the fix."""
+    ctx = _ctx()
+    oid = bt.run("image_edit", {"op": "create", "title": "P", "size": [200, 200]}, ctx)["address"]
+    assert bt.run("image_edit", {"object_id": oid, "layers": [
+        {"type": "shape", "shape": "rect", "name": "Background", "x": .5, "y": .5, "w": 1, "h": 1,
+         "fill": "#2a2a2a"}]}, ctx)["ok"]
+    bad = bt.run("image_edit", {"object_id": oid, "op": "layer_update", "layer": "Background",
+                                "style": {"fill": "#0b3d2e"}}, ctx)
+    assert bad["ok"] is False and "set fill instead" in bad["error"]
+    good = bt.run("image_edit", {"object_id": oid, "op": "layer_update", "layer": "Background",
+                                 "fill": "#0b3d2e"}, ctx)
+    assert good["ok"], good
