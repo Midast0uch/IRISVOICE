@@ -1008,6 +1008,9 @@ class _NoopTrajectoryRecorder:
     def record_commit(self, **kwargs) -> None:
         return None
 
+    def record_fan_trace(self, *args, **kwargs) -> None:
+        return None
+
     def record_session_exit(self, **kwargs) -> None:
         return None
 

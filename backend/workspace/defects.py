@@ -211,12 +211,18 @@ def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, A
     before = {"version": n, "defects": [...]} from the revision goal; after = the serious
     defects of the latest measurement on the same plate (same tools, same parameters).
     verdict: better (some fixed, none new), worse (new marks and none fixed), mixed,
-    same (nothing fixed, nothing new), unmeasured (the step never measured again)."""
+    same (nothing fixed, nothing new), unchanged (no new version - no edit, so nothing
+    fixed), unmeasured (the step never measured again)."""
     old = {_key(d): d for d in before.get("defects") or []}
     new = {_key(d): d for d in after or []}
     v0 = before.get("version")
+    unchanged = measured and v0 is not None and str(after_version) == str(v0)
     if not measured:
         verdict = "unmeasured"
+    elif unchanged:
+        # No new version: nothing was edited, so nothing can be fixed (iris-483 called a
+        # probe-less re-check of the same v3 "better").
+        verdict = "unchanged"
     else:
         fixed_n, new_n = len(old.keys() - new.keys()), len(new.keys() - old.keys())
         verdict = ("better" if fixed_n and not new_n else "worse" if new_n and not fixed_n
@@ -227,11 +233,13 @@ def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, A
         label = _describe(d).split(": observed")[0]
         if not measured:
             pairs.append(f"{label}: v{v0} observed {d.get('observed')}; not measured again")
+        elif unchanged:
+            pairs.append(f"{label}: still open, v{v0} observed {d.get('observed')}; no edit made")
         elif still:
             pairs.append(f"{label}: still open, v{v0} {d.get('observed')} -> v{after_version} {still.get('observed')}")
         else:
             pairs.append(f"{label}: fixed, v{v0} {d.get('observed')} -> v{after_version} as expected")
-    for k in new.keys() - old.keys():
+    for k in ([] if unchanged else new.keys() - old.keys()):
         pairs.append(f"{_describe(new[k])}: NEW on v{after_version}")
     text = (f"revision {plate}@v{v0} -> {plate}@v{after_version}: {verdict}. " + "; ".join(pairs))[:900]
     return {"verdict": verdict, "pairs": pairs, "text": text, "before_version": v0,

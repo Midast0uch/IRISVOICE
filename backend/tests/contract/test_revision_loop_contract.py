@@ -404,3 +404,25 @@ def test_blueprint_diff_rows_are_defects_on_the_video_not_the_blueprint():
     assert d.open_defects([call(result), call(clean)]) == {}
     goal = d.revision_goal("obj:cut", d.open_defects([call(result)])["obj:cut"], "")
     assert d.revision_pin(goal) == ["obj:cut", 6] and "board_blueprint again" in goal
+
+
+def test_a_revision_that_made_no_new_version_is_unchanged_and_earns_no_next_round():
+    """Live iris-483: the revision step edited nothing, re-checked the same v3 without the
+    click probe, saw 2 marks instead of 5 and was called "better" - then a round 2 started.
+    No new version means no edit: the verdict is "unchanged" and no next round is proposed."""
+    from backend.agent.kernel.der.node import _der_propose_revision, _der_revision_outcome
+
+    found = d.open_defects([_call("page_check", PAGE_BROKEN)])["obj:page1"]
+    goal = d.revision_goal("obj:page1", found, "Add a line to the page")
+    before = {"plate": "obj:page1", "version": 3, "defects": found}
+    recheck = dict(_call("page_check", PAGE_BROKEN), measured_version=3, measured_plate="obj:page1")
+    recheck["defects"] = found[1:]                              # the probe mark was not re-run
+    assert 0 < len(recheck["defects"]) < len(found), "the re-check sees fewer marks on the same v3"
+    out = d.revision_outcome("obj:page1", before, recheck["defects"], True, 3)
+    assert out["verdict"] == "unchanged" and "fixed" not in out["text"], out
+    item = SimpleNamespace(step_id="x3", description=goal, proposed_goals=[], _revision_before=before,
+                           node_call_log=[recheck])
+    result = SimpleNamespace(calls=[])
+    assert _der_revision_outcome(None, "s", item, "t1", result)["verdict"] == "unchanged"
+    assert result.calls[-1]["ok"] is False
+    assert _der_propose_revision(item, None) == [], "no edit: no round 2"

@@ -1457,6 +1457,7 @@ def _der_revision_outcome(bridge, session_id, item, turn_id, result=None):
         line = {"tool": "revision", "target": f"{plate} (auto)", "ok": out["verdict"] in ("better", "mixed"),
                 "auto": True, "out": out["text"] + rolled}
         item.node_call_log = log + [line]
+        item._revision_verdict = out["verdict"]
         if result is not None and isinstance(getattr(result, "calls", None), list):
             result.calls.append(dict(line))
         logger.info("[DER] revision outcome step=%s plate=%s verdict=%s v%s->v%s rolled=%s",
@@ -1474,6 +1475,12 @@ def _der_propose_revision(item, repair) -> list:
     step settles, through der_settle_proposals and its bounds). A repair turn has its own
     checker; at most 2 rounds; a round that did not reduce the defects earns none."""
     if repair is not None:
+        return []
+    if getattr(item, "_revision_verdict", None) == "unchanged":
+        # The revision made no new version: a lower count on the same version is another
+        # measurement, not progress, so it earns no next round (iris-483 ran round 2 on it).
+        logger.info("[DER] revision step=%s made no edit - no next round",
+                    getattr(item, "step_id", "?"))
         return []
     try:
         from backend.workspace.defects import open_defects, revision_goal
