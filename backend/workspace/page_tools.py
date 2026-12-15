@@ -226,13 +226,14 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                         interaction["interaction"] = probe
                         try:
                             target = pg.locator("css=" + observe)
-                            if await target.count() == 1 and await target.is_visible():
-                                probe["before"] = (await target.inner_text(timeout=1000)).strip()[:300]
                             # Bounds on waits, not on the page: a working page returns at once. The
-                            # phone view is the FIRST page of a fresh browser; on a cold hard disk
-                            # its first frame can take seconds, and a 2.5 s click bound failed the
-                            # phone click while desktop (second page) passed on the same page and
-                            # arguments (live iris-475, iris-477; never seen warm in 50+ runs).
+                            # phone view is the FIRST page of a fresh browser, and with the local
+                            # model loaded only 400-800 MB RAM stays free: its first frames take
+                            # seconds. MEASURED 2026-12-14 at 450 MB free on the iris-477 page with
+                            # the old bounds: 2 of 6 checks failed phone only (inner_text 1 s, click
+                            # 2.5 s timeouts) while desktop passed - the live iris-475/477 shape.
+                            if await target.count() == 1 and await target.is_visible():
+                                probe["before"] = (await target.inner_text(timeout=5000)).strip()[:300]
                             t0 = time.monotonic()
                             await pg.locator("css=" + click).click(timeout=10000)
                             await expect(target).to_have_text(expected, use_inner_text=True, timeout=5000)
@@ -242,7 +243,7 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                             probe["error"] = str(exc)[:240]
                         try:
                             if await target.count() == 1 and await target.is_visible():
-                                after = " ".join((await target.inner_text(timeout=1000)).split())
+                                after = " ".join((await target.inner_text(timeout=5000)).split())
                                 probe["after"] = after[:300]
                                 probe["passed"] = (probe["passed"] and after == " ".join(expected.split())
                                                    and after != " ".join(probe.get("before", "").split()))
@@ -254,9 +255,18 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                             probe["passed"] = False
                             probe.setdefault("error", str(exc)[:240])
                     shot = out_dir / f"page_{oid.replace(':', '_')}_{name}_{time.time_ns()}.png"
-                    await pg.screenshot(path=str(shot), full_page=bool(params.get("full_page", True)))
+                    try:
+                        await pg.screenshot(path=str(shot), full_page=bool(params.get("full_page", True)))
+                        picture = {"image_path": str(shot)}
+                    except PlaywrightError as exc:
+                        # Under the same memory pressure Chromium can fail to give a frame (live
+                        # iris-478: "Unable to capture screenshot" crashed the whole check). The
+                        # layout and click measurements stand without the picture.
+                        logger.warning("[page_check] screenshot failed project=%s turn=%s object=%s size=%s: %s",
+                                       ctx.project_id, ctx.turn_id, oid, name, str(exc)[:160])
+                        picture = {"image_path": "", "image_error": str(exc)[:160]}
                     a11y = await pg.evaluate(_A11Y_JS)
-                    res.append({"size": name, "viewport": [w, h], "image_path": str(shot), "errors": errors[:10], **interaction, **a11y})
+                    res.append({"size": name, "viewport": [w, h], **picture, "errors": errors[:10], **interaction, **a11y})
                     await pg.close()
             finally:
                 await br.close()
