@@ -194,3 +194,21 @@ def test_a_layer_without_position_keys_stays_inside_the_frame():
 
     left, right = asyncio.run(run())
     assert left >= 0 and right <= 1920, (left, right)
+
+
+def test_a_full_frame_rect_is_a_background_without_a_frame():
+    """Live iris-504..506 (2026-12-15): a "Background" rect over the whole poster drew a 4 px brand
+    outline and 18 px rounded corners, so the edges showed a blue frame and dark corners. A rect
+    over the whole frame has no outline and square corners unless asked; a callout box keeps both."""
+    from backend.workspace.media import layers
+
+    full = layers._content({"type": "shape", "shape": "rect", "fill": "#0e3b2a", "w": 1, "h": 1},
+                           1080, 1350, "#8fb2ff")
+    assert "stroke='none'" in full and "stroke-width='0.0'" in full and "rx='0.0'" in full, full
+    assert "x='0.0' y='0.0' width='1080.0' height='1350.0'" in full, full
+    box = layers._content({"type": "shape", "shape": "rect", "fill": "#222", "w": .4, "h": .2},
+                          1080, 1350, "#8fb2ff")
+    assert "stroke='#8fb2ff'" in box and "rx='18.0'" in box, box
+    asked = layers._content({"type": "shape", "shape": "rect", "w": 1, "h": 1, "stroke": "#fff", "radius": 6},
+                            1080, 1350, "#8fb2ff")
+    assert "stroke='#fff'" in asked and "rx='6.0'" in asked and "stroke-width='4.0'" in asked, asked

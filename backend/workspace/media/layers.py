@@ -134,9 +134,12 @@ def _content(layer: Dict[str, Any], W: int, H: int, brand: str) -> str:
                 f"border-radius:{int(layer.get('radius', 0))}px;display:block'>")
     if typ == "shape":
         fill = e(str(layer.get("fill") or "none"))
-        stroke = e(str(layer.get("stroke") or brand))
-        sw = float(layer.get("stroke_w", 4))
         shp = layer.get("shape") or "rect"
+        # A rect over the whole frame is a background, not a callout box: no outline and square
+        # corners unless asked (iris-504..506 posters had a 4 px brand frame and 18 px corners).
+        full = shp == "rect" and float(layer.get("w", .5)) >= 1 and float(layer.get("h", .2)) >= 1
+        stroke = e(str(layer.get("stroke") or ("none" if full else brand)))
+        sw = float(layer.get("stroke_w", 0 if full and not layer.get("stroke") else 4))
         if shp == "circle":
             body = f"<ellipse cx='{w/2}' cy='{h/2}' rx='{w/2-sw}' ry='{h/2-sw}' fill='{fill}' stroke='{stroke}' stroke-width='{sw}'/>"
         elif shp in ("line", "underline"):
@@ -147,7 +150,7 @@ def _content(layer: Dict[str, Any], W: int, H: int, brand: str) -> str:
                     f"<path d='M0 0L10 5L0 10z' fill='{stroke}'/></marker></defs>"
                     f"<line x1='{sw}' y1='{h/2}' x2='{w-sw*3}' y2='{h/2}' stroke='{stroke}' stroke-width='{sw}' marker-end='url(#m)'/>")
         else:
-            rad = float(layer.get("radius", 18))
+            rad = float(layer.get("radius", 0 if full else 18))
             body = f"<rect x='{sw}' y='{sw}' width='{w-2*sw}' height='{h-2*sw}' rx='{rad}' fill='{fill}' stroke='{stroke}' stroke-width='{sw}'/>"
         # Inline SVG adds the font descender to the transformed layer box.
         return f"<svg style='display:block' width='{w}' height='{h}' viewBox='0 0 {w} {h}'>{body}</svg>"
