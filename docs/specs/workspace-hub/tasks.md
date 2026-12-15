@@ -160,6 +160,13 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     and scene plates (kind model3d) lacked objects - fixed. Open: run grade
     capped on s3 match=unclear; Inkling 958 s; rect shapes default to a 4 px
     brand outline + 18 px radius (a full-bleed background shows a frame).
+    Fixed the same day: closing call keeps its tool block (tool_choice none),
+    the turn's menu order is each next node's prefix, scene id misses say
+    the form, a board repeat on an unchanged board returns its result, and
+    a full-frame rect has no default frame (d88bcb7e..907d1e0f). Proof
+    iris-508 (Inkling scene): reply 958 -> 446 s, prompt reading 479 -> 240 s
+    (54,407 -> 26,701 tokens), full re-reads 7 -> 5, loop 1 -> 0, grade pass,
+    reply asks for 517x517.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
