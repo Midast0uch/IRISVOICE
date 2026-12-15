@@ -116,6 +116,15 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     was ~200 MB and five guard stops), edits are not new pieces (a3699316),
     node-step grade (83c328b0, bda1896f). Open: video and scene gates; a
     second model.
+  - 2026-12-15 live gate, VIDEO plate, Inkling: iris-494 (RESULT ok, grade
+    pass, 850 s) seeded a title past the left safe edge and asked only to
+    add a "Visit us" caption and export. The export's reading lints opened a
+    revision (2 marks), x4 moved the title inside 0.08..0.92 and re-exported:
+    "better v6->v7". iris-493 (a mix change = a repair, 120 s) verified the
+    mix but dropped the same mark; repairs now tell serious marks they did
+    not change (6a4c14e6). The reply writer timed out once (iris-494) and
+    the timeout resent to the second URL; fixed (fe91fcbc). Open: scene
+    gate; a second model; T17.4 unchanged-neighbor comparison.
 
 Read [REQ-35](requirements.md#req-35--reuse-accessible-controls-and-independent-revision-d38-owner-2026-12-13),
 D38 and [the audit](foundations.md) first. Owner decisions `pin_28c65912c404`
