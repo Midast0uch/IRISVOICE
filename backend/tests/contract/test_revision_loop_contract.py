@@ -179,3 +179,21 @@ def test_a_code_mode_check_feeds_the_revision_loop_like_a_menu_call():
     assert calls and calls[0]["via"] == "run_python"
     assert any(x["measure"] == "interaction" for x in calls[0]["defects"])
     assert "obj:page1" in d.open_defects(calls)
+
+
+def test_a_call_that_did_not_run_and_was_retried_is_not_reported_as_open():
+    """Live iris-477: a page_check on a mistyped address did not run, the next page_check
+    passed, and the reply said the check "is not fully verified". The step result says the
+    failed call was retried; a call that RAN and failed, or has no later good call, stays open."""
+    from backend.agent.goal_contract import _ACTION_RE
+    from backend.agent.node_executor import NodeResult
+
+    def call(target, ok, ran=None):
+        return {"tool": "page_check", "target": target, "ok": ok, "ok_call": ok if ran is None else ran}
+
+    text = NodeResult(True, "Checked.", [call("obj:e2", False), call("obj:e5", True)]).as_step_result()
+    assert "Retried: page_check" in text
+    assert [a[2] for a in _ACTION_RE.findall(text)] == ["FAILED", "ok"], "the Actions lines keep their format"
+    assert "Retried" not in NodeResult(True, "x", [call("obj:e5", True), call("obj:e2", False)]).as_step_result()
+    assert "Retried" not in NodeResult(True, "x", [call("obj:e5", False, ran=True),
+                                                   call("obj:e5", True)]).as_step_result()

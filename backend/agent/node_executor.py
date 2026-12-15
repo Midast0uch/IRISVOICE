@@ -554,6 +554,16 @@ class NodeResult:
         if self.calls:
             lines.append("\nActions:")
             lines += [f"- {c['tool']} {c['target']} -> {'ok' if c['ok'] else 'FAILED'}" for c in self.calls]
+            # A call that did not RUN (a wrong address, missing arguments) and that a later call
+            # of the same tool replaced is not an open problem. Live iris-477: a page_check on a
+            # mistyped address failed, the next page_check passed, and the reply still said the
+            # check "is not fully verified". A separate line: the Actions format stays as parsed.
+            _retried = sorted({c["tool"] for k, c in enumerate(self.calls)
+                               if not c.get("ok_call", c.get("ok", True))
+                               and any(d["tool"] == c["tool"] and d.get("ok") for d in self.calls[k + 1:])})
+            if _retried:
+                lines.append("Retried: " + ", ".join(_retried) + " - each FAILED call above did not run and a later "
+                             "call of the same tool ran ok, so it is not an open problem.")
         # The tool OUTPUT, bounded and total-capped. It is OUTSIDE the model's
         # summary (which echoes the goal), so the goal-contract coverage may
         # use it as evidence for a behavior fact (2026-11-06). Absent when no
