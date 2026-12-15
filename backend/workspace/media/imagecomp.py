@@ -360,6 +360,11 @@ def summary(program: Dict[str, Any]) -> Dict[str, Any]:
                         **({"name": l["name"]} if l.get("name") else {}),
                         **({"text": str(l.get("text"))[:40]} if l.get("text") else {}),
                         "box": [l.get("x", .5), l.get("y", .5), l.get("w"), l.get("h")],
+                        # Paint values: a colour edit left no trace in any result,
+                        # and the reply said the change was unconfirmed (iris-499).
+                        **{k: l[k] for k in ("fill", "stroke") if isinstance(l.get(k), str)},
+                        **({"color": l["style"]["color"]} if isinstance(l.get("style"), dict)
+                           and isinstance(l["style"].get("color"), str) else {}),
                         **({"blend": l["blend"]} if l.get("blend") else {}),
                         **({"hidden": True} if l.get("hidden") else {})} for l in program.get("layers") or []]}
 

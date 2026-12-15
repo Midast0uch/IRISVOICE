@@ -69,7 +69,8 @@ def _claims_missing(reply: str) -> bool:
     """The reply says part of the answer is missing ("the tool results did not
     include the height...", "failed to verify the year"). Module level
     (stand-in kernels)."""
-    return bool(_CLAIMS_MISSING_RE.search(reply or ""))
+    # Emphasis marks hid "do **not** confirm" from the pattern (iris-499).
+    return bool(_CLAIMS_MISSING_RE.search(re.sub(r"[*_]+", "", reply or "")))
 
 _STUB_STOPWORDS = frozenset(
     "the and but for with are was were this that you your our they them their its has have had not "
@@ -778,6 +779,24 @@ class DerReportMixin:
                 }
                 for ci in completed_items
             ]
+            # A revision step that did not settle still measured the work: its outcome line
+            # (marks fixed / still open) is evidence the reply must carry. iris-501
+            # (2026-12-15): x3 closed with the texture stretch open, only s1/s2 reached the
+            # reply, and it said "No open issues".
+            _done_ids = {id(ci) for ci in completed_items}
+            for _it in list(getattr(queue, "items", None) or []):
+                if id(_it) in _done_ids:
+                    continue
+                _rev = [c for c in (getattr(_it, "node_call_log", None) or [])
+                        if isinstance(c, dict) and c.get("tool") == "revision" and c.get("auto")]
+                if _rev:
+                    _step_results.append({
+                        "tool": "revision",
+                        "action": getattr(_it, "description", ""),
+                        "result": "This revision step did not finish. " + str(_rev[-1].get("out") or ""),
+                        "bounded": True,
+                        "success": False,
+                    })
             # What the answer step reads, per step (2026-12-02: a reply said "only one email" while the step held 5;
             # this line is how the evidence size is seen instead of guessed).
             logger.info("[DER] synthesis evidence %s", "; ".join(
@@ -858,7 +877,11 @@ class DerReportMixin:
                         "count - and answer every part.)"
                     )
                     _again = _strip_result_refs(self._synthesize_response(_task, _step_results))
-                    if _again:
+                    # The second write replaces the first only when it no
+                    # longer claims a gap. iris-499 (2026-12-15): the first
+                    # draft said "Done - ... changed to dark green"; the second
+                    # said "the results do not confirm" and reached the user.
+                    if _again and not _claims_missing(_again):
                         _syn_text = _again
                 # Shield 4 (live 2026-09-25): the success summary must be an
                 # answer, not the model narrating its own tools. A report card

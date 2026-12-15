@@ -299,13 +299,15 @@ def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, A
         k for k, d in old.items() if (d.get("tool"), defect_scope(d)) not in measured_scopes}
     if unseen and len(unseen) == len(old):
         measured = False
-    unchanged = measured and v0 is not None and str(after_version) == str(v0)
-    if not measured:
-        verdict = "unmeasured"
-    elif unchanged:
+    # No new version means no edit, measured again or not: every mark is still open
+    # (iris-501: x3 made no edit and never re-rendered; "not measured again" read as unknown).
+    unchanged = v0 is not None and after_version is not None and str(after_version) == str(v0)
+    if unchanged:
         # No new version: nothing was edited, so nothing can be fixed (iris-483 called a
         # probe-less re-check of the same v3 "better").
         verdict = "unchanged"
+    elif not measured:
+        verdict = "unmeasured"
     else:
         fixed_n, new_n = len(old.keys() - new.keys() - unseen), len(new.keys() - old.keys())
         verdict = ("better" if fixed_n and not new_n else "worse" if new_n and not fixed_n
@@ -314,10 +316,10 @@ def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, A
     for k, d in old.items():
         still = new.get(k)
         label = _describe(d).split(": observed")[0]
-        if not measured or k in unseen:
-            pairs.append(f"{label}: v{v0} observed {d.get('observed')}; not measured again")
-        elif unchanged:
+        if unchanged:
             pairs.append(f"{label}: still open, v{v0} observed {d.get('observed')}; no edit made")
+        elif not measured or k in unseen:
+            pairs.append(f"{label}: v{v0} observed {d.get('observed')}; not measured again")
         elif still:
             pairs.append(f"{label}: still open, v{v0} {d.get('observed')} -> v{after_version} {still.get('observed')}")
         else:

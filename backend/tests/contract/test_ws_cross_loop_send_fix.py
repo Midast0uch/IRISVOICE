@@ -247,3 +247,57 @@ class TestBufferAndFlushPending:
         assert all(k[0] != "iris" for k in m._send_locks), (
             f"all iris locks must be cleaned up, got {m._send_locks}"
         )
+
+
+class _ThreadSocket(_FakeSocket):
+    """Records the thread each write ran on."""
+
+    def __init__(self):
+        super().__init__()
+        self.threads: list = []
+
+    async def send_json(self, message: dict) -> None:
+        self.threads.append(threading.get_ident())
+        self.sent.append(message)
+
+
+class TestOneWriterLoopPerSocket:
+    """D. A socket is written only by the loop that accepted it (iris-501, 2026-12-15).
+
+    Per-loop locks stop two senders on ONE loop interleaving a frame; they cannot stop two
+    THREADS writing one socket. Shell lines sent from the shell reader's own loop wrote the
+    server's socket beside the server loop: the proactor transport raised
+    "assert f is self._write_fut" and the backend hung 2 h at shutdown on the stuck write.
+    """
+
+    def test_send_from_another_loop_runs_on_the_socket_loop(self):
+        owner = asyncio.new_event_loop()
+        ready = threading.Event()
+
+        def _serve():
+            asyncio.set_event_loop(owner)
+            owner.call_soon(ready.set)
+            owner.run_forever()
+
+        server = threading.Thread(target=_serve, daemon=True)
+        server.start()
+        assert ready.wait(5)
+        try:
+            m = _make_manager(owner)
+            sock = _ThreadSocket()
+            m.active_connections["iris"] = sock
+            m._owner_loops = {"iris": owner}      # what connect() records on accept
+            worker = asyncio.new_event_loop()
+            try:
+                ok = worker.run_until_complete(m.send_to_client("iris", {"type": "terminal_output"}))
+                worker.run_until_complete(m.broadcast({"type": "agent_command"}))
+            finally:
+                worker.close()
+            assert ok is True
+            assert sock.sent == [{"type": "terminal_output"}, {"type": "agent_command"}]
+            assert sock.threads == [server.ident, server.ident], (
+                "a send from another loop must be written by the socket's own loop thread")
+        finally:
+            owner.call_soon_threadsafe(owner.stop)
+            server.join(5)
+            owner.close()

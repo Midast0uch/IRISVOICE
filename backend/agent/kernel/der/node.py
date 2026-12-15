@@ -1461,7 +1461,18 @@ def _der_revision_outcome(bridge, session_id, item, turn_id, result=None):
         mine = [c for c in log if "defects" in c and _plate_key(_measured(c)) == _plate_key(plate)]
         after = open_defects(mine).get(_measured(mine[-1]), []) if mine else []
         after_version = next((c.get("measured_version") for c in reversed(mine)
-                              if c.get("measured_version") is not None), before.get("version"))
+                              if c.get("measured_version") is not None), None)
+        if after_version is None and bridge is not None:
+            try:   # nothing re-measured: the plate's head says whether an edit was made
+                from backend.workspace import board_tools as bt
+
+                project = (getattr(bridge, "_session_project_ids", None) or {}).get(session_id) or "personal"
+                hctx = bt.BoardToolContext(project_id=project, turn_id=turn_id, session_id=session_id)
+                hoid = bt._oid(plate, hctx)
+                after_version = next((o.get("head_version") for o in bt.get_board_service().read(project)["objects"]
+                                      if o["id"] == hoid), None)
+            except Exception as exc:  # noqa: BLE001 - an unknown head reads as unmeasured
+                logger.warning("[DER] revision head unreadable step=%s: %r", getattr(item, "step_id", "?"), exc)
         scopes = {(c.get("tool"), c.get("measure_scope") or "") for c in mine}
         neighbors = None
         named = named_layers(before.get("defects") or [])

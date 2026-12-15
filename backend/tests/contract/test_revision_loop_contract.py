@@ -577,3 +577,94 @@ def test_a_stretched_scene_texture_is_a_defect():
     assert [x["severity"] for x in d.from_tool("scene_render", {"object_id": "obj:s1"}, render(1.4))] == ["low"]
     assert d.from_tool("scene_render", {"object_id": "obj:s1"}, render(0.8)) == []
     assert list(d.open_defects([_call("scene_render", render(5.31), plate="obj:s1")])) == ["obj:s1"]
+
+
+def test_a_revision_that_edited_nothing_and_measured_nothing_leaves_every_mark_open(tmp_path, monkeypatch):
+    """Live iris-501 (2026-12-15): the revision step for a stretched scene texture explored files,
+    made no edit, never re-rendered and closed; the outcome said "not measured again" (unknown)
+    and the reply said "No open issues". No new version means no edit, so every mark is still
+    open - measured again or not. A step that measured nothing reads the plate's real head: an
+    edit it made without measuring stays "unmeasured"."""
+    from backend.agent.kernel.der.node import _der_revision_outcome
+    from backend.workspace import board_service as bs, board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    made = bt.run("image_edit", {"op": "create", "title": "Sign", "size": [320, 200]}, ctx)
+    plate, v0 = made["address"], made["version"]
+    mark = {"plate": plate, "version": v0, "tool": "scene_render", "where": {"object": "sign", "map": "image"},
+            "measure": "texture_stretch", "observed": 3.4, "expected": 1, "severity": "medium"}
+    before = {"plate": plate, "version": v0, "defects": [mark]}
+    out = d.revision_outcome(plate, before, [], False, v0)
+    assert out["verdict"] == "unchanged" and "still open" in out["text"], out
+    bridge = SimpleNamespace(_session_project_ids={"s": "shop"}, _session_projects={})
+    item = SimpleNamespace(step_id="x3", description="Revise", proposed_goals=[], _revision_before=before,
+                           node_call_log=[{"tool": "run_command", "ok": True, "args": {"command": "ls"}}])
+    assert _der_revision_outcome(bridge, "s", item, "t1")["verdict"] == "unchanged"
+    assert "still open" in item.node_call_log[-1]["out"]
+    # An edit without a re-measurement is not "no edit".
+    assert bt.run("image_edit", {"object_id": plate, "layers": [
+        {"type": "text", "name": "Title", "text": "OPEN", "x": .1, "y": .3, "w": .8, "h": .25}]}, ctx)["ok"]
+    item2 = SimpleNamespace(step_id="x4", description="Revise", proposed_goals=[], _revision_before=before,
+                            node_call_log=[])
+    assert _der_revision_outcome(bridge, "s", item2, "t1")["verdict"] == "unmeasured"
+
+
+class _ReplyKernel:
+    """The few kernel parts the success synthesis reads (a stand-in, module level)."""
+
+    conversation_id = "conv"
+
+    def __init__(self, replies, contract=None):
+        self.replies, self.seen = list(replies), []
+        if contract is not None:
+            self._goal_contract_state = contract
+
+    def _der_node_record_evidence(self, ci):
+        return str(getattr(ci, "result", "") or "")
+
+    def _synthesize_response(self, task, step_results):
+        self.seen.append([dict(r) for r in step_results])
+        return self.replies.pop(0) if self.replies else ""
+
+
+def _synthesize(kernel, completed, queue):
+    from backend.agent.kernel.der.report import DerReportMixin
+
+    plan = SimpleNamespace(original_task="Add the text Open daily below the sign, then render a still")
+    return DerReportMixin._der_synthesize_success_outcome(kernel, plan, completed, queue, "sess")
+
+
+def test_an_unfinished_revision_step_still_tells_the_reply_its_marks():
+    """Live iris-501: x3 (the revision) closed without settling, so only s1/s2 reached the reply
+    and it said "No open issues" while the texture stretch stayed open. The revision outcome of
+    a step that did not finish is evidence too, marked as not successful."""
+    s1 = SimpleNamespace(step_id="s1", description="Add the caption", result="caption added, v7")
+    x3 = SimpleNamespace(step_id="x3", description="Revise obj:s (round 1 of 2)", result="", node_call_log=[
+        {"tool": "revision", "auto": True, "ok": False,
+         "out": "revision obj:s@v7 -> obj:s@v7: unchanged. texture_stretch (object=sign, map=image): "
+                "still open, v7 observed 3.4; no edit made"}])
+    kernel = _ReplyKernel(["Done - the caption is below the sign and the still is rendered at 0.5 s."])
+    _synthesize(kernel, [s1], SimpleNamespace(items=[s1, x3], failed_ids=["x3"]))
+    rows = kernel.seen[0]
+    rev = [r for r in rows if r["tool"] == "revision"]
+    assert rev and rev[0]["success"] is False and "still open" in rev[0]["result"], rows
+
+
+def test_a_second_write_that_still_claims_a_gap_does_not_replace_the_first():
+    """Live iris-499: every asked fact had evidence; the first draft said "Done - ... changed to
+    dark green" with one "not returned" clause, so it was written again - and the second draft
+    ("the results do **not** confirm") reached the user. Emphasis marks hid its gap claim from
+    the check, and the second write replaced the first without being checked."""
+    from backend.agent.kernel.der.report import _claims_missing
+
+    assert _claims_missing("The results do **not** confirm that its background was made dark green.")
+    first = ("Done - the Background layer is now dark green #0e3b2a and the poster was re-exported. "
+             "The canvas bg value was not returned.")
+    second = "I found the poster, but the results do **not** confirm that its background was made dark green."
+    contract = {"C": 1.0, "contract": SimpleNamespace(required=["background dark green"])}
+    s1 = SimpleNamespace(step_id="s1", description="Recolor the poster", result="l1 fill #0e3b2a")
+    kernel = _ReplyKernel([first, second], contract)
+    out = _synthesize(kernel, [s1], SimpleNamespace(items=[s1], failed_ids=[]))
+    assert len(kernel.seen) == 2, "the gap claim earns one more write"
+    assert out.startswith("Done - the Background layer is now dark green"), out

@@ -78,3 +78,20 @@ def test_node_protocol_tokens_and_raw_tool_results_never_reach_the_user_line():
     quiet = _Envelope(summary="(no summary) Actions: - run_python Open the video -> ok")
     out = AgentKernel._der_user_facing_evidence(_Item(quiet))
     assert "(no summary)" not in out and "run_python Open the video" in out, out
+
+
+def test_spoken_text_says_a_tool_name_as_words_and_leaves_no_empty_brackets():
+    """Live iris-500 (2026-12-15): the spoken reply said "on the Workspace board page ()" and
+    "then re-ran : phone, tablet..." - every inline code span was deleted with the brackets and
+    the space around it left behind. A plain-word name is said as words; an id is dropped clean."""
+    from types import SimpleNamespace
+
+    from backend.agent.kernel.surface import SurfaceMixin
+
+    kernel = SimpleNamespace(_is_document_content=lambda text: False)
+    text = ("Added the line under the heading on the board page (`obj:7b4f5849d0de`). "
+            "Then I re-ran `page_check`: every viewport fits.")
+    spoken = SurfaceMixin.prepare_spoken_text(kernel, text)
+    assert "()" not in spoken and " :" not in spoken and " ." not in spoken, spoken
+    assert "re-ran page check:" in spoken, spoken
+    assert "7b4f" not in spoken, spoken

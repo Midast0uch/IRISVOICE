@@ -18,6 +18,8 @@ from .state_manager import get_state_manager, StateManager
 
 # Bounded pending-delivery queue per session (see buffer_message / flush_pending).
 _PENDING_MAX = 200
+# A send from another loop waits at most this long for the socket's own loop (_owner_loops).
+_HANDOFF_TIMEOUT_S = 10.0
 
 
 class WebSocketManager:
@@ -79,6 +81,12 @@ class WebSocketManager:
         self._heartbeat_tasks: Dict[str, asyncio.Task] = {}
         self._last_pong: Dict[str, datetime] = {}
         self._last_activity: Dict[str, float] = {}
+        # The loop that accepted each socket: its ONLY writer. The per-loop locks above stop
+        # two senders on one loop interleaving a frame; they cannot stop two THREADS writing
+        # one socket. iris-501 (2026-12-15): shell lines sent from the shell reader's loop hit
+        # the proactor transport beside the server loop ("assert f is self._write_fut"), and
+        # the backend then hung 2 h at shutdown on the stuck overlapped write.
+        self._owner_loops: Dict[str, asyncio.AbstractEventLoop] = {}
         # REQ-8 AC5: hook invoked when a stale connection for client_id is replaced
         # by a new socket (reconnect). Set by IRISGateway to soft-cancel the
         # previously-active thread's in-flight work. None-safe.
@@ -159,7 +167,8 @@ class WebSocketManager:
                 return None
 
             self.active_connections[client_id] = websocket
-            
+            self.__dict__.setdefault("_owner_loops", {})[client_id] = asyncio.get_running_loop()
+
             # Create or get session with error handling
             try:
                 # Derive a stable session_id from the client_id when none is
@@ -303,6 +312,7 @@ class WebSocketManager:
             # client.
             for _key in [k for k in self._send_locks if k[0] == client_id]:
                 self._send_locks.pop(_key, None)
+            (getattr(self, "_owner_loops", None) or {}).pop(client_id, None)
             # Dissociate client from session but don't end the session
             session_id = self._session_manager.dissociate_client(client_id)
 
@@ -412,6 +422,18 @@ class WebSocketManager:
         """
         return self._session_manager.get_session(session_id) is not None
 
+    def _foreign_owner(self, client_id: str) -> Optional[asyncio.AbstractEventLoop]:
+        """The socket's own loop when the caller runs on ANOTHER loop that is still alive;
+        None when this loop may write (it is the owner, or the owner is unknown or gone)."""
+        owner = (getattr(self, "_owner_loops", None) or {}).get(client_id)
+        if owner is None or owner.is_closed() or not owner.is_running():
+            return None
+        try:
+            here = asyncio.get_running_loop()
+        except RuntimeError:
+            here = None
+        return None if here is owner else owner
+
     async def send_to_client(self, client_id: str, message: dict) -> bool:
         """
         Send a message to a specific client.
@@ -420,6 +442,17 @@ class WebSocketManager:
         websocket = self.active_connections.get(client_id)
         if not websocket:
             return False
+        owner = self._foreign_owner(client_id)
+        if owner is not None:
+            # Another loop's thread: hand the write to the socket's own loop (_owner_loops).
+            fut = asyncio.run_coroutine_threadsafe(self.send_to_client(client_id, message), owner)
+            try:
+                # Bounded: an owner loop blocked on THIS thread would otherwise wait forever.
+                return await asyncio.wait_for(asyncio.wrap_future(fut), _HANDOFF_TIMEOUT_S)
+            except Exception as e:  # noqa: BLE001 - owner closed or blocked; the send is lost
+                fut.cancel()
+                logger.error(f"Error sending to {client_id} via its loop: {e!r}")
+                return False
 
         try:
             # Serialise per socket, per event loop — see _send_locks.
@@ -448,6 +481,9 @@ class WebSocketManager:
         disconnected: list[tuple[str, object]] = []
         for client_id, websocket in snapshot:
             if client_id not in exclude_clients:
+                if self._foreign_owner(client_id) is not None:
+                    await self.send_to_client(client_id, message)   # marshalled to its loop
+                    continue
                 try:
                     # Same per-client, per-loop lock as send_to_client — this path wrote
                     # to the socket DIRECTLY, so locking only send_to_client

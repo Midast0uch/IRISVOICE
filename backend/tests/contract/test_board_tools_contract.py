@@ -577,3 +577,23 @@ def test_a_color_in_a_shape_style_is_refused_not_saved_as_a_no_op(svc):
     good = bt.run("image_edit", {"object_id": oid, "op": "layer_update", "layer": "Background",
                                  "fill": "#0b3d2e"}, ctx)
     assert good["ok"], good
+
+
+def test_an_image_edit_result_shows_the_paint_it_saved(tmp_path, monkeypatch):
+    """Live iris-499 (2026-12-15): the background was set to dark green, but no tool result named
+    any fill - the design summary carried only boxes - and the reply said the change was not
+    confirmed. The summary names each layer's fill and stroke and a text layer's colour."""
+    from backend.workspace import board_service as bs
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    plate = bt.run("image_edit", {"op": "create", "title": "Poster", "size": [480, 300]}, ctx)["address"]
+    r = bt.run("image_edit", {"object_id": plate, "layers": [
+        {"type": "shape", "name": "Background", "shape": "rect", "fill": "#0e3b2a", "stroke": "#ffffff",
+         "x": 0, "y": 0, "w": 1, "h": 1},
+        {"type": "text", "name": "Title", "text": "NIGHT DESK", "style": {"color": "#f5e6c8"},
+         "x": .1, "y": .3, "w": .8, "h": .25}]}, ctx)
+    assert r["ok"], r
+    layers = {l.get("name"): l for l in r["design"]["layers"]}
+    assert layers["Background"]["fill"] == "#0e3b2a" and layers["Background"]["stroke"] == "#ffffff"
+    assert layers["Title"]["color"] == "#f5e6c8"

@@ -256,8 +256,17 @@ class SurfaceMixin:
 
         # Strip code fences and their content entirely â€” code is unreadable aloud
         cleaned = _re.sub(r"```[\s\S]*?```", "", full_response)
-        # Strip inline code
-        cleaned = _re.sub(r"`[^`]+`", "", cleaned)
+        # Inline code: a plain-word name is said as words (`page_check` ->
+        # "page check"); an id or expression is dropped, with the brackets and
+        # the space it leaves (iris-500 spoke "board page ()" and "re-ran :").
+        cleaned = _re.sub(
+            r"`([^`]+)`",
+            lambda m: (m.group(1).replace("_", " ")
+                       if _re.fullmatch(r"[A-Za-z][A-Za-z _-]{0,39}", m.group(1)) else ""),
+            cleaned,
+        )
+        cleaned = _re.sub(r"\(\s*\)|\[\s*\]", "", cleaned)
+        cleaned = _re.sub(r"[ \t]+([,.;:!?])", r"\1", cleaned)
         # Strip markdown headers (#, ##, etc.)
         cleaned = _re.sub(r"^#{1,6}\s+", "", cleaned, flags=_re.MULTILINE)
         # Strip bold/italic markers
