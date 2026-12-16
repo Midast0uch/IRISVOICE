@@ -1,7 +1,7 @@
 """Helper strands (owner 2026-10-06, 2026-12-16): "if a user wants to use subagents or a swarm, strands need to
 be opened up in the main thread that is already being worked in".
 
-Found 2026-12-16: the planner was asked for a `spawn_children` strategy and nothing read it; only the strand map
+Found 2026-12-16: a plan marked `spawn_children` ran nothing and the user got an empty answer; only the strand map
 could open a helper. Pins the fan-out and fold-back: same thread, same project, reports in the parent, a stop
 reaches every helper, and a helper never opens more.
 """
@@ -100,3 +100,17 @@ def test_only_a_request_for_helpers_takes_the_helper_step():
     for task in ("[Helper task] Make the poster with helpers from the library.", "Add a helper function to utils.py",
                  "Write a page about bee swarms on the board.", "Fix the subagent label in the header."):
         assert workspace_output("", (), task) != "helpers", task
+
+
+def test_a_plan_the_planner_marks_for_children_still_runs(monkeypatch):
+    """iris-551 (2026-12-16): "Use two helpers ..." was planned as spawn_children, no engine ran it, and the
+    user got "I wasn't able to put together an answer"."""
+    import json
+
+    from backend.tests.contract.test_planner_brief_fields_contract import _render
+
+    for word in ("spawn_children", "delegate_external", "do_it_myself"):
+        _prompt, plan = _render(monkeypatch, False, json.dumps({
+            "strategy": word, "plan_title": "t", "reasoning": "r", "beats": [],
+            "steps": [{"step_id": "s1", "step_number": 1, "description": "a", "depends_on": ["start"]}]}))
+        assert plan.strategy == "do_it_myself" and len(plan.steps) == 1, word

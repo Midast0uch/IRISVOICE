@@ -123,6 +123,16 @@ def _gc_coverage_label(verified: str, item, step_result) -> str:
         logger.debug("[goal-contract] coverage label fell back: %r", exc)
     return verified
 
+def _one_piece_made(plan, completed_items) -> bool:
+    """A picture or scene asked for as ONE step is there, rendered at its latest version. The step looked
+    at it and corrected it; another step only starts again without that context (iris-541: the same poster
+    drawn twice; iris-552: a finished scene opened again to "verify" it)."""
+    from backend.agent.node_executor import ONE_STEP_OUTPUTS, workspace_output
+
+    return (workspace_output("", (), getattr(plan, "original_task", "") or "") in ONE_STEP_OUTPUTS
+            and any(c.get("image_png") for it in completed_items for c in getattr(it, "node_call_log", None) or []))
+
+
 def _der_prior_research_delivered(owner, item, step_result, session_id: str) -> None:
     """A PRIOR RESEARCH section at the head of a tool result IS memory delivered to the
     step that ran the tool (research_memory.attach_prior put it there)."""
@@ -2059,6 +2069,9 @@ class DerFinalizeMixin:
                     "[DER] continuation consult skipped - the goal contract is met "
                     "(all required facts covered)"
                 )
+            if _cont_run and _one_piece_made(plan, completed_items):
+                _cont_run = False
+                logger.info("[DER] continuation consult skipped - the one-step piece is made and exported")
             if _cont_run:
                 _next_tool = _cover_push or self._der_plan_next_step(
                     plan.original_task,

@@ -824,7 +824,7 @@ class BoardService:
             value = value.get("label") or value.get("name") or json.dumps(value)[:120]
         where = f", {anchor['type']} {value}" if value not in (None, "") else ""
         return (f"On my \"{view.get('title') or oid}\" plate on the Workspace board "
-                f"({oid if oid.startswith('obj:') else 'obj:' + oid}@v{view['version']}{where}): "
+                f"({oid if oid.startswith('obj:') else 'obj:' + oid}, version {view['version']}{where}): "
                 f"{view['messages'][-1]['text']}")
 
     @staticmethod

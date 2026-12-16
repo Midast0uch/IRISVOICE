@@ -3,7 +3,7 @@
  "note": "sha256(ast.dump(node, include_attributes=False)); key = kind:name; methods of AgentKernel and *Mixin classes are one namespace",
  "counts": {
   "method": 242,
-  "function": 147,
+  "function": 148,
   "class": 1
  },
  "entries": {
@@ -76,7 +76,8 @@
   "function:_node_failed_after_change": "dfdeec70a3e73c56b382ccf941427db6859bc43376b964e97e8f808f7b84e8e0",
   "function:_norm_goal": "89160eb559ccbad576f1341c6c662f90e7a982b7c36f0f1acbe335dc828ccf62",
   "function:_note_context_fill": "09e18990a2965bbf69ef2d0f888680b9f6d4ce49d7c65ec95f2f4312118dd1c0",
-  "function:_open_comment_refs": "4516dc811824221bed58ea9a9f9626c87ee8735582df8cfa5b0b5a5f0b431d07",
+  "function:_one_piece_made": "d35e7c260a75d7baaead947ee5fc33fb1e3002d3b8c88b6e963d87f8bf4fcf09",
+  "function:_open_comment_refs": "0d283f248442f04289da72a41e55a898064e3425de105f5c49da3561033cf798",
   "function:_page_seed_on": "1e6eae6a8701b3548462450a29006409a8ed8a6fd7a3099c23bde29bd57ca8b8",
   "function:_plan_step_brief": "3439dc440b701b0319c0207f776e45d78df650e7e93dc29bcdd08065b966c15c",
   "function:_plan_step_deps": "b6380b65cdb28f1f7e4060f957902bdc446456f596f5fee4facbb8ca26e5c986",
@@ -194,7 +195,7 @@
   "method:_der_evidence_cap": "3a5d1d04bc46d4dc3b9d27628f0fb113d9a6a4b657795d705b5fbcbd0d2fbabb",
   "method:_der_execute_with_recovery": "2ae81aa2339ba2bfc55859e69dec99edfa905681fa54b472f283d65f5f4eab08",
   "method:_der_execution_domain": "17d66f1a21087c5c35f0d9c072e6189af372dbbb3eb24bc82e4edad47a805699",
-  "method:_der_finalize_step": "0efa33e56d9666e0493e4457ec7ff48a24ad9185b97a45b411e4d0e97912e558",
+  "method:_der_finalize_step": "b43cdb3be43ef2c8b967b42bfc89d7c612dd6b4a9c742908455b7967bd18fc04",
   "method:_der_findings_sufficient": "38c04857c281eb16cf794b0f256954fa69be16441a641ee0b07f7905d1110c2b",
   "method:_der_graft_missing_artifacts": "3c5792da67e3f9c8484c8c4ba8293d8f0b76198637914484426ca9651820dae0",
   "method:_der_handle_step_failure": "7c60efc9c0905cebd875eac4f82ffe3a215e96adec3684c452e363929e54ad51",
@@ -306,7 +307,7 @@
   "method:_parse_planner_json": "b14e92f93e3051d3e4409824291c7d5b68b4e32419d4b78c60923f022c78a2a9",
   "method:_parse_thinking": "4125fc0a369757c5e77176fe45b45616a0768b4020b30e0987510fccfc8ed231",
   "method:_persist_card_snapshot": "3238ab42977fe258cd69a94cc795901e6697a22442503b787b08a86e9f3c052e",
-  "method:_plan_task": "fa50fcddc35fa2c476a4121b842e55dcf6bc18ba2e1c21e551eded19f82046ff",
+  "method:_plan_task": "047174702987fea374818efd609a8b26a16ccb905a3f4a7874ecf9294be6eddc",
   "method:_planned_beats": "c3d7c641f2d508e36e3aacb466c12e6a6e3422484acc31741417ad68959a3641",
   "method:_prism_card_id_for": "e3ae1ce4814a64bb3b612f581d8af9691eed6f6698ff412333cd349e2a2c4ef1",
   "method:_process_structured_response": "386d3545d1e6d58ab413b2f9292a7ae24b7dd2d50f4cb70f1ee00f58a76fcd16",

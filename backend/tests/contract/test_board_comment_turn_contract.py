@@ -68,7 +68,7 @@ def test_a_comment_sent_now_goes_to_the_projects_strand_with_its_plate(env):
     t = client.post("/api/board/beta/comments", json={"object_id": oid, "text": "make this darker", "send_now": True,
                                                       "anchor": {"type": "part", "value": "Title"}}).json()
     assert t["conversation_id"] == chat
-    assert "Night desk" in t["turn_text"] and f"{oid}@v1" in t["turn_text"] and "part Title" in t["turn_text"]
+    assert "Night desk" in t["turn_text"] and f"{oid}, version 1" in t["turn_text"] and "part Title" in t["turn_text"]
     assert t["turn_text"].endswith("make this darker")
     waiting = client.post("/api/board/beta/comments", json={"object_id": oid, "text": "later"}).json()
     assert waiting["conversation_id"] is None

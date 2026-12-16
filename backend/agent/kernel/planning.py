@@ -1330,7 +1330,10 @@ class PlanningMixin:
                     return ExecutionPlan(
                         plan_id=str(_uuid.uuid4()),
                         original_task=text,
-                        strategy=data.get("strategy", "do_it_myself"),
+                        # The DER loop is the one engine. turn.py ran nothing for any other word, so a
+                        # plan marked "spawn_children" ended in an empty answer (iris-551, 2026-12-16).
+                        # Helpers are a step's tool (helper_strands), not a kind of plan.
+                        strategy="do_it_myself",
                         reasoning=data.get("reasoning", ""),
                         plan_title=data.get("plan_title", ""),
                         steps=steps,

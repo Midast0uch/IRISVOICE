@@ -2572,14 +2572,14 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if picture:
                     if ctx.sees is not None and _safe_bool(ctx.sees, role):
                         pending_shot, shot_note = picture, _PICTURE_NOTE
-                        batch_needs_read = batch_needs_read or not batch_done
+                        batch_needs_read = batch_needs_read or stills <= _CORRECTIONS_MAX
                     elif looks < _LOOKS_MAX:
                         looks += 1
                         reading = (_safe_look(ctx, picture, _PICTURE_QUESTION + (ctx.task or goal)[:600], page=False)
                                    if ctx.look is not None else "")
                         if reading:
                             content += "\n\nWhat a vision model sees in this picture:\n" + reading
-                            batch_needs_read = batch_needs_read or not batch_done
+                            batch_needs_read = batch_needs_read or stills <= _CORRECTIONS_MAX
                         else:
                             content += "\n\n" + _NO_EYES
                             looks = _LOOKS_MAX      # asked once; it will not appear during this step

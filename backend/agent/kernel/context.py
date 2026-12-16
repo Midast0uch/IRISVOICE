@@ -281,7 +281,7 @@ def _open_comment_refs(project_id: str, conversation_id: str = "") -> str:
         where = f" at {anchor.get('type')} {anchor.get('value')}" if anchor.get("value") is not None else ""
         oid = t["object_id"]
         addr = oid if oid.startswith("obj:") else f"obj:{oid}"      # the board_tools address form
-        plate = f"{addr}@v{t.get('version')}" + (f" \"{t['title']}\"" if t.get("title") else "")
+        plate = f"{addr} v{t.get('version')}" + (f" \"{t['title']}\"" if t.get("title") else "")
         if t.get("head_version") and t["head_version"] != t.get("version"):
             plate += f" (now v{t['head_version']})"
         lines.append(f"- thread:{t['id']} on {plate}{where}: \"{text}\"")

@@ -409,3 +409,43 @@ def test_a_scene_step_stops_after_three_corrected_stills(tmp_path):
         generate=gen, execute=execute, format_result=lambda n, raw: json.dumps(raw), tools=tools, max_calls=40,
         required_output="scene_still", sees=lambda role: True))
     assert r.success and made["renders"] == 4 and r.calls[-1]["image_png"]["design"] == "obj:s"
+
+
+def test_a_finished_one_step_piece_gets_no_extra_step():
+    """iris-541 drew the same poster twice and iris-552 opened a finished scene again (explorer_2)."""
+    from backend.agent.kernel.der.finalize import _one_piece_made
+
+    scene = SimpleNamespace(original_task="Create a 3D scene of a desk on the board.")
+    made = [SimpleNamespace(node_call_log=[{"tool": "scene_render", "image_png": {"path": "s.png"}}])]
+    unfinished = [SimpleNamespace(node_call_log=[{"tool": "scene_edit"}])]
+    assert _one_piece_made(scene, made) and not _one_piece_made(scene, unfinished)
+    assert not _one_piece_made(SimpleNamespace(original_task="Make a promo video on the board."), made)
+
+
+def test_a_close_written_beside_the_render_waits_for_the_look(tmp_path):
+    """iris-552: the render call carried step_done, so the step closed on a picture nobody had seen."""
+    import json
+
+    from PIL import Image
+
+    from backend.agent.node_executor import NodeContext, run_node
+
+    shot = tmp_path / "s.png"
+    Image.new("RGB", (64, 36), "#336644").save(shot)
+    script = [[("scene_edit", {"op": "create", "title": "T"})],
+              [("scene_render", {"object_id": "obj:s", "still_at": 0.5, "step_done": True, "step_summary": "Done."})], None]
+    seen = []
+
+    def gen(role, messages, **k):
+        seen.append(messages)
+        calls = script.pop(0)
+        return ("Looks right.\nSTATUS: done" if calls is None else ""), "", [
+            {"id": f"c{len(seen)}", "type": "function", "function": {"name": n, "arguments": json.dumps(a)}} for n, a in calls or []]
+
+    execute = lambda name, p: ({"ok": True, "address": "obj:s", "version": 1} if name == "scene_edit" else
+                               {"ok": True, "media": "media:1", "file": "s.png", "preview_current": True, "image_path": str(shot)})
+    tools = [{"type": "function", "function": {"name": n, "parameters": {}}} for n in ("scene_edit", "scene_render")]
+    r = run_node("Create a 3D scene on the board", NodeContext(
+        generate=gen, execute=execute, format_result=lambda n, raw: json.dumps(raw), tools=tools,
+        required_output="scene_still", sees=lambda role: True))
+    assert r.success and not script and "image_url" in str(seen[-1][-1]["content"])
