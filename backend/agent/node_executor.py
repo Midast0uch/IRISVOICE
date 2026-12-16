@@ -2429,6 +2429,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     _made = str(_res.get("address") or "") if isinstance(_res, dict) else ""
                 calls.append({"tool": name, "target": _tgt, "ok": not failed,
                               **({"plate": _made} if _made.startswith("obj:") else {}),
+                              **({"reports": raw["helpers"]} if name == "helper_strands" and isinstance(raw, dict)
+                                 and raw.get("helpers") else {}),
                               **({"defects": _defects} if _defects or _is_measurement(name, params) else {}),
                               **({"measured_version": _measured_version(name, raw),
                                   "measured_plate": _measured_plate(name, params, raw),

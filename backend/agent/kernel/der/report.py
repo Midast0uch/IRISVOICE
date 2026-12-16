@@ -917,6 +917,13 @@ class DerReportMixin:
                         "bounded": True,
                         "success": False,
                     })
+            # Each helper's report is its own evidence. In the one step's window (523 of 2,417 characters)
+            # the second report was cut off, and the reply said that helper had not answered (iris-557).
+            for _it in completed_items:
+                for _r in [r for c in (getattr(_it, "node_call_log", None) or []) if isinstance(c, dict)
+                           for r in c.get("reports") or []]:
+                    _step_results.append({"tool": "helper_strands", "action": f"the helper {_r['name']}",
+                                          "result": _r["report"], "bounded": True, "success": bool(_r["ok"])})
             for _line in _der_plate_states(getattr(self, "_tool_bridge", None), _session,
                                            completed_items, queue):
                 _step_results.append({

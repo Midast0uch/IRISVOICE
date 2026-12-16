@@ -114,3 +114,17 @@ def test_a_plan_the_planner_marks_for_children_still_runs(monkeypatch):
             "strategy": word, "plan_title": "t", "reasoning": "r", "beats": [],
             "steps": [{"step_id": "s1", "step_number": 1, "description": "a", "depends_on": ["start"]}]}))
         assert plan.strategy == "do_it_myself" and len(plan.steps) == 1, word
+
+
+def test_the_final_answer_is_written_from_every_helper_report():
+    """iris-557 (2026-12-16): both helpers reported, the step's evidence window kept 523 of 2,417 characters,
+    and the reply said "only one helper's summary came back"."""
+    from backend.tests.contract import test_revision_loop_contract as rl
+
+    reports = [{"strand": f"s{n}", "name": n, "ok": True, "report": "x" * 900 + f" address obj:{n}"} for n in ("one", "two")]
+    step = SimpleNamespace(step_id="s1", description="Use two helpers", result="r", node_call_log=[
+        {"tool": "helper_strands", "ok": True, "reports": reports}])
+    kernel = rl._ReplyKernel(["Both helpers are done: the plates are obj:one and obj:two on the board."])
+    rl._synthesize(kernel, [step], SimpleNamespace(items=[step], failed_ids=[]))
+    text = " ".join(str(r["result"]) for r in kernel.seen[0])
+    assert "obj:one" in text and "obj:two" in text
