@@ -19,7 +19,8 @@ import html as _html
 import json
 import logging
 import math
-from typing import Any, Dict, List
+import re
+from typing import Any, Dict, List, Optional
 
 from backend.workspace.media import layers as lay
 
@@ -164,6 +165,7 @@ def validate(program: Dict[str, Any]) -> List[str]:
 _CODE_RUNTIME = """(() => {
 const layers = new Map()
 window.iris = {width:innerWidth, height:innerHeight,
+picture(ref) {throw Error("iris.picture needs one plate address or media name as plain quoted text, got "+ref)},
 // Coordinate-based value noise. Sampling order and frame rate cannot change a mark.
 noise(seed=0) {
   if(!Number.isSafeInteger(seed)) throw Error('Use an integer noise seed')
@@ -215,6 +217,8 @@ layer(name) {
   return canvas
 }}
 window.collectLayers=async t=>{
+  await window.__pictures
+  if(window.__sceneError) throw Error(window.__sceneError)
   if(typeof window.render==='function') await window.render(t)
   return [...layers].map(([name,c])=>{
     if(c.width!==iris.width || c.height!==iris.height)
@@ -225,8 +229,36 @@ window.collectLayers=async t=>{
 })()"""
 
 
-def code_page(source: str) -> str:
-    """One offline Three.js runtime for individual layers and frame-accurate movies."""
+_PICTURE_RE = re.compile(r"""iris\.picture\(\s*(['"`])([^'"`$]{1,300})\1\s*\)""")
+PICTURES_MAX = 12
+
+
+def program_pictures(source: str) -> List[str]:
+    """The picture plates a program draws: every iris.picture('...') it names."""
+    return list(dict.fromkeys(m.group(2).strip() for m in _PICTURE_RE.finditer(source)))
+
+
+# The program starts when its pictures are decoded, so it can draw and measure them at once.
+_PICTURES_JS = """window.__sceneReady=false
+window.__pictures=Promise.all(Object.entries(PICS).map(async([ref,url])=>{
+  const image=new Image(); image.src=url
+  try { await image.decode() } catch(e) { throw Error(ref+' is not a picture this page can draw') }
+  return [ref,image]
+})).then(list=>{
+  const known=new Map(list)
+  iris.picture=ref=>{
+    const image=known.get(String(ref).trim())
+    if(!image) throw Error('iris.picture: '+ref+' was not loaded. Write its address as plain quoted text.')
+    return image
+  }
+  const program=document.createElement('script'); program.textContent=SOURCE
+  document.body.appendChild(program)
+}).catch(e=>{window.__sceneError=String(e.message||e)}).finally(()=>{window.__sceneReady=true})"""
+
+
+def code_page(source: str, pictures: Optional[Dict[str, str]] = None) -> str:
+    """One offline Three.js runtime for individual layers and frame-accurate movies.
+    `pictures`: {reference: data URL} for iris.picture."""
     from backend.workspace.media.scene3d import THREE_JS
 
     return ("""<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"
@@ -234,10 +266,13 @@ def code_page(source: str) -> str:
         <style>body{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}</style><body>
         <script>window.onerror = msg => {window.__sceneError=String(msg)}</script>"""
         + "<script>" + THREE_JS.read_text(encoding="utf-8") + "</script><script>" + _CODE_RUNTIME
-        + "</script><script>" + source.replace("</script", "<\\/script") + "</script>")
+        + "</script><script>" + (
+            "{const PICS=" + json.dumps(pictures).replace("</", "<\\/") + ",SOURCE="
+            + json.dumps(source).replace("</", "<\\/") + "\n" + _PICTURES_JS + "}"
+            if pictures else source.replace("</script", "<\\/script")) + "</script>")
 
 
-async def code_layers(source: str, w: int, h: int, t: float):
+async def code_layers(source: str, w: int, h: int, t: float, pictures: Optional[Dict[str, str]] = None):
     """A code plate draws named transparent canvases. No server-side JS execution."""
     import asyncio
     import base64
@@ -254,7 +289,7 @@ async def code_layers(source: str, w: int, h: int, t: float):
             pg.on("console", lambda msg: errors.append(msg.text[:300]) if msg.type == "error" and not errors else None)
 
             async def draw():
-                await pg.set_content(code_page(source))
+                await pg.set_content(code_page(source, pictures))
                 return await pg.evaluate("t => window.collectLayers(t)", t)
             layers = await asyncio.wait_for(draw(), timeout=45)
             if errors:

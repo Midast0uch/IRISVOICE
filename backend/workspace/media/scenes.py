@@ -226,10 +226,10 @@ async def _shot(page, **kw) -> bytes:
 async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: int, size, transparent: bool,
                           code_plate: bool = False, inspection=None) -> None:
     await _fresh(page, html_text)
+    # a page that loads things first (the 3D scene: modules, models; a program: its pictures) says when it is ready
+    await page.wait_for_function("() => window.__sceneReady !== false", timeout=120000)
     if code_plate and not await page.evaluate("typeof window.render === 'function'"):
         raise ValueError(await page.evaluate("window.__sceneError || 'Define window.render(t) on the code plate'"))
-    # a page that loads things first (the 3D scene: modules, models) says when it is ready
-    await page.wait_for_function("() => window.__sceneReady !== false", timeout=120000)
     if await page.evaluate("() => window.__sceneError || null"):
         raise RuntimeError("scene failed to load: " + str(await page.evaluate("() => window.__sceneError")))
     try:

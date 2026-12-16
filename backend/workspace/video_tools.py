@@ -590,6 +590,26 @@ def _blank_sheet(sheet: str) -> Optional[str]:
     return None
 
 
+def program_pictures(ctx: bt.BoardToolContext, source: str) -> Dict[str, str]:
+    """{reference: data URL} for every picture plate a drawing program names with iris.picture."""
+    import base64
+    from backend.workspace.media import imagecomp
+
+    refs = imagecomp.program_pictures(source)
+    if len(refs) > imagecomp.PICTURES_MAX:
+        raise BoardError(f"a program draws at most {imagecomp.PICTURES_MAX} pictures (it names {len(refs)})")
+    found = {}
+    for ref in refs:
+        data = _media_path(ctx, ref).read_bytes()
+        mime = ("image/png" if data[:4] == b"\x89PNG" else "image/jpeg" if data[:2] == b"\xff\xd8"
+                else "image/webp" if data[8:12] == b"WEBP" else "image/gif" if data[:4] == b"GIF8"
+                else "image/svg+xml" if b"<svg" in data[:2000] else "")
+        if not mime:
+            raise BoardError(f"iris.picture: {ref} is not a picture")
+        found[ref] = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+    return found
+
+
 def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     """Film any self-contained HTML animation (CSS animations or window.render(t))."""
     from backend.workspace.media import scenes
@@ -608,7 +628,10 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
         js = bt._text_head(ctx, board["heads"][code_id])
         if not js:
             return _err("The JavaScript code plate is empty")
-        htm = imagecomp.code_page(js)
+        try:
+            htm = imagecomp.code_page(js, program_pictures(ctx, js))
+        except BoardError as exc:
+            return _err(str(exc))
     if "<" not in htm:
         return _err("html is required: a full page whose CSS animations (or window.render(t)) draw the graphic")
     seconds = max(0.2, min(float(params.get("seconds") or 4), scenes.GRAPHIC_MAX_S))

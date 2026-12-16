@@ -663,6 +663,12 @@ def _record_call_time(base: str, model: str, seconds: float) -> None:
 _LONG_CALL_S = 300.0
 
 
+# A long program is read piece by piece. Sent as one blocking request, two DeepSeek films (iris-566, 573) waited
+# 900 s for an answer that never came, and nothing could tell a dead connection from a model at work. Read as a
+# stream, silence this long means dead, and the same request goes out again.
+_STREAM_SILENCE_S = 150.0
+
+
 def _writes_long(timeout_s: Optional[float]) -> bool:
     return (timeout_s or 0.0) > _LONG_CALL_S
 
@@ -1218,14 +1224,25 @@ class ApiHttpxTransport:
             if budget_check is not None:
                 budget_check()  # wedge fix: raises if the turn budget expired
             _ta = _perf_t.perf_counter()
-            _read = _stall if (attempt == 0 and _stall) else (timeout_s or 60.0)
-            _hedge = hedge_delay(self._api_base_url, model, _read) if attempt == 0 else None
+            _long = _writes_long(timeout_s)
+            _read = (_STREAM_SILENCE_S if _long
+                     else _stall if (attempt == 0 and _stall) else (timeout_s or 60.0))
+            _hedge = hedge_delay(self._api_base_url, model, _read) if attempt == 0 and not _long else None
             try:
                 with _httpx.Client(
                     timeout=_httpx.Timeout(timeout_s or 60.0, read=_read), verify=get_ssl_context(),
                     transport=_api_transport(self._api_base_url),
                 ) as _client:
-                    if _hedge:
+                    if _long:
+                        _ask_usage = url not in _STREAM_USAGE_REFUSED
+                        _resp = _StreamedResponse(
+                            _client, url, headers,
+                            {**body, **({"stream_options": {"include_usage": True}} if _ask_usage else {})},
+                            timeout_s=timeout_s, budget_check=budget_check)
+                        if _ask_usage and _resp.status_code in (400, 422) and "stream_options" in _resp.text:
+                            _STREAM_USAGE_REFUSED.add(url)
+                            continue
+                    elif _hedge:
                         def _on_hedge(_h=_hedge):
                             _record_attempt(self)  # the hedge is a request too
                             logger.warning(

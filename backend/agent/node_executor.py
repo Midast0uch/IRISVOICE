@@ -36,6 +36,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional
 
+from backend.agent.free_writing import (NAMES_MATERIAL_RE, WRITING_TOKENS, frame_of, program_in, title_of)
 from backend.agent.context_view import (
     ASSISTANT_ANSWER,
     ASSISTANT_TOOL_CALLS,
@@ -1781,10 +1782,10 @@ def _workspace_proof(required, name, params, raw):
 
 
 _OUTPUT_HINT = {
-    "code_image": "Create the code with board_add kind=code, render its address via image_edit op=from_code, then image_export the returned image address as PNG. A lookup alone leaves the image missing.",
+    "code_image": "Write the complete program in one ```js code block. IRIS places, draws and exports it and shows you the picture. (With tools: board_add kind=code, image_edit op=from_code, image_export PNG.) A lookup alone leaves the image missing.",
     "scene_still": "Build the scene with scene_edit, then scene_render its address with still_at for the picture. A scene that changed after its last render needs a new render.",
     "helpers": "The user asked for helpers. Read what you need to divide the work, then call helper_strands once with every independent piece. Give each helper a complete instruction: what to make or find, the exact plate addresses or files, what it must not touch, and what to report. Two helpers never change the same plate or file. When the reports are back, check them and finish.",
-    "short_film": "Write the film with board_add kind=code, then film it with video_graphic on that address.",
+    "short_film": "Write the complete film program in one ```js code block. IRIS places it, films it and shows you its frames.",
     "repair": "A repair requires a changed target and a checked current result.",
     "blueprint": "Save the creative direction with board_blueprint op=write. Supply the blueprint object. Repair any returned fix list until it has an address and ordered parts.",
     "timeline": "Build the missing edit with video_edit. Create an editable video plate, then add actual clips. An empty timeline or a search cannot be reviewed.",
@@ -1792,6 +1793,13 @@ _OUTPUT_HINT = {
     "review": "Inspect the rendered edit with video_review. If no edit exists, build the missing timeline first and render a draft. Do not keep searching for it.",
     "asset": "Make the requested asset and check the resulting media or plate revision. Reading a plan alone leaves this step open.",
 }
+
+
+_WRITE_FREELY = (
+    "Answer with the complete {what} program as plain text in ONE ```js code block: write it out in full, as long as "
+    "it needs, never inside a tool call. Before the block, plan it in a few short lines: what it shows, the materials "
+    "it needs, what happens when, and the exact facts. A picture plate is drawn with "
+    "ctx.drawImage(iris.picture('obj:...'), x, y, w, h), its address written out as plain text. ")
 
 
 def run_node(goal: str, ctx: NodeContext) -> NodeResult:
@@ -1823,12 +1831,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "the depth behind, the light, then the main subject from exact curves with its own recognisable "
                   "parts, then the type on one shared edge. Use only facts the request gives. Give image_edit the "
                   "size the request names as [width, height]. After the first export read what it reports, fix the "
-                  "weakest thing once (board_update the code, image_edit op=rebuild, image_export) and finish. The "
-                  "engine measures the export: write no measuring scripts."
-                  " Write original JavaScript or find examples with board_library op=list. For a suitable example "
-                  "use board_add(kind=code, title=..., library_id=...) without copying its body. "
-                  "For original work, board_open the copy and use board_update edits BEFORE rendering. "
-                  "Change actual forms, positions or light to match the requested composition. "
+                  "weakest thing once and finish. The "
+                  "engine measures the export: write no measuring scripts. "
+                  + _WRITE_FREELY.format(what="picture")
+                  + "To correct it later: board_update edits for a small thing, or the whole program again in a code "
+                  "block, with the same layer names, when the picture is weak. "
                   "Use iris.layer(name) canvases and window.render=t=>{...}. Reserve layers back to front "
                   "before drawing. Extend rear surfaces under silhouettes. Clip details to the same path. "
                   "Use integer coordinates for pixel art. For requested overlaps, anchor both elements "
@@ -1837,7 +1844,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         repair = _OUTPUT_HINT["helpers"]
     elif ctx.required_output == "short_film":
         repair = ("Make the WHOLE film in this step as one program: one world that changes, never a row of slides. "
-                  "board_add kind=code with complete JavaScript in this form: const W=iris.width, H=iris.height, "
+                  + _WRITE_FREELY.format(what="film") + "Its form: const W=iris.width, H=iris.height, "
                   "ground=iris.layer('Ground').getContext('2d'), type=iris.layer('Type').getContext('2d'); "
                   "window.render = t => { for (const g of [ground, type]) g.clearRect(0,0,W,H); ... }. Layers stack in "
                   "the order you take them; there is nothing else to look up. render draws the exact frame at t "
@@ -1848,11 +1855,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "an end that holds every fact still for at least two seconds. In every second the camera, the "
                   "light or the subject moves, with easing; nothing pops in. Draw ground, depth behind, light, then "
                   "the subject from exact curves with its own recognisable parts, then type on one shared edge: "
-                  "the name at least H/8 high, the facts at least H/18. Use only facts the request gives. Then video_graphic object_id=<code "
-                  "address> seconds=<length> size=<shape> transparent=false. Its result shows a sheet of frames in "
-                  "time order: fix the weakest moment with board_update edits and film again, at most three times. "
-                  "Only when the film is right: video_edit op=create title=..., video_edit op=add clip=<media>, "
-                  "video_export. Write no measuring scripts.")
+                  "the name at least H/8 high, the facts at least H/18. Use only facts the request gives. You then see a "
+                  "sheet of frames in time order: fix the weakest moment with board_update edits on the code plate, "
+                  "or write the whole program again in a code block when the film is weak, at most three times. IRIS "
+                  "films every change. When the film is right, answer STATUS: done and one line about it: IRIS "
+                  "edits and exports it. Write no measuring scripts.")
     elif ctx.required_output == "scene_still":
         repair = (_OUTPUT_HINT["scene_still"] +
                   " Make the WHOLE scene in this step: never a part, a placeholder or a plan. Work in metres. First "
@@ -2134,7 +2141,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     if pair:
         code_address, stale_design = pair
         missing = repair
-    png_call = film_clip = None
+    png_call = film_clip = edit_address = None
+    # Free writing (free_writing.py): the model writes the program, IRIS makes the calls around it.
+    writes = ctx.required_output in ("code_image", "short_film") and not pair
+    hand = ""                    # what IRIS does next itself: "draw" the new program, "deliver" the film
+    approved = ""                # what the model said about the film it accepted
     nudged = False
     check_failures = 0
     checked_outputs = set()
@@ -2156,6 +2167,35 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         repeats = malformed = 0
         last_key = last_res_key = None
         return True
+    def _own_call() -> Optional[List[Dict[str, Any]]]:
+        """The next call that needs no decision: draw the program that was just written, or hand over the film."""
+        film = ctx.required_output == "short_film"
+        name, params = "", {}
+        if hand == "draw" and code_address:
+            if film:
+                seconds = [int(n) for n in _FILM_SECONDS_RE.findall(ctx.task or goal)]
+                name, params = "video_graphic", {"object_id": code_address, "seconds": max(seconds or [10]),
+                                                 "size": frame_of(ctx.task), "transparent": False}
+            elif design_address:
+                name, params = "image_export", {"object_id": design_address, "format": "png"}
+            elif stale_design:
+                name, params = "image_edit", {"op": "rebuild", "object_id": stale_design}
+            else:
+                name, params = "image_edit", {"op": "from_code", "object_id": code_address,
+                                              "title": title_of(ctx.task, "Picture"), "size": frame_of(ctx.task, "square")}
+        elif hand == "deliver" and film_clip:
+            if design_address:
+                name, params = "video_export", {"object_id": design_address}
+            elif edit_address:
+                name, params = "video_edit", {"op": "add", "object_id": edit_address, "clip": film_clip}
+            else:
+                name, params = "video_edit", {"op": "create", "title": title_of(ctx.task, "Film"),
+                                              "size": frame_of(ctx.task)}
+        if not name or name not in allowed:
+            return None
+        return [{"id": f"iris_{len(calls)}", "type": "function",
+                 "function": {"name": name, "arguments": json.dumps(params)}}]
+
     calls: List[Dict[str, Any]] = []
     # The step's latest DATA result (block text, ref tuple): carried into the step result when the closing batch
     # has none of its own (see _DATA_TOOLS).
@@ -2230,11 +2270,20 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     break
                 if room < ctx.window // 2:
                     answer_tokens = min(answer_tokens, max(256, room))
+            own = _own_call() if hand else None
+            opening = (writes and code_address is None and not nudged and not malformed
+                       and not NAMES_MATERIAL_RE.search(ctx.task or ""))
+            if opening:
+                # Nothing to look up: the whole answer is the program, with no form around it.
+                gen_tools, gen_extra = None, {}
+            if writes and not own:
+                answer_tokens = max(answer_tokens, min(
+                    WRITING_TOKENS, (ctx.window - prompt_tokens - 256) if ctx.window else WRITING_TOKENS))
             try:
                 _t_gen = time.monotonic()
-                text, _think, tool_calls = ctx.generate(
+                text, _think, tool_calls = ("", "", own) if own else ctx.generate(
                     role, _msgs, tools=gen_tools, max_tokens=answer_tokens,
-                    temperature=0.2,
+                    temperature=0.6 if opening else 0.2,
                     # A whole picture is one long program (up to 748 s measured); a loop is stopped
                     # by what it writes (transport, S196), not by this clock.
                     # A blueprint is one long answer too: both writes of iris-563 were cut by hidden
@@ -2272,6 +2321,29 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     _MALFORMED_HINT if isinstance(slip, MalformedToolCallError) else _EMPTY_HINT)})
                 continue
             malformed = 0
+            if writes and not own:
+                program, _around, cut = program_in(text)
+                if program and cut:
+                    malformed += 1
+                    if malformed <= _MAX_MALFORMED:
+                        _add(HARNESS_NOTE, {"role": "user", "content": (
+                            f"The program stopped in the middle, after {len(program)} characters. Write the whole "
+                            "program again in one ```js code block, with less code for each thing.")})
+                        continue
+                elif program:
+                    logger.info("[run_node] conv=%s program written as text: %d chars", ctx.conv_id, len(program))
+                    text = _STATUS.sub("", _around).strip()
+                    tool_calls = [{"id": f"iris_{len(calls)}", "type": "function", "function": (
+                        {"name": "board_update", "arguments": json.dumps({"object_id": code_address, "body": program})}
+                        if code_address else
+                        {"name": "board_add", "arguments": json.dumps(
+                            {"kind": "code", "title": title_of(ctx.task, "Piece") + " code", "body": program})})}]
+            if not tool_calls and film_clip and png_call is None and hand != "deliver" and _status(text or "")[0]:
+                # The model looked at the film and accepts it. Cutting it into a video plate and exporting it
+                # needs no more decisions (iris-563 and 566 never got that far).
+                hand, approved = "deliver", _status(text or "")[2]
+                _add(ASSISTANT_ANSWER, {"role": "assistant", "content": text or ""})
+                continue
             if not tool_calls:
                 # The model judges its own step (it knows whether failing tests
                 # were the goal or the problem); the failing last command is
@@ -2317,7 +2389,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             batch_results: List[str] = []
             batch_refs: List[tuple] = []
             batch_has_data = False
-            batch_done = False
+            batch_done = delivered = False
             _manifest_only = False       # D5: a passing check closed this batch
             _escalated_now = False       # E2: an escalation was written in this batch
             batch_changed = False
@@ -2552,7 +2624,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         png_call = calls[-1]
                         png_call["image_png"] = {"path": data["path"], "design": design_address,
                                                  "code": code_address, "size": data.get("size")}
-                        missing = ""
+                        missing = hand = ""
                         stills += 1
                         if not pair and stills > _CORRECTIONS_MAX:
                             batch_done = True
@@ -2591,9 +2663,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     elif name == "video_graphic" and data.get("media"):
                         stills += 1
                         film_clip, design_address = data["media"], None
+                        hand = "deliver" if stills > _CORRECTIONS_MAX else ""
                         missing = (("That was the last correction. " if stills > _CORRECTIONS_MAX else "")
                                    + "When the film is right: video_edit op=create title=..., then video_edit op=add "
                                    f"clip={film_clip}, then video_export on that video plate.")
+                    elif name == "video_edit" and args.get("op") == "create" and data.get("address"):
+                        edit_address = data["address"]
                     elif name == "video_edit" and film_clip and film_clip in json.dumps(args, default=str):
                         design_address = data.get("address") or args.get("object_id")
                         missing = f"Now video_export object_id={design_address}."
@@ -2602,8 +2677,20 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         png_call = calls[-1]
                         png_call["image_png"] = {"path": data["path"], "design": design_address, "code": code_address}
                         missing = ""
+                        if hand == "deliver":
+                            batch_done = delivered = True
+                            batch_summaries.append(approved or f"The film {design_address} is finished and exported.")
+                        hand = ""
                 elif missing and not failed and _workspace_proof(ctx.required_output, name, params or {}, raw):
                     missing = ""
+                if writes and failed and hand:
+                    if "Output names changed" in str((raw or {}).get("error") if isinstance(raw, dict) else raw):
+                        stale_design = None         # the new program has other layers: a new picture plate
+                    else:
+                        hand = ""                   # the model reads the error and decides
+                elif writes and not failed and name in ("board_add", "board_update") and code_address and (
+                        (params or {}).get("kind") == "code" or (params or {}).get("object_id") == code_address):
+                    hand = "draw"
                 if not ctx.repair and not failed and producing_call(name, params):
                     progress["last"] = len(calls)          # the progress window restarts
                     if ctx.required_output in ONE_STEP_OUTPUTS:
@@ -2667,7 +2754,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                             if reading:
                                 content += ("\n\nWhat the vision model sees on the "
                                             "screenshot:\n" + reading)
-                picture = _made_picture(name, raw) if not failed and not shot and content != _UNCHANGED_HINT else ""
+                # The export of a film it has just accepted needs no second look.
+                picture = (_made_picture(name, raw) if not failed and not shot and not delivered
+                           and content != _UNCHANGED_HINT else "")
                 if picture:
                     if ctx.sees is not None and _safe_bool(ctx.sees, role):
                         pending_shot, shot_note = picture, _PICTURE_NOTE + (_SHEET_TEXT if name.startswith("video_") else "")

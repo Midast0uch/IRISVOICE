@@ -8,6 +8,7 @@ for nothing.
 """
 from __future__ import annotations
 
+import contextlib
 import httpx
 import pytest
 
@@ -101,6 +102,12 @@ def test_a_call_that_may_write_a_whole_picture_keeps_its_own_patience(monkeypatc
             sent.append((self.read, json["max_tokens"]))
             return httpx.Response(200, json=_OK, request=httpx.Request("POST", url))
 
+        @contextlib.contextmanager
+        def stream(self, method, url, headers=None, json=None):
+            sent.append((self.read, json["max_tokens"]))
+            yield httpx.Response(200, text='data: {"choices": [{"delta": {"content": "done"}, "finish_reason": "stop"}]}\n\n',
+                                 request=httpx.Request("POST", url))
+
     monkeypatch.setattr(httpx, "Client", _Client)
     monkeypatch.setattr(tmod, "hedge_delay", lambda *a: None)
     t = ApiHttpxTransport(api_base_url=BASE, api_key="k")
@@ -108,6 +115,8 @@ def test_a_call_that_may_write_a_whole_picture_keeps_its_own_patience(monkeypatc
     t.generate("m", [{"role": "user", "content": "x"}], None, max_tokens=1000, temperature=0.2, timeout_s=300)
     t._reasoning_headroom["m"] = 500      # it was seen to reason
     t.generate("m", [{"role": "user", "content": "x"}], None, max_tokens=12000, temperature=0.2, timeout_s=900)
-    assert sent.pop() == (900, 12000 + 2 * tmod._REASONING_HEADROOM_MAX)
-    assert sent[0] == (900, 12000 + tmod._REASONING_HEADROOM_MAX)
+    # CHANGED 2026-12-16: a long answer is read as a stream, so the read limit is the silence that means a dead
+    # connection (iris-573: 900 s of nothing); the whole answer still has its 900 s.
+    assert sent.pop() == (tmod._STREAM_SILENCE_S, 12000 + 2 * tmod._REASONING_HEADROOM_MAX)
+    assert sent[0] == (tmod._STREAM_SILENCE_S, 12000 + tmod._REASONING_HEADROOM_MAX)
     assert sent[1][0] == pytest.approx(30.0) and sent[1][1] == 1000

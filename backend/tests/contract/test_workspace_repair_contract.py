@@ -521,10 +521,9 @@ def test_a_short_film_ends_only_on_an_export_of_its_latest_clip(tmp_path):
 
     sheet = tmp_path / "sheet.png"
     Image.new("RGB", (1280, 720), "#223344").save(sheet)
-    script = [("board_add", {"kind": "code", "title": "F", "body": "x"}), ("video_graphic", {"object_id": "obj:c", "seconds": 10}),
-              ("board_update", {"object_id": "obj:c", "edits": []}), ("video_export", {"object_id": "obj:old"}), None,
-              ("video_graphic", {"object_id": "obj:c", "seconds": 10}), ("video_edit", {"op": "create", "title": "F"}),
-              ("video_edit", {"op": "add", "object_id": "obj:v", "clip": "media:2"}), ("video_export", {"object_id": "obj:v"}), None]
+    # IRIS films every change itself and, once the model accepts the frames, edits and exports the film.
+    script = [("board_add", {"kind": "code", "title": "F", "body": "x"}), ("board_update", {"object_id": "obj:c", "edits": []}),
+              ("video_export", {"object_id": "obj:old"}), None]
     clips, seen = iter(("media:1", "media:2")), []
 
     def gen(role, messages, **k):
