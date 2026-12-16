@@ -355,6 +355,20 @@ _SCREENSHOT_NOTE = (
     "The marked screenshot of the page: each numbered box is the element_id "
     "for browser_act."
 )
+_PICTURE_NOTE = (
+    "The picture your last call made. Look at it as a viewer: is each thing the request names there, whole, "
+    "recognisable and in its place? Fix the weakest thing, or finish."
+)
+_PICTURE_QUESTION = (
+    "What is in this picture? Name each object, where it is, and its colour. Then name the worst fault you can "
+    "see: an object that floats, is cut off, hidden, too dark, or does not look like what it should be. The "
+    "request was: "
+)
+_NO_EYES = ("No model in this setup can look at this picture. Judge it from the measurements above and from the "
+            "sizes and positions you chose. Do not write scripts that read pixels.")
+_RENDER_TOOLS = frozenset({"image_export", "scene_render", "page_check", "board_view"})
+_LOOKS_MAX = 6          # looks by a second model in one step; each is a model call
+_PICTURE_SIDE = 768     # the longest side sent to a model
 _OLD_SCREENSHOT = "[an earlier page screenshot was here; only the newest is kept]"
 
 
@@ -364,6 +378,34 @@ def _screenshot(raw: Any) -> str:
         return ""
     shot = raw.get("marked_screenshot")
     return str(shot.get("b64") or "") if isinstance(shot, dict) else ""
+
+
+def _made_picture(name: str, raw: Any) -> str:
+    """The JPEG base64 of the picture a render tool just made, or "". A text-only step spent most of
+    iris-535, 538 and 544 on pixel scripts: the result named `image_path` and nothing opened it."""
+    data = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
+    path = data.get("image_path") if name in _RENDER_TOOLS and isinstance(data, dict) else ""
+    if not path:
+        return ""
+    try:
+        import base64
+        import io
+
+        from PIL import Image
+
+        with Image.open(path) as im:
+            im.thumbnail((_PICTURE_SIDE, _PICTURE_SIDE))
+            if im.mode in ("RGBA", "LA", "P"):
+                im = im.convert("RGBA")
+                flat = Image.new("RGB", im.size, "#808080")
+                flat.paste(im, mask=im.getchannel("A"))
+                im = flat
+            out = io.BytesIO()
+            im.convert("RGB").save(out, "JPEG", quality=85)
+        return base64.b64encode(out.getvalue()).decode("ascii")
+    except Exception as exc:  # noqa: BLE001 - the measurements still stand
+        logger.warning("[run_node] picture of %s unreadable path=%s: %r", name, path, exc)
+        return ""
 
 
 def _drop_old_screenshots(messages: List[Dict[str, Any]]) -> None:
@@ -1112,10 +1154,10 @@ def _safe_bool(fn: Callable[[str], bool], role: str) -> bool:
         return False
 
 
-def _safe_look(ctx: NodeContext, shot: str, question: str) -> str:
+def _safe_look(ctx: NodeContext, shot: str, question: str, **kw) -> str:
     t0 = time.monotonic()
     try:
-        reading = str(ctx.look(shot, question) or "").strip()
+        reading = str(ctx.look(shot, question, **kw) or "").strip()
     except Exception as exc:  # noqa: BLE001 - no reading; the element list still stands
         logger.info("[run_node] conv=%s vision look failed: %r", ctx.conv_id, exc)
         return ""
@@ -1168,12 +1210,14 @@ def code_image_pair(goal):
 
 _STILL_NOUN = (r"(?:image|picture|illustration|drawing|painting|poster|banner|thumbnail|flyer|logo|artwork|"
                r"book cover|album cover|cover art)")
-_NEW_STILL_RE = re.compile(
+_MAKE_ONE = (
     r"(?i)^\s*(?:on (?:my|the|our) (?:workspace )?(?:white)?board,?\s+)?"
     r"(?:please\s+|can you\s+|could you\s+|i (?:want|need) you to\s+)?"
     r"(?:create|make|draw|design|generate|produce|paint|illustrate)\s+"
     r"(?:(?:me|us|my|our|the)\s+(?:[\w-]+\s+){0,3}?)?(?:a|an|one|new)\s+"
-    r"(?:(?!(?:on|in|to|of|for|from|with|my|the|this|that|into|and|by)\b)[\w-]+,?\s+){0,6}?" + _STILL_NOUN + r"\b")
+    r"(?:(?!(?:on|in|to|of|for|from|with|my|the|this|that|into|and|by)\b)[\w-]+,?\s+){0,6}?")
+_NEW_STILL_RE = re.compile(_MAKE_ONE + _STILL_NOUN + r"\b")
+_NEW_SCENE_RE = re.compile(_MAKE_ONE + r"3d\s+(?:scene|still|render|rendering|image|picture|diorama)\b")
 # More than one deliverable, time, depth or a file the user brings: the full plan.
 _NOT_ONE_STILL_RE = re.compile(
     r"(?i)\b(?:existing|videos?|animat\w+|websites?|pages?|3d|scenes?|timeline|reel|slides?|slideshow|campaign|series of|"
@@ -1192,10 +1236,33 @@ def new_still(goal) -> bool:
                 and not _NOT_ONE_STILL_RE.search(goal))
 
 
+# A scene that moves, several scenes, or a scene inside another piece: the full plan.
+_NOT_ONE_SCENE_RE = re.compile(
+    r"(?i)\b(?:existing|videos?|films?|clips?|animat\w+|turntables?|spin\w*|rotat\w+|loops?|websites?|landing pages?|"
+    r"timeline|reel|slides?|slideshow|campaign|series of|set of|versions|variations|obj:|attached|uploaded|import|"
+    r"scenes|renders|images|pictures|posters?|music|sound|audio)\b")
+
+
+def new_scene(goal) -> bool:
+    """One new 3D scene shown as a still: one step builds all of it.
+
+    MEASURED 2026-12-16 (iris-544, DeepSeek): planned as a film - direction, parts - 1,500 s, 27 scene
+    versions, 15 renders and no reply, for a table with three books and a glass."""
+    goal = goal or ""
+    return bool(_NEW_SCENE_RE.search(goal) and re.search(r"(?i)\b(?:workspace|whiteboard|board|plate)\b", goal)
+                and not _NOT_ONE_SCENE_RE.search(goal))
+
+
+# One whole piece made in one step: no direction, no parts.
+ONE_STEP_OUTPUTS = frozenset({"code_image", "scene_still"})
+
+
 def workspace_output(origin, part_tools, goal):
     """Only ask for production evidence on steps that promise a deliverable."""
     if code_image_pair(goal) or (not origin and new_still(goal)):
         return "code_image"
+    if not origin and new_scene(goal):
+        return "scene_still"
     if (re.match(r"(?i)^\s*(?:create|make|draw|design|generate|produce)\b", goal or "")
             and re.search(r"(?i)\b(?:image|illustration|poster|painting)\b", goal)
             and re.search(r"(?i)\b(?:workspace|board|plate)\b", goal)
@@ -1665,6 +1732,7 @@ def _workspace_proof(required, name, params, raw):
 
 _OUTPUT_HINT = {
     "code_image": "Create the code with board_add kind=code, render its address via image_edit op=from_code, then image_export the returned image address as PNG. A lookup alone leaves the image missing.",
+    "scene_still": "Build the scene with scene_edit, then scene_render its address with still_at for the picture. A scene that changed after its last render needs a new render.",
     "repair": "A repair requires a changed target and a checked current result.",
     "blueprint": "Save the creative direction with board_blueprint op=write. Supply the blueprint object. Repair any returned fix list until it has an address and ordered parts.",
     "timeline": "Build the missing edit with video_edit. Create an editable video plate, then add actual clips. An empty timeline or a search cannot be reviewed.",
@@ -1713,6 +1781,19 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "before drawing. Extend rear surfaces under silhouettes. Clip details to the same path. "
                   "Use integer coordinates for pixel art. For requested overlaps, anchor both elements "
                   "in the same units and check image_export overlap=[layer1,layer2] at output size.")
+    elif ctx.required_output == "scene_still":
+        repair = (_OUTPUT_HINT["scene_still"] +
+                  " Make the WHOLE scene in this step: never a part, a placeholder or a plan. Work in metres. First "
+                  "list the parts each object has in life (a table: top and four legs; a book: cover and pages; a "
+                  "glass: outer wall, inner wall, water) and give each part its own shape. An object that stands on "
+                  "another has position y = the height of that surface + half its own height: work it out, do not guess. "
+                  "Use real materials (board_library op=list kind=material) and change their colour with tint, not "
+                  "with a dark light. Then op=create once with title, size, objects, lights, ground and environment, "
+                  "and op=camera so the subject fills about two thirds of the frame and the background reaches every "
+                  "edge. One main light with shadow sets the mood, one soft fill keeps the dark side readable. Render "
+                  "the still the request names and look at what the result says about it. Fix the weakest thing, at "
+                  "most three times, one scene_edit op=update each, then finish. The engine measures and looks at "
+                  "the picture: write no measuring scripts.")
     if ctx.repair and ctx.repair.kind == "video":
         repair += (" To change integrated loudness use video_edit op=settings with lufs, then "
                    "video_export draft=false. Compare check.loudness_lufs to the requested level.")
@@ -1973,6 +2054,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     helped = ""
     edit_failures = 0
     picture_nudged = False
+    looks = 0
     missing = ctx.repair.hint if ctx.repair else _OUTPUT_HINT.get(ctx.required_output, "")
     code_address = design_address = stale_design = None
     code_version = None
@@ -2082,7 +2164,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     temperature=0.2,
                     # A whole picture is one long program (up to 748 s measured); a loop is stopped
                     # by what it writes (transport, S196), not by this clock.
-                    timeout_s=min(remaining, 900.0 if ctx.required_output == "code_image" else 300.0),
+                    timeout_s=min(remaining, 900.0 if ctx.required_output in ONE_STEP_OUTPUTS else 300.0),
                     thinking=False,
                     **gen_extra,
                 )
@@ -2166,7 +2248,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             batch_page_moved = False     # a browser_act moved the page (no same-answer close)
             batch_needs_read = False
             batch_summaries: List[str] = []
-            pending_shot = ""
+            pending_shot, shot_note = "", _SCREENSHOT_NOTE
             _batch_claimed = False
             _batch_last: Optional[tuple] = None
             prefetched = _prefetch_siblings(ctx, tool_calls, allowed)
@@ -2384,6 +2466,19 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         png_call["image_png"] = {"path": data["path"], "design": design_address,
                                                  "code": code_address, "size": data.get("size")}
                         missing = ""
+                elif ctx.required_output == "scene_still" and not failed and isinstance(raw, dict):
+                    data = raw["result"] if isinstance(raw.get("result"), dict) else raw
+                    if name == "scene_edit" and data.get("address") and data.get("version"):
+                        if png_call is not None:
+                            png_call.pop("image_png", None)
+                            png_call = None
+                        design_address = data["address"]
+                        missing = f"Now scene_render object_id={design_address} with still_at."
+                    elif (name == "scene_render" and design_address and (params or {}).get("still_at") is not None
+                          and (params or {}).get("object_id") == design_address and data.get("preview_current")):
+                        png_call = calls[-1]
+                        png_call["image_png"] = {"path": data.get("file") or data.get("media"), "design": design_address}
+                        missing = ""
                 elif missing and not failed and _workspace_proof(ctx.required_output, name, params or {}, raw):
                     missing = ""
                 if not ctx.repair and not failed and producing_call(name, params):
@@ -2438,7 +2533,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 shot = _screenshot(raw) if not failed and content != _UNCHANGED_HINT else ""
                 if shot:
                     if ctx.sees is not None and _safe_bool(ctx.sees, role):
-                        pending_shot = shot
+                        pending_shot, shot_note = shot, _SCREENSHOT_NOTE
                     elif ctx.look is not None:
                         question = str((params or {}).get("question") or "").strip()
                         marks = raw.get("marks") if isinstance(raw.get("marks"), list) else []
@@ -2447,6 +2542,21 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                             if reading:
                                 content += ("\n\nWhat the vision model sees on the "
                                             "screenshot:\n" + reading)
+                picture = _made_picture(name, raw) if not failed and not shot and content != _UNCHANGED_HINT else ""
+                if picture:
+                    if ctx.sees is not None and _safe_bool(ctx.sees, role):
+                        pending_shot, shot_note = picture, _PICTURE_NOTE
+                        batch_needs_read = True
+                    elif looks < _LOOKS_MAX:
+                        looks += 1
+                        reading = (_safe_look(ctx, picture, _PICTURE_QUESTION + (ctx.task or goal)[:600], page=False)
+                                   if ctx.look is not None else "")
+                        if reading:
+                            content += "\n\nWhat a vision model sees in this picture:\n" + reading
+                            batch_needs_read = True
+                        else:
+                            content += "\n\n" + _NO_EYES
+                            looks = _LOOKS_MAX      # asked once; it will not appear during this step
                 batch_results.append(f"[{name} {_target(params or {})}]\n{content}")
                 batch_refs.append((f"tool_result:{_rid}", name, _target(params or {}))
                                   if _rid else ("", "", ""))
@@ -2625,7 +2735,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 # most APIs), as the user turn the model reads next.
                 _drop_old_screenshots(messages)
                 _add(SCREENSHOT, {"role": "user", "content": [
-                    {"type": "text", "text": _SCREENSHOT_NOTE},
+                    {"type": "text", "text": shot_note},
                     {"type": "image_url",
                      "image_url": {"url": f"data:image/jpeg;base64,{pending_shot}"}},
                 ]})
@@ -2717,6 +2827,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 repair_stalled = True
                 progress["stop"] = "stall"
                 break
+            # Calls of one answer are ONE look (iris-546: nine materials read in two answers ended the
+            # step before it made anything).
+            progress["last"] = min(len(calls), progress["last"] + max(0, len(tool_calls) - 1))
             if ctx.stall_calls and len(calls) - progress["last"] >= ctx.stall_calls:
                 progress["stop"] = "stall"     # no producing call in the window: not progress
                 break

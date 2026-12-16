@@ -163,7 +163,7 @@ _MENU_SHARE = 0.15
 # other step keeps the menu budget: "export" skipped it with them (382d8820), so one export call
 # carried all 60 tools - a 29,677-token prompt, 242 s of reading on a local model, with the next
 # step waiting behind it (live iris-494 and iris-511, 2026-12-15).
-_OWN_MENU_OUTPUTS = frozenset({"repair", "code_image", "blueprint"})
+_OWN_MENU_OUTPUTS = frozenset({"repair", "code_image", "scene_still", "blueprint"})
 # What proves the other kinds (node_executor._workspace_proof): these never leave the menu.
 _OUTPUT_TOOLS = {"export": frozenset({"video_export", "image_export"}),
                  "timeline": frozenset({"video_edit", "video_import"}),
@@ -2648,7 +2648,7 @@ class DerNodeMixin:
             # W0: node model calls read "node" in the baseline rows; a code node's
             # generate (below) passes "code_node" ahead of this default.
             # iris-536: the turn was stopped at 600 s with the poster's program still being written.
-            _drawing = _required == "code_image"
+            _drawing = _required in ("code_image", "scene_still")
             if _drawing:
                 self._der_drawing = getattr(self, "_der_drawing", 0) + 1
             try:
@@ -2834,8 +2834,8 @@ class DerNodeMixin:
         from backend.workspace.defects import revision_pin
         _revision = None if _repair else revision_pin(goal)
         _required = "repair" if _repair else workspace_output(_origin, _part_tools, goal)
-        if not _repair and workspace_output("", (), task) == "code_image":
-            _required = "code_image"
+        if not _repair and workspace_output("", (), task) in ("code_image", "scene_still"):
+            _required = workspace_output("", (), task)
         if _repair:
             if _repair.current():
                 return _repair.hint, True
@@ -2870,6 +2870,9 @@ class DerNodeMixin:
                       "image_edit", "image_export", "tool_help"}
             if _pair:
                 _menu &= {"board_update", "board_open", "image_edit", "image_export"}
+        if _required == "scene_still":
+            _menu &= {"scene_edit", "scene_render", "board_library", "board_open", "board_read", "board_add",
+                      "image_edit", "image_export", "craft_guide", "tool_help"}
         if _required == "blueprint":
             # The catalog is already in the brief. Keep room for the actual plan.
             _menu &= {"board_blueprint", "board_read", "board_open", "board_find", "board_view", "tool_help",
@@ -3172,13 +3175,13 @@ class DerNodeMixin:
 
             return supports_vision(self._router.resolve(role))
 
-        def _look(jpeg_b64, question):
+        def _look(jpeg_b64, question, page=True):
             import base64 as _b64
 
             from backend.agent.inference.router import resolve_vision_client
 
             _res, client = resolve_vision_client(self._router)
-            return client.analyze_screen(_b64.b64decode(jpeg_b64), (
+            return client.analyze_screen(_b64.b64decode(jpeg_b64), question if not page else (
                 "This is a screenshot of a web page. Each numbered box marks an "
                 "element; the number is its element_id. Answer in at most five "
                 f"short lines: {question}"

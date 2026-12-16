@@ -315,3 +315,54 @@ def test_one_new_still_is_drawn_whole_and_everything_else_keeps_its_plan():
     assert der_turn_elapsed(kernel, now - 4000) >= 3600
     kernel._der_drawing = 0
     assert der_turn_elapsed(kernel, now - 700) >= 600
+
+
+def test_one_new_3d_scene_is_one_step_and_a_moving_one_keeps_its_plan():
+    """iris-544 (2026-12-16): a table with three books was planned as a film - 1,500 s, 27 versions, no reply."""
+    from backend.agent.node_executor import workspace_output
+
+    for goal in ("Create a 3D scene on the Workspace board called Reading corner: a wooden table with a stack of "
+                 "three books and a glass of water, in front of a brick wall. Render a still at 0.5 s.",
+                 "Can you make a small 3D diorama of a harbour on the board?",
+                 "On my board, create a cozy 3d render of a desk lamp."):
+        assert workspace_output("", (), goal) == "scene_still", goal
+    for goal in ("Create a 3D scene on the board and spin it for 6 seconds.",
+                 "Create a 3D scene for my promo video on the Workspace board.",
+                 "Create three 3D scenes on the board.",
+                 "Add the text Open daily below the sign in my Night desk sign scene on the Workspace board, then "
+                 "render a still at 0.5 s.",
+                 "Create a 3D scene of a chair."):
+        assert workspace_output("", (), goal) != "scene_still", goal
+    assert workspace_output("blueprint", ("scene_render",), "Create a 3D scene on the board") == "asset"
+
+
+def test_a_scene_step_ends_only_on_a_still_of_its_latest_version():
+    import json
+
+    from backend.agent.node_executor import NodeContext, run_node
+
+    def call(i, name, **args):
+        return ("", [{"id": f"c{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}])
+
+    script = [call(0, "scene_edit", op="create", title="T"), call(1, "scene_render", object_id="obj:s", still_at=0.5),
+              call(2, "scene_edit", op="update", object_id="obj:s", id="cup"), ("Finished.", []),
+              call(3, "scene_render", object_id="obj:s", still_at=0.5), ("Finished.", [])]
+    versions, notes = iter((1, 2)), []
+
+    def gen(role, messages, **k):
+        notes.append(str(messages[-1].get("content")))
+        text, calls = script.pop(0)
+        return text, "", calls
+
+    def execute(name, params):
+        if name == "scene_edit":
+            return {"ok": True, "address": "obj:s", "version": next(versions)}
+        return {"ok": True, "media": "media:1", "file": "s.png", "preview_current": True}
+
+    tools = [{"type": "function", "function": {"name": n, "parameters": {}}} for n in ("scene_edit", "scene_render")]
+    r = run_node("Create a 3D scene on the board", NodeContext(
+        generate=gen, execute=execute, format_result=lambda n, raw: json.dumps(raw), tools=tools,
+        required_output="scene_still"))
+    assert not script, "the step closed on a still of an older version"
+    assert r.success and any("scene_render object_id=obj:s" in n for n in notes)
+    assert [c.get("image_png", {}).get("path") for c in r.calls] == [None, None, None, "s.png"]

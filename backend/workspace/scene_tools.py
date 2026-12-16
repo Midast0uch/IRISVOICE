@@ -536,7 +536,7 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                                {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "stage": stage, "still_at": float(still_at)})
             attach(stored, still_at=float(still_at))
             return {"ok": True, **stored, "image_path": str(keep),
-                    "note": "one frame of the scene; read image_path to look at it"}
+                    "note": "one frame of the scene"}
         out = vt._tmp("scene", suffix)
         vt._run_async(scenes.render_graphic(page, seconds, str(out), size=size, fps=int(prog.get("fps") or 30),
                                             transparent=lossless, gl=True, inspection=inspection))

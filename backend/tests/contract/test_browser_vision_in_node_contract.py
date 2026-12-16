@@ -135,3 +135,43 @@ def test_a_failed_call_may_be_retried_once():
                                                format_result=lambda n, raw: str(raw), tools=tools))
     assert runs == ["browser_open", "browser_open"]
     assert r.success and [c["ok"] for c in r.calls] == [False, True]
+
+
+def _render(tmp_path, n):
+    from PIL import Image
+
+    p = tmp_path / f"{n}.png"
+    Image.new("RGB", (1600, 900), (40 * n, 90, 60)).save(p)
+    return {"ok": True, "content": f"rendered {n}", "image_path": str(p)}
+
+
+def _run_render(script, results, **kw):
+    tools, TOOLS[:] = list(TOOLS), [{"type": "function", "function": {"name": "scene_render", "parameters": {}}}]
+    try:
+        return _run(script, {"scene_render": results}, **kw)
+    finally:
+        TOOLS[:] = tools
+
+
+def test_a_rendered_picture_reaches_a_model(tmp_path):
+    """iris-535, 538, 544 (2026-12-16): a render result named its `image_path`, nothing opened it, and the
+    step spent its time on scripts that read pixels."""
+    script = [("", [_call("scene_render", {"still_at": 0.5, "n": 1}, 0)]),
+              ("", [_call("scene_render", {"still_at": 0.5, "n": 2}, 1)]), ("It is good.\nSTATUS: done", [])]
+    both = lambda: [_render(tmp_path, 1), _render(tmp_path, 2)]
+    _r, seen = _run_render(script, both(), sees=lambda role: True)
+    assert len(_images(seen[1])) == len(_images(seen[2])) == 1          # the newest picture only
+    assert "browser_act" not in str(_images(seen[1])[0]["content"][0])  # not told it is a web page
+
+    asked = []
+
+    def look(b64, question, page=True):
+        asked.append((page, question))
+        return "a green wall; the glass floats"
+
+    _r, seen = _run_render(script, both(), sees=lambda role: False, look=look)
+    assert not _images(seen[2]) and "the glass floats" in str(seen[2])
+    assert len(asked) == 2 and asked[0][0] is False and "Find the height of Kilimanjaro" in asked[0][1]
+
+    _r, seen = _run_render(script, both(), sees=lambda role: False, look=lambda *a, **k: "Vision unavailable")
+    assert str(seen[2]).count("No model in this setup can look") == 1   # said once, then silence

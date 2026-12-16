@@ -1916,10 +1916,10 @@ class DerRunMixin:
         # honesty never moves â€” only the run verdict does.
         _board_facts = (getattr(self, "_goal_contract_state", None) or {}).get("board_facts", {})
         _png = None
-        if _deliverable == "code_image":
+        if _deliverable in ("code_image", "scene_still"):
             _png = next((c["image_png"] for it in reversed(completed_items)
                          for c in reversed(getattr(it, "node_call_log", None) or []) if c.get("image_png")), None)
-        if _deliverable == "code_image" and not _png:
+        if _deliverable in ("code_image", "scene_still") and not _png:
             outcome = "failure"
             self._incomplete_turn_id = _turn_id
         elif _board_facts and not all(_board_facts.values()):
@@ -2199,6 +2199,12 @@ class DerRunMixin:
             total_steps=len(queue.items),
         )
 
+        if _deliverable == "scene_still" and outcome != "cancelled":
+            self._der_stamp_session_exit(bool(_png))
+            _emit_terminal_event()
+            return _with_open_marks(
+                f"The 3D scene is on the Workspace board ({_png['design']}), and its still is saved: {_png['path']}"
+                if _png else "The 3D scene is not finished: no still shows its latest version.", completed_items, queue)
         if _deliverable == "code_image" and outcome != "cancelled":
             self._der_stamp_session_exit(bool(_png))
             _emit_terminal_event()

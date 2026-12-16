@@ -134,3 +134,15 @@ def test_tool_choice_none_and_auto_go_out_as_words():
 
     assert _tool_choice_field("none") == "none" and _tool_choice_field("auto") == "auto"
     assert _tool_choice_field("read_file") == {"type": "function", "function": {"name": "read_file"}}
+
+
+def test_several_calls_in_one_answer_are_one_look():
+    """iris-546 (2026-12-16): nine materials looked up in two answers counted as nine calls without
+    progress, and the step ended before it made anything. A model that looks one by one still stops."""
+    looks = [("", [_call("read_file", {"path": f"f{n}-{i}.py"}) for i in range(5)]) for n in range(3)]
+    ctx, _seen, executed = _ctx(looks + [("", [_call("edit_file", {"path": "m.py", "old": "a", "new": "b"})]),
+                                         ("Done.\nSTATUS: done", [])],
+                                {"read_file": {"success": True, "content": "x"}, "edit_file": {"success": True}},
+                                max_calls=80, stall_calls=8)
+    r = run_node("Rename the symbol", ctx)
+    assert len(executed) == 16 and r.success
