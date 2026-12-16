@@ -11,6 +11,7 @@ to WorkspaceRepair.observe, exactly as node_executor does in a live turn.
   - A verified result goes stale when the head moves on.
   - An unclear target names the candidate plates instead of guessing.
 """
+from types import SimpleNamespace
 import pytest
 
 from backend.agent.node_executor import WorkspaceRepair
@@ -278,3 +279,39 @@ def test_a_verified_mix_repair_still_tells_a_serious_mark_it_did_not_change(svc,
     assert repair.current(), repair.hint
     assert "Only the mix settings changed" in repair.hint
     assert "Also measured, not changed" in repair.hint and "safe" in repair.hint, repair.hint
+
+
+def test_one_new_still_is_drawn_whole_and_everything_else_keeps_its_plan():
+    """2026-12-15: a poster was planned as a film. 0 of 3 DeepSeek posters were finished in 25 min, while the
+    same model asked once finished 3 of 3. The one-image route existed, but opened only for a request that
+    said "code" and "PNG", and closed when it said "reference"."""
+    from backend.agent.kernel.der.run import der_turn_elapsed
+    from backend.agent.node_executor import workspace_output
+
+    for goal in ("Design a finished poster for Night desk, a late-night reading room, on the Workspace board. Size "
+                 "1080 x 1350. The Reference poster plate on the board shows the craft I want: open it.",
+                 "Make a poster for my tea shop on the Workspace board.",
+                 "Make my tea shop a new poster on the Workspace board.",
+                 "On the board, design a logo for Night desk.",
+                 "Can you draw an illustration of a fox on the board?"):
+        assert workspace_output("", (), goal) == "code_image", goal
+    for goal in ("Make the background of my Night desk poster on the Workspace board dark green.",
+                 "Draw a red line on my poster on the board.",
+                 "Make a promo video on the Workspace board about our tea shop.",
+                 "Create three posters on the board.",
+                 "Create a landing page with a banner on the board.",
+                 "Design a poster and an animation on the board.",
+                 "Add a poster to my video on the board.",
+                 "Use the attached photo to make a poster on the board."):
+        assert workspace_output("", (), goal) != "code_image", goal
+    part = "Make a poster image plate on the board"
+    assert workspace_output("blueprint", ("image_edit",), part) == "asset"      # a film's part keeps its route
+
+    # A program that is still being written is progress; the turn backstop still holds.
+    import time
+    now = time.perf_counter()
+    kernel = SimpleNamespace(_der_last_progress=now - 700, _der_drawing=1)
+    assert der_turn_elapsed(kernel, now - 700) == 0.0
+    assert der_turn_elapsed(kernel, now - 4000) >= 3600
+    kernel._der_drawing = 0
+    assert der_turn_elapsed(kernel, now - 700) >= 600

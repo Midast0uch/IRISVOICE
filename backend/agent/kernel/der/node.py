@@ -2647,7 +2647,18 @@ class DerNodeMixin:
                 raise RuntimeError(_ended)
             # W0: node model calls read "node" in the baseline rows; a code node's
             # generate (below) passes "code_node" ahead of this default.
-            out = self._router.generate(role, messages, **{"call_kind": "node", **kw})
+            # iris-536: the turn was stopped at 600 s with the poster's program still being written.
+            _drawing = _required == "code_image"
+            if _drawing:
+                self._der_drawing = getattr(self, "_der_drawing", 0) + 1
+            try:
+                out = self._router.generate(role, messages, **{"call_kind": "node", **kw})
+            finally:
+                if _drawing:
+                    from backend.agent.kernel.der.run import der_note_progress
+
+                    self._der_drawing = max(0, self._der_drawing - 1)
+                    der_note_progress(self)
             self._accrue_tokens("", getattr(self._router, "last_usage", None), source="run_node")
             return out
 
@@ -2855,7 +2866,7 @@ class DerNodeMixin:
                 "video": {"video_edit", "video_export", "video_inspect", "video_sound"},
             }[_repair.kind]
         if _required == "code_image":
-            _menu &= {"board_add", "board_update", "board_open", "board_library", "craft_guide",
+            _menu &= {"board_add", "board_update", "board_open", "board_read", "board_library", "craft_guide",
                       "image_edit", "image_export", "tool_help"}
             if _pair:
                 _menu &= {"board_update", "board_open", "image_edit", "image_export"}

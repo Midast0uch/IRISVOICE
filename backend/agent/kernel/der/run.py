@@ -147,6 +147,8 @@ def der_turn_elapsed(kernel, start: float) -> float:
     now = time.perf_counter()
     if now - start >= _DER_TURN_BACKSTOP_S:
         return max(_DER_TURN_BUDGET_S, now - start)
+    if getattr(kernel, "_der_drawing", 0):
+        return 0.0      # a whole picture is being written in one call, which has its own limit
     last = max(start, float(getattr(kernel, "_der_last_progress", 0.0) or 0.0))
     return now - last
 

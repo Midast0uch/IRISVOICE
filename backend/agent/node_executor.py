@@ -1166,9 +1166,35 @@ def code_image_pair(goal):
     return None
 
 
+_STILL_NOUN = (r"(?:image|picture|illustration|drawing|painting|poster|banner|thumbnail|flyer|logo|artwork|"
+               r"book cover|album cover|cover art)")
+_NEW_STILL_RE = re.compile(
+    r"(?i)^\s*(?:on (?:my|the|our) (?:workspace )?(?:white)?board,?\s+)?"
+    r"(?:please\s+|can you\s+|could you\s+|i (?:want|need) you to\s+)?"
+    r"(?:create|make|draw|design|generate|produce|paint|illustrate)\s+"
+    r"(?:(?:me|us|my|our|the)\s+(?:[\w-]+\s+){0,3}?)?(?:a|an|one|new)\s+"
+    r"(?:(?!(?:on|in|to|of|for|from|with|my|the|this|that|into|and|by)\b)[\w-]+,?\s+){0,6}?" + _STILL_NOUN + r"\b")
+# More than one deliverable, time, depth or a file the user brings: the full plan.
+_NOT_ONE_STILL_RE = re.compile(
+    r"(?i)\b(?:existing|videos?|animat\w+|websites?|pages?|3d|scenes?|timeline|reel|slides?|slideshow|campaign|series of|"
+    r"set of|versions|variations|obj:|attached|uploaded|files?|import|images|pictures|posters|banners|thumbnails|"
+    r"flyers|logos|illustrations|drawings|paintings|svg|html|music|sound|audio)\b")
+
+
+def new_still(goal) -> bool:
+    """One new picture for the board: one step draws all of it.
+
+    MEASURED 2026-12-15 (DeepSeek, a poster): planned as a film - direction, blueprint, parts - 0 of 3
+    were finished in 25 min; the one run that drew it whole had nearly its final quality at minute 8.
+    The same model asked once, with no plan, finished 3 of 3."""
+    goal = goal or ""
+    return bool(_NEW_STILL_RE.search(goal) and re.search(r"(?i)\b(?:workspace|whiteboard|board|plate)\b", goal)
+                and not _NOT_ONE_STILL_RE.search(goal))
+
+
 def workspace_output(origin, part_tools, goal):
     """Only ask for production evidence on steps that promise a deliverable."""
-    if code_image_pair(goal):
+    if code_image_pair(goal) or (not origin and new_still(goal)):
         return "code_image"
     if (re.match(r"(?i)^\s*(?:create|make|draw|design|generate|produce)\b", goal or "")
             and re.search(r"(?i)\b(?:image|illustration|poster|painting)\b", goal)
@@ -1670,6 +1696,15 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   f"Finally image_export object_id={pair[1]} format=png. Verify export_pixels.")
     elif ctx.required_output == "code_image":
         repair = (_OUTPUT_HINT["code_image"] +
+                  " Make the WHOLE picture in this step as one program: never a part, a placeholder or a plan. "
+                  "If the request names a plate (a reference, a logo), find it with board_read and board_open it "
+                  "first: study how it is built, and use none of its subject or words unless asked. Decide one idea, "
+                  "one main subject, one light source that sets the palette, and one type system. Draw the ground, "
+                  "the depth behind, the light, then the main subject from exact curves with its own recognisable "
+                  "parts, then the type on one shared edge. Use only facts the request gives. Give image_edit the "
+                  "size the request names as [width, height]. After the first export read what it reports, fix the "
+                  "weakest thing once (board_update the code, image_edit op=rebuild, image_export) and finish. The "
+                  "engine measures the export: write no measuring scripts."
                   " Write original JavaScript or find examples with board_library op=list. For a suitable example "
                   "use board_add(kind=code, title=..., library_id=...) without copying its body. "
                   "For original work, board_open the copy and use board_update edits BEFORE rendering. "
@@ -2044,7 +2079,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 _t_gen = time.monotonic()
                 text, _think, tool_calls = ctx.generate(
                     role, _msgs, tools=gen_tools, max_tokens=answer_tokens,
-                    temperature=0.2, timeout_s=min(remaining, 300.0), thinking=False,
+                    temperature=0.2,
+                    # A whole picture is one long program (up to 748 s measured); a loop is stopped
+                    # by what it writes (transport, S196), not by this clock.
+                    timeout_s=min(remaining, 900.0 if ctx.required_output == "code_image" else 300.0),
+                    thinking=False,
                     **gen_extra,
                 )
                 if len(text or "") + len(_think or "") >= answer_tokens * 3:
