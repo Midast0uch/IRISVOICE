@@ -202,8 +202,8 @@ DIRECTION_GOAL = (
     "it, at least three concrete details down to the smallest thing that serves the goal (exact words, "
     "seconds, hex colours, sizes, positions, easing, transitions in and out, sync points, tool "
     "parameters), how to check it, and which parts it comes after. Effects are accents for the biggest "
-    "moments, not on every beat. If the tool returns a fix list, fix and write again (send only what "
-    "changes). The parts become the plan's steps. Your result: the concept and design system in a few "
+    "moments, not on every beat. Write it ONCE and finish: what you leave open goes to the part that makes "
+    "it. Only if the tool refuses it, write again with just the fields it names. The parts become the plan's steps. Your result: the concept and design system in a few "
     "lines."
 )
 

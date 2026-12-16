@@ -213,32 +213,46 @@ def test_write_stores_a_plate_and_queues_the_parts_once(svc):
     assert bad["ok"] is False and bad["fix"]
 
 
-def test_a_wording_point_is_asked_once_and_a_missing_structure_every_time(svc):
-    """Live iris-529 (DeepSeek, one poster, 2026-12-15): about 45 refusals in 18 minutes, 52 of their
-    points "no number in the check". The turn ended with no poster."""
+def test_the_first_blueprint_is_saved_and_its_open_points_reach_the_part_that_makes_it(svc):
+    """iris-529 was refused about 45 times and made no poster; iris-563 wrote a 10 s film's plan twice in full,
+    4.5 minutes each. Owner 2026-12-16: save the first one, and do not lose quality. So no point of the detail
+    standard may disappear: each is in the goal of the step that draws the part, or in every step's brief."""
     ctx = bt.BoardToolContext(project_id="shop", turn_id="t-once")
+    bp = _bp(exploration={})
+    bp["parts"][0]["check"] = "reads as a calm dark room"                     # no number, no exact words
+    bp["parts"][1]["details"] = ["fly over the board"]                        # thin, and no seconds
+    bp["design"]["looks"]["ink-hero"]["vignette"] = 3                         # a key the looks do not have
+    r = bt.run("board_blueprint", {"op": "write", "blueprint": bp}, ctx)
+    assert r["ok"] and len(r["new_steps"]) == 3, r
+    goals, brief = bpm.pop_pending("t-once")
+    by = {g["id"]: g["goal"] for g in goals}
+    assert "no number, size or exact words" in by["open"] and "concrete details (has 0)" in by["tour"]
+    assert "timing" in by["tour"] and "BEFORE you make this part" in by["tour"]
+    assert "left these open" not in by["cut"]
+    assert "unknown keys ['vignette']" in brief and "exploration" in brief
+    fix, _advice, _order = bpm.validate(_bp(exploration={}))                  # the standard itself is unchanged
+    assert fix
 
-    def write(**over):
-        bp = _bp()
-        bp["parts"][0]["check"] = "reads as a calm dark room"     # no number, no exact words
-        bp["parts"][1].pop("check", None)
-        bp["parts"][1]["relationships"] = ["the lamp leads to the desk"] * 9
-        bp.update(over)
-        return bt.run("board_blueprint", {"op": "write", "blueprint": bp}, ctx)
 
-    first = write()
-    assert first["ok"] is False and len([f for f in first["fix"] if "check" in f]) == 2
-    broken = write(deliver="nowhere")                                         # structure still blocks, alone
-    assert broken["ok"] is False and [f.split(":")[0] for f in broken["fix"]] == ["deliver"]
-    assert write(deliver="nowhere")["ok"] is False
-    second = write()
-    assert second["ok"], second
-    assert sum("check" in a for a in second["advice"]) >= 2                   # it is still told
-    assert len(second["new_steps"]) == 3
-    # A new gap is a new question, also in a later write of the same turn.
+def test_a_still_is_not_asked_for_seconds(svc):
     bp = _bp()
-    bp["parts"][2]["check"] = "reads well to the end"
-    assert bt.run("board_blueprint", {"op": "write", "blueprint": bp}, ctx)["ok"] is False
+    bp["parts"][0].update(media="image", tools=["image_edit"], details=["#0B0B0F field", "lamp at x 0.6", "120 px type"])
+    r = bt.run("board_blueprint", {"op": "write", "blueprint": bp}, bt.BoardToolContext(project_id="shop", turn_id="t-s"))
+    assert r["ok"] and "open" not in r
+
+
+@pytest.mark.parametrize("broken, names", [
+    ({"deliver": "nowhere"}, "deliver"), ({"design": {}}, "design"), ({"parts": []}, "parts"), ({"concept": ""}, "concept")])
+def test_a_plan_no_step_can_follow_is_still_refused_every_time(svc, broken, names):
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-" + names)
+    for _ in range(3):
+        r = bt.run("board_blueprint", {"op": "write", "blueprint": _bp(**broken)}, ctx)
+        assert r["ok"] is False and [f.split(":")[0] for f in r["fix"]] == [names], r
+    for change in ({"tools": []}, {"after": ["ghost"]}, {"make": ""}):
+        bp = _bp()
+        bp["parts"][1].update(change)
+        ctx2 = bt.BoardToolContext(project_id="shop", turn_id="t-" + names + next(iter(change)))
+        assert bt.run("board_blueprint", {"op": "write", "blueprint": bp}, ctx2)["ok"] is False, change
 
 
 def test_a_written_blueprint_becomes_the_plan(monkeypatch):
@@ -603,9 +617,9 @@ def test_a_write_that_sends_only_its_fixes_keeps_the_rest(svc):
     the write was refused for a missing goal, concept and design it had already written."""
     ctx = bt.BoardToolContext(project_id="shop", turn_id="t-merge")
     first = _bp()
-    first["parts"][1]["check"] = "it looks right"                 # refused: no look tool
+    first["parts"][1]["tools"] = []                                # refused: nothing can make it
     r1 = bt.run("board_blueprint", {"op": "write", "blueprint": first}, ctx)
-    assert r1["ok"] is False and any("part tour: check" in f for f in r1["fix"])
+    assert r1["ok"] is False and any("part tour: tools" in f for f in r1["fix"])
     fixed = dict(_bp()["parts"][1])                                 # the corrected part only
     r2 = bt.run("board_blueprint", {"op": "write", "blueprint": {"parts": [fixed]}}, ctx)
     assert r2["ok"], r2

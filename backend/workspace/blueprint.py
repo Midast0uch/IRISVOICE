@@ -569,19 +569,25 @@ def _render(bp: Dict[str, Any], order: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def _brief(bp: Dict[str, Any], address: str) -> str:
+def _brief(bp: Dict[str, Any], address: str, left=()) -> str:
     design = "; ".join(f"{k}: {v}" for k, v in (bp.get("design") or {}).items())
     taste = ", ".join(f"{k}: {v}" for k, v in (bp.get("taste") or {}).items()) if isinstance(bp.get("taste"), dict) else ""
     text = (f"BLUEPRINT {address} - build your part to it exactly, down to the smallest detail.\n"
-            f"Concept: {bp.get('concept')}\nAudience: {bp.get('audience') or '-'}\nDesign system: {design}"
+            f"Concept: {bp.get('concept')}\nAudience: {bp.get('audience') or '-'}"
+            + (("\nThe plan left these open. Settle the ones your part touches and hold to them: " + "; ".join(left))
+               if left else "")
+            + f"\nDesign system: {design}"
             + (f"\nTaste: {taste}" if taste else ""))
     return text[:BRIEF_MAX]
 
 
-def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=()) -> str:
+def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=(), left=()) -> str:
     from .craft import SELF_REVIEW
 
     det = "\n".join(f"- {d}" for d in p["details"])
+    if left:
+        det += ("\nThe plan left these open. Decide each one BEFORE you make this part, as exactly as the "
+                "details above, and look for it in the result:\n" + "\n".join(f"- {x}" for x in left))
     tools = set(p["tools"])
     if tools.intersection({"page_check", "image_export", "video_inspect"}):
         det += ("\nVerify one intended change and one invariant. In Workbench combine allowed reads in one "
@@ -714,25 +720,38 @@ def _merge_attempt(bp: Dict[str, Any], prev: Optional[Dict[str, Any]]) -> Dict[s
     return out
 
 
-# Points about HOW a plan is worded. The plan can be built without them, so each is asked for
-# once: iris-529 (2026-12-15, one poster) was refused about 45 times in 18 minutes, 52 times over
-# a check with no number in it, and no poster was made. A missing part, tool, look or order
-# still blocks every time - no step could follow that plan.
-_WORDING = ("check - no number", "check - too short", "check - measurable", "concrete details", "say it in a full sentence",
-            "relationships are up to", "exploration: for each dimension", "unknown keys", "timing - no in/out",
-            "is monotone", "for the whole piece is flat")
+# Without these no step can follow the plan: what is made, from what, in which order, to one shared
+# design system, and what the user gets. Everything else the standard asks for is a choice, and a choice
+# is made best by the step that draws the part, looks at it and corrects it.
+# MEASURED: iris-529 was refused about 45 times in 18 minutes and made no poster; iris-563 (a 10 s film)
+# wrote its plan twice in full, 4.5 minutes each, over look keys and a still with no seconds.
+_BLOCKS = ("parts: 2 to", "an object {id, make", "the id is used twice", "tools - which IRIS tools",
+           "after names unknown", "form a loop", "deliver: name", "design: the shared system")
+OPEN_MAX, OPEN_CHARS = 8, 260
 
 
-def _point(fix: str) -> str:
-    """What a fix asks for, and where, without the plan's words it quotes."""
-    where = re.match(r"(part|look|act) ([^:]+):", fix)
-    return f"{where.group(0) if where else ''}{next((w for w in _WORDING if w in fix), '')}"
+def _open_points(fix: List[str], bp: Dict[str, Any], order: List[Dict[str, Any]]
+                 ) -> Tuple[List[str], Dict[str, List[str]], List[str]]:
+    """(fixes that block, the open points of each part, the open points of the whole piece).
 
-
-def _ask_once(fix: List[str], asked: set) -> Tuple[List[str], List[str]]:
-    """(fixes that still block, wording points asked for before - now advice)."""
-    again = [f for f in fix if any(w in f for w in _WORDING) and _point(f) in asked]
-    return [f for f in fix if f not in again], again
+    The detail standard stays whole: a point the plan left open reaches the step that makes the part as a
+    decision to take before it draws, never as advice nobody reads."""
+    by_id = {p["id"]: p for p in order}
+    block: List[str] = []
+    mine: Dict[str, List[str]] = {}
+    shared: List[str] = []
+    for f in fix:
+        m = re.match(r"part ([^:]+): (.*)", f, re.S)
+        part = by_id.get(m.group(1)) if m else None
+        key = f.split(":", 1)[0]
+        if (any(w in f for w in _BLOCKS) or (key in ("goal", "concept") and not bp.get(key))
+                or (part is not None and m.group(2).startswith("make -") and not part.get("make"))):
+            block.append(f)
+        elif part is None:
+            shared.append(f[:OPEN_CHARS])
+        elif not (m.group(2).startswith("timing") and str(part.get("media") or "").lower() in ("image", "page")):
+            mine.setdefault(part["id"], []).append(m.group(2)[:OPEN_CHARS])     # a still has no seconds
+    return block, {k: v[:OPEN_MAX] for k, v in mine.items()}, shared[:OPEN_MAX]
 
 
 def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
@@ -766,14 +785,16 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         bp.setdefault("seed", rec["seed"])
     _remember(ctx.turn_id, attempt=json.loads(json.dumps(bp, default=str)))
     fix, advice, order = validate(bp)
-    asked = set(rec.get("asked") or ())
-    fix, again = _ask_once(fix, asked)
-    advice = advice + again
+    fix, open_parts, open_shared = _open_points(fix, bp, order)
     if fix:
-        _remember(ctx.turn_id, asked=sorted(asked | {_point(f) for f in fix if any(w in f for w in _WORDING)}))
         logger.info("[blueprint] write refused turn=%s fixes=%d: %s", ctx.turn_id, len(fix), " | ".join(fix[:8])[:900])
-        return {"ok": False, "error": "the blueprint misses the detail standard - fix these and write it again",
+        return {"ok": False, "error": "no step can follow this plan yet. Write again and send ONLY the fields named "
+                                      "here; the rest is kept",
                 "fix": fix[:20], "advice": advice}
+    open_points = [f"{pid}: {x}" for pid, xs in open_parts.items() for x in xs] + open_shared
+    if open_points:
+        logger.info("[blueprint] saved with %d open point(s) turn=%s: %s", len(open_points), ctx.turn_id,
+                    " | ".join(open_points)[:900])
     for p in order:   # a part let through with a thin check still says how to look at it
         if not str(p.get("check") or "").strip():
             p["check"] = f"look at it with {_look_tool_for(str(p.get('media') or ''), p.get('tools') or [])}"
@@ -789,12 +810,13 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
     if not res.get("ok"):
         return res
     address = res["address"]
-    brief = _brief(bp, address)
+    brief = _brief(bp, address, open_shared)
     with _lock:
         cur = _turns.setdefault(ctx.turn_id or "-", {"compiled": set()})
         done = cur["compiled"]
         new = [p for p in order if p["id"] not in done]
-        goals = [{"id": p["id"], "goal": _goal_text(p, address, p["id"] == bp.get("deliver"), bp.get("features")),
+        goals = [{"id": p["id"], "goal": _goal_text(p, address, p["id"] == bp.get("deliver"), bp.get("features"),
+                                                   open_parts.get(p["id"], ())),
                   "after": [a for a in p["after"]], "why": f"blueprint part {p['id']}", "origin": "blueprint",
                   "tools": list(p["tools"]), "check": p["check"]}
                  for p in new]
@@ -807,6 +829,7 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
     _remember(ctx.turn_id, plate=address, brief=brief, project=ctx.project_id)
     return {"ok": True, "address": address, "version": res.get("version"),
             "order": [p["id"] for p in order], "new_steps": [g["id"] for g in goals], "advice": advice,
+            **({"open": open_points} if open_points else {}),
             "note": ("the new parts join the plan as steps when this step settles (in dependency order; "
                      "the plan's sketch steps that have not started give way to them). Every step sees the "
                      "design system as its brief. Revise: write again (same plate, a new version) - new "
