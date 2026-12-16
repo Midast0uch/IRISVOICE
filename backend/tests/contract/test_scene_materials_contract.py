@@ -143,3 +143,34 @@ def test_a_colour_paints_a_surface_and_a_tint_glazes_it():
     assert painted["maps"]["normal"] == glazed["maps"]["normal"]                       # still brick
     own = mt.resolve({"preset": "brick", "color": "#ffffff", "maps": {"color": "media:mine"}})
     assert own["maps"]["color"] == "media:mine"                                        # their picture stays
+
+
+def test_a_dark_tint_on_a_dark_photo_is_that_colour_and_not_black(tmp_path, monkeypatch):
+    """iris-545, 553, 560, 570 (2026-12-16): a local model asks for a dark green brick wall with a dark green tint,
+    every time, and got a black one: the tint was multiplied by a photo of dark brick."""
+    import asyncio
+
+    from PIL import Image, ImageStat
+
+    import backend.workspace.board_service as bs
+    import backend.workspace.board_tools as bt
+    from backend.workspace import scene_tools as st
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t")
+    made = bt.run("scene_edit", {
+        "op": "create", "title": "W", "size": "480x270", "lights": [{"id": "a", "type": "ambient", "intensity": 3.14}],
+        "camera": {"fov": 40, "position": [0, 0, 3], "target": [0, 0, 0]},
+        "objects": [{"id": "wall", "shape": "plane", "size": [6, 4], "material": {"preset": "brick", "tint": "#1d4a2a"}}]}, ctx)
+    out = tmp_path / "w.png"
+    try:
+        asyncio.run(st._still(st._scene_page(ctx, st._load(ctx, bt._oid(made["address"], ctx))[1]), 0, str(out), (480, 270)))
+    except Exception as exc:  # noqa: BLE001
+        if "Executable doesn't exist" in str(exc):
+            pytest.skip("no headless browser here")
+        raise
+    with Image.open(out) as im:
+        stat = ImageStat.Stat(im.convert("RGB"))
+    r, g, b = stat.mean
+    assert g > 45 and g > 1.4 * r and g > 1.2 * b, f"asked for #1d4a2a (29, 74, 42), the wall is {stat.mean}"
+    assert stat.stddev[1] > 5, "still brick, not a flat colour"

@@ -847,7 +847,9 @@ class LFMVLConfig:
     min_p: float = 0.15
     repetition_penalty: float = 1.05
     image_max_tokens: int = 128  # 64 for speed, 256 for detail
-    timeout: float = 30.0
+    # A hosted model that reasons needs 20-54 s to read one picture; at 30 s its answer was thrown away and a
+    # local model got no eyes (iris-569, 570, 2026-12-16). A dead server is still seen in 10 s (connect).
+    timeout: float = 90.0
 
 
 class VisionModelUnavailable(RuntimeError):
@@ -1126,7 +1128,7 @@ class LFMVLProvider:
                 f"{_base}/chat/completions",
                 headers=_req_headers,
                 json=payload,
-                timeout=self.config.timeout
+                timeout=httpx.Timeout(self.config.timeout, connect=10.0),
             )
             response.raise_for_status()
             data = response.json()

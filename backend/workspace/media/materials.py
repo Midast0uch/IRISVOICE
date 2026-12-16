@@ -106,7 +106,7 @@ def shelf() -> Dict[str, Dict[str, Any]]:
             **({"maps": {k: f"material:{mid}/{k}" for k in maps}, "tile": max(0.8, m["tile_m"]), "source": m["page"],
                 "license": "CC0"} if maps else {}),
             "notes": (f"Use it as material={{preset: '{mid}'}} and override anything: color (paint over it, "
-                      "its relief stays), tint (a glaze: multiplies, so it only darkens), tile, rotate, roughness, "
+                      "its relief stays), tint (its average colour, with its own light and dark kept), tile, rotate, roughness, "
                       "normal_strength, relief, clearcoat, sheen, maps={color: your media: name or plate}. Keep your version "
                       "with op=save item={id, kind: 'material', name, description, tags, tool: 'scene_edit', "
                       "params: {material: {preset, ...}}}.")}
@@ -167,8 +167,7 @@ def resolve(recipe: Dict[str, Any]) -> Dict[str, Any]:
     maps.update(recipe.get("maps") or {})
     out["maps"] = {k: v for k, v in maps.items() if v and v != "none"}
     if recipe.get("color") and base.get("maps") and not (recipe.get("maps") or {}).get("color"):
-        # Paint: the preset's own colour picture goes, its relief stays. `color` did nothing here, and a tint
-        # only multiplies: dark green on a photo of dark brick is black (iris-545, 553, 560).
+        # Paint: the preset's own colour picture goes, its relief stays. `color` did nothing here (iris-560).
         out["maps"].pop("color", None)
         out["color"] = recipe["color"]
     elif out["maps"].get("color"):        # a pictured colour is tinted

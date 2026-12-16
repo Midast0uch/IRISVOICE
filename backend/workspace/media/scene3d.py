@@ -473,6 +473,18 @@ function tile(ref, m, srgb) {
   return tiled.get(key);
 }
 const dressed = o => !!(o.material && (o.material.preset || o.material.maps));
+const averages = new Map();
+function average(ref) {      // the mean linear colour of a picture, never below 0.02 so a black one cannot blow up
+  if (!averages.has(ref)) {
+    const c = document.createElement('canvas'); c.width = c.height = 32;
+    const g = c.getContext('2d', {willReadFrequently: true}); g.imageSmoothingQuality = 'high';
+    g.drawImage(window.__pictures.get(ref), 0, 0, 32, 32);
+    const px = g.getImageData(0, 0, 32, 32).data, sum = [0, 0, 0], lin = v => Math.pow(v / 255, 2.2);
+    for (let i = 0; i < px.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += lin(px[i + k]);
+    averages.set(ref, sum.map(v => Math.max(.02, v / 1024)));
+  }
+  return averages.get(ref);
+}
 // The resolved recipe (backend/workspace/media/materials.py) as a three.js material.
 function recipe(m, side, fades) {
   const maps = m.maps || {}, k = m.normal_strength ?? 1;
@@ -480,6 +492,13 @@ function recipe(m, side, fades) {
     emissive:m.emissive || '#000000', emissiveIntensity:m.emissive_intensity ?? 1, opacity:m.opacity ?? 1,
     transparent:fades || (m.opacity ?? 1) < 1, side}, m);
   if (maps.color) mat.map = tile(maps.color, m, true);
+  // A tint is the colour the surface HAS, on average; the picture keeps its light and dark. As a plain
+  // product, dark green on a photo of dark brick was black, and that is what a local model asks for every
+  // time (iris-545, 553, 560, 570).
+  if (maps.color && m.tint) {
+    const mean = average(maps.color);
+    mat.color.setRGB(mat.color.r / mean[0], mat.color.g / mean[1], mat.color.b / mean[2], THREE.LinearSRGBColorSpace);
+  }
   if (maps.normal) { mat.normalMap = tile(maps.normal, m); mat.normalScale.set(k, k); }
   if (maps.roughness) mat.roughnessMap = tile(maps.roughness, m);
   if (maps.metalness) mat.metalnessMap = tile(maps.metalness, m);
