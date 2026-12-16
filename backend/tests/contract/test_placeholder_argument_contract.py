@@ -83,3 +83,13 @@ class TestExecuteToolRefuses:
         )
         assert calls == [("list_directory", {"path": "C:/dev/IRISVOICE"})]
         assert res.get("success") is True
+
+
+def test_program_text_may_hold_a_js_template_literal():
+    """iris-561 and 569 (2026-12-16): `${...}` is how JavaScript writes a value into a string. The guard refused
+    two finished drawings, after four and two minutes of writing. A path in the same call is still checked."""
+    js = "ctx.font = `700 ${Math.round(H / 8)}px serif`"
+    for params in ({"kind": "code", "body": js}, {"path": "a.js", "content": js},
+                   {"object_id": "obj:a", "edits": [{"old": "x", "new": js}]}, {"html": js}):
+        assert _unexpanded_placeholder(params) is None, params
+    assert _unexpanded_placeholder({"path": "${workspaceDir}/a.js", "content": js}) == "${workspaceDir}"

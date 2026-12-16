@@ -637,3 +637,34 @@ def test_every_layer_field_the_tool_reads_is_declared_to_the_model(tool, module)
     spec = next(t for t in get_registry_tools() if t["name"] == tool)["parameters"]
     declared = set(spec.get("properties", spec))
     assert not keys - declared, sorted(keys - declared)
+
+
+def test_a_film_fills_its_frame_and_an_empty_one_is_refused(tmp_path, monkeypatch):
+    """iris-569 (Inkling, 2026-12-16): a program with its own 1280x720 canvas covered two thirds of a 1920x1080
+    film, and two films of flat white were stored as good clips."""
+    from PIL import Image
+
+    from backend.workspace import video_tools as vt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+
+    def film(js):
+        code = bt.run("board_add", {"kind": "code", "title": "F", "body": js}, ctx)["address"]
+        return bt.run("video_graphic", {"object_id": code, "seconds": 0.4, "size": "512x288", "transparent": False}, ctx)
+
+    try:
+        good = film("const c=document.createElement('canvas');c.width=256;c.height=144;document.body.append(c);"
+                    "const g=c.getContext('2d');window.render=t=>{g.fillStyle='#204060';g.fillRect(0,0,256,144);"
+                    "g.fillStyle='#fff';g.fillRect(20+t*99,20,30,30)}")
+        empty = film("window.render = t => {}")
+    except Exception as exc:  # noqa: BLE001
+        if "Executable doesn't exist" in str(exc):
+            pytest.skip("no headless browser here")
+        raise
+    assert good["ok"], good
+    with Image.open(good["contact_sheet"]) as im:
+        w, h = im.width // 3, im.height // 3
+        r, g_, b = im.convert("RGB").getpixel((w - 6, h - 6))
+    assert b > r + 30 and r < 80, f"the corner of the frame is not painted: {(r, g_, b)}"
+    assert not empty["ok"] and "drew nothing" in empty["error"]

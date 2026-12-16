@@ -575,6 +575,21 @@ def board_film(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
 
 # ── make media ─────────────────────────────────────────────────────────────
 
+def _blank_sheet(sheet: str) -> Optional[str]:
+    """Why an opaque film is empty, or None. iris-569: two films of one flat white reached the board, and only a
+    vision model's word stopped them."""
+    try:
+        from PIL import Image
+
+        with Image.open(sheet) as im:
+            if all(hi - lo < 8 for lo, hi in im.convert("RGB").getextrema()):
+                return ("every frame is one flat colour: window.render(t) drew nothing that shows. Draw into "
+                        "iris.layer('Name').getContext('2d') over the whole of iris.width x iris.height")
+    except OSError as exc:
+        logger.warning("[video] blank check failed sheet=%s: %s", sheet, exc)
+    return None
+
+
 def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     """Film any self-contained HTML animation (CSS animations or window.render(t))."""
     from backend.workspace.media import scenes
@@ -618,6 +633,9 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
         _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size),
                                          fps=meta["fps"], transparent=transparent, code_plate=bool(code_id)))
         sheet = _contact_sheet(out, seconds, n=9, cols=3)      # what it looks like, before _store moves the file
+        blank = _blank_sheet(sheet) if sheet and not transparent else None
+        if blank:
+            return _err(blank)
         stored = _store(ctx, out, mime, str(movie), "video_graphic", meta, exclusive=movie != requested)
     finally:
         try:

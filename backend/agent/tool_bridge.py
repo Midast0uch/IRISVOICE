@@ -1083,6 +1083,10 @@ def _plain_permission_description(tool_name, params, tier_value):
 # argument that still contains `${...}` was never expanded — refusing it costs
 # one string scan and prevents a real write at a nonsense path.
 _PLACEHOLDER_RE = re.compile(r"\$\{[^}]{1,60}\}")
+# Program text may hold `${...}`: it is how JavaScript writes a value into a string. Refusing it threw away a
+# whole drawing after four and two minutes of writing (iris-561, 569, 2026-12-16), and any such source file.
+_PROGRAM_KEYS = frozenset({"body", "content", "html", "code", "script", "edits", "old", "new", "old_string",
+                           "new_string", "old_text", "new_text", "text", "blueprint"})
 
 
 def _unexpanded_placeholder(value, _depth: int = 0, _budget: Optional[list] = None) -> Optional[str]:
@@ -1102,6 +1106,8 @@ def _unexpanded_placeholder(value, _depth: int = 0, _budget: Optional[list] = No
             return m.group(0) if m else None
         if isinstance(value, dict):
             for k, v in list(value.items())[:50]:
+                if k in _PROGRAM_KEYS:
+                    continue
                 _budget[0] -= 1
                 found = _unexpanded_placeholder(k, _depth + 1, _budget)
                 if found:

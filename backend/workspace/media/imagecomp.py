@@ -231,7 +231,7 @@ def code_page(source: str) -> str:
 
     return ("""<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"
         content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
-        <style>body{margin:0;overflow:hidden}canvas{position:absolute;inset:0}</style><body>
+        <style>body{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}</style><body>
         <script>window.onerror = msg => {window.__sceneError=String(msg)}</script>"""
         + "<script>" + THREE_JS.read_text(encoding="utf-8") + "</script><script>" + _CODE_RUNTIME
         + "</script><script>" + source.replace("</script", "<\\/script") + "</script>")
