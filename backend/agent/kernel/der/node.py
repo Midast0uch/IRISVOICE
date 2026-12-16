@@ -163,7 +163,7 @@ _MENU_SHARE = 0.15
 # other step keeps the menu budget: "export" skipped it with them (382d8820), so one export call
 # carried all 60 tools - a 29,677-token prompt, 242 s of reading on a local model, with the next
 # step waiting behind it (live iris-494 and iris-511, 2026-12-15).
-_OWN_MENU_OUTPUTS = frozenset({"repair", "code_image", "scene_still", "blueprint"})
+_OWN_MENU_OUTPUTS = frozenset({"repair", "code_image", "scene_still", "helpers", "blueprint"})
 # What proves the other kinds (node_executor._workspace_proof): these never leave the menu.
 _OUTPUT_TOOLS = {"export": frozenset({"video_export", "image_export"}),
                  "timeline": frozenset({"video_edit", "video_import"}),
@@ -1245,9 +1245,12 @@ def _node_call_parallel_ok(name: str, params: dict) -> bool:
     """A node call may run side by side with its siblings: no side effect (the
     permission tier, the one authority on that) and no exclusive resource
     (browser page / screen - two calls of one node would wait on its own claim)."""
+    from backend.agent.node_executor import producing_call
     from backend.agent.permissions import PermissionTier, classify_tool
 
-    return (_node_claim_of(name) is None
+    # A board edit needs no permission (the user can undo it), but it reads and rewrites its whole
+    # plate: seven scene edits of one answer ran at once and five were refused (iris-548).
+    return (_node_claim_of(name) is None and not producing_call(name, params)
             and classify_tool(name, params) == PermissionTier.READ_ONLY)
 
 def _der_node_load() -> float:
@@ -2703,6 +2706,10 @@ class DerNodeMixin:
                     params["base_version"] = _revision[1]    # scene_edit pins through base_version
             if name == "plan_expand":            # the step grows the plan (graph expansion)
                 return _der_note_proposal(item, params or {})
+            if name == "helper_strands":
+                from backend.agent.helper_strands import open_helpers
+
+                return open_helpers(self, params or {})
             # â”€â”€ Domain guard (2026-10-08) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             # A step whose goal names an EXTERNAL resource, but which reaches
             # for a LOCAL tool, is searching the wrong domain. Measured live: a
@@ -2834,7 +2841,7 @@ class DerNodeMixin:
         from backend.workspace.defects import revision_pin
         _revision = None if _repair else revision_pin(goal)
         _required = "repair" if _repair else workspace_output(_origin, _part_tools, goal)
-        if not _repair and workspace_output("", (), task) in ("code_image", "scene_still"):
+        if not _repair and workspace_output("", (), task) in ("code_image", "scene_still", "helpers"):
             _required = workspace_output("", (), task)
         if _repair:
             if _repair.current():
@@ -2870,6 +2877,9 @@ class DerNodeMixin:
                       "image_edit", "image_export", "tool_help"}
             if _pair:
                 _menu &= {"board_update", "board_open", "image_edit", "image_export"}
+        if _required == "helpers":
+            _menu = {"helper_strands", "board_read", "board_open", "board_find", "list_directory", "read_file",
+                     "glob_files", "grep_files", "tool_help"}
         if _required == "scene_still":
             _menu &= {"scene_edit", "scene_render", "board_library", "board_open", "board_read", "board_add",
                       "image_edit", "image_export", "craft_guide", "tool_help"}

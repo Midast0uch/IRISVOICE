@@ -612,8 +612,9 @@ def test_a_scene_update_or_remove_without_a_top_level_id_says_the_exact_form(tmp
     plate = made["address"]
     assert bt.run("scene_edit", {"object_id": plate, "op": "add",
                                  "objects": [{"id": "caption", "shape": "text", "text": "Open daily"}]}, ctx)["ok"]
-    for op in ("remove", "update"):
-        r = bt.run("scene_edit", {"object_id": plate, "op": op, "objects": [{"id": "caption"}]}, ctx)
+    # Since 2026-12-16 update takes objects=[{id, ...}] (iris-548), so its miss is a batch item with no id.
+    for op, item in (("remove", {"id": "caption"}), ("update", {"position": [0, 1, 0]})):
+        r = bt.run("scene_edit", {"object_id": plate, "op": op, "objects": [item]}, ctx)
         msg = str(r.get("error") or r)
         assert not r.get("ok") and "top-level argument id" in msg and "'caption'" in msg, (op, msg)
         assert f"op='{op}'" in msg

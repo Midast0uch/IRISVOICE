@@ -3294,8 +3294,8 @@ class AgentToolBridge:
             if tool_name == "tool_help":
                 return self._execute_tool_help(params)
             # plan_expand is recorded inside a DER step (der/node.py); anywhere else it has no plan.
-            if tool_name == "plan_expand":
-                return {"success": False, "error": "plan_expand works only inside a planned step"}
+            if tool_name in ("plan_expand", "helper_strands"):
+                return {"success": False, "error": f"{tool_name} works only inside a planned step"}
 
             # Workspace hub board tools (T4.4/T4.6): the turn's project board.
             if tool_name.startswith(("board_", "video_", "image_", "page_", "craft_", "scene_")):

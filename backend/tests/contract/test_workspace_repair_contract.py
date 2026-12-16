@@ -366,3 +366,46 @@ def test_a_scene_step_ends_only_on_a_still_of_its_latest_version():
     assert not script, "the step closed on a still of an older version"
     assert r.success and any("scene_render object_id=obj:s" in n for n in notes)
     assert [c.get("image_png", {}).get("path") for c in r.calls] == [None, None, None, "s.png"]
+
+
+def test_edits_of_one_answer_run_in_order_and_reads_side_by_side():
+    """iris-548 (2026-12-16): seven scene edits of one answer ran at the same time; five were refused
+    with "changed since v8" and the step closed as stuck."""
+    from backend.agent.kernel.der.node import _node_call_parallel_ok as together
+
+    for name, params in (("scene_edit", {"op": "update"}), ("image_edit", {"op": "layer_add"}), ("scene_render", {}),
+                         ("board_update", {}), ("image_export", {})):
+        assert not together(name, params), name
+    assert together("board_library", {"op": "list"}) and together("board_open", {}) and together("craft_guide", {})
+
+
+def test_a_scene_step_stops_after_three_corrected_stills(tmp_path):
+    """iris-548 (2026-12-16): with eyes the model found one more thing each time - a good picture at minute
+    10, still editing at minute 17."""
+    import json
+
+    from PIL import Image
+
+    from backend.agent.node_executor import NodeContext, run_node
+
+    shot = tmp_path / "s.png"
+    Image.new("RGB", (64, 36), "#336644").save(shot)
+    made = {"n": 0, "renders": 0}
+
+    def gen(role, messages, **k):
+        made["n"] += 1
+        name, args = (("scene_edit", {"op": "update", "object_id": "obj:s", "id": f"o{made['n']}"}) if made["n"] % 2
+                      else ("scene_render", {"object_id": "obj:s", "still_at": 0.5}))
+        return "", "", [{"id": f"c{made['n']}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]
+
+    def execute(name, params):
+        if name == "scene_edit":
+            return {"ok": True, "address": "obj:s", "version": made["n"]}
+        made["renders"] += 1
+        return {"ok": True, "media": f"media:{made['n']}", "file": "s.png", "preview_current": True, "image_path": str(shot)}
+
+    tools = [{"type": "function", "function": {"name": n, "parameters": {}}} for n in ("scene_edit", "scene_render")]
+    r = run_node("Create a 3D scene on the board", NodeContext(
+        generate=gen, execute=execute, format_result=lambda n, raw: json.dumps(raw), tools=tools, max_calls=40,
+        required_output="scene_still", sees=lambda role: True))
+    assert r.success and made["renders"] == 4 and r.calls[-1]["image_png"]["design"] == "obj:s"

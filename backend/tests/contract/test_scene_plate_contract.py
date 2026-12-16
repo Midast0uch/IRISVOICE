@@ -390,7 +390,7 @@ def test_a_creature_is_one_smooth_skin_per_limb_with_a_readable_face(svc):
         {"id": "p", "shape": "creature", "rig": "bird", "surface": "parts", "position": [1, 0, 0]}]}, ctx)
     assert parts["ok"], parts
 
-@pytest.mark.parametrize("kind,size", [("point", 1), ("spot", 1), ("point", 12)])
+@pytest.mark.parametrize("kind,size", [("point", 1), ("spot", 1), ("point", 12), ("directional", 1)])
 def test_a_lit_wall_does_not_shade_itself_and_still_takes_shadows(tmp_path, kind, size):
     """Live iris-544 (DeepSeek scene): the lamp drew rings on the brick wall, and the same rings are on
     the signs of iris-503, 508, 534 and 543. With nothing in front of it, a wall looks the same with
@@ -403,7 +403,7 @@ def test_a_lit_wall_does_not_shade_itself_and_still_takes_shadows(tmp_path, kind
 
     def shot(name, shadow, *objects):
         light = {"id": "lamp", "type": kind, "color": "#ffffff", "intensity": 2 * size * size, "shadow": shadow,
-                 "position": [0, 1.5 * size, 1.5 * size], "target": [0, size, 0], "angle": 60}
+                 "position": [0, (3 if kind == "directional" else 1.5) * size, 1.5 * size], "target": [0, size, 0], "angle": 60}
         prog = {"scene": 1, "w": 480, "h": 270, "fps": 30, "seconds": 1.0, "background": "#000000", "rigs": [],
                 "camera": {"fov": 40, "position": [0, size, 4 * size], "target": [0, size, 0]}, "lights": [light],
                 "objects": [{"id": "wall", "shape": "plane", "size": [6 * size, 4 * size], "position": [0, size, 0],
@@ -425,3 +425,28 @@ def test_a_lit_wall_does_not_shade_itself_and_still_takes_shadows(tmp_path, kind
     box = {"id": "box", "shape": "box", "size": [.3 * size] * 3, "position": [0, size, .4 * size],
            "material": {"color": "#808080"}}
     assert differ(shot("box-lit", False, box), shot("box-shadow", True, box)) > .01
+
+
+def test_a_scene_is_made_and_changed_in_single_calls(svc):
+    """iris-548 (2026-12-16): create dropped lights and camera without a word, and each changed object cost
+    one model call. A batch is all or none."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-batch")
+    box = {"shape": "box", "size": [1, 1, 1]}
+    made = bt.run("scene_edit", {"op": "create", "title": "Room", "objects": [{"id": "a", **box}, {"id": "b", **box}],
+                                 "lights": [{"id": "sun", "type": "directional", "position": [1, 2, 3]}],
+                                 "camera": {"fov": 30, "position": [0, 1, 5]}}, ctx)
+    from backend.workspace import scene_tools
+
+    read = lambda: scene_tools._load(ctx, bt._oid(made["address"], ctx))[1]
+    prog = read()
+    assert [li["id"] for li in prog["lights"]] == ["sun"] and prog["camera"]["fov"] == 30
+    out = bt.run("scene_edit", {"op": "update", "object_id": made["address"], "camera": {"fov": 45}, "objects": [
+        {"id": "a", "position": [0, 2, 0]}, {"id": "b", "material": {"color": "#ff0000"}}, {"id": "sun", "intensity": 3}]}, ctx)
+    assert out["ok"] and out["version"] == made["version"] + 1
+    prog = read()
+    a, b = prog["objects"]
+    assert a["position"] == [0, 2, 0] and b["material"]["color"] == "#ff0000" and b["size"] == [1, 1, 1]
+    assert prog["lights"][0]["intensity"] == 3 and prog["camera"]["fov"] == 45 and prog["camera"]["position"] == [0, 1, 5]
+    bad = bt.run("scene_edit", {"op": "update", "object_id": made["address"],
+                                "objects": [{"id": "a", "position": [9, 9, 9]}, {"id": "nope", "position": [0, 0, 0]}]}, ctx)
+    assert not bad["ok"] and "nope" in bad["error"] and read() == prog

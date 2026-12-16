@@ -367,6 +367,7 @@ _PICTURE_QUESTION = (
 _NO_EYES = ("No model in this setup can look at this picture. Judge it from the measurements above and from the "
             "sizes and positions you chose. Do not write scripts that read pixels.")
 _RENDER_TOOLS = frozenset({"image_export", "scene_render", "page_check", "board_view"})
+_CORRECTIONS_MAX = 3    # corrected renders of a one-step scene after its first still
 _LOOKS_MAX = 6          # looks by a second model in one step; each is a model call
 _PICTURE_SIDE = 768     # the longest side sent to a model
 _OLD_SCREENSHOT = "[an earlier page screenshot was here; only the newest is kept]"
@@ -1256,9 +1257,23 @@ def new_scene(goal) -> bool:
 # One whole piece made in one step: no direction, no parts.
 ONE_STEP_OUTPUTS = frozenset({"code_image", "scene_still"})
 
+_HELPERS_RE = re.compile(
+    r"(?i)\b(?:use|open|start|spawn|launch|run|send|with|as|split (?:it|this|the work) (?:between|across|among))\s+"
+    r"(?:(?:a|the|your|some|several|parallel|\d+|two|three|four)\s+){0,3}"
+    r"(?:sub-?agents?|swarm|helper (?:strands?|agents?)|helpers|helper)\b")
+
+
+def wants_helpers(task) -> bool:
+    """The user asked for helpers. A helper's own task never opens more (backend/agent/helper_strands.py)."""
+    from backend.agent.helper_strands import TASK_MARK
+
+    return bool(_HELPERS_RE.search(task or "")) and not (task or "").startswith(TASK_MARK)
+
 
 def workspace_output(origin, part_tools, goal):
     """Only ask for production evidence on steps that promise a deliverable."""
+    if not origin and wants_helpers(goal):
+        return "helpers"
     if code_image_pair(goal) or (not origin and new_still(goal)):
         return "code_image"
     if not origin and new_scene(goal):
@@ -1710,6 +1725,8 @@ def _workspace_proof(required, name, params, raw):
     if _failed(data):
         return False
     op = str(params.get("op") or "").lower()
+    if required == "helpers":
+        return name == "helper_strands" and bool(data.get("helpers"))
     if required == "blueprint":
         return name == "board_blueprint" and bool(data.get("order") and data.get("address") and data.get("version"))
     if required == "export":
@@ -1733,6 +1750,7 @@ def _workspace_proof(required, name, params, raw):
 _OUTPUT_HINT = {
     "code_image": "Create the code with board_add kind=code, render its address via image_edit op=from_code, then image_export the returned image address as PNG. A lookup alone leaves the image missing.",
     "scene_still": "Build the scene with scene_edit, then scene_render its address with still_at for the picture. A scene that changed after its last render needs a new render.",
+    "helpers": "The user asked for helpers. Read what you need to divide the work, then call helper_strands once with every independent piece. Give each helper a complete instruction: what to make or find, the exact plate addresses or files, what it must not touch, and what to report. Two helpers never change the same plate or file. When the reports are back, check them and finish.",
     "repair": "A repair requires a changed target and a checked current result.",
     "blueprint": "Save the creative direction with board_blueprint op=write. Supply the blueprint object. Repair any returned fix list until it has an address and ordered parts.",
     "timeline": "Build the missing edit with video_edit. Create an editable video plate, then add actual clips. An empty timeline or a search cannot be reviewed.",
@@ -1781,6 +1799,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "before drawing. Extend rear surfaces under silhouettes. Clip details to the same path. "
                   "Use integer coordinates for pixel art. For requested overlaps, anchor both elements "
                   "in the same units and check image_export overlap=[layer1,layer2] at output size.")
+    elif ctx.required_output == "helpers":
+        repair = _OUTPUT_HINT["helpers"]
     elif ctx.required_output == "scene_still":
         repair = (_OUTPUT_HINT["scene_still"] +
                   " Make the WHOLE scene in this step: never a part, a placeholder or a plan. Work in metres. First "
@@ -1788,11 +1808,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "glass: outer wall, inner wall, water) and give each part its own shape. An object that stands on "
                   "another has position y = the height of that surface + half its own height: work it out, do not guess. "
                   "Use real materials (board_library op=list kind=material) and change their colour with tint, not "
-                  "with a dark light. Then op=create once with title, size, objects, lights, ground and environment, "
-                  "and op=camera so the subject fills about two thirds of the frame and the background reaches every "
+                  "with a dark light. Then op=create once with title, size, objects, lights, camera, ground and "
+                  "environment: the subject fills about two thirds of the frame and the background reaches every "
                   "edge. One main light with shadow sets the mood, one soft fill keeps the dark side readable. Render "
                   "the still the request names and look at what the result says about it. Fix the weakest thing, at "
-                  "most three times, one scene_edit op=update each, then finish. The engine measures and looks at "
+                  "most three times, one scene_edit op=update with every change in objects=[{id, ...}] each, then finish. The engine measures and looks at "
                   "the picture: write no measuring scripts.")
     if ctx.repair and ctx.repair.kind == "video":
         repair += (" To change integrated loudness use video_edit op=settings with lufs, then "
@@ -2054,7 +2074,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     helped = ""
     edit_failures = 0
     picture_nudged = False
-    looks = 0
+    looks = stills = 0
     missing = ctx.repair.hint if ctx.repair else _OUTPUT_HINT.get(ctx.required_output, "")
     code_address = design_address = stale_design = None
     code_version = None
@@ -2479,6 +2499,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         png_call = calls[-1]
                         png_call["image_png"] = {"path": data.get("file") or data.get("media"), "design": design_address}
                         missing = ""
+                        stills += 1
+                        if stills > _CORRECTIONS_MAX:
+                            # A model that sees its picture always finds one more thing (iris-548: good at
+                            # minute 10, still polishing at minute 17). The user can ask for the next change.
+                            batch_done = True
+                            batch_summaries.append(f"The scene {design_address} is finished and its still is saved.")
                 elif missing and not failed and _workspace_proof(ctx.required_output, name, params or {}, raw):
                     missing = ""
                 if not ctx.repair and not failed and producing_call(name, params):
@@ -2546,14 +2572,14 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if picture:
                     if ctx.sees is not None and _safe_bool(ctx.sees, role):
                         pending_shot, shot_note = picture, _PICTURE_NOTE
-                        batch_needs_read = True
+                        batch_needs_read = batch_needs_read or not batch_done
                     elif looks < _LOOKS_MAX:
                         looks += 1
                         reading = (_safe_look(ctx, picture, _PICTURE_QUESTION + (ctx.task or goal)[:600], page=False)
                                    if ctx.look is not None else "")
                         if reading:
                             content += "\n\nWhat a vision model sees in this picture:\n" + reading
-                            batch_needs_read = True
+                            batch_needs_read = batch_needs_read or not batch_done
                         else:
                             content += "\n\n" + _NO_EYES
                             looks = _LOOKS_MAX      # asked once; it will not appear during this step

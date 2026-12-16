@@ -308,8 +308,38 @@ def _missing_id(op: str, target: str, prog: Dict[str, Any]) -> str:
     ids = [i.get("id") for c in ("objects", "lights", "rigs") for i in prog.get(c) or []]
     head = f"no object, light or rig {target!r}" if target else f"{op} needs the item's id"
     example = ("id='caption', position=[0, -0.4, 0]" if op == "update" else "id='caption'")
-    return (f"{head}. Name ONE item with the top-level argument id (not inside objects=[...]): "
-            f"scene_edit(object_id=..., op='{op}', {example}). ids: {ids}")
+    many = " Several at once: objects=[{id, ...}, ...]." if op == "update" else ""
+    return (f"{head}. Name an item with the top-level argument id: "
+            f"scene_edit(object_id=..., op='{op}', {example}).{many} ids: {ids}")
+
+
+def _update_item(ctx, prog: Dict[str, Any], data, target: str, changes: Dict[str, Any]) -> bool:
+    """Change only the given fields of one object, light or rig. False: no such id."""
+    for coll in ("objects", "lights", "rigs"):
+        for item in prog[coll]:
+            if item.get("id") != target:
+                continue
+            if coll == "objects":
+                if isinstance(changes.get("material"), str):
+                    changes = {**changes, "material": {"preset": changes["material"]}}
+                if isinstance(changes.get("material"), dict):
+                    old, new = item.get("material") or {}, changes["material"]
+                    if new.get("preset") and new["preset"] != old.get("preset"):
+                        old = {}       # another preset is another material, not a mix of two
+                    merged = {**old, **new}
+                    if isinstance(old.get("maps"), dict) and isinstance(new.get("maps"), dict):
+                        merged["maps"] = {**old["maps"], **new["maps"]}
+                    changes = {**changes, "material": _recipe(ctx, merged, data)}
+                item.update({k: v for k, v in changes.items()
+                             if not (k.endswith("_source") and k[:-7] in scene3d.TEXTURE_FIELDS)})
+                _textures(ctx, item, changes, data)
+            else:
+                item.update(changes)
+            return True
+    return False
+
+
+_CAMERA_KEYS = ("fov", "position", "target", "orbit", "keys")
 
 
 def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -330,6 +360,12 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                                        str(params.get("background") or "#0b0e14"))
             for raw in params.get("objects") or []:
                 prog["objects"].append(_object(ctx, raw, prog, data))
+            if params.get("lights"):      # the author's lights replace the default ones
+                prog["lights"] = [dict(li, id=li.get("id") or f"light{n}") for n, li in enumerate(params["lights"], 1)
+                                  if isinstance(li, dict)]
+            if isinstance(params.get("camera"), dict):
+                prog["camera"] = {**(prog.get("camera") or {}),
+                                  **{k: params["camera"][k] for k in _CAMERA_KEYS if k in params["camera"]}}
             if "environment" in params:
                 prog["environment"] = _lighting(ctx, params["environment"])
             for k in ("contact_shading", "ground", "fog", *_LIGHT_KEYS):
@@ -361,33 +397,20 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             if not (batch or params.get("lights") or params.get("rigs")):
                 return _err("add needs objects=[...], lights=[...] or rigs=[...]")
         elif op == "update":
-            target = str(params.get("id") or "")
-            changes = params.get("set") or {k: v for k, v in params.items() if k not in ("op", "object_id", "id", "base_version")}
-            for coll in ("objects", "lights", "rigs"):
-                for item in prog[coll]:
-                    if item.get("id") == target:
-                        if coll == "objects":
-                            if isinstance(changes.get("material"), str):
-                                changes = {**changes, "material": {"preset": changes["material"]}}
-                            if isinstance(changes.get("material"), dict):
-                                old, new = item.get("material") or {}, changes["material"]
-                                if new.get("preset") and new["preset"] != old.get("preset"):
-                                    old = {}       # another preset is another material, not a mix of two
-                                merged = {**old, **new}
-                                if isinstance(old.get("maps"), dict) and isinstance(new.get("maps"), dict):
-                                    merged["maps"] = {**old["maps"], **new["maps"]}
-                                changes = {**changes, "material": _recipe(ctx, merged, data)}
-                            item.update({k: v for k, v in changes.items()
-                                         if not (k.endswith("_source") and k[:-7] in scene3d.TEXTURE_FIELDS)})
-                            _textures(ctx, item, changes, data)
-                        else:
-                            item.update(changes)
-                        break
-                else:
-                    continue
-                break
-            else:
-                return _err(_missing_id("update", target, prog))
+            skip = ("op", "object_id", "id", "base_version", "set", "camera")
+            items = [i for k in ("objects", "lights", "rigs") for i in (params.get(k) or []) if isinstance(i, dict)]
+            if params.get("id"):
+                items = [{"id": params["id"], **(params.get("set") or {k: v for k, v in params.items() if k not in skip})}]
+            cam = params.get("camera") if isinstance(params.get("camera"), dict) else {}
+            for it in items or ([] if cam else [{}]):
+                target = str(it.get("id") or "")
+                changes = it["set"] if isinstance(it.get("set"), dict) else {k: v for k, v in it.items() if k != "id"}
+                if target == "camera":
+                    cam = {**cam, **changes}
+                elif not _update_item(ctx, prog, data, target, changes):
+                    return _err(_missing_id("update", target, prog))      # nothing is saved: all or none
+            if cam:
+                prog["camera"] = {**(prog.get("camera") or {}), **{k: cam[k] for k in _CAMERA_KEYS if k in cam}}
         elif op == "remove":
             target = str(params.get("id") or "")
             before = sum(len(prog[c]) for c in ("objects", "lights", "rigs"))
@@ -397,7 +420,7 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 return _err(_missing_id("remove", target, prog))
         elif op == "camera":
             prog["camera"] = {**(prog.get("camera") or {}),
-                              **{k: params[k] for k in ("fov", "position", "target", "orbit", "keys") if k in params}}
+                              **{k: params[k] for k in _CAMERA_KEYS if k in params}}
         elif op == "settings":
             if "environment" in params:
                 prog["environment"] = _lighting(ctx, params["environment"])

@@ -1178,7 +1178,7 @@ for (const l of P.lights || []) {
     // Two map cells, the PCF footprint. Orthographic: scene units. Point and spot: per unit of distance.
     const c = L.shadow.camera, half = l.type === 'point' ? 1 : Math.tan((l.angle || 30) * D2R);
     if (!c.isOrthographicCamera) L.shadow.normalBias = 4*half/L.shadow.mapSize.x;
-    else if (P.objects.some(o => o.height_map)) L.shadow.normalBias = 2*(c.right-c.left)/L.shadow.mapSize.x;
+    else L.shadow.normalBias = 2*(c.right-c.left)/L.shadow.mapSize.x;
   }
   scene.add(L);
 }

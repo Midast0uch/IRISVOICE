@@ -1,0 +1,102 @@
+"""Helper strands (owner 2026-10-06, 2026-12-16): "if a user wants to use subagents or a swarm, strands need to
+be opened up in the main thread that is already being worked in".
+
+Found 2026-12-16: the planner was asked for a `spawn_children` strategy and nothing read it; only the strand map
+could open a helper. Pins the fan-out and fold-back: same thread, same project, reports in the parent, a stop
+reaches every helper, and a helper never opens more.
+"""
+import importlib
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    monkeypatch.setenv("IRIS_CONVERSATIONS_DB", str(tmp_path / "conversations.db"))
+    import backend.conversation_store as cs
+
+    importlib.reload(cs)
+    from backend.agent import agent_kernel, helper_strands, steering
+    from backend.agent.tool_bridge import AgentToolBridge
+    from backend.workspace import projects as pj
+
+    (tmp_path / "shop").mkdir()
+    cfg = {"projects": [{"id": "shop", "name": "Shop", "path": str(tmp_path / "shop")}]}
+    monkeypatch.setattr(pj, "_service", pj.ProjectService(lambda: cfg, cfg.update, cs.board_project_of, cs.bind_board_project))
+    bridge = AgentToolBridge.__new__(AgentToolBridge)
+    bridge.__init_bridge_state__()
+    bridge._session_project_ids["ws"] = "shop"
+    root = cs.create_conversation(title="Tea shop")["id"]
+    parent = SimpleNamespace(conversation_id=root, session_id="ws", _tool_bridge=bridge, _der_stop_requested=False)
+    monkeypatch.setattr(helper_strands, "_broadcast", lambda m: None)
+    turns = {}
+
+    def kernel(conversation_id, session_id=None):
+        return SimpleNamespace(process_text_message=lambda text, **k: turns["run"](conversation_id, text))
+
+    monkeypatch.setattr(agent_kernel, "get_agent_kernel", kernel)
+    steering.get_steering_inbox().clear()
+    yield SimpleNamespace(cs=cs, hs=helper_strands, root=root, parent=parent, bridge=bridge, turns=turns, steering=steering)
+    steering.get_steering_inbox().clear()
+
+
+def test_helpers_run_together_in_this_thread_and_report_to_the_strand_that_opened_them(env):
+    both = threading.Barrier(2, timeout=10)          # passes only when the two run at the same time
+
+    def run(conv, text):
+        both.wait()
+        assert env.bridge._session_project_ids[conv] == "shop", "a helper works in its parent's project"
+        if "Menu" in text:
+            raise RuntimeError("no model")
+        return "Poster done: obj:p1"
+
+    env.turns["run"] = run
+    out = env.hs.open_helpers(env.parent, {"helpers": [{"name": "Poster", "task": "Make the Poster"},
+                                                       {"name": "Menu", "task": "Make the Menu"}]})
+    assert out["ok"] and out["not_finished"] == ["Menu"] and out["helpers"][0]["report"] == "Poster done: obj:p1"
+    strands = [s for s in env.cs.list_strands(env.root) if s["id"] != env.root]
+    assert {s["title"] for s in strands} == {"Poster", "Menu"}
+    assert all(s["reports_to"] == env.root and s["tags"] == ["swarm"] for s in strands)
+    assert all(env.cs.board_project_of(s["id"]) == "shop" for s in strands)
+    told = [m["text"] for m in env.cs.get_conversation(env.root)["messages"]]
+    assert len(told) == 2 and any("Poster done" in t for t in told) and any("no model" in t for t in told)
+
+
+def test_a_stop_of_the_parent_stops_every_helper(env):
+    def run(conv, text):
+        for _ in range(100):
+            if env.steering.get_steering_inbox().pending_channel(conv, env.steering.CHANNEL_STOP):
+                return ""
+            time.sleep(.1)
+        return "never stopped"
+
+    env.turns["run"] = run
+    threading.Timer(.2, lambda: setattr(env.parent, "_der_stop_requested", True)).start()
+    out = env.hs.open_helpers(env.parent, {"helpers": [{"task": "a"}, {"task": "b"}]})
+    assert not out["ok"] and all("never" not in h["report"] for h in out["helpers"])
+
+
+def test_a_helper_opens_no_helpers_and_bad_calls_open_nothing(env):
+    env.turns["run"] = lambda conv, text: "x"
+    helper = env.cs.create_strand(env.root, "h", reports_to=env.root)["id"]
+    before = len(env.cs.list_strands(env.root))
+    child = SimpleNamespace(**{**vars(env.parent), "conversation_id": helper})
+    assert "cannot open helpers" in env.hs.open_helpers(child, {"helpers": [{"task": "a"}]})["error"]
+    for bad in ({}, {"helpers": [{"name": "no task"}]}, {"helpers": [{"task": str(i)} for i in range(9)]}):
+        assert not env.hs.open_helpers(env.parent, bad)["ok"]
+    assert not env.hs.open_helpers(SimpleNamespace(conversation_id="gone", session_id="ws"), {"helpers": [{"task": "a"}]})["ok"]
+    assert len(env.cs.list_strands(env.root)) == before
+
+
+def test_only_a_request_for_helpers_takes_the_helper_step():
+    from backend.agent.node_executor import workspace_output
+
+    for task in ("Use two subagents: one makes the poster, one makes the menu page on the board.",
+                 "Open helper strands for the research and the code.", "Do this with a swarm."):
+        assert workspace_output("", (), task) == "helpers", task
+    for task in ("[Helper task] Make the poster with helpers from the library.", "Add a helper function to utils.py",
+                 "Write a page about bee swarms on the board.", "Fix the subagent label in the header."):
+        assert workspace_output("", (), task) != "helpers", task

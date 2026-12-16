@@ -322,6 +322,7 @@ ORACLE_HINTS: Dict[str, str] = {
     "scene_export": "Export a 3D scene plate as a GLB, glTF, OBJ, STL, PLY or USDZ file",
     "board_blueprint": "Plan the whole piece as a detailed blueprint before making it: tools, taste, design system, parts",
     "board_library": "The studio library: tagged motion graphics, transitions, effects, looks, text, 3D, sound, layouts",
+    "helper_strands": "Give independent pieces of the work to helper strands that run together, and get their reports",
     "plan_expand": "Add goals the plan is missing, found while working - the plan grows, not only on failure",
     "tool_help": "Read one tool's full description and parameters before calling it",
     "board_verdict": "Record the user's verdict (good, mixed, bad) on an output they judged",
@@ -592,6 +593,14 @@ def _plan_tool_specs() -> List[ToolSpec]:
                 "before: [step ids] (optional), why: what you found that needs it}]"),
                 "items": {"type": "object"}}},
             required=["goals"], **ro),
+        ToolSpec(name="helper_strands", description=(
+            "Open helper strands in this thread, one per independent piece, run them together and wait for "
+            "their reports. Each helper is an agent with its own context: it sees only its task. Give plate "
+            "addresses, files and limits in the task. Never give two helpers the same plate or file."),
+            parameters={"helpers": {"type": "array", "description": (
+                "Up to 4: [{name: short name of the strand, task: the complete instruction and what to report}]"),
+                "items": {"type": "object"}}},
+            required=["helpers"], **ro),
         ToolSpec(name="tool_help", description=(
             "Read one tool's full description, its parameters (type, meaning, required or optional) - "
             "before calling a tool whose parameters you are not sure of."),
@@ -759,7 +768,8 @@ def _board_tool_specs() -> List[ToolSpec]:
             required=["op"], **ro),
         ToolSpec(name="scene_edit", description=(
             "The 3D scene plate (IRIS Scene - our own engine, three.js, no Blender). op=create {title, size "
-            "(landscape, vertical, square, 4k or WxH), seconds, background (#hex or transparent), objects?}; "
+            "(landscape, vertical, square, 4k or WxH), seconds, background (#hex or transparent), objects?, lights?, camera?: "
+            "{fov, position, target}, environment?, ground?} - a whole scene in ONE call; "
             "op=add {objects:[{id?, shape: box|sphere|cylinder|cone|torus|torusknot|plane|capsule|ring|"
             "icosahedron|dodecahedron|octahedron|text|image|model|character|creature, size (box [width, height, depth]; "
             "cylinder [top radius, bottom radius, height]; sphere [radius]; cone [radius, height]; plane [width, height]), material: {color, metalness, roughness, "
@@ -821,8 +831,9 @@ def _board_tool_specs() -> List[ToolSpec]:
                                             "description": "Scene create/settings: darken nearby visible surfaces with GTAO. Check contact edges and motion. Off by default."},
                         "seconds": {"type": "number", "description": "the scene's length", **o},
                         "background": {"type": "string", "description": "#hex or transparent", **o},
-                        "objects": {"type": "array", "items": {"type": "object"}, "description": "add/create: objects", **o},
-                        "lights": {"type": "array", "items": {"type": "object"}, "description": "add: lights", **o},
+                        "objects": {"type": "array", "items": {"type": "object"}, "description": "add/create: objects. update: [{id, only the changed fields}, ...] changes several at once", **o},
+                        "lights": {"type": "array", "items": {"type": "object"}, "description": "add/create: lights; update: [{id, changed fields}]", **o},
+                        "camera": {"type": "object", "description": "create/update: {fov, position, target, orbit, keys}", **o},
                         "rigs": {"type": "array", "items": {"type": "object"}, "description": "add: bone chains", **o},
                         "id": {"type": "string", "description": "update/remove: the object, light or rig id", **o},
                         "set": {"type": "object", "description": "update: the fields to change", **o},
