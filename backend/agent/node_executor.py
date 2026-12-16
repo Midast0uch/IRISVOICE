@@ -367,7 +367,7 @@ _PICTURE_QUESTION = (
 _NO_EYES = ("No model in this setup can look at this picture. Judge it from the measurements above and from the "
             "sizes and positions you chose. Do not write scripts that read pixels.")
 _RENDER_TOOLS = frozenset({"image_export", "scene_render", "page_check", "board_view"})
-_CORRECTIONS_MAX = 3    # corrected renders of a one-step scene after its first still
+_CORRECTIONS_MAX = 3    # corrected renders of a one-step picture or scene after its first
 _LOOKS_MAX = 6          # looks by a second model in one step; each is a model call
 _PICTURE_SIDE = 768     # the longest side sent to a model
 _OLD_SCREENSHOT = "[an earlier page screenshot was here; only the newest is kept]"
@@ -1807,8 +1807,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "list the parts each object has in life (a table: top and four legs; a book: cover and pages; a "
                   "glass: outer wall, inner wall, water) and give each part its own shape. An object that stands on "
                   "another has position y = the height of that surface + half its own height: work it out, do not guess. "
-                  "Use real materials (board_library op=list kind=material) and change their colour with tint, not "
-                  "with a dark light. Then op=create once with title, size, objects, lights, camera, ground and "
+                  "Use real materials (board_library op=list kind=material) and paint them with color when the request "
+                  "names a colour: tint only darkens. Then op=create once with title, size, objects, lights, camera, ground and "
                   "environment: the subject fills about two thirds of the frame and the background reaches every "
                   "edge. One main light with shadow sets the mood, one soft fill keeps the dark side readable. Render "
                   "the still the request names and look at what the result says about it. Fix the weakest thing, at "
@@ -2460,6 +2460,15 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         png_call.pop("image_png", None)
                         png_call = None
                         missing = _OUTPUT_HINT["code_image"]
+                    _src = data.get("drawn_from") or {}
+                    if not pair and code_address is None and _src.get("this_turn") and _src.get("current"):
+                        # An earlier step of this turn made these plates (iris-561: ten good exports, "I
+                        # couldn't verify"). The result itself says which code the image was drawn from.
+                        code_address = _src["code"]
+                        if name == "image_export":
+                            design_address = args.get("object_id")
+                        else:
+                            stale_design = data.get("address")
                     if name == "board_add" and args.get("kind") == "code":
                         code_address, design_address, stale_design = data.get("address"), None, None
                         missing = _OUTPUT_HINT["code_image"]
@@ -2488,6 +2497,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         png_call["image_png"] = {"path": data["path"], "design": design_address,
                                                  "code": code_address, "size": data.get("size")}
                         missing = ""
+                        stills += 1
+                        if not pair and stills > _CORRECTIONS_MAX:
+                            batch_done = True
+                            batch_summaries.append(f"The picture {design_address} is finished and exported.")
                 elif ctx.required_output == "scene_still" and not failed and isinstance(raw, dict):
                     data = raw["result"] if isinstance(raw.get("result"), dict) else raw
                     if name == "scene_edit" and data.get("address") and data.get("version"):
@@ -2511,6 +2524,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     missing = ""
                 if not ctx.repair and not failed and producing_call(name, params):
                     progress["last"] = len(calls)          # the progress window restarts
+                    if ctx.required_output in ONE_STEP_OUTPUTS:
+                        nudged = False      # it worked on since the reminder: a new early close gets a new one
                 logger.info("[run_node] conv=%s %s %s -> %s", ctx.conv_id, name,
                             _target(params or {}),
                             ("FAILED: " + str(raw.get("error") if isinstance(raw, dict) else raw)[:160])

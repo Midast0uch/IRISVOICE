@@ -449,3 +449,46 @@ def test_a_close_written_beside_the_render_waits_for_the_look(tmp_path):
         generate=gen, execute=execute, format_result=lambda n, raw: json.dumps(raw), tools=tools,
         required_output="scene_still", sees=lambda role: True))
     assert r.success and not script and "image_url" in str(seen[-1][-1]["content"])
+
+
+def test_a_follow_up_step_can_prove_the_picture_an_earlier_step_drew():
+    """iris-561 (2026-12-16): the first step handed over, the next ones rebuilt and exported a good poster eight
+    times, and the turn ended with "I couldn't verify": only the step that made the code plate could prove it."""
+    import json
+
+    from backend.agent.node_executor import NodeContext, run_node
+
+    def run(this_turn=True, current=True):
+        script = [("image_export", {"object_id": "obj:i", "format": "png"}), None, None]
+
+        def gen(role, messages, **k):
+            c = script.pop(0)
+            return ("Done.\nSTATUS: done" if c is None else ""), "", (
+                [] if c is None else [{"id": "c", "type": "function", "function": {"name": c[0], "arguments": json.dumps(c[1])}}])
+
+        raw = {"ok": True, "path": "p.png", "plate": "obj:i-render", "bytes": 9, "size": [8, 8],
+               "drawn_from": {"code": "obj:c", "current": current, "this_turn": this_turn}}
+        tools = [{"type": "function", "function": {"name": "image_export", "parameters": {}}}]
+        return run_node("Make a poster on the board", NodeContext(
+            generate=gen, execute=lambda n, p: raw, format_result=lambda n, r: json.dumps(r), tools=tools,
+            required_output="code_image"))
+
+    good = run()
+    assert good.success and good.calls[0]["image_png"] == {"path": "p.png", "design": "obj:i", "code": "obj:c", "size": [8, 8]}
+    for bad in (run(this_turn=False), run(current=False)):      # another's picture, or code that moved on
+        assert not bad.success and "image_png" not in bad.calls[0]
+
+
+def test_an_image_says_which_code_it_was_drawn_from(tmp_path, monkeypatch):
+    import backend.workspace.board_service as bs
+    import backend.workspace.board_tools as bt
+    from backend.workspace import image_tools as it
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t1")
+    code = bt.run("board_add", {"kind": "code", "title": "P", "body": "let a = 1"}, ctx)["address"]
+    oid = bt._oid(code, ctx)
+    say = lambda turn, version: it._drawn_from(bt.BoardToolContext(project_id="shop", turn_id=turn), {
+        "code_plate": oid, "code_version": version}, bs._service.read("shop"))["drawn_from"]
+    assert say("t1", 1) == {"code": code, "current": True, "this_turn": True}
+    assert not say("t2", 1)["this_turn"] and not say("t1", 0)["current"]

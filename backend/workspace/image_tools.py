@@ -149,6 +149,16 @@ def _pixel_change(path: Path, png: bytes, width: int, height: int) -> Dict[str, 
         return {"status": "unavailable"}
 
 
+def _drawn_from(ctx, prog: Dict[str, Any], snapshot) -> Dict[str, Any]:
+    """Which code plate a design was drawn from, and whether that code is this turn's and still current. A
+    later step of the turn proves its export with this: the step that made the plates is gone (iris-561)."""
+    src = next((o for o in snapshot["objects"] if o["id"] == prog.get("code_plate")), None)
+    if not src:
+        return {}
+    return {"drawn_from": {"code": bt._addr(src["id"]), "current": prog.get("code_version") == src["head_version"],
+                           "this_turn": bool(ctx.turn_id) and (src.get("source") or {}).get("turn_id") == ctx.turn_id}}
+
+
 def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     svc = get_board_service()
     op = str(params.get("op") or "")
@@ -236,7 +246,7 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                     "next": ("Concurrent edit saved as a branch. Compare before using it." if res["branched"]
                              else "Check changed source bounds (right and bottom exclusive) against intent. "
                                   "Export and inspect the composite separately.")} if not create else {}),
-                "design": imagecomp.summary(prog), "code_version": prog["code_version"],
+                "design": imagecomp.summary(prog), "code_version": prog["code_version"], **_drawn_from(ctx, prog, snapshot),
                 "media": {l["output"]: l["src"] for l in prog["layers"] if l.get("output") and l.get("src")}}
     if op == "create":
         title = str(params.get("title") or "").strip()
@@ -547,12 +557,12 @@ def image_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     logger.info("[image] export project=%s plate=%s fmt=%s scale=%.2f bytes=%d took=%.1fs",
                 ctx.project_id, oid, fmt, scale, len(data), took)
     return {"ok": True, "path": str(out), "image_path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
-            "export_pixels": delta,
+            "export_pixels": delta, **_drawn_from(ctx, prog, snapshot),
             **({"cut_text": cut} if cut else {}),
             **({"overlap": {"layers": pair, "front": pair[indices.index(max(indices))], **measure}}
                if indices else {}),
             "media": vt._mname(blob["sha256"]), "size": [w, h], "bytes": len(data), "render_seconds": round(took, 1),
-            "note": "look at image_path (a vision tool) before you call it done"}
+            "note": "read what this result reports before you call it done"}
 
 
 HANDLERS = {"image_edit": image_edit, "image_export": image_export}

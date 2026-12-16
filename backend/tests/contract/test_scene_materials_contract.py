@@ -129,3 +129,17 @@ def test_a_floor_takes_a_recipe_and_one_tile_keeps_its_size_on_a_bigger_wall(boa
     assert json.dumps(prog).count("data:image") == 0
     page = st._scene_page(ctx, prog)
     assert page.count("data:image/jpeg") >= 4                   # the floor's pictures reach the page only
+
+
+def test_a_colour_paints_a_surface_and_a_tint_glazes_it():
+    """iris-545, 553 and 560 (2026-12-16): "bricks painted dark green" came out black. The tint multiplied a photo
+    of dark brick, and the `color` the model set next did nothing, without a word."""
+    from backend.workspace.media import materials as mt
+
+    glazed = mt.resolve({"preset": "brick", "tint": "#1e4d3a"})
+    painted = mt.resolve({"preset": "brick", "tint": "#1e4d3a", "color": "#2f6b4f"})
+    assert glazed["maps"]["color"] and glazed["color"] == "#1e4d3a"
+    assert "color" not in painted["maps"] and painted["color"] == "#2f6b4f"
+    assert painted["maps"]["normal"] == glazed["maps"]["normal"]                       # still brick
+    own = mt.resolve({"preset": "brick", "color": "#ffffff", "maps": {"color": "media:mine"}})
+    assert own["maps"]["color"] == "media:mine"                                        # their picture stays
