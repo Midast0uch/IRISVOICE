@@ -1324,8 +1324,15 @@ window.__textView = (fit) => {
       };
       const [visible, drawn] = see();
       const row = {object_id:o.id, text:String(o.text || '').slice(0,60), visible:Math.round(visible*100)/100, drawn};
-      if (fit && visible < .75 && !o.parent && !o.keys?.position) {
-        const at = node.position.clone(), front = Math.sign(cam.position.z-at.z) || 1;
+      const at = node.position.clone(), front = Math.sign(cam.position.z-at.z) || 1;
+      if (visible >= .75) {
+        // In the plane of another object the draw order alone shows it: a hair further back and
+        // it is gone (iris-534: "Open daily" lay across the sign's lower edge, not below it).
+        node.position.z -= .02*front;
+        row.flush = see()[0] < .9;
+        node.position.copy(at);
+      }
+      if (fit && (visible < .75 || row.flush) && !o.parent && !o.keys?.position) {
         const steps = [...Array(20)].flatMap((_,i) => [[1,-(i+1)/10],[1,(i+1)/10]]);
         // `back` tests a place from a little behind it: in the plane of another object the draw
         // order alone can show a text that still lies on that object.

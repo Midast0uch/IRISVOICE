@@ -965,11 +965,11 @@ def test_scene_text_another_object_covers_is_a_defect_with_places_that_show_it(t
     picture = tmp_path / "sign.png"
     Image.new("RGB", (32, 32), "#cc3333").save(picture)
 
-    def look(position, **extra):
+    def look(position, sign=("box", [4, 2.25, .01]), **extra):
         prog = {"scene": 1, "w": 960, "h": 540, "fps": 30, "seconds": 1.0, "background": "#0b0e14",
                 "camera": {"fov": 40, "position": [0, 1.6, 6], "target": [0, .4, 0]}, "rigs": [],
                 "lights": [{"id": "fill", "type": "hemisphere", "color": "#ffffff", "intensity": 2}],
-                "objects": [{"id": "sign", "shape": "box", "size": [4, 2.25, .01], "position": [0, 1.2, 0],
+                "objects": [{"id": "sign", "shape": sign[0], "size": sign[1], "position": [0, 1.2, 0],
                              "material": {"color": "#cc3333"}},
                             {"id": "o1", "shape": "text", "text": "Open daily", "position": position, **extra}]}
         page = st._scene_page(BoardToolContext("t", "t", project_root=str(tmp_path)), prog)
@@ -982,8 +982,14 @@ def test_scene_text_another_object_covers_is_a_defect_with_places_that_show_it(t
     assert str(row["clear_at"]) in marks[0]["expected"] and str(row["in_front_at"]) in marks[0]["expected"]
     for place in (row["clear_at"], row["in_front_at"]):   # the cure works when it is followed
         again, none = look(place)
-        assert again["visible"] >= .97 and none == []
+        assert again["visible"] >= .97 and none == [], (place, again)
     assert look([0, 1.2, -2])[0]["visible"] == 0
+    # iris-534: every letter shows, but only because the text is drawn last in the sign's own plane.
+    plane = ("plane", [4, 2.25])
+    flush, found = look([0, 0, 0], plane)
+    assert flush["visible"] >= .97 and flush["flush"] and "same plane" in found[0]["observed"]
+    for place in (flush["clear_at"], flush["in_front_at"]):
+        assert look(place, plane)[1] == [], place
     line = d.final_marks([[{"tool": "scene_render", "target": "obj:s", "defects": marks}]])[0]
     assert line["say"].startswith("In the scene, only") and line["word"] in line["say"]
 

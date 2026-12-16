@@ -266,7 +266,8 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
                             inspection.update(view, frame=i, time=i/fps, reference=frame, neighbor=previous)
                         for row in await page.evaluate("window.__textView ? window.__textView(false) : []"):
                             seen = texts.get(row["object_id"])
-                            if seen is None or row["visible"] > seen["visible"]:
+                            if seen is None or ((row["visible"], not row.get("flush"))
+                                                > (seen["visible"], not seen.get("flush"))):
                                 texts[row["object_id"]] = dict(row, time=i / fps)
                         inspection["frames_checked"] = inspection.get("frames_checked", 0) + 1
                     except Exception as exc:  # Inspection cannot invalidate a usable render.
@@ -281,7 +282,7 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
         if texts:   # a text that is seen at some moment is fine
             try:
                 for oid, seen in texts.items():
-                    if seen["visible"] < .75:
+                    if seen["visible"] < .75 or seen.get("flush"):
                         await page.evaluate(_STEP_JS, seen["time"])
                         for row in await page.evaluate("window.__textView(true)"):
                             if row["object_id"] == oid:

@@ -167,14 +167,16 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
         # a revision); between 1 and 2 is advice (low).
         for row in inspection.get("texts") or []:
             seen = row.get("visible")
-            if not isinstance(seen, (int, float)) or seen >= TEXT_VISIBLE_MIN:
+            if not isinstance(seen, (int, float)) or (seen >= TEXT_VISIBLE_MIN and not row.get("flush")):
                 continue
             ways = [f"{how} at position {row[k]}" for k, how in (("clear_at", "clear of it"), ("in_front_at", "in front"))
                     if row.get(k)]
             out.append(_rec(plate, version, name, {"object": row.get("object_id")}, "hidden_text",
+                            f"{row.get('text')!r} can be seen, but it lies on another object in the same plane"
+                            if seen >= TEXT_VISIBLE_MIN else
                             f"only {round(seen * 100)} % of {row.get('text')!r} can be seen, another object covers it"
                             if row.get("drawn") else f"{row.get('text')!r} cannot be seen, it is outside the picture",
-                            "every letter visible" + (f": {row.get('object_id')} fits {' or '.join(ways)}" if ways else ""),
+                            "every letter visible, and off the other object or clearly in front of it" + (f": {row.get('object_id')} fits {' or '.join(ways)}" if ways else ""),
                             "medium"))
         peak = inspection.get("peak") if isinstance(inspection.get("peak"), dict) else {}
         ppt = peak.get("pixels_per_texel")
