@@ -911,6 +911,56 @@ def test_the_final_export_waits_for_the_revision_of_the_step_it_builds_on(propos
     assert "s3" in {i.step_id for i in q.all_ready_items()}, "a failed revision must not block the export"
 
 
+def _revise(plate, version, marks=1):
+    return {"goal": f"Revise {plate} (round 1 of 2): {marks} defect(s) measured on v{version}", "after": "this",
+            "revision": {"plate": plate, "version": version}}
+
+
+def _turn(*ids):
+    from backend.agent.der_loop import DirectorQueue, QueueItem
+
+    q = DirectorQueue(objective="green", items=[
+        QueueItem(step_id=s, step_number=n, description=f"goal {s} of the work") for n, s in enumerate(ids)])
+    return q, SimpleNamespace(conversation_id="t", _current_turn_id="turn-1", _der_card_terminal_emitted=set(),
+                              _der_expansion_count=0)
+
+
+def test_a_step_that_is_tried_again_does_not_leave_its_revision_beside_the_retry():
+    """Live iris-521 (Inkling image, 2026-12-15): s2 failed on its time limit after measuring v3. Its
+    revision x3 and its retry s2_s0 started together on one plate, then s2_s0 opened x5 beside x3; the
+    two refused each other's edits and x5 cost 430 s for nothing."""
+    from backend.agent.der_loop import QueueItem
+    from backend.agent.kernel.der.run import der_expand_graph
+
+    q, kernel = _turn("s2")
+    q.mark_failed("s2")
+    x3, = der_expand_graph(kernel, q, [_revise("obj:p", 3)], proposer="s2", proposer_ok=False)
+    assert x3 in {i.step_id for i in q.all_ready_items()}, "without a retry the revision runs"
+    q.add_item(QueueItem(step_id="s2_s0", step_number=2, description="the retry", is_subloop=True))
+    q.hold_split_parent("s2", ["s2_s0"], [])
+    assert [i.step_id for i in q.all_ready_items()] == ["s2_s0"]
+    # The retry measured the same marks on the same version: the same goal is not a duplicate now.
+    q.mark_complete("s2_s0")
+    q.settle_split("s2_s0", True)
+    new, = der_expand_graph(kernel, q, [_revise("obj:p", 3)], proposer="s2_s0")
+    assert [i.step_id for i in q.all_ready_items()] == [new]
+
+
+def test_one_plate_has_one_open_revision():
+    """Two revisions of one plate refuse each other's edits; another plate, and the next round after
+    the first has settled, are not held back."""
+    from backend.agent.kernel.der.run import der_expand_graph
+
+    q, kernel = _turn("s1", "s2")
+    q.mark_complete("s1")
+    q.mark_complete("s2")
+    first, = der_expand_graph(kernel, q, [_revise("obj:p", 3)], proposer="s1")
+    assert der_expand_graph(kernel, q, [_revise("obj:p", 4)], proposer="s2") == []
+    assert len(der_expand_graph(kernel, q, [_revise("obj:other", 1)], proposer="s2")) == 1
+    q.mark_complete(first)
+    assert len(der_expand_graph(kernel, q, [_revise("obj:p", 5)], proposer=first)) == 1
+
+
 def test_a_revision_goal_with_many_marks_reaches_its_step_whole():
     """2026-12-15: der_expand_graph cut every goal at 600 characters; a revision with two marks
     lost "run video_export again", and later marks never reached the step."""

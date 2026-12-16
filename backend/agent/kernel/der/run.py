@@ -280,7 +280,7 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
 
     A goal may carry an `id` that later goals in the SAME batch name in `after` (a blueprint's
     parts reference each other before they have step ids)."""
-    from backend.agent.der_loop import QueueItem
+    from backend.agent.der_loop import SUPERSEDED_BY_RETRY, QueueItem
     from backend.agent.nodes.telemetry import log_amendment
 
     task_id = getattr(kernel, "conversation_id", None) or ""
@@ -295,7 +295,8 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
     done = set(queue.completed_ids) | set(queue.vetoed_ids)
     failed = set(queue.failed_ids)
     known = {it.step_id: it for it in queue.items}
-    existing = {_norm_goal(it.description) for it in queue.items}
+    # A withdrawn revision did nothing: the retry may measure the same marks on the same version.
+    existing = {_norm_goal(it.description) for it in queue.items if it.result != SUPERSEDED_BY_RETRY}
     started = set(inflight or ()) | done | failed
     new_ids: list = []
     for g in list(goals or [])[:per_step]:
@@ -310,6 +311,16 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
         if key in existing or (not exact_dedupe
                                and any(key and (key in e or e in key) for e in existing if len(e) > 20)):
             log_amendment(task_id=task_id, kind="refused", cause="expansion_duplicate", detail=goal[:80])
+            continue
+        # One open revision per plate: it measures the whole plate again when it settles, and two
+        # at once refuse each other's edits ("changed since v4", iris-521).
+        plate = (g.get("revision") or {}).get("plate") if isinstance(g, dict) else None
+        own = {proposer, queue.parent_of_split_child(proposer)} if plate else set()
+        busy = next((it.step_id for it in queue.items if plate and it.step_id not in own
+                     and (getattr(it, "_revision_before", None) or {}).get("plate") == plate
+                     and it.step_id not in done and it.step_id not in failed), None)
+        if busy:
+            log_amendment(task_id=task_id, kind="refused", cause="revision_open", detail=f"{plate} step={busy}")
             continue
         after = g.get("after") if isinstance(g, dict) else None
         if after in (None, "", "this", "proposer"):

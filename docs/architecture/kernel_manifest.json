@@ -136,7 +136,7 @@
   "function:_with_open_marks": "39515b016fea13b224a186e59cc4b516e66b3fbb0d34d1abd64fff47e088cc8b",
   "function:cleanup_agent_kernel": "6950146727685eb83fa589c31e51e2253c91cd2426441d72e22665885813e85b",
   "function:creative_turn": "daa9d5fa7efdc51529a607f99b4774de59cb28636c6ee932af1aeb1b41edb765",
-  "function:der_expand_graph": "711df21dd31577535a534678d404d08a33e353df3999d479b3b91919c609d85b",
+  "function:der_expand_graph": "824ddc69a2c004e80b5053a5462c5afd007966b3dae5e2021ef029980a4e52b5",
   "function:der_note_progress": "510b2827a01de0bc4998070dc299c36f59f35d67ea67fbd941e68e6b6a6ee575",
   "function:der_seed_direction": "dd992dbe299a56f4a98f42ce7f442b6fb83f478708208315f5c920f4b01b54a9",
   "function:der_settle_proposals": "a9814bf1594c87fdd3a61835a11828f66e54eea6d3cb0a340c1fb7b779529854",

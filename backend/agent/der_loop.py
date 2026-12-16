@@ -323,6 +323,9 @@ class QueueItem:
 # ── DirectorQueue ──────────────────────────────────────────────────────────
 
 
+SUPERSEDED_BY_RETRY = "[SUPERSEDED: the step this revises is tried again and measures it itself]"
+
+
 @dataclass
 class DirectorQueue:
     """
@@ -804,6 +807,17 @@ class DirectorQueue:
                 if it.result == abort_reason:
                     it.result = None
         self.split_pending[parent_id] = list(self.split_pending.get(parent_id, [])) + list(child_ids)
+        # The children do the step again and measure the plate themselves: a revision opened
+        # on the failed attempt would edit the same plate beside them (iris-521: x3 and s2_s0
+        # refused each other's edits, 430 s for a second revision that changed nothing).
+        for it in self.items:
+            if (getattr(it, "_revision_before", None)
+                    and (getattr(it, "_expansion", None) or {}).get("proposer") == parent_id
+                    and it.step_id not in self.completed_ids and it.step_id not in self.failed_ids
+                    and it.step_id not in self.vetoed_ids):
+                it.result = SUPERSEDED_BY_RETRY
+                self.mark_vetoed(it.step_id)
+                logger.info("[DER] revision %s withdrawn: step %s is tried again", it.step_id, parent_id)
 
     def parent_of_split_child(self, child_id: str) -> Optional[str]:
         for parent, kids in self.split_pending.items():
