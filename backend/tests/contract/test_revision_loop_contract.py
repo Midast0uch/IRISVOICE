@@ -911,6 +911,46 @@ def test_the_final_export_waits_for_the_revision_of_the_step_it_builds_on(propos
     assert "s3" in {i.step_id for i in q.all_ready_items()}, "a failed revision must not block the export"
 
 
+def test_letters_that_reach_into_each_other_collide_even_with_few_shared_pixels():
+    """Live iris-523 (2026-12-15): the last round moved "Opens at 8 pm" onto "NIGHT DESK". They shared
+    105 pixels, 0.97 % of the smaller text, so no mark was opened and the reply called it fixed."""
+    from backend.workspace.media.imagecomp import _ink_depth
+
+    def lap(pixels, depth):
+        return {"ok": True, "export_pixels": {"status": "changed", "to_design": 5}, "overlap": {
+            "layers": ["Title", "Hours"], "front": "Hours", "pixels": pixels, "bounds_xyxy": [164, 396, 490, 404],
+            "layer_pixels": [10893, 10849], "depth": depth}}
+
+    def severity(raw):
+        return [x["severity"] for x in d.from_tool("image_export", {"object_id": "obj:p"}, raw)]
+
+    assert severity(lap(105, .212)) == severity(lap(65, .096)) == ["medium"]
+    assert severity(lap(5, .01)) == ["low"] and severity(lap(0, .3)) == []
+    line = d.final_marks([[_call("image_export", lap(105, .212), plate="obj:p")]])[0]
+    assert line["say"] == "Title and Hours still overlap (105 shared pixels)."
+    # Depth is the SMALLER reach: side by side with touching edges is a touch, stacked lines are not.
+    assert _ink_depth((0, 0, 400, 50), (398, 0, 700, 50)) == .04
+    assert _ink_depth((0, 0, 400, 50), (20, 40, 420, 100)) == .2
+    assert _ink_depth((0, 0, 400, 50), (0, 60, 400, 110)) == _ink_depth(None, (0, 0, 9, 9)) == 0
+
+
+def test_a_pair_export_also_measures_cut_text_again():
+    """iris-523 x4 fixed the cut text; the engine exported with an overlap pair and the result said
+    "unmeasured ... not measured again", which also hid the new collision."""
+    cut = {"plate": "obj:p", "version": 4, "tool": "image_export", "where": {"layers": ["Hours"]},
+           "measure": "cut_text", "observed": "the left edge cuts 'Opens at 8 pm'", "expected": "", "severity": "medium"}
+    hit = {"plate": "obj:p", "version": 5, "tool": "image_export", "where": {"layers": ["Title", "Hours"]},
+           "measure": "overlap_pixels", "observed": 105, "expected": 0, "severity": "medium"}
+    before, scopes = {"version": 4, "defects": [cut]}, {("image_export", "overlap:Hours|Title")}
+    assert d.revision_outcome("obj:p", before, [], True, 5, scopes)["verdict"] == "better"
+    out = d.revision_outcome("obj:p", before, [hit], True, 5, scopes)
+    assert out["verdict"] == "mixed" and "fixed" in out["text"] and "NEW on v5" in out["text"]
+    # Another tool's look still says nothing about it, and a pair is only seen by its own export.
+    assert d.revision_outcome("obj:p", before, [], True, 5, {("page_check", "")})["verdict"] == "unmeasured"
+    assert d.revision_outcome("obj:p", {"version": 4, "defects": [hit]}, [], True, 5,
+                              {("image_export", "")})["verdict"] == "unmeasured"
+
+
 def _revise(plate, version, marks=1):
     return {"goal": f"Revise {plate} (round 1 of 2): {marks} defect(s) measured on v{version}", "after": "this",
             "revision": {"plate": plate, "version": version}}

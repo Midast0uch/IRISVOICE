@@ -272,6 +272,17 @@ async def code_layers(source: str, w: int, h: int, t: float):
             await br.close()
 
 
+def _ink_depth(a, b) -> float:
+    """How far two drawn boxes reach into each other, as a share of the smaller one's height.
+    Letters that interlock share few pixels: "NIGHT DESK" on "Opens at 8 pm" shared 105, 0.97 %
+    of the smaller text, and nobody could read it as two lines (iris-523, 2026-12-15)."""
+    if not a or not b:
+        return 0.0
+    dx = min(a[2], b[2]) - max(a[0], b[0])
+    dy = min(a[3], b[3]) - max(a[1], b[1])
+    return round(max(0, min(dx, dy)) / max(1, min(a[3] - a[1], b[3] - b[1])), 3)
+
+
 async def _layer_overlap(el, indices, highlight=None):
     """Isolate two painted boxes in the same page, preserving transforms and clips."""
     from io import BytesIO
@@ -299,6 +310,7 @@ async def _layer_overlap(el, indices, highlight=None):
                     marked.save(highlight, "PNG")
             return {"pixels": core.histogram()[255], "bounds_xyxy": core.getbbox(),
                     "layer_pixels": [sum(m.histogram()[128:]) for m in masks],
+                    "depth": _ink_depth(*(m.point([0]*128 + [255]*128).getbbox() for m in masks)),
                     "scope": "Isolated pair, alpha >= 128 in both. Other layers excluded."}
     finally:
         for mask in masks:

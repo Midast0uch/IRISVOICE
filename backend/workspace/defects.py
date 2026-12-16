@@ -28,6 +28,9 @@ _ROUND_RE = re.compile(r"^Revise (obj:\S+?) \(round (\d) of \d\): (\d+) defect")
 _PIN_RE = re.compile(r"^Revise (obj:\S+?) \(round \d of \d\): \d+ defect\(s\) measured on v(\d+):")
 
 
+COLLISION_DEPTH = 0.05   # of the smaller layer's drawn height
+
+
 def _rec(plate, version, tool, where, measure, observed, expected, severity) -> Dict[str, Any]:
     return {"plate": plate, "version": version, "tool": tool, "where": where, "measure": measure,
             "observed": observed, "expected": expected, "severity": severity}
@@ -135,13 +138,17 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
         shared = lap.get("pixels")
         if isinstance(shared, int) and shared > 0:
             # Anti-aliased edges of two touching layers share a few pixels at alpha >= 128.
-            # Below 1 % of the smaller layer it is a touch, not a collision: advice only.
+            # Below 1 % of the smaller layer it is a touch, not a collision: advice only - unless
+            # the letters reach into each other (depth, see imagecomp._ink_depth). Looked at
+            # 2026-12-15: 0.212 (iris-523, 0.97 % shared) and 0.096 both collide; every poster
+            # that reads well measures 0.
             smaller = min([p for p in (lap.get("layer_pixels") or []) if p] or [shared])
             out.append(_rec(plate, version, name,
                             {"layers": lap.get("layers"), "front": lap.get("front"),
                              "bounds": lap.get("bounds_xyxy")},
                             "overlap_pixels", shared, 0,
-                            "medium" if shared >= 0.01 * smaller else "low"))
+                            "medium" if shared >= 0.01 * smaller
+                            or float(lap.get("depth") or 0) >= COLLISION_DEPTH else "low"))
     elif name == "board_blueprint" and is_measurement(name, params):
         # Claim-to-evidence rows of the video against its blueprint: a missing promise is
         # broken work, a changed one is a defect until repaired or re-planned with a reason.
@@ -360,8 +367,12 @@ def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, A
     v0 = before.get("version")
     # A mark the re-measurement did not look at is neither fixed nor open (iris-488: a
     # full export without the overlap pair turned a collision into "fixed").
+    # Cut text is read on the whole picture by EVERY image_export, whatever pair it was asked
+    # for (iris-523 fixed it, and the result said "not measured again").
+    tools_run = {t for t, _ in measured_scopes or ()}
     unseen = set() if measured_scopes is None else {
-        k for k, d in old.items() if (d.get("tool"), defect_scope(d)) not in measured_scopes}
+        k for k, d in old.items() if (d.get("tool"), defect_scope(d)) not in measured_scopes
+        and not (d.get("measure") == "cut_text" and d.get("tool") in tools_run)}
     if unseen and len(unseen) == len(old):
         measured = False
     # No new version means no edit, measured again or not: every mark is still open

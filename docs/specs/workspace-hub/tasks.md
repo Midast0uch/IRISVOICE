@@ -182,6 +182,10 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     Inkling image, open: 518 said "dark green" over a grey poster (3f826db4), 519
     stopped undone but said so (6d1d8cbe), 520 picture right, reply with garbled
     numbers (67ea8cd0) and no declared `fill` (fad7437b), 521 see the hand-off pin.
+    522-524 (Inkling image): 522 passed its numbers in 447 s (picture not looked at), 523 failed by eye
+    (texts interlock, S197), 524 PASS by eye in 575 s (one export took 87 s at 470 MB free RAM).
+    Answer loops end since d8351067 (S196), one open revision per plate since 5de1f4bd. Left:
+    Inkling video and page, DeepSeek image.
     Runs up to 518 used a read batch of 64 and a fixed GPU split, slower than the
     app; from 519 the app sizes the load (e941d41c). Never compare times across.
 
