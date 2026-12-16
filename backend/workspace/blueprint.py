@@ -788,6 +788,11 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
                 bp["parts"] = src
                 break
     rec = turn_record(ctx.turn_id)
+    if rec.get("film"):
+        sent = {**{k: params[k] for k in ("look", "facts", "beats", "materials") if params.get(k)}, **bp}
+        bp = {**(rec.get("attempt") or {}), **{k: v for k, v in sent.items() if v}}     # only what was named is resent
+        _remember(ctx.turn_id, attempt=json.loads(json.dumps(bp, default=str)))
+        return write_film(bp, rec["film"], ctx)
     bp = _merge_attempt(bp, rec.get("attempt"))
     if not bp.get("taste") and rec.get("taste"):
         bp["taste"] = rec["taste"]
@@ -844,6 +849,187 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
                      "the plan's sketch steps that have not started give way to them). Every step sees the "
                      "design system as its brief. Revise: write again (same plate, a new version) - new "
                      "part ids become new steps.")}
+
+
+# ── the short blueprint of a film (2026-12-16) ─────────────────────────────────
+# Owner: "make free writing and blueprint work together one is for structure and the other is for creativity".
+# The long form made a 10 s film into 4 to 9 parts and no film (iris-563, 566, 567). This one says WHAT the film
+# is - look, facts, beats, materials - and never how to draw it. Each material becomes a finished plate, then ONE
+# step writes the whole film around them. iris-577: the local model draws a crude desk by hand and builds a good
+# one as a 3D scene, so the set is a material.
+FILM_MATERIALS_MAX = 3
+FILM_DIRECTION = (
+    "Write the short blueprint of this film with ONE call: board_blueprint op=write. It says what the film is, never "
+    "how to draw it. Decide one idea and one main subject. concept: the idea in a sentence. look: palette (hex "
+    "colours), the one light source, the type. facts: the exact words the viewer must read, only from the request. "
+    "beats: three or four, each with its seconds [start, end], what it shows and what moves; together they fill the "
+    "whole length, the first already moves, the last holds every fact. materials: what the film must have before it "
+    "can be made, whether the user gave it or not. Normally ONE: the set, as a 3D scene of the whole place with its "
+    "objects (kind scene). Add a picture (kind picture) only for a thing that moves by itself in front of the set or "
+    f"a mark the film needs; {FILM_MATERIALS_MAX} materials at most, none when the film is only type and shape. If "
+    "the user names or brings a plate, find it with board_read and give its address as use: it is then used as it is. "
+    "make: in one or two sentences what the material shows, its real surfaces and light, and the empty side left for "
+    "the words."
+)
+
+
+def expect_film(turn_id: Optional[str], *, seconds: float, size: str, title: str) -> None:
+    """This turn's blueprint is the short one of a film."""
+    _remember(turn_id, film={"seconds": seconds, "size": size, "title": title})
+
+
+def film_tool(tool: Dict[str, Any]) -> Dict[str, Any]:
+    """board_blueprint as the film's direction step sees it: only the fields of the short form."""
+    def obj(props, required):
+        return {"type": "object", "properties": props, "required": required}
+
+    text = {"type": "string"}
+    pair = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+    return {"type": "function", "function": {
+        "name": tool["function"]["name"], "description": "Save the film's short blueprint (op=write).",
+        "parameters": obj({
+            "op": {"type": "string", "enum": ["write"]},
+            "blueprint": obj({
+                "concept": text,
+                "look": obj({"palette": {"type": "array", "items": text}, "light": text, "type": text},
+                            ["palette", "light", "type"]),
+                "facts": {"type": "array", "items": text},
+                "beats": {"type": "array", "items": obj({"seconds": pair, "shows": text, "moves": text},
+                                                        ["seconds", "shows", "moves"])},
+                "materials": {"type": "array", "maxItems": FILM_MATERIALS_MAX, "items": obj(
+                    {"id": text, "kind": {"type": "string", "enum": ["scene", "picture"]}, "make": text,
+                     "use": {"type": "string", "description": "the obj: address of a plate that is already there"}},
+                    ["id", "kind", "make"])}},
+                ["concept", "look", "facts", "beats", "materials"])}, ["op", "blueprint"])}}
+
+
+def _list(value: Any) -> List[Any]:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return [value] if value.strip() else []
+    if isinstance(value, dict):
+        value = [dict(v, id=v.get("id") or k) if isinstance(v, dict) else v for k, v in value.items()]
+    return value if isinstance(value, list) else []
+
+
+def _film_beats(raw: Any, seconds: float) -> List[Dict[str, Any]]:
+    """The beats in order, laid end to end over the film's length."""
+    beats = []
+    for b in _list(raw):
+        if not isinstance(b, dict) or not str(b.get("shows") or "").strip():
+            continue
+        s = b.get("seconds")
+        if isinstance(s, str):
+            s = re.findall(r"\d+(?:\.\d+)?", s)
+        try:
+            start, end = float(s[0]), float(s[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            start = end = -1.0
+        beats.append({"start": start, "end": end, "shows": str(b["shows"]).strip()[:300],
+                      "moves": str(b.get("moves") or "").strip()[:300]})
+    if any(b["end"] <= b["start"] or b["start"] < 0 for b in beats):
+        for i, b in enumerate(beats):       # no usable times: equal shares
+            b["start"], b["end"] = seconds * i / len(beats), seconds * (i + 1) / len(beats)
+    beats.sort(key=lambda b: b["start"])
+    if beats:
+        scale, at = seconds / beats[-1]["end"], 0.0
+        for b in beats:
+            b["start"], b["end"] = round(at, 1), round(max(at + 0.1, b["end"] * scale), 1)
+            at = b["end"]
+    return beats
+
+
+def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
+    """Save the short blueprint and turn it into steps: one for each material to make, one for the film."""
+    from backend.workspace import board_tools as bt
+    from backend.workspace import video_tools as vt
+    from backend.workspace.board_service import BoardError
+
+    beats = _film_beats(bp.get("beats"), float(film["seconds"]))
+    facts = [str(f).strip()[:160] for f in _list(bp.get("facts")) if str(f).strip()][:8]
+    look = bp.get("look") or bp.get("design") or {}
+    fix = []
+    if len(str(bp.get("concept") or "").split()) < 4:
+        fix.append("concept: the one idea of the film in a sentence")
+    if len(beats) < 2:
+        fix.append("beats: at least two, each {seconds: [start, end], shows, moves}")
+    made: Dict[str, Dict[str, str]] = {}
+    to_make: List[Dict[str, str]] = []
+    for i, m in enumerate(_list(bp.get("materials"))):
+        if not isinstance(m, dict):
+            continue
+        mid = re.sub(r"[^A-Za-z0-9_-]+", "-", str(m.get("id") or "")).strip("-")[:32] or f"m{i + 1}"
+        if mid == "film" or mid in made or any(t["id"] == mid for t in to_make):
+            mid = f"{mid}-{i + 1}"
+        make, use = str(m.get("make") or "").strip()[:700], str(m.get("use") or "").strip()
+        if use:
+            try:
+                made[mid] = {"ref": use, "path": str(vt._media_path(ctx, use)), "make": make}
+            except BoardError as exc:
+                fix.append(f"material {mid}: use - {exc}")
+        elif len(make.split()) >= 4 and len(to_make) < FILM_MATERIALS_MAX:
+            to_make.append({"id": mid, "make": make, "kind": "scene" if m.get("kind") == "scene" else "picture"})
+    if fix:
+        logger.info("[blueprint] film write refused turn=%s: %s", ctx.turn_id, " | ".join(fix)[:600])
+        return {"ok": False, "error": "no film can be made from this yet. Write again and send ONLY the fields named "
+                                      "here; the rest is kept", "fix": fix}
+    look_text = ("; ".join(f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}" for k, v in look.items())
+                 if isinstance(look, dict) else str(look))[:600]
+    seconds, title = float(film["seconds"]), film["title"]
+    plan = "\n".join(f"- {b['start']:g} to {b['end']:g} s: {b['shows']}" + (f" Moves: {b['moves']}" if b["moves"] else "")
+                     for b in beats)
+    listed = ([f"- **{m['id']}** ({m['kind']}): {m['make']}" for m in to_make]
+              + [f"- **{k}**: {v['ref']} (already there)" for k, v in made.items()]) or ["- none"]
+    body = "\n".join([f"# Blueprint: {title}", "", f"**Idea:** {bp['concept']}", "", f"**Look:** {look_text}", "",
+                      "## Facts", *([f"- {f}" for f in facts] or ["- none"]), "", f"## Beats ({seconds:g} s)", plan, "",
+                      "## Materials", *listed])
+    rec = turn_record(ctx.turn_id)
+    res = (bt.board_update({"object_id": rec["plate"], "body": body}, ctx) if rec.get("plate") else
+           bt.board_add({"kind": "document", "title": f"Blueprint: {title}"[:80], "body": body}, ctx))
+    if not res.get("ok"):
+        return res
+    goals = []
+    for m in to_make:
+        scene = m["kind"] == "scene"
+        start = (f"Create the 3D scene that is the set of a film, size {film['size']}, and render its still. " if scene
+                 else "Create one picture of a single thing for a film: the thing alone, whole and large in the frame, on "
+                      "a transparent ground. ")
+        goals.append({
+            "id": m["id"], "after": [], "origin": "blueprint", "why": f"film material {m['id']}", "critical": False,
+            "tools": ["scene_edit", "scene_render"] if scene else ["board_add", "image_edit", "image_export"],
+            "output": "scene_still" if scene else "code_image",
+            "spec": {"part": m["id"], "title": f"{title} - {m['id']}", "size": film["size"] if scene else "1024x1024"},
+            "goal": f"{start}{m['make']} Look: {look_text}. No words, letters or logos in it: the film adds them."})
+    goals.append({
+        "id": "film", "after": [m["id"] for m in to_make], "soft": True, "origin": "blueprint", "why": "the film",
+        "tools": ["board_add", "video_graphic", "video_edit", "video_export"], "output": "short_film",
+        "spec": {"part": "film", **film},
+        "goal": (f"Make the film {title}, {seconds:g} seconds.\nIdea: {bp['concept']}\nLook: {look_text}\n"
+                 f"Facts, word for word: {'; '.join(facts) or 'none'}\nBeats:\n{plan}")[:2000]})
+    with _lock:
+        cur = _turns.setdefault(ctx.turn_id or "-", {"compiled": set()})
+        new = [g for g in goals if g["id"] not in cur["compiled"]]
+        cur["compiled"].update(g["id"] for g in new)
+        if new:
+            _pending.setdefault(ctx.turn_id or "-", []).extend(new)
+            _pending.move_to_end(ctx.turn_id or "-")
+            while len(_pending) > _TURNS_MAX:
+                _pending.popitem(last=False)
+    _remember(ctx.turn_id, plate=res["address"], brief="", project=ctx.project_id, made=made)
+    logger.info("[blueprint] film saved turn=%s beats=%d to_make=%s ready=%s", ctx.turn_id, len(beats),
+                [(m["id"], m["kind"]) for m in to_make], list(made))
+    return {"ok": True, "address": res["address"], "version": res.get("version"), "order": [g["id"] for g in goals],
+            "note": "Saved. The materials and then the film are made next, as their own steps. Finish this step."}
+
+
+def note_made(turn_id: Optional[str], part: str, ref: str, path: str = "", make: str = "") -> None:
+    """A material is ready: the film step draws it by this reference."""
+    with _lock:
+        rec = _turns.get(turn_id or "-")
+        if rec is not None and part and ref:
+            rec["made"] = {**(rec.get("made") or {}), part: {"ref": ref, "path": path, "make": make[:300]}}
 
 
 INVENTORY_MAX = 1800

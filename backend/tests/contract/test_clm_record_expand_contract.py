@@ -259,7 +259,10 @@ def test_a_step_that_owes_an_output_keeps_the_menu_budget(monkeypatch, goal, mus
     item = SimpleNamespace(description=goal, objective_anchor="", expected_output="", parent_description="",
                            review_feedback="", step_id="s3", node_calls=[], node_call_log=[])
     k._der_run_node(item, "sess", "turn-1", [], task=goal + " on my Workspace board")
-    assert seen, "the node made no model call"
+    # CHANGED 2026-12-16: a picture's first answer is the program itself and carries no tools (free writing);
+    # the menu under test is the first one the model gets.
+    seen[:] = [tools for tools in seen if tools]
+    assert seen, "the node made no model call with tools"
     names = {t["function"]["name"] for t in seen[0]}
     assert must <= names, sorted(names)
     used = sum(estimate_tokens([], [t]) for t in seen[0])

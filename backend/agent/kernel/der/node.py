@@ -1352,6 +1352,26 @@ def _der_step_brief(item, turn_id) -> str:
     return brief
 
 
+def _film_materials(item, turn_id) -> list:
+    """What the film step has to work with: the materials its blueprint asked for that are ready."""
+    if getattr(item, "_part_output", "") != "short_film":
+        return []
+    from backend.workspace.blueprint import turn_record
+
+    return [dict(m, id=k) for k, m in (turn_record(turn_id).get("made") or {}).items()]
+
+
+def _note_material(item, turn_id, calls) -> None:
+    """A finished material is handed to the film step by its reference."""
+    spec = getattr(item, "_part_spec", None) or {}
+    done = next((c["image_png"] for c in reversed(calls or []) if c.get("image_png")), None)
+    if done and spec.get("part") and getattr(item, "_part_output", "") != "short_film":
+        from backend.workspace.blueprint import note_made
+
+        note_made(turn_id, spec["part"], str(done.get("media") or done.get("design") or ""),
+                  str(done.get("path") or ""), str(item.description or ""))
+
+
 _PROPOSAL_KEYS = ("goal", "after", "before", "why")
 
 
@@ -2841,7 +2861,10 @@ class DerNodeMixin:
         from backend.workspace.defects import revision_pin
         _revision = None if _repair else revision_pin(goal)
         _required = "repair" if _repair else workspace_output(_origin, _part_tools, goal)
-        if not _repair and workspace_output("", (), task) in ("code_image", "scene_still", "short_film", "helpers"):
+        _part_output = getattr(item, "_part_output", "")
+        if not _repair and _part_output:
+            _required = "blueprint" if _part_output == "film_plan" else _part_output
+        elif not _repair and workspace_output("", (), task) in ("code_image", "scene_still", "short_film", "helpers"):
             _required = workspace_output("", (), task)
         if _repair:
             if _repair.current():
@@ -2897,7 +2920,13 @@ class DerNodeMixin:
             # The catalog is already in the brief. Keep room for the actual plan.
             _menu &= {"board_blueprint", "board_read", "board_open", "board_find", "board_view", "tool_help",
                       "craft_guide", "board_library", "list_directory", "read_file", "glob_files"}
+        if _part_output == "film_plan":
+            _menu &= {"board_blueprint", "board_read", "board_open"}
         tools = [t for t in self._get_openai_tools() if t.get("function", {}).get("name") in _menu]
+        if _part_output == "film_plan":
+            from backend.workspace.blueprint import film_tool
+
+            tools = [film_tool(t) if t["function"]["name"] == "board_blueprint" else t for t in tools]
         # Advisory narrowing (2026-11-06): core coding tools + the Oracle's top
         # picks, so a call does not carry the whole 17-tool menu. Full menu on
         # any failure; IRIS_NODE_TOOL_MENU_K=0 disables it.
@@ -3263,6 +3292,7 @@ class DerNodeMixin:
             review_note=str(getattr(item, "review_feedback", "") or ""),
             brief=_der_step_brief(item, _turn_id) if not _repair else "",
             required_output=_required, repair=_repair,
+            spec=dict(getattr(item, "_part_spec", None) or {}), materials=_film_materials(item, _turn_id),
             parallel_ok=_node_call_parallel_ok if _DER_PARALLEL else None,  # one off switch
             close_probe=_close_probe,
             **(_clm_node_hooks(self, item, _turn_id, session=_session, goal=goal)
@@ -3489,6 +3519,7 @@ class DerNodeMixin:
                     result.calls.extend(_wb_cb_calls)
             else:
                 result = run_node(goal, _node_ctx)
+                _note_material(item, _turn_id, result.calls)
             _flush_decided()  # a last pick the step finished without calling
             _settle_pending_click()  # a forced click that was the step's last call
         finally:

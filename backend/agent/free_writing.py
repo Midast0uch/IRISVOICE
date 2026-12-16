@@ -51,6 +51,14 @@ def frame_of(request: Optional[str], default: str = "landscape") -> str:
     return "square" if _SQUARE_RE.search(request) else default
 
 
+_SECONDS_RE = re.compile(r"(?i)\b(\d{1,3})[\s-]*(?:s|sec|secs|seconds?)\b")
+
+
+def film_seconds(request: Optional[str], default: int = 10) -> int:
+    """The length the request names."""
+    return max([int(n) for n in _SECONDS_RE.findall(request or "")] or [default])
+
+
 def title_of(request: Optional[str], fallback: str) -> str:
     """The name the request gives the piece ("Call the plate X", "for X, a ...")."""
     m = (re.search(r"(?i)\bcall(?:ed)?\s+(?:the\s+\w+\s+|it\s+)?([A-Z][\w' -]{1,50}?)(?=\s+and\b|[.,;:]|$)", request or "")

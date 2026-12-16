@@ -129,8 +129,12 @@ def _one_piece_made(plan, completed_items) -> bool:
     drawn twice; iris-552: a finished scene opened again to "verify" it)."""
     from backend.agent.node_executor import ONE_STEP_OUTPUTS, workspace_output
 
-    return (workspace_output("", (), getattr(plan, "original_task", "") or "") in ONE_STEP_OUTPUTS
-            and any(c.get("image_png") for it in completed_items for c in getattr(it, "node_call_log", None) or []))
+    wanted = workspace_output("", (), getattr(plan, "original_task", "") or "")
+    made = [c["image_png"] for it in completed_items for c in getattr(it, "node_call_log", None) or []
+            if c.get("image_png")]
+    if wanted == "short_film":      # its materials are pictures; the piece is the film
+        made = [m for m in made if str(m.get("path") or "").lower().endswith(".mp4")]
+    return wanted in ONE_STEP_OUTPUTS and bool(made)
 
 
 def _der_prior_research_delivered(owner, item, step_result, session_id: str) -> None:

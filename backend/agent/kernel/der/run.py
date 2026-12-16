@@ -358,6 +358,10 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
         item._origin_kind = origin
         if origin == "blueprint" and isinstance(g, dict):
             item._part_tools = tuple(g.get("tools") or ())
+            item._part_output, item._part_spec = str(g.get("output") or ""), dict(g.get("spec") or {})
+            if g.get("soft"):       # a film is made with the materials that are there
+                item.soft_depends_on, item.depends_on = list(after), []
+            item.critical = bool(g.get("critical", critical))
             # D41: the part's own "Done when" check, for the engine's inspect pass. Not
             # item.check: that field is a Python expression the workbench evaluates.
             item._part_check = str(g.get("check") or "")[:400]
@@ -481,7 +485,7 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> bool:
                 if "CREATIVE BRIEF" in prev or "BLUEPRINT " in prev:
                     prev = ""
                 it.approach = brief + (f"\n{prev}" if prev else "")
-    if len(new) >= 3:
+    if len(new) >= 3 or any(g.get("output") == "short_film" for g in goals):
         sketch = [it for it in queue.items
                   if it.step_id not in started and it is not item
                   and not getattr(it, "_origin_kind", "") and it.step_id not in new]
@@ -517,16 +521,28 @@ def der_seed_direction(kernel, queue, plan) -> None:
         kernel._der_blueprint_count = 0
         kernel._der_blueprint_brief = ""
         task = getattr(plan, "original_task", "") or ""
-        if (os.environ.get("IRIS_DER_DIRECTION", "1") == "0" or not creative_turn(task)
-                or len(queue.items) < 2 or any(it.step_id == "direction" for it in queue.items)):
+        from backend.agent.node_executor import new_short_film
+
+        film = new_short_film(task)
+        if (os.environ.get("IRIS_DER_DIRECTION", "1") == "0" or not (film or creative_turn(task))
+                or len(queue.items) < (1 if film else 2) or any(it.step_id == "direction" for it in queue.items)):
             return
         d = QueueItem(step_id="direction", step_number=0, description=DIRECTION_GOAL, tool=None, params={},
                       critical=False, depends_on=[], objective_anchor=task)
         d._origin_kind = "direction"
+        if film:
+            # Structure only. If it cannot be written, the planned step still makes the film by itself.
+            from backend.agent.free_writing import film_seconds, frame_of, title_of
+            from backend.workspace import blueprint
+
+            blueprint.expect_film(getattr(kernel, "_current_turn_id", None), seconds=film_seconds(task),
+                                  size=frame_of(task), title=title_of(task, "Film"))
+            d.description, d._part_output = blueprint.FILM_DIRECTION, "film_plan"
         try:   # the tools are known BEFORE planning (A14: steps discovered them while producing)
             from backend.workspace.blueprint import catalog_text
 
-            d.approach = "THE MEDIA TOOLS (name: purpose | needs | also):\n" + catalog_text()
+            if not film:
+                d.approach = "THE MEDIA TOOLS (name: purpose | needs | also):\n" + catalog_text()
         except Exception as exc:  # noqa: BLE001 - board_blueprint op=catalog still answers
             logger.debug("[DER] catalog not attached: %r", exc)
         for it in queue.items:

@@ -159,3 +159,149 @@ def test_a_long_cloud_answer_is_read_piece_by_piece(monkeypatch, silent_first):
     text = t.generate("m", [{"role": "user", "content": "x"}], None, max_tokens=12000, timeout_s=900)[0]
     assert text == "```js ok" and len(asked) == (2 if silent_first else 1)
     assert all(body["stream"] and read == tmod._STREAM_SILENCE_S for body, read in asked)
+
+
+def test_a_film_corrected_after_its_cut_replaces_itself(tmp_path):
+    """iris-576: the model changed the film after the first export; the export then held both, 19.5 s for 10."""
+    from PIL import Image
+
+    sheet = tmp_path / "s.png"
+    Image.new("RGB", (640, 360), "#223344").save(sheet)
+    call = lambda n, p: [{"id": n + str(len(made)), "type": "function", "function": {"name": n, "arguments": json.dumps(p)}}]
+    made, shown = [], []
+    script = [f"```js\n{PROGRAM}\n```", ("video_edit", {"op": "create", "title": "N"}),
+              ("video_edit", {"op": "add", "object_id": "obj:v", "clip": "media:1"}),
+              ("board_update", {"object_id": "obj:c", "edits": []}), "STATUS: done"]
+
+    def gen(role, messages, tools=None, **k):
+        shown.append({t["function"]["name"] for t in tools or ()})
+        c = script.pop(0)
+        return (c, "", []) if isinstance(c, str) else ("", "", call(*c))
+
+    def execute(name, p):
+        made.append((name, p))
+        n = sum(1 for m, _ in made if m == name)
+        return {"video_graphic": {"ok": True, "media": f"media:{n}", "contact_sheet": str(sheet)},
+                "video_export": {"ok": True, "path": "film.mp4"}}.get(name) or {
+                    "ok": True, "address": "obj:v" if name == "video_edit" else "obj:c", "version": n}
+
+    names = ("board_add", "board_update", "video_graphic", "video_edit", "video_export")
+    r = run_node(TASK, NodeContext(
+        generate=gen, execute=execute, format_result=lambda n, raw: json.dumps(raw), required_output="short_film", task=TASK,
+        tools=[{"type": "function", "function": {"name": n, "parameters": {}}} for n in names], sees=lambda role: True))
+    assert r.success
+    edits = [p for n, p in made if n == "video_edit"]
+    assert [e["op"] for e in edits] == ["create", "add", "update"] and edits[-1]["clip"] == "media:2" and edits[-1]["index"] == 0
+    assert all(not s & {"video_graphic", "video_edit", "video_export"} for s in shown), "those calls follow by themselves"
+
+
+BLUEPRINT = {"concept": "A desk lamp wakes a dark reading room at eight.",
+             "look": {"palette": ["#10131f", "#e8b15a"], "light": "one brass lamp", "type": "a large serif"},
+             "facts": ["Night desk", "Opens at 8 pm", "Open daily"],
+             "beats": [{"seconds": [0, 3], "shows": "the dark room", "moves": "a slow push in"},
+                       {"seconds": [3, 8], "shows": "the lamp lights the books", "moves": "light spreads"}],
+             "materials": [{"id": "set", "kind": "scene", "make": "A reading room at night: oak desk, brass lamp, three books."}]}
+
+
+@pytest.fixture
+def board(tmp_path, monkeypatch):
+    import backend.workspace.board_service as bs
+    import backend.workspace.board_tools as bt
+
+    monkeypatch.setattr(bs, "_service", bs.BoardService(base_dir=tmp_path))
+    return bt.BoardToolContext(project_id="shop", turn_id=f"t-{tmp_path.name}")
+
+
+def test_the_short_blueprint_is_materials_first_then_one_film(board):
+    """The long form made a 10 s film into 4 to 9 parts and no film (iris-563, 566, 567)."""
+    import backend.workspace.board_tools as bt
+    from backend.workspace import blueprint
+
+    blueprint.expect_film(board.turn_id, seconds=10, size="landscape", title="Night desk")
+    refused = bt.run("board_blueprint", {"op": "write", "blueprint": {**BLUEPRINT, "beats": []}}, board)
+    assert not refused["ok"] and len(refused["fix"]) == 1 and refused["fix"][0].startswith("beats")
+    saved = bt.run("board_blueprint", {"op": "write", "blueprint": {"beats": BLUEPRINT["beats"]}}, board)
+    assert saved["ok"] and saved["order"] == ["set", "film"], saved
+    (material, film), _ = blueprint.pop_pending(board.turn_id)
+    assert material["output"] == "scene_still" and not material["critical"] and "oak desk" in material["goal"]
+    assert film["output"] == "short_film" and film["after"] == ["set"] and film["soft"]
+    assert "Opens at 8 pm" in film["goal"] and "- 3.8 to 10 s:" in film["goal"], "the beats fill the whole film"
+    assert film["spec"] == {"part": "film", "seconds": 10, "size": "landscape", "title": "Night desk"}
+
+
+def test_a_plate_the_user_has_is_used_as_it_is(board):
+    import io
+
+    from PIL import Image
+
+    import backend.workspace.board_service as bs
+    import backend.workspace.board_tools as bt
+    from backend.workspace import blueprint
+    from backend.workspace import video_tools as vt
+
+    png = io.BytesIO()
+    Image.new("RGB", (40, 20), "#e03010").save(png, "PNG")
+    ref = vt._mname(bs._service.put_blob("shop", png.getvalue(), "image/png")["sha256"])
+    blueprint.expect_film(board.turn_id, seconds=10, size="landscape", title="N")
+    logo = {"id": "logo", "kind": "picture", "make": "the logo", "use": ref}
+    bad = bt.run("board_blueprint", {"op": "write", "blueprint": {**BLUEPRINT, "materials": [{**logo, "use": "obj:nothing"}]}}, board)
+    assert not bad["ok"] and "logo" in bad["fix"][0]
+    assert bt.run("board_blueprint", {"op": "write", "blueprint": {**BLUEPRINT, "materials": [logo]}}, board)["order"] == ["film"]
+    assert blueprint.turn_record(board.turn_id)["made"]["logo"]["ref"] == ref
+
+
+def test_the_film_waits_for_its_materials_and_gets_them(board):
+    from types import SimpleNamespace
+
+    import backend.workspace.board_tools as bt
+    from backend.agent.der_loop import DirectorQueue, QueueItem
+    from backend.agent.kernel.der.node import _film_materials, _note_material
+    from backend.agent.kernel.der.run import _der_graft_blueprint, der_seed_direction
+
+    plan = SimpleNamespace(original_task=TASK)
+    queue = DirectorQueue(objective=TASK, items=[QueueItem(step_id="s1", step_number=1, description=TASK, tool=None, params={})])
+    kernel = SimpleNamespace(_current_turn_id=board.turn_id, conversation_id="c", _der_card_terminal_emitted=None)
+    der_seed_direction(kernel, queue, plan)
+    first = queue.items[0]
+    assert first.step_id == "direction" and first._part_output == "film_plan" and "MEDIA TOOLS" not in (first.approach or "")
+    assert bt.run("board_blueprint", {"op": "write", "blueprint": BLUEPRINT}, board)["ok"]
+    assert _der_graft_blueprint(kernel, queue, first, (), plan)
+    material, film = queue.items[-2:]
+    assert "s1" in queue.vetoed_ids, "the planned sketch gives way to the blueprint"
+    assert film.soft_depends_on == [material.step_id] and not film.depends_on, "a failed material does not stop the film"
+    _note_material(material, board.turn_id, [{"image_png": {"path": "set.png", "media": "media:abc", "design": "obj:s"}}])
+    (got,) = _film_materials(film, board.turn_id)
+    assert got["id"] == "set" and got["ref"] == "media:abc" and got["path"] == "set.png"
+    assert _film_materials(material, board.turn_id) == []
+
+
+def test_the_film_step_sees_its_materials(tmp_path):
+    from PIL import Image
+
+    path = tmp_path / "set.png"
+    Image.new("RGB", (640, 360), "#402010").save(path)
+    for sees in (True, False):
+        read = []
+
+        def gen(role, messages, **k):
+            read.extend(messages)
+            raise RuntimeError("enough")
+
+        run_node("Make the film", NodeContext(
+            generate=gen, execute=lambda n, p: {}, format_result=lambda n, r: "", task=TASK, required_output="short_film",
+            tools=[{"type": "function", "function": {"name": "board_add", "parameters": {}}}], spec={"part": "film"},
+            materials=[{"id": "set", "ref": "media:abc", "path": str(path), "make": "a room"}],
+            sees=lambda role: sees, look=lambda shot, q, **k: "lamp, 0.62 to 0.70 wide"))
+        assert "iris.picture('media:abc'), 640 x 360" in read[1]["content"]
+        assert ("0.62 to 0.70" in read[1]["content"]) is (not sees)
+        assert any(isinstance(m["content"], list) for m in read) is sees
+
+
+def test_a_material_is_not_yet_the_film():
+    from types import SimpleNamespace
+
+    from backend.agent.kernel.der.finalize import _one_piece_made
+
+    plan = SimpleNamespace(original_task=TASK)
+    item = lambda path: SimpleNamespace(node_call_log=[{"image_png": {"path": path}}])
+    assert not _one_piece_made(plan, [item("set.png")]) and _one_piece_made(plan, [item("set.png"), item("Night desk.mp4")])
