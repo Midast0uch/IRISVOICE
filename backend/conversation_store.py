@@ -130,7 +130,8 @@ def _create_tables(conn: sqlite3.Connection) -> None:
     # so an existing store opens unchanged; each ALTER is guarded, so it is
     # idempotent.
     have = {r[1] for r in conn.execute("PRAGMA table_info(conversations)")}
-    for col in ("parent_id", "tags", "reports_to", "project_id"):
+    # board_project: the Workspace project id. `project_id` is the MEMORY's id of a folder ("proj_...").
+    for col in ("parent_id", "tags", "reports_to", "project_id", "board_project"):
         if col not in have:
             conn.execute(f"ALTER TABLE conversations ADD COLUMN {col} TEXT")
     conn.execute(
@@ -597,6 +598,39 @@ def project_of_conversation(conversation_id: str) -> str | None:
     with _lock:
         row = _get_conn().execute("SELECT project_id FROM conversations WHERE id = ?", (conversation_id,)).fetchone()
     return (row[0] or None) if row else None
+
+
+def board_project_of(conversation_id: str) -> str | None:
+    """The Workspace project this strand works in: its own, else its thread's, else None."""
+    if not conversation_id:
+        return None
+    with _lock:
+        row = _get_conn().execute(
+            "SELECT COALESCE(NULLIF(s.board_project, ''), NULLIF(t.board_project, '')) FROM conversations s "
+            "LEFT JOIN conversations t ON t.id = s.parent_id WHERE s.id = ?", (conversation_id,)).fetchone()
+    return row[0] if row else None
+
+
+def bind_board_project(conversation_id: str, project_id: str) -> None:
+    """Remember the Workspace project a strand works in (it survives a restart)."""
+    with _lock:
+        _get_conn().execute("UPDATE conversations SET board_project = ? WHERE id = ? AND board_project IS NOT ?",
+                            (project_id, conversation_id, project_id))
+
+
+def conversation_for_board(project_id: str, title: str) -> str:
+    """The strand a board comment is answered in (workspace-hub REQ-20 AC1): the one the user last used
+    for this project, else a new thread named after the project. A helper's strand is never chosen."""
+    with _lock:
+        row = _get_conn().execute(
+            "SELECT s.id FROM conversations s LEFT JOIN conversations t ON t.id = s.parent_id "
+            "WHERE COALESCE(NULLIF(s.board_project, ''), t.board_project) = ? AND s.reports_to IS NULL "
+            "ORDER BY s.updated_at DESC LIMIT 1", (project_id,)).fetchone()
+        if row:
+            return row[0]
+        cid = create_conversation(title=title)["id"]
+        bind_board_project(cid, project_id)
+        return cid
 
 
 def toggle_pin_conversation(conversation_id: str) -> bool:

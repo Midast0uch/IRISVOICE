@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useBoardStore } from '@/stores/boardStore'
 import { History, ArrowUp, Maximize2, Minimize2, PanelLeft, PanelRight, Search, Sparkles, X } from 'lucide-react'
-import { boardApi, type BoardObject, type CommentThread } from '@/lib/workspace/boardApi'
+import { boardApi, sendCommentNow, type BoardObject, type CommentThread } from '@/lib/workspace/boardApi'
 import s from './Studio.module.css'
 
 // Stable star positions across plate changes, without an animation loop.
@@ -55,17 +55,18 @@ function Ask({projectId,o,target,anchor,dirty}:Context & {dirty?:boolean}) {
   const [open,setOpen]=useState(false)
   const trigger=useRef<HTMLButtonElement>(null)
   const close=()=>{setOpen(false);trigger.current?.focus()}
-  const send=async(e:React.FormEvent)=>{
+  const send=async(e:React.SyntheticEvent,now=false)=>{
     e.preventDefault()
     if (!text.trim() || busy || dirty) return
     setBusy(true)
     try {
-      const thread=await boardApi.comment(projectId,o.id,text.trim(),anchor,false,o.head_version)
+      const thread=await boardApi.comment(projectId,o.id,text.trim(),anchor,now,o.head_version)
       const store=useBoardStore.getState()
       if(!store.boards[projectId]?.comments[thread.id])
         store.applyEvent({type:'board:comment_added',project_id:projectId,thread})
-      setStatus('Comment saved on v'+thread.version+' for the next IRIS turn.')
+      setStatus(now?'Sent. IRIS answers in the chat and on this plate.':'Comment saved on v'+thread.version+' for the next IRIS turn.')
       setText('')
+      if(now)sendCommentNow(projectId,thread)
     } catch(err) {setStatus((err as Error).message)}
     finally {setBusy(false)}
   }
@@ -75,7 +76,8 @@ function Ask({projectId,o,target,anchor,dirty}:Context & {dirty?:boolean}) {
       <div><Sparkles/><strong>{target || o.title} · v{o.head_version}</strong><button type="button" aria-label="Close request" onClick={close}><X/></button></div>
       <textarea autoFocus aria-label="Request for IRIS" placeholder="What should change here?" value={text} onChange={e=>{setText(e.target.value);setStatus('')}} disabled={busy}/>
       <div><span role="status">{dirty?'Apply or discard your draft first.':status || 'Attach a comment for the next project turn.'}</span>
-        <button className={s.primary} disabled={dirty||busy||!text.trim()} aria-label="Add comment"><ArrowUp/></button></div>
+        <button type="button" disabled={dirty||busy||!text.trim()} onClick={e=>void send(e,true)} title="IRIS answers now, in this project's chat">Send now</button>
+        <button className={s.primary} disabled={dirty||busy||!text.trim()} aria-label="Add comment" style={{marginLeft:0}} title="Waits for the next IRIS turn"><ArrowUp/></button></div>
     </form>}
   </div>
 }

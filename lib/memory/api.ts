@@ -101,7 +101,9 @@ export function takeMemoryFocus(): string | null {
  * `iris:open_conversation {conversationId, turnId?}`; the page opens the chat wing and leaves the request here, and
  * the chat view takes it once it is mounted (the chat wing may have been closed), or hears "iris:chat_request".
  */
-export type ChatRequest = { conversationId?: string; turnId?: string; ref?: { address: string; label: string } }
+/** A board comment sent now: the chat opens its strand and sends it as a message (workspace-hub REQ-20). */
+export type ChatSend = { text: string; projectId: string; commentId: string }
+export type ChatRequest = { conversationId?: string; turnId?: string; ref?: { address: string; label: string }; send?: ChatSend }
 let pendingChat: ChatRequest | null = null
 export function requestChatTurn(r: unknown): void {
   const d = r as Partial<ChatRequest> | null
@@ -109,7 +111,7 @@ export function requestChatTurn(r: unknown): void {
   const ref = d?.ref && typeof d.ref.address === "string" && d.ref.address ? { address: d.ref.address, label: String(d.ref.label || d.ref.address) } : undefined
   if (!d || ((typeof d.conversationId !== "string" || !d.conversationId) && !ref)) return
   pendingChat = { conversationId: typeof d.conversationId === "string" && d.conversationId ? d.conversationId : undefined,
-    turnId: typeof d.turnId === "string" && d.turnId ? d.turnId : undefined, ...(ref ? { ref } : {}) }
+    turnId: typeof d.turnId === "string" && d.turnId ? d.turnId : undefined, ...(ref ? { ref } : {}), ...(d.send?.text ? { send: d.send } : {}) }
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("iris:chat_request"))
 }
 export function takeChatTurn(): ChatRequest | null {

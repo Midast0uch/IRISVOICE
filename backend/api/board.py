@@ -321,16 +321,45 @@ async def redo(project_id: str):
 @router.post("/{project_id}/comments")
 async def add_comment(project_id: str, request: Request):
     b = await _json(request)
-    return await _call(get_board_service().add_comment, project_id, str(b.get("object_id")),
-                       str(b.get("text") or ""), anchor=b.get("anchor"),
-                       send_now=bool(b.get("send_now")), expected_head=b.get("expected_head"))
+
+    def add():
+        svc = get_board_service()
+        t = svc.add_comment(project_id, str(b.get("object_id")), str(b.get("text") or ""), anchor=b.get("anchor"),
+                            send_now=bool(b.get("send_now")), expected_head=b.get("expected_head"),
+                            conversation_id=_strand_for(project_id) if b.get("send_now") else None)
+        view = svc.comment(project_id, t["id"])
+        return dict(view, turn_text=svc.comment_request(view))
+
+    return await _call(add)
+
+
+def _strand_lives(conversation_id: Optional[str]) -> bool:
+    from backend import conversation_store
+
+    return bool(conversation_id) and conversation_store.get_strand(conversation_id) is not None
+
+
+def _strand_for(project_id: str) -> str:
+    """The conversation a comment sent now is answered in (REQ-20 AC1)."""
+    from backend import conversation_store
+
+    return conversation_store.conversation_for_board(project_id, get_project_service().get(project_id)["name"])
 
 
 @router.post("/{project_id}/comments/{thread_id}/reply")
 async def reply(project_id: str, thread_id: str, request: Request):
     b = await _json(request)
-    return await _call(get_board_service().reply, project_id, thread_id, str(b.get("text") or ""),
-                       by="user")
+
+    def add():
+        svc = get_board_service()
+        t = svc.reply(project_id, thread_id, str(b.get("text") or ""), by="user")
+        if b.get("send_now") and not _strand_lives(t.get("conversation_id")):
+            # delivered stays False: the turn marks it when it takes the comment
+            svc.mark_delivered(project_id, [thread_id], False, _strand_for(project_id))
+        view = svc.comment(project_id, thread_id)
+        return dict(view, turn_text=svc.comment_request(view))
+
+    return await _call(add)
 
 
 @router.post("/{project_id}/comments/{thread_id}/resolve")

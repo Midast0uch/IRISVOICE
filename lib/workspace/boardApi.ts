@@ -54,6 +54,10 @@ export interface CommentThread {
   state: 'open' | 'answered' | 'resolved'
   delivered: boolean
   send_now: boolean
+  /** The strand that answers this comment (set when it is sent now or taken by a turn). */
+  conversation_id?: string | null
+  /** Only on the answer to a post: the comment as a chat message. */
+  turn_text?: string
   messages: { by: 'user' | 'agent'; text: string; at: number; turn_id: string | null }[]
 }
 
@@ -214,8 +218,8 @@ export const boardApi = {
 
   comment: (p: string, objectId: string, text: string, anchor?: CommentThread['anchor'], sendNow = false, expectedHead?:number) =>
     call<CommentThread>('POST', `${base(p)}/comments`, { object_id: objectId, text, anchor, send_now: sendNow, expected_head: expectedHead }),
-  reply: (p: string, threadId: string, text: string) =>
-    call<CommentThread>('POST', `${base(p)}/comments/${encodeURIComponent(threadId)}/reply`, { text }),
+  reply: (p: string, threadId: string, text: string, sendNow = false) =>
+    call<CommentThread>('POST', `${base(p)}/comments/${encodeURIComponent(threadId)}/reply`, { text, send_now: sendNow }),
   resolve: (p: string, threadId: string) =>
     call<CommentThread>('POST', `${base(p)}/comments/${encodeURIComponent(threadId)}/resolve`),
 
@@ -258,4 +262,11 @@ export const boardApi = {
   stopJob: (p: string, jobId: string) => call<JobInfo>('POST', `${base(p)}/jobs/${encodeURIComponent(jobId)}/stop`),
   jobLogs: (p: string, jobId: string) => call<{ lines: string[] }>('GET', `${base(p)}/jobs/${encodeURIComponent(jobId)}/logs`),
   preview: (p: string, port: number) => call<{ url: string; port: number }>('GET', `${base(p)}/preview/${port}`),
+}
+
+/** "Send now" (REQ-20 AC2): the comment becomes a message in its strand. The page opens the chat, the chat sends it. */
+export function sendCommentNow(projectId: string, t: CommentThread): void {
+  if (!t.conversation_id || !t.turn_text) throw new Error('The comment is saved. It waits for the next IRIS turn.')
+  window.dispatchEvent(new CustomEvent('iris:open_conversation', { detail: {
+    conversationId: t.conversation_id, send: { text: t.turn_text, projectId, commentId: t.id } } }))
 }

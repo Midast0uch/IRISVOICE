@@ -207,6 +207,7 @@ class TurnEmitter:
         self._started = False
         self._ended = False
         self.status: Optional[str] = None
+        self.final_text = ""
         self.dropped_after_end = 0  # counted, never silent (HIDDEN FAILURES rule 4)
         # Reasoning characters this turn carried: the gateway files the kernel's
         # final thinking only when nothing was streamed (no duplicate).
@@ -315,6 +316,7 @@ class TurnEmitter:
                 return False
             self._ended = True
             self.status = status
+            self.final_text = text
             parts = self._seq
             started = self._started
             self._started = True

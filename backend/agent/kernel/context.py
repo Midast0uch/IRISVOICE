@@ -249,10 +249,17 @@ OPEN_COMMENTS_MAX = 5      # CT-6: capped, newest first, references only
 OPEN_COMMENT_CHARS = 200
 
 
-def _open_comment_refs(project_id: str) -> str:
+def _strand_exists(conversation_id: str) -> bool:
+    from backend import conversation_store
+
+    return conversation_store.get_strand(conversation_id) is not None
+
+
+def _open_comment_refs(project_id: str, conversation_id: str = "") -> str:
     """Workspace hub CT-6 / REQ-5 AC5: the active project's open comment threads
-    as short references (address + plate + first words). Only this project's
-    board; nothing when there are none. The agent reads the plate with
+    as short references (address + plate + version + first words). Only this project's
+    board; nothing when there are none. A comment a strand took is that strand's: two
+    strands at work on one board never both answer it. The agent reads the plate with
     board_open and answers with board_reply."""
     try:
         from backend.workspace.board_service import get_board_service
@@ -261,6 +268,8 @@ def _open_comment_refs(project_id: str) -> str:
     except Exception as exc:  # noqa: BLE001 - the prompt must build without the board
         logger.warning("[context] open comments unavailable project=%s: %s", project_id, exc)
         return ""
+    threads = [t for t in threads if t.get("conversation_id") in (None, conversation_id)
+               or not _strand_exists(t["conversation_id"])]
     if not threads:
         return ""
     threads.sort(key=lambda t: (t.get("messages") or [{}])[-1].get("at", 0), reverse=True)
@@ -272,7 +281,10 @@ def _open_comment_refs(project_id: str) -> str:
         where = f" at {anchor.get('type')} {anchor.get('value')}" if anchor.get("value") is not None else ""
         oid = t["object_id"]
         addr = oid if oid.startswith("obj:") else f"obj:{oid}"      # the board_tools address form
-        lines.append(f"- thread:{t['id']} on {addr}{where}: \"{text}\"")
+        plate = f"{addr}@v{t.get('version')}" + (f" \"{t['title']}\"" if t.get("title") else "")
+        if t.get("head_version") and t["head_version"] != t.get("version"):
+            plate += f" (now v{t['head_version']})"
+        lines.append(f"- thread:{t['id']} on {plate}{where}: \"{text}\"")
     more = len(threads) - OPEN_COMMENTS_MAX
     tail = f"\n- ({more} more: board_comments)" if more > 0 else ""
     return ("\n\nOpen comments from the user on the board (answer each with board_reply; "
@@ -841,7 +853,7 @@ class ContextMixin:
             base += (f"\n\nActive project: {getattr(self, 'active_project_name', None) or _project_id} "
                      f"(id {_project_id}). Its whiteboard holds this project's work.")
         if _project_id:
-            base += _open_comment_refs(_project_id)
+            base += _open_comment_refs(_project_id, getattr(self, "conversation_id", "") or "")
 
         # [RESPONSE FORMAT] â€” ONE TRIGGER (reply-surface audit, Phase A).
         # A card appears only when the model calls create_artifact. The five

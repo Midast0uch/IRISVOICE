@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from "react"
 import { useNotifications, addLocal as addLocalNotification, markAllRead as markAllNotificationsRead, remove as removeNotification, type AppNotification } from "@/lib/notifications/store"
-import { takeChatTurn } from "@/lib/memory/api"
+import { takeChatTurn, type ChatSend } from "@/lib/memory/api"
+import { useBoardStore } from "@/stores/boardStore"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, Copy, Download, Share, FileText, Mail, Video, Image, File } from 'lucide-react';
 import { Icon } from '@iconify/react';
@@ -2027,7 +2028,7 @@ export function ChatWing({
     }
   }, [voiceState, isSpeaking]);
 
-  const handleSendMessage = async (overrideText?: string) => {
+  const handleSendMessage = async (overrideText?: string, comment?: ChatSend) => {
     // Send guards (REQ-1 AC3, Phase 5, amended per long-horizon-der-execution):
     // the backend per-session message lock QUEUES messages in order, so a
     // send during a running turn is safe — the message is processed after the
@@ -2334,6 +2335,10 @@ export function ChatWing({
         // artifacts, strands, project files). Addresses only.
         to: composerTo,
         refs: composerRefs.map((r) => r.address),
+        // The project: a board comment names its own; any other message keeps its strand's, and the
+        // board on screen binds a strand that has none yet (backend/workspace/projects.py).
+        ...(comment ? { project_id: comment.projectId, board_comment: comment.commentId } : {}),
+        ...(useBoardStore.getState().activeProjectId ? { view_project_id: useBoardStore.getState().activeProjectId } : {}),
         // Developer chat runs its tools in the open project tab's folder, the
         // same workdir `/run` and `>` already send (Gate 3 T10).
         ...(isDeveloper && activeTabPath ? { workdir: activeTabPath } : {}),
@@ -2861,6 +2866,14 @@ ${message.text}`;
   // (lib/memory/api requestChatTurn: one waiting from before this view was mounted, then any that arrive); the turn's
   // first message comes to the middle and flashes once, like the spine gutter's jump. Its messages render after the
   // switch, so the turn is looked for briefly.
+  // A board comment sent now goes out once its strand is the open one.
+  const [commentToSend, setCommentToSend] = useState<(ChatSend & { conversationId: string }) | null>(null)
+  useEffect(() => {
+    if (!commentToSend || activeConversationId !== commentToSend.conversationId) return
+    setCommentToSend(null)
+    void handleSendMessage(commentToSend.text, commentToSend)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sends once, with this render's handler
+  }, [commentToSend, activeConversationId])
   const openStrandRef = useRef(openStrand)
   openStrandRef.current = openStrand
   useEffect(() => {
@@ -2871,6 +2884,7 @@ ${message.text}`;
       if (d.ref) { const ref = { ...d.ref, kind: "iris" as const }; setComposerRefs((prev) => (prev.some((p) => p.address === ref.address) ? prev : [...prev, ref])) }
       if (!d.conversationId) return
       await openStrandRef.current(d.conversationId)
+      if (d.send) { setCommentToSend({ ...d.send, conversationId: d.conversationId }); return }
       if (!d.turnId) return
       const sel = `[data-turn-id="${CSS.escape(d.turnId)}"]`
       for (let i = 0; alive && i < 40; i++) {

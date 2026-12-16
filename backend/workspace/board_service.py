@@ -739,7 +739,8 @@ class BoardService:
     # ── comments (REQ-5) ────────────────────────────────────────────────────
     def add_comment(self, project_id: str, object_id: str, text: str, *,
                     anchor: Optional[Dict[str, Any]] = None, by: str = "user",
-                    send_now: bool = False, expected_head: Optional[int] = None) -> Dict[str, Any]:
+                    send_now: bool = False, expected_head: Optional[int] = None,
+                    conversation_id: Optional[str] = None) -> Dict[str, Any]:
         """Open a thread. It waits for the project's next turn unless send_now (D20)."""
         text = (text or "").strip()
         if not text:
@@ -756,7 +757,7 @@ class BoardService:
             tid = _new_id("c")
             thread = {"id": tid, "object_id": object_id, "version": obj["head_version"],
                       "anchor": anchor, "state": "open", "delivered": False,
-                      "send_now": bool(send_now),
+                      "send_now": bool(send_now), "conversation_id": conversation_id,
                       "messages": [{"by": by, "text": text, "at": _now(), "turn_id": None}]}
             st.data["comments"][tid] = thread
             rev = self._commit(project_id, st, None)
@@ -801,16 +802,47 @@ class BoardService:
         """Open threads not yet given to a turn (REQ-5 AC5, REQ-20 AC2)."""
         st = self._state(project_id)
         with st.lock:
-            return [copy.deepcopy(t) for t in st.data["comments"].values()
+            return [self._comment_view(st, t) for t in st.data["comments"].values()
                     if t["state"] == "open" and not t["delivered"]]
 
-    def mark_delivered(self, project_id: str, thread_ids: List[str]) -> None:
+    def comment(self, project_id: str, thread_id: str) -> Dict[str, Any]:
+        """One comment thread with its plate's title and current version."""
+        st = self._state(project_id)
+        with st.lock:
+            t = st.data["comments"].get(thread_id)
+            if t is None:
+                raise BoardError(f"unknown comment thread: {thread_id}")
+            return self._comment_view(st, t)
+
+    @staticmethod
+    def comment_request(view: Dict[str, Any]) -> str:
+        """A comment as a chat message: the user's words, with the plate and the place they are about."""
+        oid = view["object_id"]
+        anchor = view.get("anchor") or {}
+        value = anchor.get("value")
+        if isinstance(value, dict):
+            value = value.get("label") or value.get("name") or json.dumps(value)[:120]
+        where = f", {anchor['type']} {value}" if value not in (None, "") else ""
+        return (f"On my \"{view.get('title') or oid}\" plate on the Workspace board "
+                f"({oid if oid.startswith('obj:') else 'obj:' + oid}@v{view['version']}{where}): "
+                f"{view['messages'][-1]['text']}")
+
+    @staticmethod
+    def _comment_view(st, thread: Dict[str, Any]) -> Dict[str, Any]:
+        obj = st.data["objects"].get(thread["object_id"]) or {}
+        return dict(copy.deepcopy(thread), title=obj.get("title", ""), head_version=obj.get("head_version"))
+
+    def mark_delivered(self, project_id: str, thread_ids: List[str], delivered: bool = True,
+                       conversation_id: Optional[str] = None) -> None:
+        """A turn took these comments (or gave them back: they wait again). With the strand that took them."""
         st = self._state(project_id)
         with st.lock:
             for tid in thread_ids:
                 t = st.data["comments"].get(tid)
                 if t is not None:
-                    t["delivered"] = True
+                    t["delivered"] = delivered
+                    if conversation_id:
+                        t["conversation_id"] = conversation_id
             self._commit(project_id, st, None)
 
     # ── snapshots (REQ-1 AC2, REQ-18 AC6) ───────────────────────────────────

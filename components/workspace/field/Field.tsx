@@ -10,7 +10,7 @@
  * 500 objects stay light (C5, REQ-2 AC5).
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { boardApi, type BoardKind, type BoardObject, type CommentThread } from '@/lib/workspace/boardApi'
+import { boardApi, sendCommentNow, type BoardKind, type BoardObject, type CommentThread } from '@/lib/workspace/boardApi'
 import { readLensDrop, hasLensDrag } from '@/lib/lens/dragPayload'
 import { lensToUpsert } from '@/lib/workspace/addLensItem'
 import { brandFrom, trailColor, xurPoint, type Brand } from '@/components/chat/spine/spineModel'
@@ -1205,14 +1205,16 @@ function CommentLens({ projectId, thread, objectTitle, newFor, onClose, onError,
 }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
-  const send = async () => {
+  const send = async (now = false) => {
     const t = text.trim()
     if (!t) return
     setBusy(true)
     try {
-      if (thread) await boardApi.reply(projectId, thread.id, t)
-      else if (newFor) onCreated(await boardApi.comment(projectId, newFor, t))
+      const saved = thread ? await boardApi.reply(projectId, thread.id, t, now)
+        : newFor ? await boardApi.comment(projectId, newFor, t, undefined, now) : null
+      if (saved && !thread) onCreated(saved)
       setText('')
+      if (saved && now) sendCommentNow(projectId, saved)
     } catch (err) {
       onError((err as Error).message)
     } finally {
@@ -1246,7 +1248,8 @@ function CommentLens({ projectId, thread, objectTitle, newFor, onClose, onError,
           {thread && thread.state !== 'resolved' && (
             <button onClick={() => boardApi.resolve(projectId, thread.id).catch((err: Error) => onError(err.message))}>resolve</button>
           )}
-          <button className="primary" disabled={busy || !text.trim()} onClick={() => void send()}>{thread ? 'reply' : 'comment'}</button>
+          <button disabled={busy || !text.trim()} onClick={() => void send()} title="Waits for the next IRIS turn in this project">{thread ? 'reply' : 'comment'}</button>
+          <button className="primary" disabled={busy || !text.trim()} onClick={() => void send(true)} title="IRIS answers now, in this project's chat">send now</button>
         </div>
       </footer>
     </aside>

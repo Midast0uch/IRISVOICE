@@ -177,6 +177,49 @@ _MAX_FILE_REFS = 16
 _MAX_FILE_REF_PATH = 260
 
 
+COMMENT_REPLY_MAX = 1500     # chars of a turn's answer kept on the plate; the chat has all of it
+
+
+def _take_board_comment(project_id: Optional[str], thread_id: Any, conversation_id: str) -> Optional[Dict[str, Any]]:
+    """The board comment this turn answers (REQ-20 AC2), marked as taken by this strand. None: an ordinary turn."""
+    if not project_id or not isinstance(thread_id, str) or not thread_id:
+        return None
+    try:
+        from backend.workspace.board_service import get_board_service
+
+        svc = get_board_service()
+        view = svc.comment(project_id, thread_id)
+        svc.mark_delivered(project_id, [thread_id], True, conversation_id)
+    except Exception as exc:  # noqa: BLE001 - the message itself names the plate; the turn runs
+        logging.getLogger(__name__).warning("[Chat] board comment not taken conv=%s thread=%s: %s",
+                                            conversation_id, thread_id, exc)
+        return None
+    said = "\n".join(f"{m['by']}: {m['text']}" for m in view["messages"][-6:-1])
+    moved = view.get("head_version") not in (None, view["version"])
+    return {"project_id": project_id, "thread_id": thread_id, "block": (
+        f"This message is the user's comment on one plate. Read it with board_open first and change only that plate. "
+        f"Your final answer is put on the comment for you: do not call board_reply."
+        + (f" The comment was made on v{view['version']}; the plate is now v{view['head_version']}." if moved else "")
+        + (f"\nEarlier on this comment:\n{said}" if said else ""))}
+
+
+def _answer_board_comment(comment: Dict[str, Any], status: Optional[str], text: str, turn_id: Optional[str]) -> None:
+    """One answer in two places: the turn's own final text goes on the plate. A turn that gave none
+    gives the comment back, so it waits for the next turn and is never lost (REQ-20 AC7)."""
+    from backend.workspace.board_service import get_board_service
+
+    pid, tid = comment["project_id"], comment["thread_id"]
+    try:
+        svc = get_board_service()
+        if (text or "").strip() and status != "cancelled":
+            if svc.comment(pid, tid)["state"] == "open":       # the agent did not answer it itself
+                svc.reply(pid, tid, text.strip()[:COMMENT_REPLY_MAX], by="agent", turn_id=turn_id)
+        else:
+            svc.mark_delivered(pid, [tid], False)
+    except Exception as exc:  # noqa: BLE001 - the chat has the answer
+        logging.getLogger(__name__).warning("[Chat] board comment not answered thread=%s: %s", tid, exc)
+
+
 def _referenced_files_block(refs: Any) -> Optional[str]:
     """The "[Referenced files]" system block for the `file:<path>` entries of `refs`, or None."""
     if not isinstance(refs, list):
@@ -6183,7 +6226,7 @@ class IRISGateway:
                 from backend.workspace.projects import ProjectError, get_project_service
 
                 _turn_project = get_project_service().resolve_for_turn(
-                    conversation_id, payload.get("project_id"))
+                    conversation_id, payload.get("project_id"), payload.get("view_project_id"))
             except ProjectError as _pexc:
                 await self._send_validation_error(client_id, "project_id", str(_pexc))
                 return
@@ -6308,6 +6351,18 @@ class IRISGateway:
                     if card_context_block
                     else _files_block
                 )
+
+            # The user looks at one project's board while this strand works in another.
+            _viewed = payload.get("view_project_id")
+            if _viewed and _turn_project is not None and _viewed != _turn_project["id"]:
+                _seen = (f"This conversation works in the project {_turn_project.get('name')}. The user has the board of "
+                         f"another project open ({_viewed}): if the request is about that one, say so and stop.")
+                card_context_block = f"{card_context_block}\n\n{_seen}" if card_context_block else _seen
+            # A board comment sent now (REQ-20): this turn is its turn, and its answer goes back on the plate.
+            _comment = await asyncio.to_thread(
+                _take_board_comment, (_turn_project or {}).get("id"), payload.get("board_comment"), conversation_id)
+            if _comment:
+                card_context_block = f"{card_context_block}\n\n{_comment['block']}" if card_context_block else _comment["block"]
 
             # Get AgentKernel for this session
             try:
@@ -6871,6 +6926,8 @@ class IRISGateway:
                     )
                     _turn.error("The turn ended without a reply.", code="no_reply")
                     _turn.end("error", error="no reply")
+                if _comment:
+                    await asyncio.to_thread(_answer_board_comment, _comment, _turn.status, _turn.final_text, turn_id)
 
             # Flush any buffered chunks/messages that failed to send mid-inference.
             # This ensures reconnecting clients get the full response replay.
