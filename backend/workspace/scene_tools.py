@@ -21,7 +21,7 @@ from typing import Any, Dict
 from backend.workspace import board_tools as bt
 from backend.workspace import placement
 from backend.workspace.board_service import BoardError, get_board_service
-from backend.workspace.media import scene3d
+from backend.workspace.media import materials, scene3d
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +113,11 @@ def _panorama(ctx, ref: str) -> Path:
     from backend.workspace import video_tools as vt
 
     try:
+        if ref.startswith("light:"):
+            path = materials.light_path(ref[6:])
+            if path is None:
+                raise BoardError(f"no light {ref[6:]!r} on this PC; one of {sorted(materials.lights())}")
+            return path
         if ref.startswith("media:"):
             path = vt._media_path(ctx, ref)
         elif ctx.project_root and ref.lower().endswith(".hdr"):
@@ -144,6 +149,9 @@ def _panorama(ctx, ref: str) -> Path:
 def _lighting(ctx, value) -> str:
     if value in ("none", "studio"):
         return value
+    name = re.sub(r"^light[:-]", "", str(value))
+    if name in materials.lights():
+        return f"light:{name}"
     return "media:" + _panorama(ctx, str(value)).name
 
 
@@ -156,21 +164,39 @@ def _scene_page(ctx, prog):
         raise BoardError("; ".join(errors[:8]))
     objects = []
     pictures = {}
+
+    def picture(ref):
+        if ref not in pictures:
+            shelf = ref.startswith(("material:", "library:"))
+            path = materials.picture_path(ref) if shelf else vt._media_path(ctx, ref)
+            if path is None:
+                raise BoardError(f"{ref} is not on this PC (scripts/fetch_material_library.py fetches the base shelf)")
+            data = path.read_bytes()
+            mime = ("image/jpeg" if data.startswith(b"\xff\xd8") else "image/webp" if data[8:12] == b"WEBP"
+                    else "image/svg+xml" if data.lstrip().startswith(b"<svg") else "image/png")
+            pictures[ref] = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
+        return pictures[ref]
+
+    def dress(thing):
+        """The stored recipe stays small; only the page gets every value and picture."""
+        recipe = thing.get("material") if isinstance(thing, dict) else None
+        if not isinstance(recipe, dict) or not (recipe.get("preset") or recipe.get("maps")):
+            return thing
+        full = materials.resolve(recipe)
+        full["maps"] = {k: v if str(v).startswith("data:") else picture(str(v)) for k, v in full["maps"].items()}
+        return {**thing, "material": full}
+
     for obj in prog["objects"]:
+        obj = dress(obj)
         for key in scene3d.TEXTURE_FIELDS:
             ref = str(obj.get(key) or "")
             if not ref.startswith(("media:", "obj:")):     # obj: = a pinned plate reference (D40)
                 continue
-            if ref not in pictures:
-                data = vt._media_path(ctx, ref).read_bytes()
-                mime = ("image/jpeg" if data.startswith(b"\xff\xd8") else "image/webp" if data[8:12] == b"WEBP"
-                        else "image/svg+xml" if data.lstrip().startswith(b"<svg") else "image/png")
-                pictures[ref] = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
-            obj = {**obj, key: pictures[ref]}
+            obj = {**obj, key: picture(ref)}
         objects.append(obj)
     env = prog.get("environment", "none")
-    panorama = scene3d.serve_url(_panorama(ctx, env), "") if env.startswith("media:") else ""
-    return scene3d.html(dict(prog, objects=objects), _models(ctx, prog), panorama=panorama)
+    panorama = scene3d.serve_url(_panorama(ctx, env), "") if env.startswith(("media:", "light:")) else ""
+    return scene3d.html(dict(prog, objects=objects, ground=dress(prog.get("ground"))), _models(ctx, prog), panorama=panorama)
 
 
 def _textures(ctx, item, changes, data):
@@ -208,6 +234,30 @@ def _textures(ctx, item, changes, data):
             item[key] = _picture(ctx, ref) if ref else ref
 
 
+def _recipe(ctx, recipe, data):
+    """A material as the scene keeps it: a saved recipe copied in, every own picture pinned."""
+    from backend.workspace import library
+
+    if isinstance(recipe, str):          # material="oak" names a preset
+        recipe = {"preset": recipe}
+    if not isinstance(recipe, dict) or not (recipe.get("preset") or recipe.get("maps")):
+        return recipe
+    try:
+        out = dict(materials.expand(recipe, library.items()))
+    except ValueError as exc:
+        raise BoardError(str(exc)) from exc
+    if isinstance(out.get("maps"), dict):
+        held: Dict[str, Any] = {}
+        for key, ref in out["maps"].items():
+            held[key] = ref
+            if ref and ref != "none" and not str(ref).startswith(("material:", "library:")):
+                one: Dict[str, Any] = {}
+                _textures(ctx, one, {"image": ref}, data)
+                held[key] = one["image"]
+        out["maps"] = held
+    return out
+
+
 def _object(ctx, raw: Dict[str, Any], prog: Dict[str, Any], data) -> Dict[str, Any]:
     o = {k: raw[k] for k in _OBJECT_KEYS if k in raw}
     if not o.get("id"):
@@ -215,12 +265,26 @@ def _object(ctx, raw: Dict[str, Any], prog: Dict[str, Any], data) -> Dict[str, A
         prog["next_id"] = n + 1
         o["id"] = f"o{n}"
     _textures(ctx, o, raw, data)
+    if "material" in o:
+        o["material"] = _recipe(ctx, o["material"], data)
     if o.get("shape") == "model":
         if not o.get("src"):
             raise BoardError(f"model {o['id']}: src - the model file (a media: name or a path); formats "
                              f"{sorted(e.lstrip('.') for e in scene3d.LOADERS)}")
         o["format"] = _model_format(ctx, str(o["src"]), str(o.get("format") or ""))
     return o
+
+
+_LIGHT_KEYS = ("environment_intensity", "environment_rotation", "environment_show", "tone", "exposure")
+
+
+def _floor(ctx, prog: Dict[str, Any], data) -> None:
+    """ground="oak" or ground={material: ...}: the floor takes the same recipes as an object."""
+    ground = prog.get("ground")
+    if isinstance(ground, str) and not ground.startswith("#"):
+        ground = {"material": ground}
+    if isinstance(ground, dict) and ground.get("material"):
+        prog["ground"] = {**ground, "material": _recipe(ctx, ground["material"], data)}
 
 
 def _save(ctx, oid: str, obj: Dict[str, Any], prog: Dict[str, Any]) -> Dict[str, Any]:
@@ -268,8 +332,10 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 prog["objects"].append(_object(ctx, raw, prog, data))
             if "environment" in params:
                 prog["environment"] = _lighting(ctx, params["environment"])
-            if "contact_shading" in params:
-                prog["contact_shading"] = params["contact_shading"]
+            for k in ("contact_shading", "ground", "fog", *_LIGHT_KEYS):
+                if k in params:
+                    prog[k] = params[k]
+            _floor(ctx, prog, data)
             errs = scene3d.validate(prog)
             if errs:
                 return _err("; ".join(errs[:8]))
@@ -301,8 +367,16 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 for item in prog[coll]:
                     if item.get("id") == target:
                         if coll == "objects":
+                            if isinstance(changes.get("material"), str):
+                                changes = {**changes, "material": {"preset": changes["material"]}}
                             if isinstance(changes.get("material"), dict):
-                                changes = {**changes, "material": {**(item.get("material") or {}), **changes["material"]}}
+                                old, new = item.get("material") or {}, changes["material"]
+                                if new.get("preset") and new["preset"] != old.get("preset"):
+                                    old = {}       # another preset is another material, not a mix of two
+                                merged = {**old, **new}
+                                if isinstance(old.get("maps"), dict) and isinstance(new.get("maps"), dict):
+                                    merged["maps"] = {**old["maps"], **new["maps"]}
+                                changes = {**changes, "material": _recipe(ctx, merged, data)}
                             item.update({k: v for k, v in changes.items()
                                          if not (k.endswith("_source") and k[:-7] in scene3d.TEXTURE_FIELDS)})
                             _textures(ctx, item, changes, data)
@@ -327,9 +401,10 @@ def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         elif op == "settings":
             if "environment" in params:
                 prog["environment"] = _lighting(ctx, params["environment"])
-            for k in ("seconds", "background", "contact_shading", "fog", "ground", "fps"):
+            for k in ("seconds", "background", "contact_shading", "fog", "ground", "fps", *_LIGHT_KEYS):
                 if k in params:
                     prog[k] = params[k]
+            _floor(ctx, prog, data)
             if params.get("size"):
                 size = _size_of(params["size"])
                 if size is None:

@@ -32,6 +32,8 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List
 
+from backend.workspace.media import materials
+
 TEXTURE_FIELDS = ("image", "height_map", "normal_map", "roughness_map")
 SHAPES = ("box", "sphere", "cylinder", "cone", "torus", "torusknot", "plane", "capsule", "ring",
           "icosahedron", "dodecahedron", "octahedron", "text", "image", "model", "character", "creature")
@@ -90,8 +92,19 @@ def validate(prog: Dict[str, Any]) -> List[str]:
     env = prog.get("environment", "none")
     if not isinstance(prog.get("contact_shading", False), bool):
         errs.append("contact_shading: true or false")
-    if env not in ("none", "studio") and not re.fullmatch(r"media:[a-f0-9]{64}", str(env)):
-        errs.append("environment: none, studio or a board HDR panorama")
+    if (env not in ("none", "studio") and not re.fullmatch(r"media:[a-f0-9]{64}", str(env))
+            and not (str(env).startswith("light:") and str(env)[6:] in materials.lights())):
+        named = "".join(f", light:{n}" for n in materials.lights())
+        errs.append(f"environment: none, studio{named} or a board HDR panorama")
+    for key, lo, hi in (("environment_intensity", 0, 10), ("environment_rotation", -360, 360), ("exposure", 0.05, 10)):
+        v = prog.get(key)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi):
+            errs.append(f"{key}: {lo}..{hi}")
+    if prog.get("tone") not in (None, "none", "filmic"):
+        errs.append("tone: filmic (bright light rolls off like film) or none")
+    ground = prog.get("ground")
+    if isinstance(ground, dict) and isinstance(ground.get("material"), dict):
+        errs += materials.check(ground["material"], "ground.material")
     if not (0.1 <= float(prog.get("seconds") or 0) <= SECONDS_MAX):
         errs.append(f"seconds: 0.1..{SECONDS_MAX:.0f}")
     cam = prog.get("camera") or {}
@@ -154,9 +167,10 @@ def validate(prog: Dict[str, Any]) -> List[str]:
         if not isinstance(material, dict):
             errs.append(f"{path}.material: expected an object")
             continue
-        for key in ("roughness", "metalness", "clearcoat", "clearcoat_roughness"):
-            if key in material and (type(material[key]) not in (float, int) or not 0 <= material[key] <= 1):
-                errs.append(f"{path}.material.{key}: expected 0..1")
+        errs += materials.check(material, f"{path}.material")
+        if ((material.get("preset") or material.get("maps"))
+                and o.get("shape") in ("image", "text", "character", "creature")):
+            errs.append(f"{path}.material: a preset goes on a primitive, a model or the ground")
         if material.get("clearcoat") and o.get("shape") in ("model", "image", "text", "character", "creature"):
             errs.append(f"{path}.material.clearcoat: use a mesh primitive")
         tex = material.get("texture")
@@ -231,6 +245,11 @@ const renderer = new THREE.WebGLRenderer({canvas: document.getElementById('c'), 
 renderer.setSize(W, H, false);
 renderer.shadowMap.enabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// Film response: a bright reflection rolls off instead of clipping to flat white. On by default
+// with a shelf light; older scenes keep their look.
+if ((P.tone || (String(P.environment).startsWith('light:') ? 'filmic' : 'none')) === 'filmic')
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = P.exposure ?? 1;
 const scene = new THREE.Scene();
 if (P.environment === 'studio' || window.__PANORAMA) {
   try {
@@ -241,7 +260,21 @@ if (P.environment === 'studio' || window.__PANORAMA) {
       if (window.__PANORAMA) {
         const {RGBELoader} = await import('three/addons/loaders/RGBELoader.js');
         source = await new RGBELoader().loadAsync(window.__PANORAMA);
+        // Turn the panorama itself: the light, the reflections and the backdrop stay together.
+        const turn = Math.round((((P.environment_rotation || 0) / 360 % 1) + 1) % 1 * source.image.width);
+        if (turn) {
+          const {data, width, height} = source.image, n = data.length / (width*height), out = new data.constructor(data.length);
+          for (let y=0; y<height; y++) for (let x=0; x<width; x++)
+            for (let k=0; k<n; k++) out[(y*width + (x+turn)%width)*n+k] = data[(y*width+x)*n+k];
+          source.image.data = out; source.needsUpdate = true;
+        }
         target = pmrem.fromEquirectangular(source);
+        if (P.environment_show) {
+          const back = new THREE.DataTexture(source.image.data, source.image.width, source.image.height, source.format, source.type);
+          back.mapping = THREE.EquirectangularReflectionMapping; back.colorSpace = source.colorSpace;
+          back.minFilter = back.magFilter = THREE.LinearFilter; back.flipY = source.flipY; back.needsUpdate = true;
+          window.__BACKDROP = back;
+        }
       } else {
         const {RoomEnvironment} = await import('three/addons/environments/RoomEnvironment.js');
         source = new RoomEnvironment(renderer);
@@ -263,7 +296,8 @@ if (P.environment === 'studio' || window.__PANORAMA) {
     window.__sceneError = 'Lighting unavailable. Switch environment to none. ' + String(e);
   }
 }
-if (P.background !== 'transparent') scene.background = new THREE.Color(P.background || '#0b0e14');
+if (P.background !== 'transparent') scene.background = window.__BACKDROP || new THREE.Color(P.background || '#0b0e14');
+if (window.__BACKDROP && typeof P.environment_show === 'number') scene.backgroundBlurriness = Math.min(1, P.environment_show);
 if (P.fog) scene.fog = new THREE.Fog(P.fog.color || '#0b0e14', P.fog.near || 5, P.fog.far || 30);
 const cam = new THREE.PerspectiveCamera((P.camera || {}).fov || 40, W / H, 0.05, 500);
 const D2R = Math.PI / 180;
@@ -301,7 +335,7 @@ function geometry(o) {
     case 'torus': return new THREE.TorusGeometry(s[0] || 0.6, s[1] || 0.2, 32, 96);
     case 'torusknot': return new THREE.TorusKnotGeometry(s[0] || 0.5, s[1] || 0.16, 200, 24);
     case 'plane': case 'image': case 'text': {
-      const n = o.height_map ? (o.segments ?? 128) : 1;
+      const n = o.height_map ? (o.segments ?? 128) : o.material?.maps?.height ? (o.segments ?? 256) : 1;
       const geo = new THREE.PlaneGeometry(s[0] || 2, s[1] || 1.2, n, n);
       if (!o.height_map) return geo;
       // PlaneGeometry and Canvas both start at the top left. Displace actual
@@ -325,13 +359,72 @@ function geometry(o) {
   }
   return new THREE.BoxGeometry(1, 1, 1);
 }
+const PHYSICAL = ['clearcoat','transmission','sheen','iridescence','anisotropy'];
 function finish(base, m) {
-  if (!m.clearcoat) return new THREE.MeshStandardMaterial(base);
-  return new THREE.MeshPhysicalMaterial({...base, clearcoat:m.clearcoat,
-    clearcoatRoughness:m.clearcoat_roughness ?? 0.12});
+  const env = (m.reflection ?? 1) * (P.environment_intensity ?? 1);
+  if (!PHYSICAL.some(k => m[k])) return new THREE.MeshStandardMaterial({...base, envMapIntensity:env});
+  return new THREE.MeshPhysicalMaterial({...base, envMapIntensity:env,
+    clearcoat:m.clearcoat || 0, clearcoatRoughness:m.clearcoat_roughness ?? 0.12,
+    transmission:m.transmission || 0, ior:m.ior ?? 1.5, thickness:m.thickness || 0,
+    attenuationColor:new THREE.Color(m.attenuation_color || '#ffffff'), attenuationDistance:m.attenuation_distance ?? Infinity,
+    sheen:m.sheen || 0, sheenRoughness:m.sheen_roughness ?? 1, sheenColor:new THREE.Color(m.sheen_color || '#ffffff'),
+    iridescence:m.iridescence || 0, iridescenceIOR:1.3, anisotropy:m.anisotropy || 0});
+}
+// One tile of a pictured material has a real width, so a big wall shows more bricks, not bigger
+// ones. Texture coordinates are put in scene units; the tile size divides them.
+function metric(geo, scale) {
+  const uv = geo.attributes.uv, nor = geo.attributes.normal, p = geo.parameters || {};
+  const [sx,sy,sz] = (scale || [1,1,1]).map(v => Math.abs(v) || 1), tau = 2*Math.PI;
+  if (!uv) return;
+  const whole = {
+    SphereGeometry:() => [tau*p.radius*sx, Math.PI*p.radius*sy], TorusGeometry:() => [tau*p.radius*sx, tau*p.tube*sx],
+    TorusKnotGeometry:() => [tau*p.radius*2.6*sx, tau*p.tube*sx], PlaneGeometry:() => [p.width*sx, p.height*sy],
+    CapsuleGeometry:() => [tau*p.radius*sx, (p.length+Math.PI*p.radius)*sy],
+    RingGeometry:() => [2*p.outerRadius*sx, 2*p.outerRadius*sy]}[geo.type]?.();
+  const sided = ['BoxGeometry','CylinderGeometry','ConeGeometry'].includes(geo.type);
+  if (!whole && !sided) geo.computeBoundingSphere();
+  for (let i=0; i<uv.count; i++) {
+    let w = whole;
+    if (geo.type === 'BoxGeometry') {
+      const x = Math.abs(nor.getX(i)), y = Math.abs(nor.getY(i));
+      w = x > .5 ? [p.depth*sz, p.height*sy] : y > .5 ? [p.width*sx, p.depth*sz] : [p.width*sx, p.height*sy];
+    } else if (sided) {
+      const r = Math.max(p.radiusTop ?? 0, p.radiusBottom ?? 0, p.radius ?? 0);
+      w = Math.abs(nor.getY(i)) > .99 ? [2*r*sx, 2*r*sz] : [tau*r*sx, p.height*sy];
+    } else if (!w) w = [tau*geo.boundingSphere.radius*sx, Math.PI*geo.boundingSphere.radius*sy];
+    uv.setXY(i, uv.getX(i)*w[0], uv.getY(i)*w[1]);
+  }
+}
+const tiled = new Map();
+function tile(ref, m, srgb) {
+  const key = [ref, JSON.stringify(m.tile), m.rotate || 0, !!srgb].join('|');
+  if (!tiled.has(key)) {
+    const t = new THREE.Texture(window.__pictures.get(ref)), [w,h] = [].concat(m.tile ?? 1, m.tile ?? 1);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1/w, 1/h); t.rotation = (m.rotate || 0)*Math.PI/180;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true; tiled.set(key, t);
+  }
+  return tiled.get(key);
+}
+const dressed = o => !!(o.material && (o.material.preset || o.material.maps));
+// The resolved recipe (backend/workspace/media/materials.py) as a three.js material.
+function recipe(m, side, fades) {
+  const maps = m.maps || {}, k = m.normal_strength ?? 1;
+  const mat = finish({color:m.color || '#ffffff', metalness:m.metalness ?? 0, roughness:m.roughness ?? .5,
+    emissive:m.emissive || '#000000', emissiveIntensity:m.emissive_intensity ?? 1, opacity:m.opacity ?? 1,
+    transparent:fades || (m.opacity ?? 1) < 1, side}, m);
+  if (maps.color) mat.map = tile(maps.color, m, true);
+  if (maps.normal) { mat.normalMap = tile(maps.normal, m); mat.normalScale.set(k, k); }
+  if (maps.roughness) mat.roughnessMap = tile(maps.roughness, m);
+  if (maps.metalness) mat.metalnessMap = tile(maps.metalness, m);
+  if (maps.ao) { mat.aoMap = tile(maps.ao, m); mat.aoMapIntensity = m.ao_strength ?? 1; }
+  if (maps.height && m.relief) { mat.displacementMap = tile(maps.height, m); mat.displacementScale = m.relief; mat.displacementBias = -m.relief/2; }
+  return mat;
 }
 function material(o, tex) {
   const m = o.material || {};
+  if (!tex && dressed(o)) return recipe(m, ['plane','ring'].includes(o.shape) ? THREE.DoubleSide : THREE.FrontSide, !!o.keys?.opacity);
   if (!tex && m.texture && m.texture !== 'plain') return surface(m, m.color);
   const base = {color: tex ? '#ffffff' : (m.color || '#6ee7b7'), metalness: m.metalness ?? 0.2,
     roughness: m.roughness ?? 0.45, emissive: m.emissive || '#000000', emissiveIntensity: m.emissive_intensity ?? 1,
@@ -1008,7 +1101,8 @@ for (const o of P.objects || []) {
       const inner = new THREE.Group(); node.position.sub(new THREE.Vector3(c.x, b2.min.y, c.z)); inner.add(node);
       nodes[o.id] = inner;
     } else nodes[o.id] = node;
-    nodes[o.id].traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+    const coat = dressed(o) ? recipe(o.material, THREE.DoubleSide) : null;
+    nodes[o.id].traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; if (coat) c.material = coat; } });
     if (m.clips && m.clips.length) {
       const mixer = new THREE.AnimationMixer(node);
       const pick = typeof o.clip === 'number' ? m.clips[o.clip] : (m.clips.find(c => c.name === o.clip) || m.clips[0]);
@@ -1024,6 +1118,7 @@ for (const o of P.objects || []) {
     tex.needsUpdate = true; tex.colorSpace = THREE.SRGBColorSpace;
   }
   const geo = (o.shape === 'text' && !o.size) ? new THREE.PlaneGeometry(aspect * (o.height || 0.6), o.height || 0.6) : geometry(o);
+  if (!tex && dressed(o)) metric(geo, o.scale);
   const mat = material(o, tex);
   // Data textures stay linear. Color conversion would bend even a neutral normal.
   for (const [key, channel] of [['normal_map','normalMap'],['roughness_map','roughnessMap']]) {
@@ -1041,7 +1136,10 @@ for (const o of P.objects || []) {
 }
 for (const o of P.objects || []) (o.parent ? nodes[o.parent] : scene).add(nodes[o.id]);
 if (P.ground) {
-  const g = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({color: P.ground.color || '#141922', roughness: 0.9}));
+  const floor = new THREE.PlaneGeometry(60, 60);
+  if (dressed(P.ground)) metric(floor);
+  const g = new THREE.Mesh(floor, dressed(P.ground) ? recipe(P.ground.material, THREE.FrontSide)
+    : new THREE.MeshStandardMaterial({color: P.ground.color || '#141922', roughness: 0.9}));
   g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
 }
 for (const l of P.lights || []) {
@@ -1503,7 +1601,8 @@ window.__LOADED = {{}};
 try {{
   const objs = (window.__PROG.objects || []);
   window.__pictures = new Map();
-  for (const o of objs) for (const ref of [o.image, o.height_map, o.normal_map, o.roughness_map]) {{
+  for (const o of [...objs, window.__PROG.ground || {{}}])
+    for (const ref of [o.image, o.height_map, o.normal_map, o.roughness_map, ...Object.values(o.material?.maps || {{}})]) {{
     if (!ref || window.__pictures.has(ref)) continue;
     const img = new Image();
     img.src = ref;

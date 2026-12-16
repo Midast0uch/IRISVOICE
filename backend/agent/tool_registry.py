@@ -712,13 +712,13 @@ def _board_tool_specs() -> List[ToolSpec]:
         ToolSpec(name="board_library", description=(
             "The studio library - a shelf of tagged, reusable items: motion graphics (kinetic titles, line draws, "
             "counters, callouts, lower thirds - JS on the motion kit), transitions, effects, looks, text styles, "
-            "3D scenes, sounds and layouts. Each item has kind, tags, styles, lenses, the tool it feeds and a "
+            "3D scenes, sounds, layouts, 3D materials and lights. Each item has kind, tags, styles, lenses, the tool it feeds and a "
             "ready call (params) with {{slots}}. op=list (kind, tag, lens, q) to browse; op=get id fill={slot: "
             "value} for the ready call; op=save item={id, kind, name, description, tags, styles, lenses, media, "
             "tool, params, slots, notes, parent} to keep what you made so any later piece can build on it. "
             "Items are starting points: change them, combine them, make your own style and save it."),
             parameters={"op": {"type": "string", "enum": ["list", "get", "save"], "description": "list, get or save"},
-                        "kind": {"type": "string", "description": "motion, transition, effect, look, text, scene3d, sound, layout", **o},
+                        "kind": {"type": "string", "description": "motion, transition, effect, look, text, scene3d, sound, layout, material, light", **o},
                         "tag": {"type": "string", "description": "one tag to filter by", **o},
                         "lens": {"type": "string", "description": "a craft lens to filter by", **o},
                         "q": {"type": "string", "description": "free text search", **o},
@@ -772,6 +772,12 @@ def _board_tool_specs() -> List[ToolSpec]:
             "detail_repeat (0 off, up to 64 tiles per UV axis) adds procedural grain, cavity shading "
             "and missing normal/roughness maps. Set normal_strength for relief. "
             "On mesh primitives material roughness, metalness, clearcoat and clearcoat_roughness are 0..1. "
+            "A real surface: material={preset: 'oak'} (or just 'oak') from the shelf - wood, brick, stone, metal, glass, "
+            "leather, velvet ... (board_library op=list kind=material), also on a model and as ground. It is a recipe: "
+            "override tint, tile (width of one tile in scene units), rotate, roughness, normal_strength, relief, clearcoat, "
+            "transmission, ior, thickness, attenuation_color, sheen, iridescence, anisotropy, reflection, and maps={color, normal, "
+            "roughness, ao, metalness, height: your media: or plate, or 'none'}. Draw or edit a map with image_edit or a "
+            "code plate, then keep your version with board_library op=save kind=material. "
             "Update only changed material fields, e.g. set:{material:{clearcoat:1}} preserves the base color. "
             "On shape=plane use height_map (grayscale media), "
             "relief (local Z units, default .2), segments (2..512) for editable displacement. "
@@ -803,7 +809,13 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "title": {"type": "string", "description": "create: the plate title", **o},
                         "size": {"type": "string", "description": "landscape, vertical, square, 4k or WxH", **o},
                         "environment": {"type": "string", **o,
-                                        "description": "Scene create/settings: none, studio, project .hdr path or board media: for panorama lighting. Use 2:1 Radiance up to 4096x2048 and 32 MiB. Compare the same still_at."},
+                                        "description": "Scene create/settings: none, studio, a shelf light (studio-softbox, studio-window, fireplace, sunset, city-night, moonlight, overcast, sunny), project .hdr path or board media: for panorama lighting. Use 2:1 Radiance up to 4096x2048 and 32 MiB. Compare the same still_at. Metal, glass and gloss need one."},
+                        "environment_intensity": {"type": "number", "description": "0..10, default 1", **o},
+                        "environment_rotation": {"type": "number", "description": "turn the light, degrees", **o},
+                        "environment_show": {"description": "true shows the panorama as the backdrop; 0..1 blurs it", **o},
+                        "exposure": {"type": "number", "description": "0.05..10, default 1", **o},
+                        "tone": {"type": "string", "description": "filmic (default with a shelf light) or none", **o},
+                        "ground": {"description": "floor: {color}, or a material recipe {material: {preset: 'concrete', tile: 2}}", **o},
                         "contact_shading": {"type": "boolean", **o,
                                             "description": "Scene create/settings: darken nearby visible surfaces with GTAO. Check contact edges and motion. Off by default."},
                         "seconds": {"type": "number", "description": "the scene's length", **o},

@@ -325,3 +325,8 @@ llama.cpp-upstream
 # FFmpeg binaries (LGPL build, see SOURCE.txt); the licence and source note are tracked
 resources/ffmpeg/*.exe
 resources/ffmpeg/*.dll
+
+# 3D materials and lights (Poly Haven, CC0): scripts/fetch_material_library.py fetches them
+resources/materials/*/*.jpg
+resources/materials/*/*.png
+resources/materials/lights/*.hdr

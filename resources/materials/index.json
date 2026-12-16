@@ -1,0 +1,946 @@
+{
+ "license": "CC0 1.0",
+ "license_url": "https://polyhaven.com/license",
+ "source": "Poly Haven",
+ "materials": {
+  "oak": {
+   "name": "Light oak",
+   "tags": [
+    "wood",
+    "furniture",
+    "floor",
+    "warm"
+   ],
+   "page": "https://polyhaven.com/a/oak_veneer_01",
+   "authors": [
+    "Jenelle van Heerden"
+   ],
+   "tile_m": 1.83,
+   "start": {
+    "metalness": 0
+   },
+   "maps": {
+    "color": {
+     "file": "oak/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_diff_1k.jpg",
+     "md5": "39a99df4e328d62d74f3122722a64a95",
+     "bytes": 641756
+    },
+    "normal": {
+     "file": "oak/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_nor_gl_1k.jpg",
+     "md5": "d05406f5fdaf51f0d7b115b35d9af1b7",
+     "bytes": 484844
+    },
+    "roughness": {
+     "file": "oak/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_rough_1k.jpg",
+     "md5": "a19b44176a078b9ae93314133848c9aa",
+     "bytes": 865194
+    },
+    "ao": {
+     "file": "oak/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_ao_1k.jpg",
+     "md5": "5b4c6d4315985713cc2270c8573da06c",
+     "bytes": 437549
+    },
+    "height": {
+     "file": "oak/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/oak_veneer_01/oak_veneer_01_disp_1k.jpg",
+     "md5": "4f7dff5974628568e056edd33c0df9b3",
+     "bytes": 23526
+    }
+   }
+  },
+  "rosewood": {
+   "name": "Polished rosewood",
+   "tags": [
+    "wood",
+    "furniture",
+    "dark",
+    "gloss"
+   ],
+   "page": "https://polyhaven.com/a/rosewood_veneer1",
+   "authors": [
+    "Jenelle van Heerden"
+   ],
+   "tile_m": 2.43,
+   "start": {
+    "metalness": 0,
+    "clearcoat": 0.4,
+    "clearcoat_roughness": 0.2
+   },
+   "maps": {
+    "color": {
+     "file": "rosewood/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rosewood_veneer1/rosewood_veneer1_diff_1k.jpg",
+     "md5": "dc521e4adac8d21b4439bb920fbe0682",
+     "bytes": 836142
+    },
+    "normal": {
+     "file": "rosewood/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rosewood_veneer1/rosewood_veneer1_nor_gl_1k.jpg",
+     "md5": "e5183b44a660e708bfcdfd9726c54c47",
+     "bytes": 327517
+    },
+    "roughness": {
+     "file": "rosewood/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rosewood_veneer1/rosewood_veneer1_rough_1k.jpg",
+     "md5": "b71bf78ab6ad4f98d8c08dc713a69e43",
+     "bytes": 234966
+    },
+    "ao": {
+     "file": "rosewood/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rosewood_veneer1/rosewood_veneer1_ao_1k.jpg",
+     "md5": "40e2b1f7ba0c64f59fab5d995d766b8d",
+     "bytes": 429884
+    },
+    "height": {
+     "file": "rosewood/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rosewood_veneer1/rosewood_veneer1_disp_1k.jpg",
+     "md5": "a5f38c87fd2434a0b208425257d697ef",
+     "bytes": 439320
+    }
+   }
+  },
+  "worn-wood": {
+   "name": "Worn wooden boards",
+   "tags": [
+    "wood",
+    "planks",
+    "old",
+    "rustic"
+   ],
+   "page": "https://polyhaven.com/a/wood_cabinet_worn_long",
+   "authors": [
+    "Dimitrios Savva",
+    "Rico Cilliers"
+   ],
+   "tile_m": 1.0,
+   "start": {
+    "metalness": 0
+   },
+   "maps": {
+    "color": {
+     "file": "worn-wood/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_cabinet_worn_long/wood_cabinet_worn_long_diff_1k.jpg",
+     "md5": "687b5de76f1b93b16f1dfae7d78b06e9",
+     "bytes": 420840
+    },
+    "normal": {
+     "file": "worn-wood/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_cabinet_worn_long/wood_cabinet_worn_long_nor_gl_1k.jpg",
+     "md5": "3c7ee2172d1bc5ffb6fce0396b1b2cef",
+     "bytes": 443331
+    },
+    "roughness": {
+     "file": "worn-wood/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_cabinet_worn_long/wood_cabinet_worn_long_rough_1k.jpg",
+     "md5": "6f0a272565aa4b874cf00fabca87d5a6",
+     "bytes": 325276
+    },
+    "ao": {
+     "file": "worn-wood/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_cabinet_worn_long/wood_cabinet_worn_long_ao_1k.jpg",
+     "md5": "0c47d7b1999247752980fbdce2fb3e73",
+     "bytes": 258250
+    },
+    "height": {
+     "file": "worn-wood/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_cabinet_worn_long/wood_cabinet_worn_long_disp_1k.jpg",
+     "md5": "3c473e0b3743b86dbfda16efb9469c57",
+     "bytes": 112364
+    }
+   }
+  },
+  "brick": {
+   "name": "Red brick wall",
+   "tags": [
+    "brick",
+    "wall",
+    "building",
+    "rough"
+   ],
+   "page": "https://polyhaven.com/a/red_brick_03",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "tile_m": 1.0,
+   "start": {
+    "metalness": 0
+   },
+   "maps": {
+    "color": {
+     "file": "brick/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_diff_1k.jpg",
+     "md5": "d157c6d6dd774762b4269927a87fe9b5",
+     "bytes": 694500
+    },
+    "normal": {
+     "file": "brick/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_nor_gl_1k.jpg",
+     "md5": "e89ce432d9160edb7c902f901756865f",
+     "bytes": 955430
+    },
+    "roughness": {
+     "file": "brick/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_rough_1k.jpg",
+     "md5": "8f16439361c5fe27f9df03be279ce8c9",
+     "bytes": 286623
+    },
+    "ao": {
+     "file": "brick/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_ao_1k.jpg",
+     "md5": "88b4779cc572664b18fa119486f98890",
+     "bytes": 400013
+    },
+    "height": {
+     "file": "brick/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_brick_03/red_brick_03_disp_1k.jpg",
+     "md5": "dc6fe3e52888f2fe5ef544cab2d2dd4c",
+     "bytes": 191137
+    }
+   }
+  },
+  "concrete": {
+   "name": "Worn concrete",
+   "tags": [
+    "concrete",
+    "floor",
+    "industrial",
+    "grey"
+   ],
+   "page": "https://polyhaven.com/a/concrete_floor_worn_001",
+   "authors": [
+    "Dimitrios Savva",
+    "Rico Cilliers"
+   ],
+   "tile_m": 3.0,
+   "start": {
+    "metalness": 0
+   },
+   "maps": {
+    "color": {
+     "file": "concrete/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_diff_1k.jpg",
+     "md5": "e35597cca586150b1ab2aa9a331a39c5",
+     "bytes": 118806
+    },
+    "normal": {
+     "file": "concrete/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_1k.jpg",
+     "md5": "9de6626758f8793b71182b892c110827",
+     "bytes": 110906
+    },
+    "roughness": {
+     "file": "concrete/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_rough_1k.jpg",
+     "md5": "b158eae73029ac6a849481274a0e1b35",
+     "bytes": 181942
+    },
+    "ao": {
+     "file": "concrete/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_ao_1k.jpg",
+     "md5": "b03dc724a630cfa899542912a42c9a4c",
+     "bytes": 124987
+    },
+    "height": {
+     "file": "concrete/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_disp_1k.jpg",
+     "md5": "0b32e6d3d15e8414c9a92a463e367599",
+     "bytes": 150224
+    }
+   }
+  },
+  "plaster": {
+   "name": "Painted plaster wall",
+   "tags": [
+    "plaster",
+    "wall",
+    "interior",
+    "matte"
+   ],
+   "page": "https://polyhaven.com/a/painted_plaster_wall",
+   "authors": [
+    "Amal Kumar"
+   ],
+   "tile_m": 2.0,
+   "start": {
+    "metalness": 0
+   },
+   "maps": {
+    "color": {
+     "file": "plaster/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+     "md5": "15ba8c1f63a5ab412b1eabe31728540a",
+     "bytes": 686726
+    },
+    "normal": {
+     "file": "plaster/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+     "md5": "43fff290583dbdfc9bfa088a2750e840",
+     "bytes": 900461
+    },
+    "roughness": {
+     "file": "plaster/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_rough_1k.jpg",
+     "md5": "e076a6360329a2bc18c7397dc50c074a",
+     "bytes": 354762
+    },
+    "ao": {
+     "file": "plaster/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_ao_1k.jpg",
+     "md5": "53304166d9a6943d41c7bae037fba208",
+     "bytes": 555806
+    },
+    "height": {
+     "file": "plaster/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/painted_plaster_wall/painted_plaster_wall_disp_1k.jpg",
+     "md5": "25854e349663a15001215c53cf153215",
+     "bytes": 467406
+    }
+   }
+  },
+  "painted-metal": {
+   "name": "Painted blue metal",
+   "tags": [
+    "metal",
+    "paint",
+    "panel",
+    "gloss"
+   ],
+   "page": "https://polyhaven.com/a/blue_metal_plate",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "tile_m": 2.5,
+   "start": {},
+   "maps": {
+    "color": {
+     "file": "painted-metal/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_diff_1k.jpg",
+     "md5": "a906d0e554596fb76c6969f2f644c5e6",
+     "bytes": 395923
+    },
+    "normal": {
+     "file": "painted-metal/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_nor_gl_1k.jpg",
+     "md5": "f14c0f01832f8b18c39f07e4b5d6f749",
+     "bytes": 238025
+    },
+    "roughness": {
+     "file": "painted-metal/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_rough_1k.jpg",
+     "md5": "76c3911d8ad2416e4db3104a2ef831c7",
+     "bytes": 402450
+    },
+    "ao": {
+     "file": "painted-metal/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_ao_1k.jpg",
+     "md5": "1da8e0247e20de20e92c7cdfcfe7b190",
+     "bytes": 30648
+    },
+    "height": {
+     "file": "painted-metal/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_metal_plate/blue_metal_plate_disp_1k.jpg",
+     "md5": "0cf1d9b9c5ff797f9574c259ce54b80d",
+     "bytes": 43795
+    }
+   }
+  },
+  "tread-plate": {
+   "name": "Steel tread plate",
+   "tags": [
+    "metal",
+    "steel",
+    "industrial",
+    "floor"
+   ],
+   "page": "https://polyhaven.com/a/metal_plate",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "tile_m": 0.5,
+   "start": {},
+   "maps": {
+    "color": {
+     "file": "tread-plate/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_diff_1k.jpg",
+     "md5": "bd9daf4c04046ca392a38b8df955ed26",
+     "bytes": 692234
+    },
+    "normal": {
+     "file": "tread-plate/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_nor_gl_1k.jpg",
+     "md5": "d379e66130ad6ccff217ac9b13de935d",
+     "bytes": 770307
+    },
+    "roughness": {
+     "file": "tread-plate/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_rough_1k.jpg",
+     "md5": "6e1c8672d804b90546a23db621515b16",
+     "bytes": 775206
+    },
+    "ao": {
+     "file": "tread-plate/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_ao_1k.jpg",
+     "md5": "544f16f963e8904495834a94c71c7078",
+     "bytes": 565996
+    },
+    "metalness": {
+     "file": "tread-plate/metalness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_metal_1k.jpg",
+     "md5": "d6d59f8873eec1777a0b30985c2534c6",
+     "bytes": 884738
+    },
+    "height": {
+     "file": "tread-plate/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/metal_plate/metal_plate_disp_1k.jpg",
+     "md5": "7dbe568c6869941ad0d667b216aece70",
+     "bytes": 377563
+    }
+   }
+  },
+  "rusty-metal": {
+   "name": "Rusty painted metal",
+   "tags": [
+    "metal",
+    "rust",
+    "old",
+    "orange"
+   ],
+   "page": "https://polyhaven.com/a/rusty_metal_02",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "tile_m": 1.0,
+   "start": {},
+   "maps": {
+    "color": {
+     "file": "rusty-metal/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+     "md5": "476bff9959bc727bd4b83c0a9ac4aeaa",
+     "bytes": 564932
+    },
+    "normal": {
+     "file": "rusty-metal/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg",
+     "md5": "8d6dc7e26f2708ec59e2a739711c612b",
+     "bytes": 403156
+    },
+    "roughness": {
+     "file": "rusty-metal/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_02/rusty_metal_02_rough_1k.jpg",
+     "md5": "75551ad404e29489f9b75876da95a13a",
+     "bytes": 135023
+    },
+    "ao": {
+     "file": "rusty-metal/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_02/rusty_metal_02_ao_1k.jpg",
+     "md5": "1ed11506b232ffe9ab1396683966f9f1",
+     "bytes": 458330
+    },
+    "height": {
+     "file": "rusty-metal/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_02/rusty_metal_02_disp_1k.jpg",
+     "md5": "85b632db77701153c983f16d451c650d",
+     "bytes": 197854
+    }
+   }
+  },
+  "marble": {
+   "name": "Cream marble",
+   "tags": [
+    "marble",
+    "stone",
+    "floor",
+    "polished"
+   ],
+   "page": "https://polyhaven.com/a/marble_01",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "tile_m": 1.5,
+   "start": {
+    "metalness": 0,
+    "clearcoat": 0.3,
+    "clearcoat_roughness": 0.15
+   },
+   "maps": {
+    "color": {
+     "file": "marble/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_01/marble_01_diff_1k.jpg",
+     "md5": "04325ced5018eb8a2e598a4ef69cb176",
+     "bytes": 305029
+    },
+    "normal": {
+     "file": "marble/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_01/marble_01_nor_gl_1k.jpg",
+     "md5": "fa073d722cde733c1bd6cc6e8897c8e3",
+     "bytes": 110230
+    },
+    "roughness": {
+     "file": "marble/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_01/marble_01_rough_1k.jpg",
+     "md5": "59cef1be1b7376c9d0dcc7a64adf7882",
+     "bytes": 91848
+    },
+    "ao": {
+     "file": "marble/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_01/marble_01_ao_1k.jpg",
+     "md5": "380e3cd3df21914dc17156d2b921277d",
+     "bytes": 196544
+    },
+    "height": {
+     "file": "marble/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/marble_01/marble_01_disp_1k.jpg",
+     "md5": "cd0ee5ada8943324e99acce649a123c7",
+     "bytes": 78919
+    }
+   }
+  },
+  "leather": {
+   "name": "Brown leather",
+   "tags": [
+    "leather",
+    "sofa",
+    "bag",
+    "warm"
+   ],
+   "page": "https://polyhaven.com/a/brown_leather",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "tile_m": 0.4,
+   "start": {
+    "metalness": 0
+   },
+   "maps": {
+    "color": {
+     "file": "leather/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_leather/brown_leather_albedo_1k.jpg",
+     "md5": "080b3bf1372766ff2c7ff121ed07b5e8",
+     "bytes": 503348
+    },
+    "normal": {
+     "file": "leather/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_leather/brown_leather_nor_gl_1k.jpg",
+     "md5": "b63ae0121a415c23d74eed0b07fc6065",
+     "bytes": 863280
+    },
+    "roughness": {
+     "file": "leather/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_leather/brown_leather_rough_1k.jpg",
+     "md5": "0f3a0148c8d2d25fbeca67e64e79bca0",
+     "bytes": 686142
+    },
+    "ao": {
+     "file": "leather/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_leather/brown_leather_ao_1k.jpg",
+     "md5": "1852002bfccee92642945b43f713fe54",
+     "bytes": 421319
+    },
+    "height": {
+     "file": "leather/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_leather/brown_leather_disp_1k.jpg",
+     "md5": "fff4890194163eca49dd3e88f2b73b81",
+     "bytes": 359644
+    }
+   }
+  },
+  "velvet": {
+   "name": "Red velvet",
+   "tags": [
+    "fabric",
+    "cloth",
+    "curtain",
+    "soft"
+   ],
+   "page": "https://polyhaven.com/a/velour_velvet",
+   "authors": [
+    "Rico Cilliers",
+    "colormass"
+   ],
+   "tile_m": 0.284,
+   "start": {
+    "metalness": 0,
+    "sheen": 1,
+    "sheen_roughness": 0.35,
+    "sheen_color": "#ff9aa8"
+   },
+   "maps": {
+    "color": {
+     "file": "velvet/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/velour_velvet/velour_velvet_diff_1k.jpg",
+     "md5": "fa3a7ef3606bf7591b8f8577992e7228",
+     "bytes": 735556
+    },
+    "normal": {
+     "file": "velvet/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/velour_velvet/velour_velvet_nor_gl_1k.jpg",
+     "md5": "41009a399cb4d45e44636a515cd4c8c8",
+     "bytes": 695985
+    },
+    "roughness": {
+     "file": "velvet/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/velour_velvet/velour_velvet_rough_1k.jpg",
+     "md5": "fac679bf7a69501a7402d832667fbc06",
+     "bytes": 943960
+    },
+    "ao": {
+     "file": "velvet/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/velour_velvet/velour_velvet_ao_1k.jpg",
+     "md5": "81f7b93bd22a9f31a54ca85ba4345904",
+     "bytes": 717966
+    },
+    "metalness": {
+     "file": "velvet/metalness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/velour_velvet/velour_velvet_metal_1k.jpg",
+     "md5": "c88681b2064cd7c42baeafbaff4771df",
+     "bytes": 740745
+    },
+    "height": {
+     "file": "velvet/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/velour_velvet/velour_velvet_disp_1k.jpg",
+     "md5": "897cfdb84afa2f55533f5aae5bef827a",
+     "bytes": 538411
+    }
+   }
+  },
+  "denim": {
+   "name": "Blue denim",
+   "tags": [
+    "fabric",
+    "cloth",
+    "jeans",
+    "woven"
+   ],
+   "page": "https://polyhaven.com/a/denim_fabric",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "tile_m": 0.1,
+   "start": {
+    "metalness": 0,
+    "sheen": 0.4,
+    "sheen_roughness": 0.6
+   },
+   "maps": {
+    "color": {
+     "file": "denim/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/denim_fabric/denim_fabric_diff_1k.jpg",
+     "md5": "3835b5e277dd99784bfe68d985da14ae",
+     "bytes": 886486
+    },
+    "normal": {
+     "file": "denim/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/denim_fabric/denim_fabric_nor_gl_1k.jpg",
+     "md5": "9008fe723671f9cb3e6d0889eab9adb0",
+     "bytes": 474669
+    },
+    "roughness": {
+     "file": "denim/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/denim_fabric/denim_fabric_rough_ao_1k.jpg",
+     "md5": "211199bbdfe71f8fdf37409bc25567dc",
+     "bytes": 768655
+    },
+    "ao": {
+     "file": "denim/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/denim_fabric/denim_fabric_ao_1k.jpg",
+     "md5": "801ac0dd4e4c8bd54b7fdcc90546f629",
+     "bytes": 337504
+    },
+    "height": {
+     "file": "denim/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/denim_fabric/denim_fabric_disp_1k.jpg",
+     "md5": "8fa08d567fc1fd9af2bf4e8bd178e243",
+     "bytes": 114196
+    }
+   }
+  },
+  "rock": {
+   "name": "Brown rock face",
+   "tags": [
+    "rock",
+    "stone",
+    "cliff",
+    "nature"
+   ],
+   "page": "https://polyhaven.com/a/rock_face_03",
+   "authors": [
+    "Dario Barresi",
+    "Rico Cilliers"
+   ],
+   "tile_m": 2.7,
+   "start": {
+    "metalness": 0
+   },
+   "maps": {
+    "color": {
+     "file": "rock/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_diff_1k.jpg",
+     "md5": "e4c34abb1aad5befe12754fad507147a",
+     "bytes": 927082
+    },
+    "normal": {
+     "file": "rock/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_nor_gl_1k.jpg",
+     "md5": "cbd30858439ece391480c5e67e09de89",
+     "bytes": 1146788
+    },
+    "roughness": {
+     "file": "rock/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_rough_1k.jpg",
+     "md5": "bbb2c7dafde3f81808fa7404d4527a56",
+     "bytes": 638904
+    },
+    "ao": {
+     "file": "rock/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_ao_1k.jpg",
+     "md5": "07e0ca4b418800f288cc1d0740c3b254",
+     "bytes": 689257
+    },
+    "height": {
+     "file": "rock/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face_03/rock_face_03_disp_1k.jpg",
+     "md5": "9d51d6b2496de79f97b80d43ff1dd7fb",
+     "bytes": 264231
+    }
+   }
+  },
+  "sand": {
+   "name": "Rippled sand",
+   "tags": [
+    "sand",
+    "beach",
+    "desert",
+    "nature"
+   ],
+   "page": "https://polyhaven.com/a/aerial_beach_01",
+   "authors": [
+    "Rob Tuytel"
+   ],
+   "tile_m": 30.0,
+   "start": {
+    "metalness": 0
+   },
+   "maps": {
+    "color": {
+     "file": "sand/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_beach_01/aerial_beach_01_diff_1k.jpg",
+     "md5": "0ec8483b18d960f2152dae2a64806b3d",
+     "bytes": 115382
+    },
+    "normal": {
+     "file": "sand/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_beach_01/aerial_beach_01_nor_gl_1k.jpg",
+     "md5": "f6810f845aefe51dccf4c4ac6f2ab05a",
+     "bytes": 262878
+    },
+    "roughness": {
+     "file": "sand/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_beach_01/aerial_beach_01_rough_ao_1k.jpg",
+     "md5": "464a5ebd2ae4d972c3b0764e3c61e70a",
+     "bytes": 238316
+    },
+    "ao": {
+     "file": "sand/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_beach_01/aerial_beach_01_ao_1k.jpg",
+     "md5": "a48eec1b538bb80021ae8e168be47f58",
+     "bytes": 289503
+    },
+    "height": {
+     "file": "sand/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_beach_01/aerial_beach_01_disp_1k.jpg",
+     "md5": "e18f221c80180cb587fe79c6f5590321",
+     "bytes": 169580
+    }
+   }
+  },
+  "grass": {
+   "name": "Leafy grass",
+   "tags": [
+    "grass",
+    "lawn",
+    "ground",
+    "nature"
+   ],
+   "page": "https://polyhaven.com/a/leafy_grass",
+   "authors": [
+    "Charlotte Baglioni"
+   ],
+   "tile_m": 2.0,
+   "start": {
+    "metalness": 0
+   },
+   "maps": {
+    "color": {
+     "file": "grass/color.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
+     "md5": "0dbc071e91d6905edfcfbe8eb785a1ab",
+     "bytes": 1195394
+    },
+    "normal": {
+     "file": "grass/normal.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
+     "md5": "8279e096e204ea326d57a318869f99df",
+     "bytes": 1466049
+    },
+    "roughness": {
+     "file": "grass/roughness.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_rough_1k.jpg",
+     "md5": "05f6bb1383e12b327727d313c5899cf2",
+     "bytes": 511385
+    },
+    "ao": {
+     "file": "grass/ao.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_ao_1k.jpg",
+     "md5": "c9d0077eefe28c5b18cf2fe78e945abb",
+     "bytes": 1056302
+    },
+    "height": {
+     "file": "grass/height.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_disp_1k.jpg",
+     "md5": "df6cb89fb7072d00f2de804bf9e4584d",
+     "bytes": 742755
+    }
+   }
+  }
+ },
+ "lights": {
+  "studio-softbox": {
+   "name": "Dark studio with soft boxes",
+   "tags": [
+    "studio",
+    "product",
+    "neutral"
+   ],
+   "page": "https://polyhaven.com/a/studio_small_09",
+   "authors": [
+    "Sergej Majboroda"
+   ],
+   "file": "lights/studio-softbox.hdr",
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_09_1k.hdr",
+   "md5": "d5d7eb9d26d341d6aa4d11c1a54fd97c",
+   "bytes": 1615248
+  },
+  "studio-window": {
+   "name": "Photo studio with windows",
+   "tags": [
+    "studio",
+    "daylight",
+    "soft"
+   ],
+   "page": "https://polyhaven.com/a/brown_photostudio_02",
+   "authors": [
+    "Sergej Majboroda"
+   ],
+   "file": "lights/studio-window.hdr",
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/brown_photostudio_02_1k.hdr",
+   "md5": "1362911793f932724326e6e56421f102",
+   "bytes": 1648130
+  },
+  "fireplace": {
+   "name": "Room lit by a fire",
+   "tags": [
+    "indoor",
+    "warm",
+    "night",
+    "cosy"
+   ],
+   "page": "https://polyhaven.com/a/fireplace",
+   "authors": [
+    "Greg Zaal"
+   ],
+   "file": "lights/fireplace.hdr",
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/fireplace_1k.hdr",
+   "md5": "42ea9e4241d230a343955f4921b9ab30",
+   "bytes": 1529229
+  },
+  "sunset": {
+   "name": "Sunset over a harbour",
+   "tags": [
+    "outdoor",
+    "sunset",
+    "warm"
+   ],
+   "page": "https://polyhaven.com/a/venice_sunset",
+   "authors": [
+    "Greg Zaal"
+   ],
+   "file": "lights/sunset.hdr",
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr",
+   "md5": "a5ec4d30fc3421c214a17b208fb66d5f",
+   "bytes": 1440400
+  },
+  "city-night": {
+   "name": "City lights at night",
+   "tags": [
+    "outdoor",
+    "night",
+    "city",
+    "neon"
+   ],
+   "page": "https://polyhaven.com/a/shanghai_bund",
+   "authors": [
+    "Greg Zaal"
+   ],
+   "file": "lights/city-night.hdr",
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/shanghai_bund_1k.hdr",
+   "md5": "682071576d231d9ed36309cbe511309f",
+   "bytes": 1640377
+  },
+  "moonlight": {
+   "name": "Field under the moon",
+   "tags": [
+    "outdoor",
+    "night",
+    "blue",
+    "calm"
+   ],
+   "page": "https://polyhaven.com/a/kloppenheim_02",
+   "authors": [
+    "Greg Zaal"
+   ],
+   "file": "lights/moonlight.hdr",
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_02_1k.hdr",
+   "md5": "05e4593de982e73b687b3fdf62ad1769",
+   "bytes": 1740414
+  },
+  "overcast": {
+   "name": "Grey overcast sky",
+   "tags": [
+    "outdoor",
+    "soft",
+    "grey",
+    "even"
+   ],
+   "page": "https://polyhaven.com/a/overcast_soil_puresky",
+   "authors": [
+    "Jarod Guest",
+    "Sergej Majboroda"
+   ],
+   "file": "lights/overcast.hdr",
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/overcast_soil_puresky_1k.hdr",
+   "md5": "7fbca6264f4618a787092b9e1679a578",
+   "bytes": 1195816
+  },
+  "sunny": {
+   "name": "Blue sky with clouds",
+   "tags": [
+    "outdoor",
+    "day",
+    "bright"
+   ],
+   "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+   "authors": [
+    "Greg Zaal",
+    "Jarod Guest"
+   ],
+   "file": "lights/sunny.hdr",
+   "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+   "md5": "c69498687e876bf68d2a8b8a62234eb9",
+   "bytes": 1435119
+  }
+ }
+}

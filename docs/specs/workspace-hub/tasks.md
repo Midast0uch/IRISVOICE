@@ -98,7 +98,7 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     rolled back). Marks without layers (page overflow, video lint area) are
     not compared by layer.
   - 2026-12-16 audit: before/after, rollback and unmarked-layer comparison built (c3dddc7f, c435911f); a cut mark is counted again after a pair export (819bd4bb).
-- [~] T17.5 Video (export problems, lints with purpose and `ui_px`, blueprint
+- [x] T17.5 Video (export problems, lints with purpose and `ui_px`, blueprint
   diff rows), then scene (inspection status). Live gate: unseen defective
   artifacts per plate kind on two models.
   - 2026-12-14: export lints get the `purpose` parameter and the filmed
@@ -196,6 +196,9 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     "Open daily". Hidden scene text is now a defect (hidden_text); repeat that gate. 500, 503
     and 510 hold by eye. These gates give the model a prompt and a plain plate, no reference:
     they prove edits, repairs and true replies, not design quality (owner, 2026-12-15).
+    iris-543 (Inkling scene, 312 s): PASS by eye. The text was 0 % visible, hidden_text opened a
+    revision, and it now stands clear below the sign. All four plate kinds have passed on both models.
+    New stills go through one step (7ae45af5): DeepSeek 2 of 3 finished, Inkling 2 of 2, iris-538..542.
     Runs up to 518 used a read batch of 64 and a fixed GPU split, slower than the
     app; from 519 the app sizes the load (e941d41c). Never compare times across.
 

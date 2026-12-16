@@ -3,7 +3,8 @@
 Written 2026-12-16. Extends `pin_9a237fb073e6`; owner priority 4 in `pin_78467be46a74`: adopt
 established technology before custom work. INSTALLED 2026-12-16 (owner approved):
 FFmpeg 8.1.4 LGPL in `resources/ffmpeg`, `vl-convert-python` 1.9.0.post1, `build123d` 0.13.0 with
-`bd-warehouse` 0.4.0. They have no agent tools yet. The rest is not installed.
+`bd-warehouse` 0.4.0. They have no agent tools yet. Poly Haven shelf (16 materials, 8 lights, 52 MB):
+`scripts/fetch_material_library.py`, used by scene_edit (S199). The rest is not installed.
 
 Rules for this list:
 - Use what is already installed before adding anything.

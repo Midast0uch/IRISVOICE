@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-KINDS = ("motion", "transition", "effect", "look", "text", "scene3d", "sound", "layout")
+KINDS = ("motion", "transition", "effect", "look", "text", "scene3d", "sound", "layout", "material", "light")
 BASE_DIR = Path(__file__).resolve().parents[2] / "lib" / "workspace" / "library"
 ITEM_MAX_BYTES = 60_000
 USER_ITEMS_MAX = 500
@@ -53,7 +53,9 @@ def _read(p: Path) -> Optional[Dict[str, Any]]:
 
 def items() -> Dict[str, Dict[str, Any]]:
     """Every item, the agent's own over the base one with the same id."""
-    out: Dict[str, Dict[str, Any]] = {}
+    from backend.workspace.media import materials
+
+    out: Dict[str, Dict[str, Any]] = materials.shelf()
     for p in sorted(BASE_DIR.glob("*/*.json")) if BASE_DIR.is_dir() else []:
         it = _read(p)
         if it:
@@ -86,6 +88,18 @@ def validate(item: Dict[str, Any]) -> List[str]:
     for k in ("styles", "lenses", "media"):
         if item.get(k) is not None and not isinstance(item.get(k), list):
             errs.append(f"{k}: a list")
+    if item.get("kind") == "material":
+        from backend.workspace.media import materials
+
+        params = item.get("params")
+        recipe = params.get("material") if isinstance(params, dict) else None
+        if not isinstance(recipe, dict) or not recipe:
+            errs.append("params: {material: {preset, tint, tile, roughness, maps ...}}")
+        else:
+            errs += materials.check(recipe, "params.material", known=False)
+            name = recipe.get("preset")
+            if name and not materials.is_base(name) and (items().get(name) or {}).get("kind") != "material":
+                errs.append(f"params.material.preset {name!r}: not on the shelf")
     slots = set(_SLOT_RE.findall(json.dumps(item.get("params") or {})))
     missing = sorted(slots - set((item.get("slots") or {}).keys()))
     if missing:
@@ -106,6 +120,34 @@ def _fill(value: Any, fill: Dict[str, Any]) -> Any:
     if isinstance(value, dict):
         return {k: _fill(v, fill) for k, v in value.items()}
     return value
+
+
+def _keep_pictures(item: Dict[str, Any], ctx) -> Dict[str, Any]:
+    """A material's own pictures come from one board; a copy on the shelf makes it work on all."""
+    recipe = (item.get("params") or {}).get("material") if item.get("kind") == "material" else None
+    maps = recipe.get("maps") if isinstance(recipe, dict) else None
+    if not maps:
+        return item
+    import hashlib
+
+    from backend.workspace import video_tools as vt
+
+    kept = dict(maps)
+    for key, ref in maps.items():
+        if not str(ref).startswith(("media:", "obj:")):
+            continue
+        data = vt._media_path(ctx, str(ref)).read_bytes()
+        ext = ("jpg" if data.startswith(b"\xff\xd8") else "webp" if data[8:12] == b"WEBP"
+               else "png" if data.startswith(b"\x89PNG") else "")
+        if not ext:
+            raise ValueError(f"maps.{key}: {ref} is not a PNG, JPEG or WebP picture")
+        name = f"{hashlib.sha256(data).hexdigest()}.{ext}"
+        folder = user_dir() / "pictures"
+        folder.mkdir(parents=True, exist_ok=True)
+        if not (folder / name).is_file():
+            (folder / name).write_bytes(data)
+        kept[key] = f"library:{name}"
+    return {**item, "params": {**item["params"], "material": {**recipe, "maps": kept}}}
 
 
 def _summary(it: Dict[str, Any]) -> Dict[str, Any]:
@@ -150,8 +192,16 @@ def board_library(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         item = params.get("item") if isinstance(params.get("item"), dict) else {
             k: v for k, v in params.items() if k != "op"}
         errs = validate(item)
+        from backend.workspace.media import materials
+
+        if item.get("id") in materials.shelf():
+            errs.append(f"id: {item['id']!r} is a base material; save yours under another id")
         if errs:
             return {"ok": False, "error": "; ".join(errs), "fix": errs}
+        try:
+            item = _keep_pictures(item, ctx)
+        except Exception as exc:  # noqa: BLE001 - a missing picture is a readable result
+            return {"ok": False, "error": str(exc)}
         with _lock:
             ud = user_dir()
             ud.mkdir(parents=True, exist_ok=True)
