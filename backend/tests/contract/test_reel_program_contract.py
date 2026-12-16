@@ -212,3 +212,39 @@ def test_a_full_frame_rect_is_a_background_without_a_frame():
     asked = layers._content({"type": "shape", "shape": "rect", "w": 1, "h": 1, "stroke": "#fff", "radius": 6},
                             1080, 1350, "#8fb2ff")
     assert "stroke='#fff'" in asked and "rx='6.0'" in asked and "stroke-width='4.0'" in asked, asked
+
+
+def test_every_encoder_this_pc_can_run_keeps_the_shadows(tmp_path, monkeypatch):
+    """2026-12-16, first run on the LGPL FFmpeg: Media Foundation came first and crushed a dark promo to
+    SSIM 0.684, because our frames are full range and it ignores the label. Every encoder that runs
+    here must keep a dark picture, and one that does not run here is skipped."""
+    import subprocess
+
+    from backend.workspace.media import ffmpeg as ff
+
+    from PIL import Image
+
+    shot = tmp_path / "dark.jpg"           # a JPEG frame is full range, as our renderer's frames are
+    Image.linear_gradient("L").resize((640, 360)).point(lambda v: 6 + v // 7).convert("RGB").save(shot, quality=95)
+
+    def mean(path):
+        raw = ff.run(["-i", str(path), "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], label="read").stdout
+        return sum(raw) / len(raw)
+
+    listed = subprocess.run([ff.ffmpeg_bin(), "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    tried = 0
+    for enc, opts in ff._ENCODERS.items():
+        args = ["-c:v", enc, *opts, *ff._PIX_ARGS]
+        if f" {enc} " not in listed or not ff._encodes(args):
+            continue
+        tried += 1
+        out = tmp_path / f"{enc}.mp4"
+        ff.run(["-loop", "1", "-i", str(shot), "-t", "0.5", "-r", "30", "-vf", ff.VIDEO_PIX, *args, str(out)], label=enc)
+        assert abs(mean(out) - mean(shot)) < 2, (enc, mean(out), mean(shot))
+    assert tried, "no encoder ran"
+    ff.video_encoder.cache_clear()
+    monkeypatch.setattr(ff, "_encodes", lambda args: "libopenh264" in args)
+    monkeypatch.setitem(ff._ENCODERS, "libx264", [])
+    got = ff.video_encoder()
+    ff.video_encoder.cache_clear()
+    assert got[1] in ("libx264", "libopenh264", "mpeg4")

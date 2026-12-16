@@ -107,3 +107,8 @@ mss>=9.0,<11
 dilithium-py==1.5.1
 pycryptodome>=4.7.0      # AES-256 CTR DRBG for deterministic keygen from the seed
 mnemonic>=0.21          # BIP39 12-word recovery phrase validation and generation
+
+# Workspace: charts and CAD (owner approved 2026-12-16; docs/specs/workspace-hub/established-tech.md)
+vl-convert-python==1.9.0.post1  # Vega-Lite JSON -> SVG/PNG, BSD-3, no dependencies
+build123d==0.13.0               # CAD on OpenCascade, Apache-2.0; 0.14 waits for bd-warehouse
+bd-warehouse==0.4.0             # Standard parts (screws, threads, pipes), Apache-2.0

@@ -1,0 +1,5 @@
+FFmpeg n8.1.4-24-ge1b5b997de, Windows 64-bit, LGPL v3 shared build. Unmodified.
+Build:  https://github.com/BtbN/FFmpeg-Builds (autobuild-2026-12-15-12-47)
+File:   ffmpeg-n8.1.4-24-ge1b5b997de-win64-lgpl-shared-8.1.zip
+SHA256: 6684797693953d52ce21d7a52e5a20233bcdd9e5fd9535f5c172ce694c5b4928
+Source: https://github.com/FFmpeg/FFmpeg/commit/e1b5b997de

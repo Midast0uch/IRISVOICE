@@ -121,7 +121,7 @@ async def _render_card(page, html_text: str, seconds: float, out_mp4: str, fps: 
     n = int(round(seconds * fps))
     proc = subprocess.Popen(
         [ff.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", str(fps),
-         "-c:v", "mjpeg", "-i", "-", "-vf", f"scale={size[0]}:{size[1]},format=yuv420p", *ff.video_encoder(),
+         "-c:v", "mjpeg", "-i", "-", "-vf", f"scale={size[0]}:{size[1]},{ff.VIDEO_PIX}", *ff.video_encoder(),
          "-an", out_mp4], stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         for i in range(n):
@@ -246,7 +246,7 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
     proc = subprocess.Popen(
         [ff.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", str(fps),
          "-c:v", "png" if lossless_input else "mjpeg", "-i", "-",
-         "-vf", f"scale={size[0]}:{size[1]}" + ("" if transparent else ",format=yuv420p"), *enc, "-an", out],
+         "-vf", f"scale={size[0]}:{size[1]}" + ("" if transparent else "," + ff.VIDEO_PIX), *enc, "-an", out],
         stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     previous = None
     texts: dict = {}

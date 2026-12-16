@@ -321,3 +321,7 @@ src-tauri/resources/llama-server/
 
 # Upstream ggml-org llama.cpp build (junction to D:/IRIS/engines)
 llama.cpp-upstream
+
+# FFmpeg binaries (LGPL build, see SOURCE.txt); the licence and source note are tracked
+resources/ffmpeg/*.exe
+resources/ffmpeg/*.dll

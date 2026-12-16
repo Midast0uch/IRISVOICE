@@ -766,7 +766,7 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
     if fade.get("out"):
         vf.append(f"fade=t=out:st={max(0.0, total - float(fade['out'])):.3f}:d={float(fade['out']):.2f}")
     vf.append(f"trim=duration={total:.3f}")
-    fl.append(f"[{cur}]" + ",".join(vf) + "[vout]")
+    fl.append(f"[{cur}]" + ",".join([*vf, ff.VIDEO_PIX]) + "[vout]")
     # audio: voice per item, free audio clips (sound effects, other music), music bed
     al = []
     for i, it in enumerate(items):
@@ -829,7 +829,7 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
     if has_audio:
         args += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k", "-ar", str(VO_RATE)]
     if preset == "draft":
-        args += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p"] \
+        args += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p", "-color_range", "tv"] \
             if "libx264" in " ".join(ff.video_encoder()) else ff.video_encoder()
     else:
         args += ff.video_encoder()

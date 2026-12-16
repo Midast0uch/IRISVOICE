@@ -283,7 +283,7 @@ class Stage:
             lines.append(f"file '{frames[-1][1].name}'")
             (tmp / "list.ffconcat").write_text("\n".join(lines), encoding="utf-8")
             ff.run(["-f", "concat", "-safe", "0", "-i", str(tmp / "list.ffconcat"),
-                    "-vf", f"fps={fps},scale={w}:{h}:flags=lanczos,format=yuv420p", "-t", f"{seconds:.3f}",
+                    "-vf", f"fps={fps},scale={w}:{h}:flags=lanczos,{ff.VIDEO_PIX}", "-t", f"{seconds:.3f}",
                     *ff.video_encoder(), "-an", out_mp4], timeout=300, label="shot")
             epoch = frames[0][0]
             for sample in tracks:

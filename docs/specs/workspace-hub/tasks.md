@@ -456,7 +456,7 @@ These are development examples. Neither model has a measured suite score yet.
 - [x] T0.1 (OQ-2, OQ-4) DONE 2026-12-07: D19 xyflow, D20 comments wait + "send now" and the owner's
   one-conversation rule (new REQ-20): put the two open questions to the owner; write each answer into
   requirements.md "Decisions Locked".
-- [~] T0.3 (C7): APPROVED 2026-12-07 (D21). INSTALLED + MEASURED 2026-12-07: `@xyflow/react` 13.0.3 (MIT;
+- [x] T0.3 (C7): APPROVED 2026-12-07 (D21). INSTALLED + MEASURED 2026-12-07: `@xyflow/react` 13.0.3 (MIT;
   2.6 MB; adds @xyflow/system, classcat, react-compiler-runtime - MIT; bumps zustand 5.0.13 -> 5.1.0);
   `manifold3d` 3.5.5 (Apache-2.0 LICENSE in the wheel; 2.3 MB; cube(40) volume 64000.0); `cadquery-ocp`
   8.0.1.1.0 (wheel declares Apache-2.0 only and carries NO OCCT LGPL notice - IRIS ships the OCCT
@@ -475,7 +475,7 @@ These are development examples. Neither model has a measured suite score yet.
   .venv, OpenCascade B-rep kernel, D14 — verify the binding and OCCT licenses and measure the installed
   size), an LGPL FFmpeg Windows build (no --enable-gpl; list its filters against REQ-8 AC5). Nothing
   else may be added later without a new approval.
-  - 2026-12-16 audit: approved, installed, measured. Open: the LGPL FFmpeg; this PC runs a GPL build (`--enable-gpl`), which must not ship (T7.1).
+  - 2026-12-16 audit: approved, installed, measured. The LGPL FFmpeg 8.1.4 is in `resources/ffmpeg` and IRIS uses it (2026-12-16). vtk is gone: build123d brings the kernel without it.
 - [~] T0.2 (all): baseline — run the three hub jest files (tests/frontend/workspace/viewsLane.test.tsx,
   tests/frontend/turnui/workspaceDrop.test.tsx, tests/frontend/stores/workspaceStore.focus.test.ts) and
   record pass state (2026-12-07: 3 suites, 22 tests, all pass, 67 s); run one developer-mode eval task that makes an artifact; note reply_s. — RIPPLE:

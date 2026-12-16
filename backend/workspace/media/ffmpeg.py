@@ -5,8 +5,13 @@ FFmpeg does every pixel and sample in native code; this module only builds the
 command and checks the outcome. The binary is: $IRIS_FFMPEG, then the bundled
 copy (Wave 7, LGPL build), then PATH. The encoder is the best one the build has:
 libx264 on a developer build, then the LGPL-safe hardware/OS encoders
-(Media Foundation, NVENC, AMF, QSV), then mpeg4 - so the shipped LGPL build
-(CT-13) still exports without a code change.
+(NVENC, AMF, QSV, Media Foundation), then OpenH264 and mpeg4 - so the shipped
+LGPL build (CT-13) still exports without a code change.
+
+Measured 2026-12-16 on a dark 1080p IRIS promo (SSIM against the source): libx264
+0.984, NVENC 0.975, Media Foundation 0.970 at 20M, OpenH264 0.958. Media Foundation
+ignores the full-range label of our frames and crushed the shadows (0.684) until
+VIDEO_PIX converted the range, so every export goes through VIDEO_PIX.
 """
 from __future__ import annotations
 
@@ -21,7 +26,18 @@ from typing import Any, Dict, List, Optional, Sequence
 
 logger = logging.getLogger(__name__)
 
-_ENCODER_ORDER = ("libx264", "h264_mf", "h264_nvenc", "h264_amf", "h264_qsv", "libopenh264", "mpeg4")
+# The last filter before an encoder: standard video range, 4:2:0.
+VIDEO_PIX = "scale=out_range=tv,format=yuv420p"
+_PIX_ARGS = ["-pix_fmt", "yuv420p", "-color_range", "tv"]
+_ENCODERS = {
+    "libx264": ["-preset", "medium", "-crf", "18"],
+    "h264_nvenc": ["-preset", "p6", "-rc", "vbr", "-cq", "19", "-b:v", "0"],
+    "h264_amf": ["-b:v", "20M"],
+    "h264_qsv": ["-b:v", "20M"],
+    "h264_mf": ["-rate_control", "u_vbr", "-b:v", "20M"],
+    "libopenh264": ["-b:v", "20M"],
+    "mpeg4": ["-q:v", "2"],
+}
 _REPO = Path(__file__).resolve().parents[3]
 
 
@@ -51,20 +67,30 @@ def ffprobe_bin() -> str:
     return found
 
 
+def _encodes(args: List[str]) -> bool:
+    """Five small frames through this encoder: does it run on this PC?"""
+    try:
+        return subprocess.run([ffmpeg_bin(), "-v", "error", "-f", "lavfi", "-i", "testsrc=s=320x240:r=30:d=0.2",
+                               *args, "-f", "null", "-"], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.info("[media] encoder trial failed: %r", exc)
+        return False
+
+
 @functools.lru_cache(maxsize=1)
 def video_encoder() -> List[str]:
     """The encoder arguments for an H.264 export (quality first, then license-safe)."""
     out = subprocess.run([ffmpeg_bin(), "-hide_banner", "-encoders"], capture_output=True,
                          text=True, timeout=20).stdout
     have = {ln.split()[1] for ln in out.splitlines() if len(ln.split()) > 1 and ln.startswith(" V")}
-    for enc in _ENCODER_ORDER:
+    for enc, opts in _ENCODERS.items():
         if enc not in have:
             continue
-        if enc == "libx264":
-            return ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"]
-        if enc == "mpeg4":
-            return ["-c:v", "mpeg4", "-q:v", "2", "-pix_fmt", "yuv420p"]
-        return ["-c:v", enc, "-b:v", "12M", "-pix_fmt", "yuv420p"]
+        args = ["-c:v", enc, *opts, *_PIX_ARGS]
+        # A build lists NVENC, AMF and QSV on every PC; only a trial shows the card is there.
+        if enc in ("libx264", "mpeg4") or _encodes(args):
+            return args
+        logger.info("[media] encoder %s is listed but does not run here", enc)
     raise MediaError("this FFmpeg build has no H.264 or MPEG-4 encoder")
 
 
