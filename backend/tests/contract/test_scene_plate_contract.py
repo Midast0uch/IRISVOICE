@@ -389,3 +389,39 @@ def test_a_creature_is_one_smooth_skin_per_limb_with_a_readable_face(svc):
     parts = bt.run("scene_edit", {"op": "add", "object_id": addr, "objects": [
         {"id": "p", "shape": "creature", "rig": "bird", "surface": "parts", "position": [1, 0, 0]}]}, ctx)
     assert parts["ok"], parts
+
+@pytest.mark.parametrize("kind,size", [("point", 1), ("spot", 1), ("point", 12)])
+def test_a_lit_wall_does_not_shade_itself_and_still_takes_shadows(tmp_path, kind, size):
+    """Live iris-544 (DeepSeek scene): the lamp drew rings on the brick wall, and the same rings are on
+    the signs of iris-503, 508, 534 and 543. With nothing in front of it, a wall looks the same with
+    the light's shadow on and off; a box in front of it still darkens it. At desk and at hall size."""
+    import asyncio
+
+    from PIL import Image, ImageChops
+
+    from backend.workspace import scene_tools as st
+
+    def shot(name, shadow, *objects):
+        light = {"id": "lamp", "type": kind, "color": "#ffffff", "intensity": 2 * size * size, "shadow": shadow,
+                 "position": [0, 1.5 * size, 1.5 * size], "target": [0, size, 0], "angle": 60}
+        prog = {"scene": 1, "w": 480, "h": 270, "fps": 30, "seconds": 1.0, "background": "#000000", "rigs": [],
+                "camera": {"fov": 40, "position": [0, size, 4 * size], "target": [0, size, 0]}, "lights": [light],
+                "objects": [{"id": "wall", "shape": "plane", "size": [6 * size, 4 * size], "position": [0, size, 0],
+                             "material": {"color": "#808080", "roughness": 1}}, *objects]}
+        out = tmp_path / f"{name}.png"
+        page = st._scene_page(bt.BoardToolContext("t", "t", project_root=str(tmp_path)), prog)
+        asyncio.run(st._still(page, 0, str(out), (480, 270)))
+        return Image.open(out).convert("L")
+
+    try:
+        lit = shot("lit", False)
+    except Exception as exc:  # noqa: BLE001
+        if "Executable doesn't exist" in str(exc):
+            pytest.skip("no headless browser here")
+        raise
+    differ = lambda a, b: sum(ImageChops.difference(a, b).histogram()[12:]) / (480 * 270)
+    assert lit.getextrema()[1] > 60
+    assert differ(lit, shot("self", True)) < .002
+    box = {"id": "box", "shape": "box", "size": [.3 * size] * 3, "position": [0, size, .4 * size],
+           "material": {"color": "#808080"}}
+    assert differ(shot("box-lit", False, box), shot("box-shadow", True, box)) > .01

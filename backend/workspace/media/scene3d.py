@@ -244,6 +244,25 @@ const renderer = new THREE.WebGLRenderer({canvas: document.getElementById('c'), 
   alpha: P.background === 'transparent', preserveDrawingBuffer: true});
 renderer.setSize(W, H, false);
 renderer.shadowMap.enabled = true;
+// A two-sided plane casts on itself: where one cell of the shadow map covers more depth than the
+// surface has, it shades itself in rings (iris-544). Each receiver is looked up a little towards the
+// light, by a share of its own distance to it, so a desk and a hall need the same number. The floor
+// casts nothing and keeps its exact contact shadows.
+{
+  const chunk = THREE.ShaderChunk.shadowmap_vertex, offset = (ray, reach, bias) => `
+  #ifndef FLOOR
+    { vec3 ray = ${ray};
+      shadowWorldPosition.xyz += shadowWorldNormal * (dot(ray, shadowWorldNormal) > 0.0 ? -1.0 : 1.0) * ${reach} * ${bias}; }
+  #endif`;
+  const point = 'shadowWorldPosition = worldPosition + vec4( shadowWorldNormal * pointLightShadows[ i ].shadowNormalBias, 0 );';
+  const spot = 'shadowWorldPosition.xyz += shadowWorldNormal * spotLightShadows[ i ].shadowNormalBias;';
+  if (!chunk.includes(point) || !chunk.includes(spot)) throw new Error('three.js shadow code changed: check the shadow offset');
+  THREE.ShaderChunk.shadowmap_vertex = chunk
+    .replace(point, 'shadowWorldPosition = worldPosition;' + offset('( pointShadowMatrix[ i ] * worldPosition ).xyz',
+      'length( ray )', 'pointLightShadows[ i ].shadowNormalBias'))
+    .replace(spot, offset('vec3( spotLightMatrix[ i ][ 0 ].w, spotLightMatrix[ i ][ 1 ].w, spotLightMatrix[ i ][ 2 ].w )',
+      'abs( ( spotLightMatrix[ i ] * worldPosition ).w )', 'spotLightShadows[ i ].shadowNormalBias'));
+}
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Film response: a bright reflection rolls off instead of clipping to flat white. On by default
 // with a shelf light; older scenes keep their look.
@@ -1140,6 +1159,7 @@ if (P.ground) {
   if (dressed(P.ground)) metric(floor);
   const g = new THREE.Mesh(floor, dressed(P.ground) ? recipe(P.ground.material, THREE.FrontSide)
     : new THREE.MeshStandardMaterial({color: P.ground.color || '#141922', roughness: 0.9}));
+  g.material.defines = {...g.material.defines, FLOOR: ''};
   g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
 }
 for (const l of P.lights || []) {
@@ -1155,10 +1175,10 @@ for (const l of P.lights || []) {
   if (l.shadow && L.shadow) {
     L.castShadow = true;
     L.shadow.mapSize.set(1024, 1024);
-    // Account for the PCF footprint on double-sided relief at grazing angles.
-    const c = L.shadow.camera;
-    if (c.isOrthographicCamera && P.objects.some(o => o.height_map))
-      L.shadow.normalBias = 2*(c.right-c.left)/L.shadow.mapSize.x;
+    // Two map cells, the PCF footprint. Orthographic: scene units. Point and spot: per unit of distance.
+    const c = L.shadow.camera, half = l.type === 'point' ? 1 : Math.tan((l.angle || 30) * D2R);
+    if (!c.isOrthographicCamera) L.shadow.normalBias = 4*half/L.shadow.mapSize.x;
+    else if (P.objects.some(o => o.height_map)) L.shadow.normalBias = 2*(c.right-c.left)/L.shadow.mapSize.x;
   }
   scene.add(L);
 }
