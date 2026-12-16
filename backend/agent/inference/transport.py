@@ -1450,8 +1450,14 @@ LOCAL_SHORT_ANSWER_ROOM = 512
 # a 0.054 ratio, so a content cut would hit real writes; synthetic reasoning loops measure
 # 0.046-0.066. A call stopped here returns like the max_tokens cut, only sooner.
 REPEAT_WINDOW_CHARS = 8000
-REPEAT_CHECK_EVERY_CHARS = 1000
+REPEAT_CHECK_EVERY_CHARS = 250
 REPEAT_RATIO_MAX = 0.07
+# A loop that repeats word for word needs no full window: its last 200 characters already
+# stand there four times. MEASURED 2026-12-15 on 8 replayed loops (local-speed/loop): found at
+# 1,050-2,550 characters, where the ratio waited for 8,000 (~115 s). On 1,046 repo files read
+# as reasoning it would stop 8, all code, no prose.
+REPEAT_BLOCK_CHARS = 200
+REPEAT_BLOCK_TIMES = 4
 
 
 class ReasoningRepeatWatch:
@@ -1466,20 +1472,48 @@ class ReasoningRepeatWatch:
         self.min_ratio: Optional[float] = None
 
     def feed(self, piece: str) -> Optional[float]:
-        """The tail's compression ratio when it is at or under REPEAT_RATIO_MAX, else None."""
+        """The tail's compression ratio when the tail repeats (by ratio or word for word), else None."""
         import zlib
 
         self.tail = (self.tail + piece)[-REPEAT_WINDOW_CHARS:]
         self.since += len(piece)
         self.total += len(piece)
-        if self.since < REPEAT_CHECK_EVERY_CHARS or len(self.tail) < REPEAT_WINDOW_CHARS:
+        if self.since < REPEAT_CHECK_EVERY_CHARS:
             return None
         self.since = 0
+        block = (len(self.tail) >= REPEAT_BLOCK_CHARS * REPEAT_BLOCK_TIMES
+                 and self.tail.count(self.tail[-REPEAT_BLOCK_CHARS:]) >= REPEAT_BLOCK_TIMES)
+        if not block and len(self.tail) < REPEAT_WINDOW_CHARS:
+            return None
         raw = self.tail.encode("utf-8", errors="replace")
         ratio = len(zlib.compress(raw, 6)) / len(raw)
+        if block:
+            return ratio
         if self.min_ratio is None or ratio < self.min_ratio:
             self.min_ratio = ratio
         return ratio if ratio <= REPEAT_RATIO_MAX else None
+
+
+# ── A node that answers and does not stop (2026-12-15) ─────────────────────────────
+# iris-521: 300 s, ~6,400 tokens, "no complete answer". Replayed: the step is done, the model
+# writes "STATUS: done", reopens its reasoning (often with no text in it) and writes "STATUS:
+# done" again, ~100 times. That is the VISIBLE answer, which ReasoningRepeatWatch never reads,
+# and the step was finished after the first one. Healthy calls repeat it twice at most (one then
+# wrote its summary), so the answer ends at the sixth. Only an answer that is NOTHING BUT one
+# phrase ends here: text, code and data are never cut. Node calls only (they carry tools) - a
+# user may ask a reply to say something ten times.
+ANSWER_REPEAT_TIMES = 6
+ANSWER_REPEAT_MAX_CHARS = 4000
+
+
+def repeated_answer(text: str) -> Optional[str]:
+    """The phrase when *text* is that phrase ANSWER_REPEAT_TIMES or more and nothing else."""
+    if len(text) > ANSWER_REPEAT_MAX_CHARS:
+        return None
+    period = (text + text).find(text, 1)
+    if period < 4 or len(text) // period < ANSWER_REPEAT_TIMES:
+        return None
+    return text[:period] if any(c.isalpha() for c in text[:period]) else None
 
 
 def _local_dry_multiplier() -> float:
@@ -1517,6 +1551,7 @@ class _StreamedResponse:
         self.headers: Any = {}
         self.text = ""
         self.repeat_stop: Optional[float] = None
+        self.answer_stop: Optional[str] = None
         self.watch = ReasoningRepeatWatch()
         self._result: Dict[str, Any] = {}
         content, reasoning, finish, usage = [], [], None, None
@@ -1540,6 +1575,13 @@ class _StreamedResponse:
                     # The server IS answering: never resend to the second URL (that doubled
                     # the wait and ended "Could not connect" - iris-494's reply: 2 x 120 s,
                     # then a raw fallback) and never retry the attempt; say what happened.
+                    # What it wrote is the only evidence of why (iris-521 left none).
+                    _said = "".join(content)
+                    logger.warning(
+                        "[OpenAICompat] no complete answer in %.0fs model=%s reasoning_chars=%d "
+                        "min_ratio=%s answer_chars=%d tool_calls=%d reasoning_tail=%r answer_tail=%r",
+                        timeout_s, body.get("model"), self.watch.total, self.watch.min_ratio,
+                        len(_said), len(calls), self.watch.tail[-240:], _said[-240:])
                     exc = RuntimeError(f"{url}: no complete answer in {timeout_s:.0f}s")
                     exc._iris_no_url_retry = True
                     raise exc
@@ -1572,6 +1614,16 @@ class _StreamedResponse:
                         break  # leaving the block closes the request; the server stops decoding
                 if delta.get("content"):
                     content.append(delta["content"])
+                    if body.get("tools") and not calls and len(content) <= ANSWER_REPEAT_MAX_CHARS:
+                        self.answer_stop = repeated_answer("".join(content))
+                        if self.answer_stop is not None:
+                            logger.warning(
+                                "[OpenAICompat] answer repeated itself - ended model=%s times=%d "
+                                "secs=%.1f answer=%r", body.get("model"),
+                                len("".join(content)) // len(self.answer_stop),
+                                _perf_t.monotonic() - t0, self.answer_stop[:240])
+                            content, finish = [self.answer_stop], "stop"
+                            break
                 _accumulate_tool_calls(calls, delta.get("tool_calls") or [])
         message: Dict[str, Any] = {"role": "assistant", "content": "".join(content) or None,
                                    "reasoning_content": "".join(reasoning)}
@@ -1742,7 +1794,8 @@ class OpenAICompatTransport:
             # was 2: number lists repeat pieces like "0.46, 0." and came out wrong, "4.45" for
             # "0.45" (iris-520; 2026-12-15, replies with every box right: 2/6 and 1/6 on two
             # models with it, 6/6 and 5/6 without). LOCAL_DRY_ALLOWED tokens pass a box or an
-            # id; a repeated sentence is longer. ReasoningRepeatWatch is the backstop.
+            # id; a repeated sentence is longer. It also lets a short
+            # answer repeat (6/36 node calls against 0/36): repeated_answer ends those.
             _dry = _local_dry_multiplier()
             if _dry > 0:
                 _body.update(dry_multiplier=_dry, dry_base=1.75, dry_allowed_length=LOCAL_DRY_ALLOWED,
