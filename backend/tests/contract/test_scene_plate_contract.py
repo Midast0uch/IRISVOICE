@@ -490,3 +490,34 @@ def test_a_glass_shows_its_water_and_what_is_behind_it(svc, tmp_path):
     assert min(mug) > 120, f"a mug is not see-through: {mug}"
     bad = bt.run("scene_edit", {"op": "create", "title": "x", "objects": [{"shape": "vessel", "fill": 3}]}, ctx)
     assert not bad["ok"] and "fill" in bad["error"]
+
+
+def test_a_still_says_when_things_are_far_and_the_wall_ends(svc, tmp_path):
+    """iris-560, 564, 570 (2026-12-16): a local model without eyes placed a small table far away and the wall ended
+    in the picture. The render says so with the camera position that cures it - and following it cures it."""
+    import asyncio
+
+    from backend.workspace import scene_tools as st
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-frame")
+    made = bt.run("scene_edit", {
+        "op": "create", "title": "Far", "size": "480x270", "ground": {"color": "#333333"},
+        "objects": [{"id": "wall", "shape": "plane", "size": [5, 5], "position": [0, 1, -1]},
+                    {"id": "box", "shape": "box", "size": [1, 1, 1], "position": [0, .5, 0]}],
+        "camera": {"fov": 40, "position": [0, 1, 9], "target": [0, .5, 0]}}, ctx)
+
+    def look():
+        prog = st._load(ctx, bt._oid(made["address"], ctx))[1]
+        return asyncio.run(st._still(st._scene_page(ctx, prog), 0, str(tmp_path / "f.png"), (480, 270)))["framing"]
+
+    try:
+        far = look()
+    except Exception as exc:  # noqa: BLE001
+        if "Executable doesn't exist" in str(exc):
+            pytest.skip("no headless browser here")
+        raise
+    told = " ".join(st._framing_advice(far))
+    assert "look small and far" in told and "wall ends inside the picture" in told, (far, told)
+    assert bt.run("scene_edit", {"op": "camera", "object_id": made["address"], "position": far["closer"]}, ctx)["ok"]
+    near = look()
+    assert near["things"] > .55 and near["things"] < 1 and st._framing_advice(near) == [], near

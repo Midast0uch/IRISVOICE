@@ -1477,6 +1477,28 @@ window.__textureView = () => {
 // alone (the same small render with and without it, so materials and draw order count).
 // iris-508 (2026-12-15): "Open daily" lay in the plane of the sign, which covered most of it,
 // and the inspection said complete. With `fit`, a hidden text also gets positions that show it.
+// What a photographer sees at once and a model cannot: how much of the picture the things take, and where a
+// wall ends inside it. Numbers with the camera position that cures them, for a model with no eyes.
+window.__framing = () => {
+  const COLS = 40, ROWS = 24, ray = new THREE.Raycaster(), box = [1, 1, 0, 0], empty = {left: 0, right: 0, top: 0, bottom: 0};
+  const flat = new Set((P.objects || []).filter(o => o.shape === 'plane').map(o => nodes[o.id]));
+  let none = 0, things = 0;
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+    const u = (i + .5) / COLS, v = (j + .5) / ROWS;
+    ray.setFromCamera(new THREE.Vector2(2 * u - 1, 1 - 2 * v), cam);
+    let hit = (ray.intersectObjects(scene.children, true)[0] || {}).object;
+    if (!hit) { none++;
+      if (i === 0) empty.left++; if (i === COLS - 1) empty.right++; if (j === 0) empty.top++; if (j === ROWS - 1) empty.bottom++;
+      continue; }
+    while (hit.parent && hit.parent !== scene) hit = hit.parent;
+    if (flat.has(hit) || hit.geometry?.type === 'PlaneGeometry' && hit.geometry.parameters.width === 60) continue;
+    things++; box[0] = Math.min(box[0], i / COLS); box[1] = Math.min(box[1], j / ROWS);
+    box[2] = Math.max(box[2], (i + 1) / COLS); box[3] = Math.max(box[3], (j + 1) / ROWS);
+  }
+  const aim = P.camera?.target || [0, 0, 0], at = cam.position.toArray(), size = things ? Math.max(box[2] - box[0], box[3] - box[1]) : 0;
+  return {walls: flat.size, empty: none / (COLS * ROWS), empty_sides: Object.keys(empty).filter(k => empty[k] > 1), things: size,
+    closer: size && size < .5 ? at.map((p, k) => +(aim[k] + (p - aim[k]) * Math.max(.25, size / .72)).toFixed(3)) : null};
+};
 window.__textView = (fit) => {
   const texts = (P.objects || []).filter(o => o.shape === 'text' && nodes[o.id]?.material);
   if (!texts.length) return [];
