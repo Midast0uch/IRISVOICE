@@ -1854,7 +1854,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         repair = (_OUTPUT_HINT["scene_still"] +
                   " Make the WHOLE scene in this step: never a part, a placeholder or a plan. Work in metres. First "
                   "list the parts each object has in life (a table: top and four legs; a book: cover and pages; a "
-                  "glass: outer wall, inner wall, water) and give each part its own shape. An object that stands on "
+                  "chair: seat, back, four legs) and give each part its own shape; a glass or cup with its drink is "
+                  "one vessel. An object that stands on "
                   "another has position y = the height of that surface + half its own height: work it out, do not guess. "
                   "Use real materials (board_library op=list kind=material) and paint them with color when the request "
                   "names a colour: tint only darkens. Then op=create once with title, size, objects, lights, camera, ground and "

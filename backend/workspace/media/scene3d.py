@@ -36,7 +36,7 @@ from backend.workspace.media import materials
 
 TEXTURE_FIELDS = ("image", "height_map", "normal_map", "roughness_map")
 SHAPES = ("box", "sphere", "cylinder", "cone", "torus", "torusknot", "plane", "capsule", "ring",
-          "icosahedron", "dodecahedron", "octahedron", "text", "image", "model", "character", "creature")
+          "icosahedron", "dodecahedron", "octahedron", "text", "image", "model", "character", "creature", "vessel")
 CHAR_CLIPS = ("idle", "walk", "run", "wave", "point", "talk", "cheer", "sit")
 RIGS = ("humanoid", "quadruped", "bird", "serpent", "tentacle", "custom")
 RIG_CLIPS = {"humanoid": CHAR_CLIPS, "quadruped": ("idle", "walk", "run", "sit", "wag"),
@@ -129,10 +129,18 @@ def validate(prog: Dict[str, Any]) -> List[str]:
         elif o["id"] in ids:
             errs.append(f"{path}.id: {o['id']!r} is used twice")
         ids.add(o.get("id"))
+        if o.get("shape") == "vessel":
+            for key, lo, hi in (("fill", 0, 1), ("wall", 0.0001, 10)):
+                v = o.get(key)
+                if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi):
+                    errs.append(f"{path}.{key}: a number {lo}..{hi}")
+            if o.get("liquid") is not None and not (isinstance(o["liquid"], dict) and re.fullmatch(
+                    r"#[0-9a-fA-F]{6}", str(o["liquid"].get("color") or "#000000"))):
+                errs.append(f"{path}.liquid: {{color: '#rrggbb', clear: true|false}}")
         if o.get("shape") not in SHAPES:
             errs.append(f"{path}.shape: one of {list(SHAPES)}")
         for field in ("normal_map", "roughness_map"):
-            if o.get(field) and (o.get("shape") in ("model", "character", "creature", "text", "image") or
+            if o.get(field) and (o.get("shape") in ("model", "character", "creature", "text", "image", "vessel") or
                                  not str(o[field]).startswith(("media:", "data:image/"))):
                 errs.append(f"{path}.{field}: use a map on a mesh primitive")
         strength = o.get("normal_strength", 1)
@@ -140,7 +148,7 @@ def validate(prog: Dict[str, Any]) -> List[str]:
             errs.append(f"{path}.normal_strength: number 0..10")
         repeat = o.get("detail_repeat", 0)
         if (type(repeat) not in (int, float) or not 0 <= repeat <= 64 or
-                (repeat and o.get("shape") in ("model", "character", "creature", "text", "image"))):
+                (repeat and o.get("shape") in ("model", "character", "creature", "text", "image", "vessel"))):
             errs.append(f"{path}.detail_repeat: 0..64 on a lit mesh primitive")
         if o.get("height_map"):
             if o.get("shape") != "plane" or not str(o["height_map"]).startswith(("media:", "data:image/", "obj:")):
@@ -343,6 +351,44 @@ function panel(text, px) {
   lines.forEach((l, i) => g.fillText(l, px / 2, px * .25 + i * px * 1.25));
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   return [tex, c.width / c.height];
+}
+// A hollow cup, glass, bowl or vase with what is in it. One object, because a see-through body cannot show
+// another one inside it (three.js draws all of them from one picture of the solid things): glass over water
+// came out as milk or vanished (iris-555, 560). The wall is blended, clear at its face and bright at its
+// edge; the liquid is the one body that bends the light.
+function vessel(o) {
+  const [top = .04, low = top * .85, h = .12] = o.size || [], m = o.material || {};
+  const wall = Math.min(o.wall ?? top * .07, low * .6), foot = Math.min(wall * 2.2, h * .3), y = -h / 2;
+  const inner = t => low - wall + (top - low) * t, group = new THREE.Group();
+  const body = new THREE.LatheGeometry([[0, y], [low * .96, y], [low, y + wall * .4], [top, h / 2 - wall * .4],
+    [top - wall * .5, h / 2], [top - wall, h / 2 - wall * .4], [inner(foot / h), y + foot], [0, y + foot]]
+    .map(p => new THREE.Vector2(...p)), 96);
+  const clear = !Object.keys(m).length || m.transmission > 0 || (m.opacity ?? 1) < 1;
+  let mat;
+  if (clear) {
+    mat = new THREE.MeshPhysicalMaterial({color: m.color || '#ffffff', roughness: m.roughness ?? .03, metalness: 0,
+      ior: m.ior ?? 1.5, clearcoat: 1, clearcoatRoughness: .03, transparent: true, opacity: .1, depthWrite: false,
+      side: THREE.DoubleSide, envMapIntensity: (m.reflection ?? 1) * (P.environment_intensity ?? 1)});
+    mat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>',
+      `diffuseColor.a = mix(diffuseColor.a, .7, pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 3.));
+       #include <opaque_fragment>`); };
+  } else {
+    if (dressed(o)) metric(body, o.scale);
+    mat = dressed(o) ? recipe(m, THREE.DoubleSide) : material({...o, shape: 'plane'}, null);
+  }
+  const shell = new THREE.Mesh(body, mat);
+  shell.castShadow = !clear; shell.receiveShadow = !clear; shell.renderOrder = 2; group.add(shell);
+  const fill = Math.max(0, Math.min(1, o.fill ?? 0));
+  if (fill) {
+    const a = foot / h, b = a + (1 - a - wall / h) * fill, drink = o.liquid || {};
+    const geo = new THREE.CylinderGeometry(inner(b) * .995, inner(a) * .995, (b - a) * h, 96);
+    const liquid = new THREE.Mesh(geo, drink.color && !drink.clear
+      ? new THREE.MeshPhysicalMaterial({color: drink.color, roughness: .08, clearcoat: 1, clearcoatRoughness: .05})
+      : new THREE.MeshPhysicalMaterial({color: '#ffffff', transmission: 1, roughness: .02, ior: 1.33,
+          thickness: inner(b) * 1.5, attenuationColor: new THREE.Color(drink.color || '#9fd3e6'), attenuationDistance: top * 5}));
+    liquid.position.y = y + (a + b) / 2 * h; liquid.castShadow = true; group.add(liquid);
+  }
+  return group;
 }
 function geometry(o) {
   const s = o.size || [];
@@ -1128,6 +1174,10 @@ for (const o of P.objects || []) {
       mixer.clipAction(pick).play();
       mixers.push({mixer, o});
     }
+    continue;
+  }
+  if (o.shape === 'vessel') {
+    nodes[o.id] = vessel(o);
     continue;
   }
   let tex = null, aspect = null;

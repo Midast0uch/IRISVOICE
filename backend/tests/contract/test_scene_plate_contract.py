@@ -450,3 +450,43 @@ def test_a_scene_is_made_and_changed_in_single_calls(svc):
     bad = bt.run("scene_edit", {"op": "update", "object_id": made["address"],
                                 "objects": [{"id": "a", "position": [9, 9, 9]}, {"id": "nope", "position": [0, 0, 0]}]}, ctx)
     assert not bad["ok"] and "nope" in bad["error"] and read() == prog
+
+
+def test_a_glass_shows_its_water_and_what_is_behind_it(svc, tmp_path):
+    """iris-555 and 560 (2026-12-16): water in a glass came out as milk or not at all - a see-through body cannot
+    show another one inside it. A vessel is one object: the red wall is seen through both, the drink differs."""
+    import asyncio
+
+    from PIL import Image
+
+    from backend.workspace import scene_tools
+
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-glass")
+
+    def colour(name, **vessel):
+        made = bt.run("scene_edit", {
+            "op": "create", "title": name, "size": "480x270", "background": "#000000",
+            "objects": [{"id": "wall", "shape": "plane", "size": [4, 3], "position": [0, 0, -1],
+                         "material": {"color": "#c02020"}}, {"id": "cup", "shape": "vessel", "size": [.4, .35, 1], **vessel}],
+            "lights": [{"id": "a", "type": "ambient", "intensity": 2}],
+            "camera": {"fov": 30, "position": [0, 0, 4], "target": [0, 0, 0]}}, ctx)
+        assert made["ok"], made
+        out = tmp_path / f"{name}.png"
+        page = scene_tools._scene_page(ctx, scene_tools._load(ctx, bt._oid(made["address"], ctx))[1])
+        asyncio.run(scene_tools._still(page, 0, str(out), (480, 270)))
+        with Image.open(out) as im:
+            return im.convert("RGB").getpixel((240, 155))
+
+    try:
+        water = colour("water", fill=.8)
+    except Exception as exc:  # noqa: BLE001
+        if "Executable doesn't exist" in str(exc):
+            pytest.skip("no headless browser here")
+        raise
+    coffee = colour("coffee", fill=.8, liquid={"color": "#1c0f08"})
+    mug = colour("mug", fill=.8, material={"preset": "ceramic"})
+    assert water[0] > 90 and water[0] > 2 * water[1], f"the wall is not seen through the water: {water}"
+    assert coffee[0] < water[0] - 40, (coffee, water)
+    assert min(mug) > 120, f"a mug is not see-through: {mug}"
+    bad = bt.run("scene_edit", {"op": "create", "title": "x", "objects": [{"shape": "vessel", "fill": 3}]}, ctx)
+    assert not bad["ok"] and "fill" in bad["error"]
