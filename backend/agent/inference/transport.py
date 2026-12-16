@@ -656,9 +656,22 @@ def _record_call_time(base: str, model: str, seconds: float) -> None:
         logger.debug("[ApiHttpx] profile save not queued: %s", exc)
 
 
+# A caller that gives a call more than this expects one long program (a whole picture or scene, up to
+# 748 s measured). iris-539 (2026-12-16): the bound of SHORT calls dropped both its requests at 132 s, the
+# resend was cut by 10,247 hidden reasoning tokens, the next one timed out, and nothing was drawn. Such a
+# call keeps its own timeout and gets the full reasoning room at once; the hedge still covers a dead request.
+_LONG_CALL_S = 300.0
+
+
+def _writes_long(timeout_s: Optional[float]) -> bool:
+    return (timeout_s or 0.0) > _LONG_CALL_S
+
+
 def stall_bound(base: str, model: str, timeout_s: Optional[float]) -> Optional[float]:
     """The first-attempt read limit for this model, or None (no profile yet,
     or the bound would not be shorter than the caller's own timeout)."""
+    if _writes_long(timeout_s):
+        return None
     with _CALL_TIMES_LOCK:
         _load_profile()
         times = sorted(_CALL_TIMES.get((base, model), ()))
@@ -922,7 +935,8 @@ class ApiHttpxTransport:
             "model": model,
             "messages": messages,
             # answer budget + the hidden reasoning this model was seen to spend
-            "max_tokens": max_tokens + self._reasoning_headroom.get(model, 0),
+            "max_tokens": max_tokens + (_REASONING_HEADROOM_MAX if _writes_long(timeout_s)
+                                        else self._reasoning_headroom.get(model, 0)),
             "temperature": temperature,
         }
         if tools:

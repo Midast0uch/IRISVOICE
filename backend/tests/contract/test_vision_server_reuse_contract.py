@@ -536,3 +536,17 @@ class TestGlobalVisionModelPin:
             )
             == "lfm2.5-vl-3b.gguf"
         )
+
+
+def test_a_cloud_provider_with_no_cred_ref_uses_the_key_stored_under_its_id(monkeypatch):
+    """iris-556 (2026-12-16): the key of "opencodego" is stored under its id and its cred_ref is empty. Chat
+    worked; every vision call went out with no key and came back 401, so a local model had no eyes."""
+    from types import SimpleNamespace
+
+    import backend.iris_config as cfg
+
+    row = lambda **k: SimpleNamespace(**{"endpoint": "https://x.test/v1", "model": "seer", "cred_ref": "", **k})
+    providers = {"cloud": row(kind="API"), "named": row(kind="API", cred_ref="other"), "lan": row(kind="LOCAL_OPENAI")}
+    monkeypatch.setattr(cfg, "load_config", lambda: SimpleNamespace(inference=SimpleNamespace(providers=providers)))
+    monkeypatch.setattr(vl, "_read_global_vision_model_pin", lambda: "")
+    assert [c[1] for c in vl._load_candidate_endpoints_from_config()][:3] == ["cloud", "other", None]

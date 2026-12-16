@@ -628,12 +628,16 @@ The old hub is replaced, not fixed. Its former tasks move:
 - [ ] T4.7 (REQ-15 AC4-AC5): measure the tool model on content-heavy tools (page, anim script, Forge
   program) with the facet evals; route content to the reasoning role only where the bar fails; record the
   result as a standard (pin + PROGRESS row). Self-checks before "done" for every facet.
-- [ ] T4.8 (REQ-20 AC1-AC7): one conversation on every surface — comment turns in the project's
+- [~] T4.8 (REQ-20 AC1-AC7): one conversation on every surface — comment turns in the project's
   conversation with the object chip in chat; "send now" through the chat steer/text gate; questions and
   permissions on the object + Keel, answered through the existing funnels; `@`/`#` object references in
   the composer; voice "this" resolution; stop in the Keel; a late steer re-sent as text; pending comments
   persisted. — RIPPLE: chat-view.tsx (:1821, :1859, :2277-2341), permissions.py:850-863 (project scope),
   ask_user_tool.py, steering.py; CT-16..CT-18, B-6. Needs T2.3 (`active_project_id` set).
+  - 2026-12-16: AC1, AC2 (send now, one strand, one answer in two places), AC7 for comments and the thread's
+    project are built; live gate iris-550 passed in 99 s. Open: AC3 (questions on the object), AC4 (`#` plates
+    in the composer, links from a reply to its plate), AC5 (voice "this"), AC6 (state and stop in the Keel),
+    a late steer re-sent as text.
 - [~] T4.9 (REQ-22 AC1-AC5, D24): element registry (`lib/workspace/elements.ts`) + backend map walk;
   `board_read` returns the full map with Keel sections and `user_context`; `board:view_report` from the
   hub (debounced, in memory); `board_view` PNG with the address key; parity of every user control;

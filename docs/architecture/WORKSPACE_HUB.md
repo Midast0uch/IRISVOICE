@@ -61,8 +61,19 @@ individual workflows. No model has earned a 10/10 benchmark score yet.
   coalesced (one waiting save per board writes the newest state), written tmp + fsync +
   `os.replace`, retried with backoff up to 30 s. `hold`/`release` (TTL 5 s) mark a plate the user
   is holding so the agent does not move it under the hand.
-- **Comments**: `add_comment`, `reply`, `resolve`, `pending_comments`, `mark_delivered` - the
-  user's comments wait for the agent (REQ-5, D20).
+- **Comments** (REQ-5, D20, REQ-20): a comment holds its plate, version, anchor and words. It waits
+  (it is in the prompt of the project's next turn, `kernel/context.py _open_comment_refs`) or goes
+  now: `POST .../comments {send_now}` picks the project's strand
+  (`conversation_store.conversation_for_board`: the one last used for the project, else a new thread
+  named after it) and returns `turn_text`; the hub hands it to the chat (`sendCommentNow` ->
+  `iris:open_conversation` -> chat-view), which sends it as a normal `text_message` with
+  `board_comment`. The gateway marks it taken (`_take_board_comment`) and puts the turn's one answer
+  on the plate too (`_answer_board_comment`); a stopped turn gives it back. A comment one strand took
+  is not shown to another. Guard: `backend/tests/contract/test_board_comment_turn_contract.py`.
+- **Project of a turn** (`projects.py resolve_for_turn`): the message's own `project_id` (a comment),
+  else the strand's saved one, else its thread's, else the board on screen (`view_project_id`, which
+  binds a strand that has none), else the default (never saved). Saved in
+  `conversations.board_project`; `conversations.project_id` is another thing, the MEMORY's folder id.
 - **Events** (`set_emitter`; `backend/api/board.py install_board_events` broadcasts
   `{type, payload}` to ALL clients; each hub filters by project): `board:saved`,
   `board:object_upserted`, `board:object_removed`, `board:layout`, `board:comment_added`,

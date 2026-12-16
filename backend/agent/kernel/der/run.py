@@ -2203,7 +2203,8 @@ class DerRunMixin:
             self._der_stamp_session_exit(bool(_png))
             _emit_terminal_event()
             return _with_open_marks(
-                f"The 3D scene is on the Workspace board ({_png['design']}), and its still is saved: {_png['path']}"
+                # code marks: the spoken line leaves an address and a path out (surface.prepare_spoken_text)
+                f"The 3D scene is on the Workspace board (`{_png['design']}`) with its still (`{_png['path']}`)."
                 if _png else "The 3D scene is not finished: no still shows its latest version.", completed_items, queue)
         if _deliverable == "code_image" and outcome != "cancelled":
             self._der_stamp_session_exit(bool(_png))

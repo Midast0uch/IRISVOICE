@@ -205,13 +205,15 @@ def _load_candidate_endpoints_from_config() -> list[tuple[str, Optional[str], st
     except Exception:
         return []
     _out: list[tuple[str, Optional[str], str]] = []
-    for _p in _providers.values():
+    for _pid, _p in _providers.items():
         if getattr(_p, "kind", "") not in ("API", "LOCAL_OPENAI"):
             continue
         _ep = getattr(_p, "endpoint", "") or ""
         if not _ep:
             continue
-        _cred = getattr(_p, "cred_ref", "") or ""
+        # The key is stored under the provider's id; `cred_ref` is often empty. The chat path reads the id,
+        # so a working provider answered a vision call with 401 (iris-556, 2026-12-16).
+        _cred = getattr(_p, "cred_ref", "") or (_pid if getattr(_p, "kind", "") == "API" else "")
         _first = _pin if getattr(_p, "kind", "") == "LOCAL_OPENAI" else (
             getattr(_p, "model", "") or ""
         )

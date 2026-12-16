@@ -390,6 +390,12 @@ filter; pinned on lower loops; rename; create strand with tags; switch; every ol
   /api/strands/{id}`, `PATCH /api/threads/{id}`. Tags: trimmed, lowercased, ≤ 8, ≤ 24 chars
   (refused with 422, never cut). Deleting a root deletes its strands. Client:
   `lib/strands/api.ts`. Guard: `backend/tests/contract/test_strands_contract.py`.
+- **Helper strands** (`backend/agent/helper_strands.py`, 2026-12-16): a request for subagents, a
+  swarm or helpers is one step whose tool `helper_strands` opens up to four strands of the SAME
+  thread (tag `swarm`, `reports_to` = the strand at work), runs them together and waits. Each has its
+  own kernel, context window and stop inbox, and works in the parent's project. A report is a message
+  in the parent strand and in the step's result. A stop of the parent stops every helper; a helper
+  opens no helpers. Guard: `backend/tests/contract/test_helper_strands_contract.py`.
 - **Shared memory — no wiring needed.** The app's recall paths already read across
   conversations: `research_memory.recall_prior_research` ("any conversation") and
   `ontology_recall` (thread id is a ranking input only). So every strand of a thread already
