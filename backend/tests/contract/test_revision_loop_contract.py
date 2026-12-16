@@ -951,6 +951,43 @@ def test_a_pair_export_also_measures_cut_text_again():
                               {("image_export", "")})["verdict"] == "unmeasured"
 
 
+def test_scene_text_another_object_covers_is_a_defect_with_places_that_show_it(tmp_path):
+    """Live iris-508 (Inkling scene, passed on its numbers 2026-12-15, failed by eye): "Open daily" lay in
+    the plane of the sign, which covered 79 % of its letters, and the inspection said complete."""
+    import asyncio
+
+    from PIL import Image
+
+    from backend.workspace import scene_tools as st
+    from backend.workspace.board_tools import BoardToolContext
+    from backend.workspace.media import scene3d
+
+    picture = tmp_path / "sign.png"
+    Image.new("RGB", (32, 32), "#cc3333").save(picture)
+
+    def look(position, **extra):
+        prog = {"scene": 1, "w": 960, "h": 540, "fps": 30, "seconds": 1.0, "background": "#0b0e14",
+                "camera": {"fov": 40, "position": [0, 1.6, 6], "target": [0, .4, 0]}, "rigs": [],
+                "lights": [{"id": "fill", "type": "hemisphere", "color": "#ffffff", "intensity": 2}],
+                "objects": [{"id": "sign", "shape": "box", "size": [4, 2.25, .01], "position": [0, 1.2, 0],
+                             "material": {"color": "#cc3333"}},
+                            {"id": "o1", "shape": "text", "text": "Open daily", "position": position, **extra}]}
+        page = st._scene_page(BoardToolContext("t", "t", project_root=str(tmp_path)), prog)
+        view = asyncio.run(st._still(page, .5, str(tmp_path / "s.png"), (960, 540)))
+        return view["texts"][0], [x for x in d.from_tool("scene_render", {"object_id": "obj:s"}, {
+            "ok": True, "scene_version": 3, "inspection": dict(view, status="complete")}) if x["measure"] == "hidden_text"]
+
+    row, marks = look([0, .1, 0])
+    assert row["visible"] < .6 and [(m["severity"], m["where"]) for m in marks] == [("medium", {"object": "o1"})]
+    assert str(row["clear_at"]) in marks[0]["expected"] and str(row["in_front_at"]) in marks[0]["expected"]
+    for place in (row["clear_at"], row["in_front_at"]):   # the cure works when it is followed
+        again, none = look(place)
+        assert again["visible"] >= .97 and none == []
+    assert look([0, 1.2, -2])[0]["visible"] == 0
+    line = d.final_marks([[{"tool": "scene_render", "target": "obj:s", "defects": marks}]])[0]
+    assert line["say"].startswith("In the scene, only") and line["word"] in line["say"]
+
+
 def _revise(plate, version, marks=1):
     return {"goal": f"Revise {plate} (round 1 of 2): {marks} defect(s) measured on v{version}", "after": "this",
             "revision": {"plate": plate, "version": version}}

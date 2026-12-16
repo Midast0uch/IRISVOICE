@@ -596,7 +596,9 @@ async def _still(page_html: str, t: float, out: str, size, transparent: bool = F
             await page.evaluate(f"window.render({float(t)})")
             await page.screenshot(path=out, type="png", omit_background=transparent)
             try:
-                return dict(await page.evaluate("window.__textureView()"), time=t, frames_checked=1)
+                view = dict(await page.evaluate("window.__textureView()"), time=t, frames_checked=1)
+                texts = await page.evaluate("window.__textView(true)")
+                return dict(view, texts=texts) if texts else view
             except Exception as exc:
                 return {"unavailable": str(exc)[:160], "time": t}
         finally:

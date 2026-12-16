@@ -28,6 +28,7 @@ _ROUND_RE = re.compile(r"^Revise (obj:\S+?) \(round (\d) of \d\): (\d+) defect")
 _PIN_RE = re.compile(r"^Revise (obj:\S+?) \(round \d of \d\): \d+ defect\(s\) measured on v(\d+):")
 
 
+TEXT_VISIBLE_MIN = 0.75  # of a scene text's letters (a design may cover a corner of a title)
 COLLISION_DEPTH = 0.05   # of the smaller layer's drawn height
 
 
@@ -164,6 +165,17 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
         # texture, how many screen pixels one texel covers at the most magnified visible
         # sample; above 1 the picture is up-scaled. 2 or more is plainly soft (medium, it opens
         # a revision); between 1 and 2 is advice (low).
+        for row in inspection.get("texts") or []:
+            seen = row.get("visible")
+            if not isinstance(seen, (int, float)) or seen >= TEXT_VISIBLE_MIN:
+                continue
+            ways = [f"{how} at position {row[k]}" for k, how in (("clear_at", "clear of it"), ("in_front_at", "in front"))
+                    if row.get(k)]
+            out.append(_rec(plate, version, name, {"object": row.get("object_id")}, "hidden_text",
+                            f"only {round(seen * 100)} % of {row.get('text')!r} can be seen, another object covers it"
+                            if row.get("drawn") else f"{row.get('text')!r} cannot be seen, it is outside the picture",
+                            "every letter visible" + (f": {row.get('object_id')} fits {' or '.join(ways)}" if ways else ""),
+                            "medium"))
         peak = inspection.get("peak") if isinstance(inspection.get("peak"), dict) else {}
         ppt = peak.get("pixels_per_texel")
         if isinstance(ppt, (int, float)) and ppt > 1:
@@ -252,6 +264,9 @@ def final_marks(logs: Iterable[Iterable[Dict[str, Any]]]) -> List[Dict[str, str]
             elif m == "cut_text":
                 say = f"In the picture, {d.get('observed')}."
                 word = "cut"
+            elif m == "hidden_text":
+                say = f"In the scene, {d.get('observed')}."
+                word = "seen"
             elif m == "horizontal_overflow":
                 say = f"The page still scrolls sideways at {where.get('viewport') or 'some widths'}."
                 word = "sideways"

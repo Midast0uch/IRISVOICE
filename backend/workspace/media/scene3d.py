@@ -1286,6 +1286,73 @@ window.__textureView = () => {
   return {mapped:mapCount, samples, peak, depth_rejected:occluded,
           depth_size:depth ? [depth.w,depth.h] : null};
 };
+// How much of each text a viewer can see: its letters in the real picture against its letters
+// alone (the same small render with and without it, so materials and draw order count).
+// iris-508 (2026-12-15): "Open daily" lay in the plane of the sign, which covered most of it,
+// and the inspection said complete. With `fit`, a hidden text also gets positions that show it.
+window.__textView = (fit) => {
+  const texts = (P.objects || []).filter(o => o.shape === 'text' && nodes[o.id]?.material);
+  if (!texts.length) return [];
+  const k = Math.min(1, 640/Math.max(W,H)), w = Math.max(1,Math.round(W*k)), h = Math.max(1,Math.round(H*k));
+  const target = new THREE.WebGLRenderTarget(w,h), previous = renderer.getRenderTarget();
+  const shadows = renderer.shadowMap.autoUpdate, meshes = [];
+  scene.traverse(n => { if (n.isMesh) meshes.push([n, n.layers.mask]); });
+  const shot = () => {
+    const data = new Uint8Array(w*h*4);
+    renderer.setRenderTarget(target); renderer.render(scene,cam);
+    renderer.readRenderTargetPixels(target,0,0,w,h,data);
+    return data;
+  };
+  const changed = (a,b) => {
+    let n = 0;
+    for (let i=0; i<a.length; i+=4)
+      if (Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2])) > 24) n++;
+    return n;
+  };
+  const out = [];
+  renderer.shadowMap.autoUpdate = false;
+  try {
+    for (const o of texts) {
+      const node = nodes[o.id], only = on => { for (const [n,m] of meshes) n.layers.mask = on && n !== node ? 0 : m; };
+      const without = f => { const m = node.layers.mask; node.layers.mask = 0; const d = f(); node.layers.mask = m; return d; };
+      const back = without(shot);
+      only(true); const empty = without(shot); only(false);
+      const see = () => {
+        const real = changed(shot(), back);
+        only(true); const alone = changed(shot(), empty); only(false);
+        return [alone ? Math.min(1, real/alone) : 0, alone];
+      };
+      const [visible, drawn] = see();
+      const row = {object_id:o.id, text:String(o.text || '').slice(0,60), visible:Math.round(visible*100)/100, drawn};
+      if (fit && visible < .75 && !o.parent && !o.keys?.position) {
+        const at = node.position.clone(), front = Math.sign(cam.position.z-at.z) || 1;
+        const steps = [...Array(20)].flatMap((_,i) => [[1,-(i+1)/10],[1,(i+1)/10]]);
+        // `back` tests a place from a little behind it: in the plane of another object the draw
+        // order alone can show a text that still lies on that object.
+        const first = (list, back) => {
+          for (const [axis,d] of list) {
+            node.position.copy(at); node.position.setComponent(axis, at.getComponent(axis)+d);
+            const place = node.position.toArray().map(x => Math.round(x*1000)/1000);
+            node.position.z -= back;
+            const [v,n] = see();
+            if (v >= .97 && n >= drawn*.9) return place;
+          }
+          return null;
+        };
+        row.clear_at = first(steps, .05*front);
+        row.in_front_at = first([.05,.2,.5,1].map(d => [2,d*front]), 0);
+        node.position.copy(at);
+      }
+      out.push(row);
+    }
+  } finally {
+    for (const [n,m] of meshes) n.layers.mask = m;
+    renderer.shadowMap.autoUpdate = shadows;
+    renderer.setRenderTarget(previous);
+    target.dispose();
+  }
+  return out;
+};
 window.__exportScene = async (fmt) => {
   if (P.__plateInspection) {
     // Revision-local picking needs stable roots even when a loader renames meshes.

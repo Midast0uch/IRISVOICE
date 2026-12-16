@@ -186,6 +186,11 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     (texts interlock, S197), 524 PASS by eye in 575 s (one export took 87 s at 470 MB free RAM).
     Answer loops end since d8351067 (S196), one open revision per plate since 5de1f4bd. Left:
     Inkling video and page, DeepSeek image.
+    525-527, looked at: Inkling video PASS (542 s), Inkling page PASS (412 s), DeepSeek image
+    PASS (107 s). CORRECTION: iris-508 (Inkling scene) is NOT a pass: the sign hides 79 % of
+    "Open daily". Hidden scene text is now a defect (hidden_text); repeat that gate. 500, 503
+    and 510 hold by eye. These gates give the model a prompt and a plain plate, no reference:
+    they prove edits, repairs and true replies, not design quality (owner, 2026-12-15).
     Runs up to 518 used a read batch of 64 and a fixed GPU split, slower than the
     app; from 519 the app sizes the load (e941d41c). Never compare times across.
 

@@ -249,6 +249,7 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
          "-vf", f"scale={size[0]}:{size[1]}" + ("" if transparent else ",format=yuv420p"), *enc, "-an", out],
         stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     previous = None
+    texts: dict = {}
     try:
         for i in range(n):
             await asyncio.wait_for(page.evaluate(_STEP_JS, i / fps), timeout=45)
@@ -263,6 +264,10 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
                         best = (inspection.get("peak") or {}).get("pixels_per_texel", 0)
                         if score > best or (not best and i == round((n-1)/2)):
                             inspection.update(view, frame=i, time=i/fps, reference=frame, neighbor=previous)
+                        for row in await page.evaluate("window.__textView ? window.__textView(false) : []"):
+                            seen = texts.get(row["object_id"])
+                            if seen is None or row["visible"] > seen["visible"]:
+                                texts[row["object_id"]] = dict(row, time=i / fps)
                         inspection["frames_checked"] = inspection.get("frames_checked", 0) + 1
                     except Exception as exc:  # Inspection cannot invalidate a usable render.
                         inspection["unavailable"] = str(exc)[:160]
@@ -273,6 +278,17 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
             else:
                 proc.stdin.write(await _shot(page, type="jpeg", quality=93))
         proc.stdin.close()
+        if texts:   # a text that is seen at some moment is fine
+            try:
+                for oid, seen in texts.items():
+                    if seen["visible"] < .75:
+                        await page.evaluate(_STEP_JS, seen["time"])
+                        for row in await page.evaluate("window.__textView(true)"):
+                            if row["object_id"] == oid:
+                                seen.update({k: row.get(k) for k in ("clear_at", "in_front_at")})
+                inspection["texts"] = list(texts.values())
+            except Exception as exc:  # Inspection cannot invalidate a usable render.
+                inspection["unavailable"] = str(exc)[:160]
         err = await asyncio.to_thread(proc.stderr.read)
         rc = await asyncio.to_thread(proc.wait, 600)
     except BaseException:
