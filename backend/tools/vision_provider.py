@@ -1094,6 +1094,9 @@ class LFMVLProvider:
             # Route to the server discovery selected; it is a shared/borrowed
             # server, never one we own or may restart.
             _base = _active_vision_base_url(self.config.base_url)
+            if not _is_local_endpoint(_base):
+                # a hosted model that reasons spent all 2,048 on it and answered nothing (iris-560, 574, 575)
+                tokens = max(tokens, 8192)
             _auth = _active_vision_auth()
             _req_headers = _vision_headers(_base, _auth)
 

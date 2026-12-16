@@ -548,3 +548,31 @@ def test_a_short_film_ends_only_on_an_export_of_its_latest_clip(tmp_path):
     assert [c["image_png"]["path"] for c in r.calls if c.get("image_png")] == ["v.mp4"]
     looked = [m for m in seen if isinstance(m, list)]
     assert len(looked) == 2 and "in time order" in looked[0][0]["text"], "each filming shows its frames"
+
+
+def test_a_measured_framing_fault_is_worked_on_before_the_scene_closes():
+    """iris-575 (Inkling, 2026-12-16): the render said "move closer: position=..." and the step closed beside it."""
+    import json
+
+    from backend.agent.node_executor import NodeContext, run_node
+
+    script = [("scene_edit", {"op": "create"}), ("scene_render", {"object_id": "obj:s", "still_at": 0.5}), None,
+              ("scene_edit", {"op": "camera", "object_id": "obj:s", "position": [0, 1, 2]}),
+              ("scene_render", {"object_id": "obj:s", "still_at": 0.5}), None]
+    advice, asked = iter((["Move closer: position=[0, 1, 2]."], [])), []
+
+    def gen(role, messages, **k):
+        asked.append(str(messages[-1].get("content")))
+        c = script.pop(0)
+        return ("Done.\nSTATUS: done" if c is None else ""), "", (
+            [] if c is None else [{"id": f"c{len(asked)}", "type": "function", "function": {"name": c[0], "arguments": json.dumps(c[1])}}])
+
+    def execute(name, p):
+        if name == "scene_edit":
+            return {"ok": True, "address": "obj:s", "version": len(asked)}
+        return {"ok": True, "media": "m", "file": "s.png", "preview_current": True, "framing": next(advice)}
+
+    tools = [{"type": "function", "function": {"name": n, "parameters": {}}} for n in ("scene_edit", "scene_render")]
+    r = run_node("Create a 3D scene on the board", NodeContext(
+        generate=gen, execute=execute, format_result=lambda n, raw: json.dumps(raw), tools=tools, required_output="scene_still"))
+    assert r.success and not script and "Move closer" in asked[3]

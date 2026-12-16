@@ -2569,7 +2569,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                           and (params or {}).get("object_id") == design_address and data.get("preview_current")):
                         png_call = calls[-1]
                         png_call["image_png"] = {"path": data.get("file") or data.get("media"), "design": design_address}
-                        missing = ""
+                        # What the render measured as wrong is work, not a remark: iris-575 closed beside it. One
+                        # reminder; the step's own limit on corrections still ends it.
+                        missing = " ".join(data.get("framing") or []) if stills < _CORRECTIONS_MAX - 1 else ""
                         stills += 1
                         if stills > _CORRECTIONS_MAX:
                             # A model that sees its picture always finds one more thing (iris-548: good at
