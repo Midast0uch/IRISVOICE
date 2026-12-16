@@ -563,6 +563,11 @@ _REASONING_RESEND_FLOOR = 1024
 # 2026-10-05, mercury-2.5 planner prompt: low = ~250 hidden reasoning tokens
 # vs ~1,300-1,650 (default), 2.5-3.2 s vs ~4 s, 6/6 valid plans.
 _REASONING_EFFORT_PROVIDERS = frozenset({"inceptionlabs"})
+# One long program written with no tools (a whole film or picture) thinks less here. MEASURED 2026-12-16, opencodego
+# deepseek-v4.1-flash, the app's own film prompt, 3 tries each: default effort 0 of 3 programs (every answer spent its
+# whole cap on hidden reasoning, 922-986 s); low 2 of 3 (200 and 590 s), the third cut at its cap. Only this call:
+# on coding turns with tools low effort cost correctness (S168, withdrawn below).
+_WRITING_EFFORT = {"opencodego": "low"}
 # Providers that accept ONE temperature only. SubQ (docs.subq.ai, 2026-12-06): any value other than 1 is a 400
 # ("temperature is fixed at 1"), so every call to it carries 1 whatever the caller asked for.
 _FIXED_TEMPERATURE = {"subq": 1.0}
@@ -958,6 +963,8 @@ class ApiHttpxTransport:
             body["tool_choice"] = _tool_choice_field(tool_choice)
         if reasoning_effort and getattr(self, "_provider_id", "") in _REASONING_EFFORT_PROVIDERS:
             body["reasoning_effort"] = reasoning_effort
+        elif not tools and _writes_long(timeout_s) and getattr(self, "_provider_id", "") in _WRITING_EFFORT:
+            body["reasoning_effort"] = _WRITING_EFFORT[self._provider_id]
         _fixed_t = _FIXED_TEMPERATURE.get(getattr(self, "_provider_id", "") or "")
         if _fixed_t is None and "api.subq.ai" in self._api_base_url:
             _fixed_t = _FIXED_TEMPERATURE["subq"]

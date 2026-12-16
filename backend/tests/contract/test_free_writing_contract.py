@@ -305,3 +305,29 @@ def test_a_material_is_not_yet_the_film():
     plan = SimpleNamespace(original_task=TASK)
     item = lambda path: SimpleNamespace(node_call_log=[{"image_png": {"path": path}}])
     assert not _one_piece_made(plan, [item("set.png")]) and _one_piece_made(plan, [item("set.png"), item("Night desk.mp4")])
+
+
+def test_only_a_long_program_without_tools_thinks_less(monkeypatch):
+    """DeepSeek, the film prompt, 3 tries each: default effort 0 programs, low 2. On coding turns low cost correctness."""
+    import httpx
+
+    from backend.agent.inference import transport as tmod
+
+    monkeypatch.setattr(tmod, "_record_attempt", lambda *a, **kw: None)
+    monkeypatch.setattr(tmod, "_record_call_time", lambda *a, **kw: None)
+    sent = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        sent.append(body.get("reasoning_effort"))
+        if body.get("stream"):
+            return httpx.Response(200, text='data: {"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]}\n\n')
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
+
+    monkeypatch.setattr(tmod, "_api_transport", lambda base: httpx.MockTransport(handler))
+    tool = [{"type": "function", "function": {"name": "t", "parameters": {"type": "object"}}}]
+    for provider, tools, timeout in (("opencodego", None, 900), ("opencodego", tool, 900), ("opencodego", None, 60), ("other", None, 900)):
+        t = tmod.ApiHttpxTransport("https://api.effort.test/v1", "k")
+        t._provider_id = provider
+        t.generate("m", [{"role": "user", "content": "x"}], tools, max_tokens=100, timeout_s=timeout)
+    assert sent == ["low", None, None, None]
