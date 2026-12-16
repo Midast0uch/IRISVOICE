@@ -44,13 +44,14 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
 
 **Plate references, owner 2026-12-14.** [D40](design.md#plate-references).
 
-- [~] T16.1 Pinned plate references `obj:<id>@v<n>#<part>` with one resolver,
+- [x] T16.1 Pinned plate references `obj:<id>@v<n>#<part>` with one resolver,
   cache and staleness rule. Image layers, Reel shots/overlays/layers/audio,
   scene textures and the user's object API. 16 contracts in
   `test_plate_reference_contract.py`. Live 2026-12-14 `iris-467-layerref`:
   Inkling put the Caption layer into the Promo as `obj:<poster>@v3#l2`, ok in
   411.9 s; independent resolve, export and frame check agree (PROGRESS S191).
   Earlier runs exposed and fixed board_read, menu, direction and coverage gaps.
+  - 2026-12-16 audit: live gate passed (landmark workspace-plate-references-live, PROGRESS S191). T16.2 and T16.3 stay open.
 - [ ] T16.2 Interface: linked-source label, changed badge with Re-pin, and
   drag a layer to another plate (interface agent; owner reviews first).
 - [ ] T16.3 More sources as their media paths exist: page capture, scene
@@ -59,12 +60,13 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
 **Revision and verification loop, owner 2026-12-14 (top priority).**
 [D41](design.md#revision-loop) (draft); inventory `pin_598604340189`.
 
-- [~] T17.1 Defect record and producers for images and pages: `image_export`
+- [x] T17.1 Defect record and producers for images and pages: `image_export`
   (pixel delta, overlap, repair hue) and `page_check` (problems, interactions)
   emit `{plate, version, where, measure, observed, expected, source, severity}`.
   `page_check` problems stop reading as ok.
   - 2026-12-14 built for pages, Reel export and scene status (`defects.py`);
     image records still open. Engine `page_check` on unchecked page plates.
+  - 2026-12-16 audit: image, page, Reel, scene and hidden-text producers exist (`defects.py`); every T17.5 run used them.
 - [~] T17.2 Blueprint part `check` reaches `item.check`; an inspect pass runs
   the named look tool after a producing part settles, at fixed coordinates.
   - 2026-12-14 the check rides as `item._part_check` (`item.check` is the
@@ -72,7 +74,8 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     engine export of the image plate, with overlap on the two layers it names.
     Pages already get the engine `page_check`. Video and scene look tools wait
     on T17.5 (a full render per part is too costly to run blind).
-- [~] T17.3 Open defects (UNVERIFIED included) graft one correction child per
+  - 2026-12-16 audit: images and pages are inspected by the engine after a step. Open: video and scene parts.
+- [x] T17.3 Open defects (UNVERIFIED included) graft one correction child per
   part with `expected_head` at the pinned version; at most 2 rounds; no round
   without a measurable change.
   - 2026-12-14 built as one revision goal per plate via `plan_expand` (2 rounds,
@@ -80,7 +83,8 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
   - 2026-12-14 enforced: a revision step's edits on its plate carry the measured
     version as `expected_head`; each own edit moves the pin. Video and scene
     marks name the program version (`from_version`, `scene_version`).
-- [~] T17.4 Same-evidence re-measure plus unchanged neighbors; keep, roll back
+  - 2026-12-16 audit: one bounded revision per plate from the measured version (`expected_head`); a second open one is refused and a retried step withdraws its own (5de1f4bd).
+- [x] T17.4 Same-evidence re-measure plus unchanged neighbors; keep, roll back
   or stop; before/after pairs (pinned refs, both values) in the reply.
   - 2026-12-14 built: `_der_revision_outcome` compares the revision's latest
     measurement with its marks (better, worse, mixed, same, unmeasured). The
@@ -93,6 +97,7 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     not marked: X" and the verdict "better" becomes "mixed" (reported, not
     rolled back). Marks without layers (page overflow, video lint area) are
     not compared by layer.
+  - 2026-12-16 audit: before/after, rollback and unmarked-layer comparison built (c3dddc7f, c435911f); a cut mark is counted again after a pair export (819bd4bb).
 - [~] T17.5 Video (export problems, lints with purpose and `ui_px`, blueprint
   diff rows), then scene (inspection status). Live gate: unseen defective
   artifacts per plate kind on two models.
@@ -255,7 +260,7 @@ These are development examples. Neither model has a measured suite score yet.
   - Applying a fade to Readout at design v4 showed “Preview out of date” until
     export. Only the composite changed, within [194,237,596,454). The JS binding
     stayed on v2 with v3 available. Preserve both checks in future repair loops.
-- [ ] T13.2 (P0, T11.1–3) Give small models a short source-level repair loop. On a real
+- [~] T13.2 (P0, T11.1–3) Give small models a short source-level repair loop. On a real
   defective output, inspect, locate, patch, compare and either verify or report the limit.
   Record first-pass vs recovered success and evidence cost. Repeat for an interaction and audio.
   - 2026-12-14 · Same-tree replay on `382d8820` (`repair-447/iris-453-*`): all five
@@ -360,7 +365,7 @@ These are development examples. Neither model has a measured suite score yet.
     Repeat on unseen interaction, image and sound cases. Capture elapsed time,
     script and callback counts, regressions and interventions. Keep partial outcomes
     separate. Any manual patch disqualifies an attempt from an autonomous pass.
-- [ ] T13.3 (P0, T12.1–3) Develop original illustration studies across multiple visual
+- [~] T13.3 (P0, T12.1–3) Develop original illustration studies across multiple visual
   approaches. Compare style, lighting and fine detail at final size. Transfer isolated layers
   into motion and a new 3D view. Inspect alpha fringes, material response, contacts and timing.
   - 2026-12-13 · `iris-depth-451` repeated the camera measurement below with
@@ -451,7 +456,7 @@ These are development examples. Neither model has a measured suite score yet.
 - [x] T0.1 (OQ-2, OQ-4) DONE 2026-12-07: D19 xyflow, D20 comments wait + "send now" and the owner's
   one-conversation rule (new REQ-20): put the two open questions to the owner; write each answer into
   requirements.md "Decisions Locked".
-- [ ] T0.3 (C7): APPROVED 2026-12-07 (D21). INSTALLED + MEASURED 2026-12-07: `@xyflow/react` 13.0.3 (MIT;
+- [~] T0.3 (C7): APPROVED 2026-12-07 (D21). INSTALLED + MEASURED 2026-12-07: `@xyflow/react` 13.0.3 (MIT;
   2.6 MB; adds @xyflow/system, classcat, react-compiler-runtime - MIT; bumps zustand 5.0.13 -> 5.1.0);
   `manifold3d` 3.5.5 (Apache-2.0 LICENSE in the wheel; 2.3 MB; cube(40) volume 64000.0); `cadquery-ocp`
   8.0.1.1.0 (wheel declares Apache-2.0 only and carries NO OCCT LGPL notice - IRIS ships the OCCT
@@ -470,10 +475,12 @@ These are development examples. Neither model has a measured suite score yet.
   .venv, OpenCascade B-rep kernel, D14 — verify the binding and OCCT licenses and measure the installed
   size), an LGPL FFmpeg Windows build (no --enable-gpl; list its filters against REQ-8 AC5). Nothing
   else may be added later without a new approval.
-- [ ] T0.2 (all): baseline — run the three hub jest files (tests/frontend/workspace/viewsLane.test.tsx,
+  - 2026-12-16 audit: approved, installed, measured. Open: the LGPL FFmpeg; this PC runs a GPL build (`--enable-gpl`), which must not ship (T7.1).
+- [~] T0.2 (all): baseline — run the three hub jest files (tests/frontend/workspace/viewsLane.test.tsx,
   tests/frontend/turnui/workspaceDrop.test.tsx, tests/frontend/stores/workspaceStore.focus.test.ts) and
   record pass state (2026-12-07: 3 suites, 22 tests, all pass, 67 s); run one developer-mode eval task that makes an artifact; note reply_s. — RIPPLE:
   none (read only).
+  - 2026-12-16 audit: jest baseline recorded 2026-12-07 (22 pass). The reply_s baseline was blocked by the provider quota and never taken.
 
 ## Wave 1 — RETIRED by D23 (owner, 2026-12-07): no polish of the old hub
 The old hub is replaced, not fixed. Its former tasks move:
@@ -598,19 +605,23 @@ The old hub is replaced, not fixed. Its former tasks move:
 - [ ] T4.1 (REQ-7 AC1, AC3, AC4, AC5): manifest format, registry (frontend + backend), per-object error
   boundary, sidecar job runner (bounded queue, idle stop, cancel, progress events `module:*`). — RIPPLE:
   tool_registry.py:45 registration while enabled.
-- [ ] T4.2 (REQ-7 AC2): built-in modules: text/markdown, code, diff (reuse components/chat/diff/*),
+- [~] T4.2 (REQ-7 AC2): built-in modules: text/markdown, code, diff (reuse components/chat/diff/*),
   data/JSON, diagram, HTML page in a sandboxed iframe (REQ-3 AC5), image, PDF, audio, terminal/dev
   server (T2.4 data). — RIPPLE: ViewsLane.tsx ViewBody (:15-42) folds in.
-- [ ] T4.3 (REQ-5 AC1-AC3): comment threads with module anchors; user edit -> new version + diff vs the
+  - 2026-12-16 audit: bodies exist for text, code, diff, data, diagram, page, image, audio, video, terminal, PDF and 3D (`Plate.tsx`). Open: rendered PDF pages and diagram editing (T15 note).
+- [~] T4.3 (REQ-5 AC1-AC3): comment threads with module anchors; user edit -> new version + diff vs the
   agent's version. — RIPPLE: CT-6.
-- [ ] T4.4 (REQ-5 AC2, AC4, AC5): agent tools board_read/board_comments/board_reply/board_add/
+  - 2026-12-16 audit: threads, anchors, versions and undo tested (`test_board_service.py`). Open: the diff of a user edit against the agent version (CT-6).
+- [~] T4.4 (REQ-5 AC2, AC4, AC5): agent tools board_read/board_comments/board_reply/board_add/
   board_update; open comments into context by relevance (kernel/context.py); comment_read and user_edit
   transitions as memory references (REQ-10 AC4). — RIPPLE: CT-3, CT-6; Oracle tool choice sees new
   tools (keep calibration rows, CLAUDE.md "THE ORACLE EARNS ITS JOBS").
-- [ ] T4.6 (REQ-15 AC1-AC3, AC6-AC7): the rest of the facet tools — board_read/board_view/board_find/
+  - 2026-12-16 audit: all tools built (0fea3622); open comments reach context, capped (CT-3, CT-6 tests). Open: `comment_read` / `user_edit` memory transitions are not in the code.
+- [~] T4.6 (REQ-15 AC1-AC3, AC6-AC7): the rest of the facet tools — board_read/board_view/board_find/
   board_layout/board_task/board_snapshot, project_run/stop/ports, preview_open/preview_screenshot; tool
   descriptions and the planner's "board" step kind; Oracle shadow rows for new tools; CT-11. — RIPPLE:
   tool_registry.py, planning (step kinds), Oracle calibration (never delete rows).
+  - 2026-12-16 audit: read, view, find, layout, task, snapshot built. Open: project_run / stop / ports and preview_open / preview_screenshot as agent tools.
 - [ ] T4.7 (REQ-15 AC4-AC5): measure the tool model on content-heavy tools (page, anim script, Forge
   program) with the facet evals; route content to the reasoning role only where the bar fails; record the
   result as a standard (pin + PROGRESS row). Self-checks before "done" for every facet.
@@ -620,23 +631,26 @@ The old hub is replaced, not fixed. Its former tasks move:
   the composer; voice "this" resolution; stop in the Keel; a late steer re-sent as text; pending comments
   persisted. — RIPPLE: chat-view.tsx (:1821, :1859, :2277-2341), permissions.py:850-863 (project scope),
   ask_user_tool.py, steering.py; CT-16..CT-18, B-6. Needs T2.3 (`active_project_id` set).
-- [ ] T4.9 (REQ-22 AC1-AC5, D24): element registry (`lib/workspace/elements.ts`) + backend map walk;
+- [~] T4.9 (REQ-22 AC1-AC5, D24): element registry (`lib/workspace/elements.ts`) + backend map walk;
   `board_read` returns the full map with Keel sections and `user_context`; `board:view_report` from the
   hub (debounced, in memory); `board_view` PNG with the address key; parity of every user control;
   CT-21. — RIPPLE: T3.1/T3.7/T3.8/T3.9 components each register their elements in the commit that
   builds them; REQ-16 AC8 list view reads the same registry.
+  - 2026-12-16 audit: element registry, full map, user context, view report and board_view built. Open: CT-21 has no test.
 - [ ] T4.10 (REQ-22 AC6-AC7): Oracle consumers `board_target` and `board_place` in SHADOW (declare,
   frame, rows with options, outside labels from undo / re-target / move); board tools into
   `tool_choice` and `tool_approval`; pick the job by oracle.md 4.2 (existing first); CT-22. Read
   docs/architecture/oracle.md sections 2, 4, 7, 9 first. — RIPPLE: decision_engine.py declarations,
   calibration rows (never delete), the Oracle tab lists the new consumers.
-- [ ] T4.5 gate: B-2 behavioral; live: comment on a code line -> agent answers on the thread and adds a
+- [~] T4.5 gate: B-2 behavioral; live: comment on a code line -> agent answers on the thread and adds a
   version; undo restores.
+  - 2026-12-16 audit: B-2 core passes as a contract test. Open: the live run.
 
 ## Wave 5 — Video and CAD modules (REQ-8, REQ-9)
-- [ ] T5.1 (REQ-8): video module — player with timeline/timecode comments; edit list (trim, split,
+- [~] T5.1 (REQ-8): video module — player with timeline/timecode comments; edit list (trim, split,
   join, audio mute/replace); FFmpeg sidecar with progress/cancel; preview proxy for odd codecs;
   `video_edit` tool. — RIPPLE: FFmpeg binary + LGPL/GPL build notice in REQ-12.
+  - 2026-12-16 audit: player, timeline, trim by in/out, audio and `video_edit` live in Reel; used by every promo and T17 video run. Open: timecode comments and the preview proxy not verified.
 - [ ] T5.2 (REQ-9 AC1-AC5, AC9-AC10): IRIS Forge engine in `backend/workspace/forge/` — program
   schema (the tool schema too), evaluator on manifold3d (lazy import, worker thread, 10 s and 2,000-op
   caps), per-op checks with the failing JSON path, face naming through booleans, sub-tree cache by hash
@@ -645,15 +659,17 @@ The old hub is replaced, not fixed. Its former tasks move:
   (shared renderer, C5; orbit, section, measure), check panel, exports; tools cad_generate / cad_edit
   (JSON patch) / cad_inspect / cad_export. — RIPPLE: three ^0.160.0 (lib/memory/scene uses it; do not
   upgrade blindly); Oracle tool choice sees new tools (keep its calibration rows).
-- [ ] T5.5 (REQ-13): animation module — the contract `{width,height,fps,duration,render(t,root)}`,
+- [~] T5.5 (REQ-13): animation module — the contract `{width,height,fps,duration,render(t,root)}`,
   the sandbox frame (C6, CT-8), player with scrubber and timecode comments, export: frame(t) -> PNG ->
   `jobs/encode` -> FFmpeg image2pipe -> new video object; tools anim_create / anim_edit / anim_export
   with the t = 0 / mid / end check. — RIPPLE: shares the FFmpeg job runner with T5.1 (do T5.1 first).
-- [ ] T5.6 (REQ-8 AC5-AC7, D14): IRIS Reel — the edit program + pure edit ops (blade, ripple, roll,
+  - 2026-12-16 audit: code plates render `window.render(t)` to video (landmark workspace-code-driven-plates). Open: the anim_* contract, its player and the sandbox test CT-8.
+- [~] T5.6 (REQ-8 AC5-AC7, D14): IRIS Reel — the edit program + pure edit ops (blade, ripple, roll,
   slip, slide, insert, overwrite, lift, extract), the filter_complex compiler, proxy render, scopes,
   captions from STT, loudness/ducking/denoise, export presets; agent tools video_edit / video_fx /
   video_color / video_audio / video_captions / video_inspect / video_export; CT-13. — RIPPLE: T5.1
   (the player and job runner); REQ-13 runner for titles; STT pipeline (read only).
+  - 2026-12-16 audit: the edit program, LGPL filter check (CT-13), audio effects, looks, loudness and export built. Open: ripple, roll, slip and slide edits, scopes, captions from speech.
 - [ ] T5.7 (REQ-9 AC11-AC13, D14): B-rep in Forge — OCP evaluator for sketch and feature ops, our own
   sketch solver (DOF, conflicts), fillet/chamfer/shell/draft/holes/patterns/sweep/loft, assemblies with
   mates and interference, measure and mass, drawings (HLR -> SVG/DXF/PDF), STEP/IGES import/export;
@@ -790,12 +806,16 @@ a rendered scene. Live rehearsal exercised drag, resize, edit, comment, link, ac
 and undo against a private board copy. Blueprint now passes relationships and review
 questions into work steps. The unassisted comparison and rollback gates remain open.
 
-- [ ] T10.1 Source retention. Change video_graphic and _store, preserve source blob, actual media suffix, folder copies, effective settings and source link. Run test_board_tools_contract.py and test_video_inspect_contract.py. Exercise real opaque and alpha renders in an isolated project. Inspect bytes, reopen source and check quota, invalid path and folderless behavior. No migration of flattened files.
-- [ ] T10.2 Source revision. Bind uses to producing versions in board programs and composition.snapshot. Reopen after restart, distinguish identical pixels from different programs, revise one element, rerender only dependents and revert. No newest-by-default resolution.
-- [ ] T10.3 Capture coordinates. Correct Field.targets and capture metadata. Run stageTargets.contract.test.ts and type check. Verify actual captured corners with expanded, collapsed and hidden chrome, partial visibility and differing viewport sizes. No hand-tuned offsets.
+- [~] T10.1 Source retention. Change video_graphic and _store, preserve source blob, actual media suffix, folder copies, effective settings and source link. Run test_board_tools_contract.py and test_video_inspect_contract.py. Exercise real opaque and alpha renders in an isolated project. Inspect bytes, reopen source and check quota, invalid path and folderless behavior. No migration of flattened files.
+  - 2026-12-16 audit: source blob, typed files and folderless renders checked (a369c396, pin_fda7ca1b789b). Open: quota behaviour.
+- [x] T10.2 Source revision. Bind uses to producing versions in board programs and composition.snapshot. Reopen after restart, distinguish identical pixels from different programs, revise one element, rerender only dependents and revert. No newest-by-default resolution.
+  - 2026-12-16 audit: proven by T13.1 (one JS value changed one pass; Grid byte-identical; stale, undo, reopen) and by the pinned references of T16.1.
+- [~] T10.3 Capture coordinates. Correct Field.targets and capture metadata. Run stageTargets.contract.test.ts and type check. Verify actual captured corners with expanded, collapsed and hidden chrome, partial visibility and differing viewport sizes. No hand-tuned offsets.
+  - 2026-12-16 audit: `Field.targets` and viewport tracks corrected (a369c396). Open: the matrix of expanded, collapsed and hidden chrome.
 - [ ] T10.4 After T10.3, align capture timestamps, prioritize requested targets and resolve attachments in Reel. Replay moving, cropped, retimed and overlapping layers. Record pixel error distribution, missing spans, latency and collision cases. No interpolation across cuts.
-- [ ] T10.5 Isolate rehearsal. Snapshot in stage, exercise actual selection, drag and resize first, then connect, edit, run, comment, accept and undo. Compare before/action/after and project hashes on success, abort and exception. No writes to the live board or external systems.
-- [ ] T10.6 Review truth. Inspect review_program, _shown, lints, export and review callers. Separate planned richness from observed outcomes. Compare static output from a motion-capable tool, decorated static subjects, genuine state changes, intentional holds and unavailable probes. No pass from tool origin. Run board, video and blueprint contracts.
+- [~] T10.5 Isolate rehearsal. Snapshot in stage, exercise actual selection, drag and resize first, then connect, edit, run, comment, accept and undo. Compare before/action/after and project hashes on success, abort and exception. No writes to the live board or external systems.
+  - 2026-12-16 audit: rehearsal runs on a private board copy (83dccd6e, landmark workspace-rehearsal-action-frame-review). Open: hash comparison on abort and exception.
+- [~] T10.6 Review truth. Inspect review_program, _shown, lints, export and review callers. Separate planned richness from observed outcomes. Compare static output from a motion-capable tool, decorated static subjects, genuine state changes, intentional holds and unavailable probes. No pass from tool origin. Run board, video and blueprint contracts.
   - 2026-12-14 audit: `_shown` and `features` keep instructed content apart from observed
     actions; motion stays unknown without a probe; lints measure decoded pixels and a freeze
     is advice, not a verdict. `video_export` claimed "picture checked" for a black-frame
@@ -815,13 +835,16 @@ questions into work steps. The unassisted comparison and rollback gates remain o
   claims with timestamps. Recheck after changing the example. A tool trace alone leaves
   comprehension unverified. Keep assisted runs separate from this gate.
 
-- [ ] T11.1 Extend blueprint and brief projection with optional author-selected relationships. Run blueprint and graph-expansion contracts with sparse and structured work. Check constraints survive a split, fold-back and resume without truncation.
-- [ ] T11.2 After T10.6, adaptive review and repair. Inspect whole artifact, event windows, local geometry, motion and audio. Return evidence and uncertainty. Verify one source-local repair, unchanged siblings, regression rollback, unavailable vision and bounded stop. No generic questionnaire.
+- [~] T11.1 Extend blueprint and brief projection with optional author-selected relationships. Run blueprint and graph-expansion contracts with sparse and structured work. Check constraints survive a split, fold-back and resume without truncation.
+  - 2026-12-16 audit: blueprint parts carry relationships into their steps. Open: no test that they survive a split or resume.
+- [~] T11.2 After T10.6, adaptive review and repair. Inspect whole artifact, event windows, local geometry, motion and audio. Return evidence and uncertainty. Verify one source-local repair, unchanged siblings, regression rollback, unavailable vision and bounded stop. No generic questionnaire.
+  - 2026-12-16 audit: the repair loop of T17 covers image, page, video and scene marks with rollback and a bound. Open: T10.6, audio and motion windows.
 - [ ] T11.3 Craft discovery. Resolve everyday effect descriptions, surface valid related topics on misses and pair executable mechanisms with failure/correction examples. Compare failed lookups and artifact quality on unseen requests. No mandatory template.
 - [ ] T11.4 WorkspaceHub, Field and Keel. Implement shared Field/Studio/Present navigation, semantic zoom, production visibility and inspector. Check keyboard-only traversal, contrast, focus restoration, reduced motion, large board responsiveness and clean capture.
 - [ ] T11.5 After T10.2 and T11.4, anchor comments to region, revision and time. Verify targeted edit, stale-anchor handling, comparison and undo across views and project switches.
 
-- [ ] T11.6 Check task readability on real plans, long briefs, structured and malformed records, status-only revisions, folded cards and screen readers. Keep agent reads lossless. Verify review reasons and keyboard access in the live field.
+- [~] T11.6 Check task readability on real plans, long briefs, structured and malformed records, status-only revisions, folded cards and screen readers. Keep agent reads lossless. Verify review reasons and keyboard access in the live field.
+  - 2026-12-16 audit: task plates show goal, status and reason (a369c396). Open: keyboard, folded and screen-reader checks.
 - [ ] T11.7 Exercise one native and one authorized external operation in the same composition. Verify provenance, access denial, offline reopening, stale input, provider disconnect, local undo and retry without duplicate effects. No required MCP for core operations.
 
 ## Wave 12 — P2, spatial fidelity and transfer (REQ-32)
@@ -836,8 +859,9 @@ Evidence baseline and scope decisions are in MCM pins pin_bd6b63a78905, pin_86d0
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
   module load/fail, sidecar runs, save time/size).
-- [ ] T6.2 (REQ-11 AC3): CT-4 as a standing guard; add a PROGRESS "Standards" row for board save time
+- [~] T6.2 (REQ-11 AC3): CT-4 as a standing guard; add a PROGRESS "Standards" row for board save time
   and the answer-path guard; pin before/after numbers (CLAUDE.md measured standards).
+  - 2026-12-16 audit: CT-4 stands as a test. Open: a PROGRESS row for board save time.
 - [ ] T6.5 (REQ-22 AC8): the understanding evals ("what is waiting for me", "move this", "the chart on
   the left" among 30, "park everything that is done", "what am I looking at") on the real app; then a
   scoped Oracle report for board_target / board_place (oracle.md section 0 cohort rules) - switch a
