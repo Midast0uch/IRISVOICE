@@ -492,3 +492,59 @@ def test_an_image_says_which_code_it_was_drawn_from(tmp_path, monkeypatch):
         "code_plate": oid, "code_version": version}, bs._service.read("shop"))["drawn_from"]
     assert say("t1", 1) == {"code": code, "current": True, "this_turn": True}
     assert not say("t2", 1)["this_turn"] and not say("t1", 0)["current"]
+
+
+def test_a_short_film_made_from_the_request_alone_is_one_step():
+    """iris-563, 566, 567 (2026-12-16): a 10 s teaser was split into 4 to 9 parts; no film in 19 to 25 minutes."""
+    from backend.agent.node_executor import workspace_output
+
+    for goal in ("Make a 10 second teaser video for Night desk, a late-night reading room, on the Workspace board. It "
+                 "opens at 8 pm and is open daily. Landscape, no music. Export it.",
+                 "Create a short 8s animation for my tea shop on the board, silent."):
+        assert workspace_output("", (), goal) == "short_film", goal
+    for goal in ("Make a 45 second promo video for our app on the board.",
+                 "Make a promo video on the board.",
+                 "Make a 10 second teaser video on the board with music.",
+                 "Make a 10 second video on the board from the attached footage.",
+                 "Create a 12 second video tour of the features on the board.",
+                 "Add a 3 second clip to my video on the board."):
+        assert workspace_output("", (), goal) != "short_film", goal
+    assert workspace_output("blueprint", ("video_graphic",), "Make a 5 second clip on the board") == "asset"
+
+
+def test_a_short_film_ends_only_on_an_export_of_its_latest_clip(tmp_path):
+    import json
+
+    from PIL import Image
+
+    from backend.agent.node_executor import NodeContext, run_node
+
+    sheet = tmp_path / "sheet.png"
+    Image.new("RGB", (1280, 720), "#223344").save(sheet)
+    script = [("board_add", {"kind": "code", "title": "F", "body": "x"}), ("video_graphic", {"object_id": "obj:c", "seconds": 10}),
+              ("board_update", {"object_id": "obj:c", "edits": []}), ("video_export", {"object_id": "obj:old"}), None,
+              ("video_graphic", {"object_id": "obj:c", "seconds": 10}), ("video_edit", {"op": "create", "title": "F"}),
+              ("video_edit", {"op": "add", "object_id": "obj:v", "clip": "media:2"}), ("video_export", {"object_id": "obj:v"}), None]
+    clips, seen = iter(("media:1", "media:2")), []
+
+    def gen(role, messages, **k):
+        seen.append(messages[-1].get("content"))
+        c = script.pop(0)
+        return ("Done.\nSTATUS: done" if c is None else ""), "", (
+            [] if c is None else [{"id": f"c{len(seen)}", "type": "function", "function": {"name": c[0], "arguments": json.dumps(c[1])}}])
+
+    def execute(name, p):
+        if name == "video_graphic":
+            return {"ok": True, "media": next(clips), "contact_sheet": str(sheet)}
+        if name == "video_export":
+            return {"ok": True, "path": p["object_id"][4:] + ".mp4"}
+        return {"ok": True, "address": "obj:v" if name == "video_edit" else "obj:c", "version": 1}
+
+    names = ("board_add", "board_update", "video_graphic", "video_edit", "video_export")
+    r = run_node("Make a film", NodeContext(
+        generate=gen, execute=execute, format_result=lambda n, raw: json.dumps(raw), required_output="short_film",
+        tools=[{"type": "function", "function": {"name": n, "parameters": {}}} for n in names], sees=lambda role: True))
+    assert r.success and not script, "it closed on a film that is not the latest"
+    assert [c["image_png"]["path"] for c in r.calls if c.get("image_png")] == ["v.mp4"]
+    looked = [m for m in seen if isinstance(m, list)]
+    assert len(looked) == 2 and "in time order" in looked[0][0]["text"], "each filming shows its frames"

@@ -1313,7 +1313,7 @@ class PlanningMixin:
                     # Keep a requested single board operation in one node. A
                     # split loses the live result references between reads.
                     from backend.agent.node_executor import workspace_output
-                    if ((steps and workspace_output("", (), text) in ("code_image", "scene_still", "helpers"))
+                    if ((steps and workspace_output("", (), text) in ("code_image", "scene_still", "short_film", "helpers"))
                             or (len(steps) > 1 and "board_open" in text
                                 and _re.search(r"(?i)(?:^|[.,;:]\s*)(?:one|single) step[.,;:]", text))):
                         steps = [PlanStep(step_id=steps[0].step_id, step_number=1,

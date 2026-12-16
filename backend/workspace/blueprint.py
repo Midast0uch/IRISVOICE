@@ -404,6 +404,16 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
         if bad:
             fix.append(f"part {pid}: after names unknown parts {bad}")
         p["after"] = [a for a in after if a in ids and a != pid]
+    # The result is handed over last. iris-567: the delivery named no part before it, ran first, and
+    # exported an empty cut until its step gave up.
+    last = ids.get(str(bp.get("deliver") or ""))
+    if last is not None and not last["after"]:
+        later, grew = {last["id"]}, True
+        while grew:
+            more = {pid for pid, p in ids.items() if pid not in later and later & set(p["after"])}
+            later, grew = later | more, bool(more)
+        last["after"] = [pid for pid in ids if pid not in later]
+    for pid, p in ids.items():
         indeg[pid] = len(p["after"])
     ready = [pid for pid, n in indeg.items() if n == 0]
     while ready:

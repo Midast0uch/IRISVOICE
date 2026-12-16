@@ -366,10 +366,13 @@ _PICTURE_QUESTION = (
 )
 _NO_EYES = ("No model in this setup can look at this picture. Judge it from the measurements above and from the "
             "sizes and positions you chose. Do not write scripts that read pixels.")
-_RENDER_TOOLS = frozenset({"image_export", "scene_render", "page_check", "board_view"})
+_RENDER_TOOLS = frozenset({"image_export", "scene_render", "page_check", "board_view",
+                           "video_graphic", "video_inspect", "video_export", "video_review"})
 _CORRECTIONS_MAX = 3    # corrected renders of a one-step picture or scene after its first
 _LOOKS_MAX = 6          # looks by a second model in one step; each is a model call
 _PICTURE_SIDE = 768     # the longest side sent to a model
+_SHEET_SIDE = 1280      # of a sheet of frames: each frame must stay readable
+_SHEET_TEXT = " It is a sheet of frames from ONE film, in time order, left to right, then down."
 _OLD_SCREENSHOT = "[an earlier page screenshot was here; only the newest is kept]"
 
 
@@ -385,9 +388,14 @@ def _made_picture(name: str, raw: Any) -> str:
     """The JPEG base64 of the picture a render tool just made, or "". A text-only step spent most of
     iris-535, 538 and 544 on pixel scripts: the result named `image_path` and nothing opened it."""
     data = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
-    path = data.get("image_path") if name in _RENDER_TOOLS and isinstance(data, dict) else ""
+    if name not in _RENDER_TOOLS or not isinstance(data, dict):
+        return ""
+    check = data.get("check") if isinstance(data.get("check"), dict) else {}
+    sheet = data.get("contact_sheet") or check.get("contact_sheet") or data.get("storyboard")
+    path = sheet or data.get("image_path")
     if not path:
         return ""
+    side = _SHEET_SIDE if sheet else _PICTURE_SIDE
     try:
         import base64
         import io
@@ -395,7 +403,7 @@ def _made_picture(name: str, raw: Any) -> str:
         from PIL import Image
 
         with Image.open(path) as im:
-            im.thumbnail((_PICTURE_SIDE, _PICTURE_SIDE))
+            im.thumbnail((side, side))
             if im.mode in ("RGBA", "LA", "P"):
                 im = im.convert("RGBA")
                 flat = Image.new("RGB", im.size, "#808080")
@@ -1254,8 +1262,31 @@ def new_scene(goal) -> bool:
                 and not _NOT_ONE_SCENE_RE.search(goal))
 
 
+_NEW_FILM_RE = re.compile(_MAKE_ONE + r"(?:video|film|teaser|trailer|animation|clip|intro|outro|ident|commercial|advert)\b")
+_FILM_SECONDS_RE = re.compile(r"(?i)\b(\d{1,3})[\s-]*(?:s|sec|secs|seconds?)\b")
+_SILENT_RE = re.compile(r"(?i)\b(?:no|without(?: any)?)\s+(?:music|sound|audio|voice(?:[- ]?over)?)(?:\s+(?:or|and)\s+\w+)?\b|\bsilent\b")
+# Material to film, sound to mix, or more than one thing to make: the full plan.
+_NOT_ONE_FILM_RE = re.compile(
+    r"(?i)\b(?:existing|obj:|attached|uploaded|import|footage|recording|screen|walkthrough|demo|tour|tutorial|explainer|"
+    r"features?|music|song|track|sound|audio|voice(?:[- ]?over)?|narrat\w+|subtitles?|3d|scenes|videos|films|clips|"
+    r"series of|set of|versions|variations|posters?|images|photos?|websites?)\b")
+SHORT_FILM_MAX_S = 20
+
+
+def new_short_film(goal) -> bool:
+    """One short film made from nothing but the request: one animation, so one step.
+
+    MEASURED 2026-12-16 (a 10 s teaser): split into 9 parts by a blueprint, DeepSeek (iris-563, 566) and
+    Inkling (567) made no film in 19 to 25 minutes."""
+    goal = goal or ""
+    rest = _SILENT_RE.sub(" ", goal)
+    seconds = [int(n) for n in _FILM_SECONDS_RE.findall(goal)]
+    return bool(_NEW_FILM_RE.search(goal) and seconds and 2 <= max(seconds) <= SHORT_FILM_MAX_S
+                and re.search(r"(?i)\b(?:workspace|whiteboard|board|plate)\b", goal) and not _NOT_ONE_FILM_RE.search(rest))
+
+
 # One whole piece made in one step: no direction, no parts.
-ONE_STEP_OUTPUTS = frozenset({"code_image", "scene_still"})
+ONE_STEP_OUTPUTS = frozenset({"code_image", "scene_still", "short_film"})
 
 _HELPERS_RE = re.compile(
     r"(?i)\b(?:use|open|start|spawn|launch|run|send|with|as|split (?:it|this|the work) (?:between|across|among))\s+"
@@ -1278,6 +1309,8 @@ def workspace_output(origin, part_tools, goal):
         return "code_image"
     if not origin and new_scene(goal):
         return "scene_still"
+    if not origin and new_short_film(goal):
+        return "short_film"
     if (re.match(r"(?i)^\s*(?:create|make|draw|design|generate|produce)\b", goal or "")
             and re.search(r"(?i)\b(?:image|illustration|poster|painting)\b", goal)
             and re.search(r"(?i)\b(?:workspace|board|plate)\b", goal)
@@ -1751,6 +1784,7 @@ _OUTPUT_HINT = {
     "code_image": "Create the code with board_add kind=code, render its address via image_edit op=from_code, then image_export the returned image address as PNG. A lookup alone leaves the image missing.",
     "scene_still": "Build the scene with scene_edit, then scene_render its address with still_at for the picture. A scene that changed after its last render needs a new render.",
     "helpers": "The user asked for helpers. Read what you need to divide the work, then call helper_strands once with every independent piece. Give each helper a complete instruction: what to make or find, the exact plate addresses or files, what it must not touch, and what to report. Two helpers never change the same plate or file. When the reports are back, check them and finish.",
+    "short_film": "Write the film with board_add kind=code, then film it with video_graphic on that address.",
     "repair": "A repair requires a changed target and a checked current result.",
     "blueprint": "Save the creative direction with board_blueprint op=write. Supply the blueprint object. Repair any returned fix list until it has an address and ordered parts.",
     "timeline": "Build the missing edit with video_edit. Create an editable video plate, then add actual clips. An empty timeline or a search cannot be reviewed.",
@@ -1801,6 +1835,21 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "in the same units and check image_export overlap=[layer1,layer2] at output size.")
     elif ctx.required_output == "helpers":
         repair = _OUTPUT_HINT["helpers"]
+    elif ctx.required_output == "short_film":
+        repair = ("Make the WHOLE film in this step as one program: one world that changes, never a row of slides. "
+                  "board_add kind=code with complete JavaScript: take each canvas once with iris.layer('Name'), back "
+                  "to front, and set window.render = t => {...} to draw the exact frame at t seconds (no clock, no "
+                  "timer; seed every random number once, outside render). Decide first: one idea, one main subject, "
+                  "one light source that sets the palette, one type system, and three or four beats with exact "
+                  "seconds - something already moves in the first half second, one clear change in the middle, and "
+                  "an end that holds every fact still for at least two seconds. In every second the camera, the "
+                  "light or the subject moves, with easing; nothing pops in. Draw ground, depth behind, light, then "
+                  "the subject from exact curves with its own recognisable parts, then type on one shared edge, "
+                  "large enough for a phone. Use only facts the request gives. Then video_graphic object_id=<code "
+                  "address> seconds=<length> size=<shape> transparent=false. Its result shows a sheet of frames in "
+                  "time order: fix the weakest moment with board_update edits and film again, at most three times. "
+                  "Only when the film is right: video_edit op=create title=..., video_edit op=add clip=<media>, "
+                  "video_export. Write no measuring scripts.")
     elif ctx.required_output == "scene_still":
         repair = (_OUTPUT_HINT["scene_still"] +
                   " Make the WHOLE scene in this step: never a part, a placeholder or a plan. Work in metres. First "
@@ -2081,7 +2130,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     if pair:
         code_address, stale_design = pair
         missing = repair
-    png_call = None
+    png_call = film_clip = None
     nudged = False
     check_failures = 0
     checked_outputs = set()
@@ -2523,6 +2572,30 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                             # minute 10, still polishing at minute 17). The user can ask for the next change.
                             batch_done = True
                             batch_summaries.append(f"The scene {design_address} is finished and its still is saved.")
+                elif ctx.required_output == "short_film" and not failed and isinstance(raw, dict):
+                    data = raw["result"] if isinstance(raw.get("result"), dict) else raw
+                    args = params or {}
+                    if name in ("board_add", "board_update") and data.get("address") and (
+                            args.get("kind") == "code" or args.get("object_id") == code_address):
+                        code_address, design_address = data["address"], None
+                        if png_call is not None:
+                            png_call.pop("image_png", None)
+                            png_call = None
+                        missing = f"Now video_graphic object_id={code_address} seconds=<length> transparent=false."
+                    elif name == "video_graphic" and data.get("media"):
+                        stills += 1
+                        film_clip, design_address = data["media"], None
+                        missing = (("That was the last correction. " if stills > _CORRECTIONS_MAX else "")
+                                   + "When the film is right: video_edit op=create title=..., then video_edit op=add "
+                                   f"clip={film_clip}, then video_export on that video plate.")
+                    elif name == "video_edit" and film_clip and film_clip in json.dumps(args, default=str):
+                        design_address = data.get("address") or args.get("object_id")
+                        missing = f"Now video_export object_id={design_address}."
+                    elif (name == "video_export" and design_address and args.get("object_id") == design_address
+                          and not args.get("draft") and data.get("path")):
+                        png_call = calls[-1]
+                        png_call["image_png"] = {"path": data["path"], "design": design_address, "code": code_address}
+                        missing = ""
                 elif missing and not failed and _workspace_proof(ctx.required_output, name, params or {}, raw):
                     missing = ""
                 if not ctx.repair and not failed and producing_call(name, params):
@@ -2591,11 +2664,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 picture = _made_picture(name, raw) if not failed and not shot and content != _UNCHANGED_HINT else ""
                 if picture:
                     if ctx.sees is not None and _safe_bool(ctx.sees, role):
-                        pending_shot, shot_note = picture, _PICTURE_NOTE
+                        pending_shot, shot_note = picture, _PICTURE_NOTE + (_SHEET_TEXT if name.startswith("video_") else "")
                         batch_needs_read = batch_needs_read or stills <= _CORRECTIONS_MAX
                     elif looks < _LOOKS_MAX:
                         looks += 1
-                        reading = (_safe_look(ctx, picture, _PICTURE_QUESTION + (ctx.task or goal)[:600], page=False)
+                        reading = (_safe_look(ctx, picture, (_SHEET_TEXT.strip() + " " if name.startswith("video_") else "")
+                                              + _PICTURE_QUESTION + (ctx.task or goal)[:600], page=False)
                                    if ctx.look is not None else "")
                         if reading:
                             content += "\n\nWhat a vision model sees in this picture:\n" + reading

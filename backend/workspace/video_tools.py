@@ -617,6 +617,7 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
             meta.update(code_plate=code_id, code_version=obj["head_version"])
         _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size),
                                          fps=meta["fps"], transparent=transparent, code_plate=bool(code_id)))
+        sheet = _contact_sheet(out, seconds, n=9, cols=3)      # what it looks like, before _store moves the file
         stored = _store(ctx, out, mime, str(movie), "video_graphic", meta, exclusive=movie != requested)
     finally:
         try:
@@ -637,7 +638,7 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
             stored["source_file"] = str(dest)
         except (OSError, BoardError) as exc:
             stored["source_save_error"] = str(exc)
-    return {"ok": True, **stored, **meta,
+    return {"ok": True, **stored, **meta, **({"contact_sheet": sheet} if sheet else {}),
             "use": "video_edit op=overlay_add (alpha) or op=add (full frame)"}
 
 
@@ -1584,7 +1585,7 @@ def _contact_sheet(path: Path, dur: float, n: int = 24, cols: int = 4) -> Option
     out = _work_dir() / f"sheet_{path.stem}_{int(time.time())}.png"
     try:
         ff.run(["-i", str(path), "-vf",
-                f"fps={n / max(dur, 0.1):.4f},scale=320:-2,tile={cols}x{rows}",
+                f"fps={n / max(dur, 0.1):.4f},scale={1280 // cols}:-2,tile={cols}x{rows}",
                 "-frames:v", "1", str(out)], timeout=120, label="contact sheet")
     except ff.MediaError as exc:
         logger.warning("[video] contact sheet failed path=%s: %s", path, exc)

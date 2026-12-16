@@ -853,3 +853,11 @@ def test_exploration_in_a_nested_shape_is_read():
     assert not [f for f in bpm.validate(strings)[0] if f.startswith("exploration:")]
     missing = _bp(exploration={"dimensions": {k: v for k, v in flat.items() if k != "camera"}})
     assert any("camera" in f for f in bpm.validate(missing)[0] if f.startswith("exploration:"))
+
+
+def test_the_delivery_comes_last_when_the_plan_forgets_to_say_so():
+    """iris-567 (Inkling): the delivery named no part before it, ran first and exported an empty cut."""
+    bp = _bp()
+    bp["parts"] = [dict(bp["parts"][2], after=[]), dict(bp["parts"][0]), dict(bp["parts"][1], after=["open"])]
+    fix, _advice, order = bpm.validate(bp)
+    assert not fix and [p["id"] for p in order] == ["open", "tour", "cut"]
