@@ -2184,7 +2184,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     temperature=0.2,
                     # A whole picture is one long program (up to 748 s measured); a loop is stopped
                     # by what it writes (transport, S196), not by this clock.
-                    timeout_s=min(remaining, 900.0 if ctx.required_output in ONE_STEP_OUTPUTS else 300.0),
+                    # A blueprint is one long answer too: both writes of iris-563 were cut by hidden
+                    # reasoning and sent again, about two minutes each.
+                    timeout_s=min(remaining, 900.0 if ctx.required_output in ONE_STEP_OUTPUTS | {"blueprint"}
+                                  else 300.0),
                     thinking=False,
                     **gen_extra,
                 )
