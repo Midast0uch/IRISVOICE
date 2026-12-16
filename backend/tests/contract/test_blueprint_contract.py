@@ -213,6 +213,34 @@ def test_write_stores_a_plate_and_queues_the_parts_once(svc):
     assert bad["ok"] is False and bad["fix"]
 
 
+def test_a_wording_point_is_asked_once_and_a_missing_structure_every_time(svc):
+    """Live iris-529 (DeepSeek, one poster, 2026-12-15): about 45 refusals in 18 minutes, 52 of their
+    points "no number in the check". The turn ended with no poster."""
+    ctx = bt.BoardToolContext(project_id="shop", turn_id="t-once")
+
+    def write(**over):
+        bp = _bp()
+        bp["parts"][0]["check"] = "reads as a calm dark room"     # no number, no exact words
+        bp["parts"][1].pop("check", None)
+        bp["parts"][1]["relationships"] = ["the lamp leads to the desk"] * 9
+        bp.update(over)
+        return bt.run("board_blueprint", {"op": "write", "blueprint": bp}, ctx)
+
+    first = write()
+    assert first["ok"] is False and len([f for f in first["fix"] if "check" in f]) == 2
+    broken = write(deliver="nowhere")                                         # structure still blocks, alone
+    assert broken["ok"] is False and [f.split(":")[0] for f in broken["fix"]] == ["deliver"]
+    assert write(deliver="nowhere")["ok"] is False
+    second = write()
+    assert second["ok"], second
+    assert sum("check" in a for a in second["advice"]) >= 2                   # it is still told
+    assert len(second["new_steps"]) == 3
+    # A new gap is a new question, also in a later write of the same turn.
+    bp = _bp()
+    bp["parts"][2]["check"] = "reads well to the end"
+    assert bt.run("board_blueprint", {"op": "write", "blueprint": bp}, ctx)["ok"] is False
+
+
 def test_a_written_blueprint_becomes_the_plan(monkeypatch):
     from backend.agent.kernel.der import run as r
 

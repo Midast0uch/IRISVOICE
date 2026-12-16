@@ -714,6 +714,27 @@ def _merge_attempt(bp: Dict[str, Any], prev: Optional[Dict[str, Any]]) -> Dict[s
     return out
 
 
+# Points about HOW a plan is worded. The plan can be built without them, so each is asked for
+# once: iris-529 (2026-12-15, one poster) was refused about 45 times in 18 minutes, 52 times over
+# a check with no number in it, and no poster was made. A missing part, tool, look or order
+# still blocks every time - no step could follow that plan.
+_WORDING = ("check - no number", "check - too short", "check - measurable", "concrete details", "say it in a full sentence",
+            "relationships are up to", "exploration: for each dimension", "unknown keys", "timing - no in/out",
+            "is monotone", "for the whole piece is flat")
+
+
+def _point(fix: str) -> str:
+    """What a fix asks for, and where, without the plan's words it quotes."""
+    where = re.match(r"(part|look|act) ([^:]+):", fix)
+    return f"{where.group(0) if where else ''}{next((w for w in _WORDING if w in fix), '')}"
+
+
+def _ask_once(fix: List[str], asked: set) -> Tuple[List[str], List[str]]:
+    """(fixes that still block, wording points asked for before - now advice)."""
+    again = [f for f in fix if any(w in f for w in _WORDING) and _point(f) in asked]
+    return [f for f in fix if f not in again], again
+
+
 def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
     from backend.workspace import board_tools as bt
 
@@ -745,10 +766,20 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         bp.setdefault("seed", rec["seed"])
     _remember(ctx.turn_id, attempt=json.loads(json.dumps(bp, default=str)))
     fix, advice, order = validate(bp)
+    asked = set(rec.get("asked") or ())
+    fix, again = _ask_once(fix, asked)
+    advice = advice + again
     if fix:
+        _remember(ctx.turn_id, asked=sorted(asked | {_point(f) for f in fix if any(w in f for w in _WORDING)}))
         logger.info("[blueprint] write refused turn=%s fixes=%d: %s", ctx.turn_id, len(fix), " | ".join(fix[:8])[:900])
         return {"ok": False, "error": "the blueprint misses the detail standard - fix these and write it again",
                 "fix": fix[:20], "advice": advice}
+    for p in order:   # a part let through with a thin check still says how to look at it
+        if not str(p.get("check") or "").strip():
+            p["check"] = f"look at it with {_look_tool_for(str(p.get('media') or ''), p.get('tools') or [])}"
+        if "relationships" in p:
+            rel = p["relationships"] if isinstance(p["relationships"], list) else [p["relationships"]]
+            p["relationships"] = [str(r).strip()[:300] for r in rel if str(r or "").strip()][:8]
     body = _render(bp, order)
     target = params.get("object_id") or rec.get("plate")
     if target:
