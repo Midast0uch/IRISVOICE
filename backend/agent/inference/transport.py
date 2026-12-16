@@ -822,6 +822,13 @@ class ApiHttpxTransport:
         # finish_reason=length, content 0-345 chars (empty or cut mid-plan).
         self._reasoning_headroom: Dict[str, int] = {}
 
+    def _reasoning_room(self, model: str, timeout_s: Optional[float]) -> int:
+        """Tokens added for hidden reasoning. A whole picture took 22,102 and 28,384 of them (iris-558, the
+        craft runs): a model that was seen to reason gets double room for such a call, or it is cut after
+        four minutes and starts again."""
+        seen = self._reasoning_headroom.get(model, 0)
+        return seen if not _writes_long(timeout_s) else _REASONING_HEADROOM_MAX * (2 if seen else 1)
+
     def _learn_reasoning(self, model: str, result: Dict[str, Any]) -> int:
         """Record the hidden reasoning tokens a response reports; return them."""
         try:
@@ -935,8 +942,7 @@ class ApiHttpxTransport:
             "model": model,
             "messages": messages,
             # answer budget + the hidden reasoning this model was seen to spend
-            "max_tokens": max_tokens + (_REASONING_HEADROOM_MAX if _writes_long(timeout_s)
-                                        else self._reasoning_headroom.get(model, 0)),
+            "max_tokens": max_tokens + self._reasoning_room(model, timeout_s),
             "temperature": temperature,
         }
         if tools:

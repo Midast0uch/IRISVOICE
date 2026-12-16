@@ -2872,8 +2872,11 @@ class DerNodeMixin:
                 "image": {"image_edit", "image_export"},
                 "video": {"video_edit", "video_export", "video_inspect", "video_sound"},
             }[_repair.kind]
+        # No craft_guide in the two one-step menus. MEASURED 2026-12-16 (DeepSeek, one poster brief, looked
+        # at): the notebook changed nothing a viewer sees and the steps that read it started minutes later.
+        # The step's own text says what matters; films and pages still read the notebooks.
         if _required == "code_image":
-            _menu &= {"board_add", "board_update", "board_open", "board_read", "board_library", "craft_guide",
+            _menu &= {"board_add", "board_update", "board_open", "board_read", "board_library",
                       "image_edit", "image_export", "tool_help"}
             if _pair:
                 _menu &= {"board_update", "board_open", "image_edit", "image_export"}
@@ -2882,7 +2885,7 @@ class DerNodeMixin:
                      "glob_files", "grep_files", "tool_help"}
         if _required == "scene_still":
             _menu &= {"scene_edit", "scene_render", "board_library", "board_open", "board_read", "board_add",
-                      "image_edit", "image_export", "craft_guide", "tool_help"}
+                      "image_edit", "image_export", "tool_help"}
         if _required == "blueprint":
             # The catalog is already in the brief. Keep room for the actual plan.
             _menu &= {"board_blueprint", "board_read", "board_open", "board_find", "board_view", "tool_help",

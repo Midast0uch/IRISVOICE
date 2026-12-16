@@ -106,5 +106,8 @@ def test_a_call_that_may_write_a_whole_picture_keeps_its_own_patience(monkeypatc
     t = ApiHttpxTransport(api_base_url=BASE, api_key="k")
     t.generate("m", [{"role": "user", "content": "x"}], None, max_tokens=12000, temperature=0.2, timeout_s=900)
     t.generate("m", [{"role": "user", "content": "x"}], None, max_tokens=1000, temperature=0.2, timeout_s=300)
+    t._reasoning_headroom["m"] = 500      # it was seen to reason
+    t.generate("m", [{"role": "user", "content": "x"}], None, max_tokens=12000, temperature=0.2, timeout_s=900)
+    assert sent.pop() == (900, 12000 + 2 * tmod._REASONING_HEADROOM_MAX)
     assert sent[0] == (900, 12000 + tmod._REASONING_HEADROOM_MAX)
     assert sent[1][0] == pytest.approx(30.0) and sent[1][1] == 1000
