@@ -1357,3 +1357,30 @@ skip across 24 modules. 975 passed 236 across 11 modules. Kernel
 globals and manifest verified at each stage. Unchanged tests include
 20 productive edits past the historical cap, stalls, batching, folds,
 callbacks, browser, revision, CLM, and checked Workbench behavior.
+
+## Ordinary node token audit after e6a2eae6
+
+976 pagefix used seven ordinary requests per model, each with 70
+functions. DeepSeek prompt 144937, cached 139648, completion 2357.
+GLM prompt 139162, cached 76160, completion 818. Transport tool
+estimates summed to 135827 and 135825 respectively. The estimator
+counts Python string characters divided by 3.5 and can exceed real
+prompt tokens. Never subtract it as an exact provider breakdown.
+DeepSeek c15 took a Workbench route without any ordinary request.
+GLM c15 had five 23-tool requests with about 4557 estimated schema
+tokens each. Cached tokens count towards reported usage. Latency,
+billing and window pressure are different quantities.
+
+Trace: kernel/turn.py converts the permitted registry. der/node.py
+selects by surface, part and repair, then uses the CLM window budget.
+With large context windows it fits the entire menu. Older logic
+shortened only off-target descriptions over 1024 characters.
+node_executor adds two close fields per ordinary tool, shrinks CLM
+messages, and supplies the tool block again on each call, including
+closure to preserve prefix reuse. Workbench code mode instead sends
+a slim Python schema and callback hints. No persistent provider
+session is assumed. In a 68-tool offline registry replay without the
+live additions, 18755 estimated tokens included 5738 in parameter
+descriptions and 5112 in function descriptions. video_edit alone
+retained 6544 characters of parameters even with a short introduction.
+The message history was not the dominant input on these runs.
