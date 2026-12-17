@@ -806,34 +806,60 @@ class DerRecoveryMixin:
                 | set(queue.vetoed_ids)
                 | set(queue.failed_ids)
             )
-            # Replace remaining pending steps: remove them (not failures),
-            # then append the revised steps fresh.
-            queue.items[:] = [it for it in queue.items if it.step_id in _done]
+            # Stage the replacement first. A late completion must not
+            # settle an unrelated step that reused the planner's local ID.
+            from graphlib import CycleError, TopologicalSorter
+            import re
 
-            _fresh: List["QueueItem"] = []
-            _base = len(queue.items) + 1
-            for _i, _s in enumerate(_rev.steps):
-                # Neutralize dependencies that point at dropped ids so the
-                # revised steps are immediately ready.
-                _deps = [
-                    d for d in (getattr(_s, "depends_on", None) or [])
-                    if d in _done
-                ]
-                _fresh.append(
-                    QueueItem(
-                        step_id=f"steer-{_base + _i}",
-                        step_number=_base + _i,
-                        description=_s.description,
-                        tool=getattr(_s, "tool", None),
-                        params=dict(getattr(_s, "params", None) or {}),
-                        depends_on=_deps,
-                        critical=getattr(_s, "critical", True),
-                        objective_anchor=(
-                            getattr(plan, "original_task", "") if plan else ""
-                        ),
-                    )
-                )
-            queue.items.extend(_fresh)
+            kept = [it for it in queue.items if it.step_id in _done]
+            base = max((it.step_number for it in kept), default=0) + 1
+            start = max(base, getattr(queue, "_next_steer", 1))
+            ids = {s.step_id: f"steer-{start + i}" for i, s in enumerate(_rev.steps)}
+            if len(ids) != len(_rev.steps) or not all(ids):
+                logger.warning("[DER] session=%s steering rejected duplicate or missing ids", _session)
+                return False
+            refs = {str(s.step_number): str(base + i) for i, s in enumerate(_rev.steps)}
+            refs.update(ids)
+            graph = TopologicalSorter()
+            _fresh = []
+            for i, step in enumerate(_rev.steps):
+                hard = getattr(step, "depends_on", None) or []
+                soft = getattr(step, "soft_depends_on", None) or []
+                if any(d not in ids and d not in _done for d in (*hard, *soft)):
+                    logger.warning("[DER] session=%s steering rejected unknown dependency", _session)
+                    return False
+                graph.add(step.step_id, *(d for d in (*hard, *soft) if d in ids))
+                params = dict(getattr(step, "params", None) or {})
+                for key, value in params.items():
+                    if isinstance(value, str) and "{{" in value:
+                        params[key] = re.sub(r"\{\{([^{}]+)\}\}",
+                                             lambda m: "{{" + refs.get(m[1], m[1]) + "}}", value)
+                _fresh.append(QueueItem(
+                    step_id=ids[step.step_id], step_number=base + i,
+                    description=step.description, tool=getattr(step, "tool", None), params=params,
+                    depends_on=[ids.get(d, d) for d in hard],
+                    soft_depends_on=[ids.get(d, d) for d in soft],
+                    expected_output=getattr(step, "expected_output", None),
+                    inputs=list(getattr(step, "inputs", None) or []),
+                    outputs=list(getattr(step, "outputs", None) or []),
+                    check=str(getattr(step, "check", "") or ""),
+                    approach=str(getattr(step, "approach", "") or ""),
+                    tools=list(getattr(step, "tools", None) or []),
+                    declared_criticality=getattr(step, "criticality", "supporting") or "supporting",
+                    critical=getattr(step, "critical", True),
+                    objective_anchor=getattr(plan, "original_task", "") or "",
+                ))
+            try:
+                graph.prepare()
+            except CycleError:
+                logger.warning("[DER] session=%s steering rejected dependency cycle", _session)
+                return False
+            for old in queue.items:
+                if old.step_id not in _done:
+                    old._node_cancelled = "plan revised"
+            queue.items[:] = kept + _fresh
+            queue.split_pending.clear()
+            queue._next_steer = start + len(_fresh)
 
             # REQ-14 revision signal with the user_steering origin.
             _card_task_id = self.conversation_id or _session

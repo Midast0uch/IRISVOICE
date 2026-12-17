@@ -869,7 +869,7 @@ def _ref_line(ref: str, tool: str, target: str) -> str:
                               " ".join(f"{tool} {target}".split()) or "tool result", domain=tool)
 
 
-_ID_KEYS = ("path", "file_path", "command", "pattern", "query", "url", "handle")
+_ID_KEYS = ("path", "file_path", "command", "pattern", "query", "url", "handle", "sizes")
 
 # Tools that change the project: a step that used one does not close in the
 # same answer - the model looks at the effect first.

@@ -427,6 +427,8 @@ def der_settle_proposals(kernel, queue, item, step_result: str, step_success: bo
     """On the loop thread, when a node settles: graft its proposals; a direction node's brief
     goes to every step that has not started."""
     try:
+        if getattr(item, "_node_cancelled", "") or getattr(item, "_race_lost", ""):
+            return
         props = list(getattr(item, "proposed_goals", None) or [])
         origin = getattr(item, "_origin_kind", "") or "discovery"
         # A blueprint is the WHOLE plan: when this step also wrote one, the blueprint's parts

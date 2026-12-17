@@ -1567,11 +1567,10 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
     if repair is not None or bridge is None:
         return []
     log = list(getattr(item, "node_call_log", None) or [])
-    made = list(dict.fromkeys(c["plate"] for c in log if isinstance(c, dict) and c.get("plate")))
+    writes = {c["plate"]: i for i, c in enumerate(log) if isinstance(c, dict) and c.get("plate")}
     from backend.workspace.defects import call_plate
 
-    checked = {call_plate(c) for c in log if isinstance(c, dict) and c.get("tool") == "page_check" and c.get("ok")}
-    if not made:
+    if not writes:
         return []
     added = []
     try:
@@ -1581,9 +1580,27 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
         project = (getattr(bridge, "_session_project_ids", None) or {}).get(session_id) or "personal"
         root = (getattr(bridge, "_session_projects", None) or {}).get(session_id) or None
         ctx = bt.BoardToolContext(project_id=project, turn_id=turn_id, session_id=session_id, project_root=root)
-        kinds = {bt._addr(o["id"]): o.get("kind") for o in bt.get_board_service().read(project)["objects"]}
+        objects = {bt._addr(o["id"]): o for o in bt.get_board_service().read(project)["objects"]}
+        # Inspect only our current output. A check before a subsequent edit
+        # (or of a different revision) cannot attest to the published version.
+        made = [p for p, i in writes.items() if p in objects and
+                log[i].get("plate_version") in (None, objects[p].get("head_version"))]
+        checked, exported = set(), set()
+        for i, c in enumerate(log):
+            if not isinstance(c, dict) or not c.get("ok") or c.get("tool") not in ("page_check", "image_export"):
+                continue
+            plate = c.get("measured_plate") or call_plate(c)
+            if (plate not in objects or i < writes.get(plate, -1)
+                    or c.get("measured_version") not in (None, objects[plate].get("head_version"))):
+                continue
+            if c["tool"] == "image_export":
+                exported.add((plate, c.get("measure_scope") or ""))
+            else:
+                sizes = (c.get("args") or {}).get("sizes")
+                if not sizes or ("phone" in sizes and "desktop" in sizes):
+                    checked.add(plate)
         for plate in made[:3]:
-            if kinds.get(plate) != "page" or plate in checked:
+            if objects[plate].get("kind") != "page" or plate in checked:
                 continue
             params = {"object_id": plate, "sizes": ["phone", "desktop"]}
             out = bt.run("page_check", params, ctx)
@@ -1611,11 +1628,9 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
         # What the step itself already measured: (plate, scope). A full export without an
         # overlap pair measures no collision (iris-488: the revision step exported the poster
         # itself, the engine skipped the plate, and a collision nobody re-measured read "fixed").
-        exported = {(call_plate(c), c.get("measure_scope") or "") for c in log
-                    if isinstance(c, dict) and c.get("tool") == "image_export" and c.get("ok")}
         low = part_check.lower()
         for plate in made[:3]:
-            if kinds.get(plate) != "image":
+            if objects[plate].get("kind") != "image":
                 continue
             try:
                 _obj, prog = _load_design(ctx, plate)
