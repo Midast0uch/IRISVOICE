@@ -27,6 +27,7 @@ from backend.workspace.board_service import (
     KINDS,
     TASK_STATUSES,
     BoardError,
+    observe_plate,
     get_board_service,
 )
 
@@ -92,6 +93,7 @@ def _excerpt(head: Optional[Dict[str, Any]]) -> str:
 
 
 def _plate(o: Dict[str, Any], head: Optional[Dict[str, Any]], *, excerpt: bool = True) -> Dict[str, Any]:
+    observe_plate(o)
     lay = o.get("layout") or {}
     entry: Dict[str, Any] = {
         "address": _addr(o["id"]),
@@ -1101,6 +1103,9 @@ def run(name: str, params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, A
     params = _as_params(name, params)
     token = board_scope.set((ctx.project_id, getattr(ctx, "session_id", None)))
     try:
+        if name not in ("board_open", "board_read", "board_find") and (
+                params.get("object_id") or params.get("object_ids")):
+            get_board_service().guard_targets(ctx.project_id, params)
         out = fn(params, ctx)
     except BoardError as exc:
         out = _err(str(exc))

@@ -209,6 +209,10 @@ def pin(project: str, text: str) -> str:
     obj, versions = _lookup(project, address)
     if obj.get("removed_at"):
         raise BoardError(f"{address} is removed. Restore it before referencing it.")
+    if version is None:
+        from backend.workspace.board_service import observe_plate
+
+        observe_plate(obj, source=True)
     version = version or obj["head_version"]
     entry = next((v for v in versions if v["n"] == version), None)
     if entry is None:

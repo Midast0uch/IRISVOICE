@@ -2877,7 +2877,15 @@ class DerNodeMixin:
 
                 if not hasattr(item, "_file_observations"):
                     item._file_observations = {}
-                scope = file_observations.set((item._file_observations, live_write))
+                observations = file_observations
+                scope = observations.set((item._file_observations, live_write))
+            elif name in NODE_BOARD_TOOLS:
+                from backend.workspace.board_service import board_observations
+
+                if not hasattr(item, "_board_observations"):
+                    item._board_observations = {}
+                observations = board_observations
+                scope = observations.set((item._board_observations, {}, live_write))
             part = (getattr(item, "_part_spec", None) or {}).get("part")
             if part and _turn_id and name in NODE_BOARD_TOOLS:
                 from backend.workspace.board_service import board_part
@@ -2892,7 +2900,7 @@ class DerNodeMixin:
             finally:
                 dispatch_open = False
                 if scope is not None:
-                    file_observations.reset(scope)
+                    observations.reset(scope)
                 if token is not None:
                     board_part.reset(token)
             # A node stores only web search/crawl results (sources for the

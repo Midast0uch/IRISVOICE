@@ -43,6 +43,26 @@ from backend.workspace.modules import by_kind
 logger = logging.getLogger(__name__)
 board_scope = ContextVar("board_scope", default=("personal", None))
 board_part = ContextVar("board_part", default=None)
+board_observations = ContextVar("board_observations", default=None)
+
+
+def _stamp(obj):
+    return obj["head_version"], obj.get("updated_at"), obj.get("removed_at")
+
+
+def observe_plate(obj, *, source=False):
+    """Remember only displayed plates and live sources used by this dispatch."""
+    scope = board_observations.get()
+    if scope is None:
+        return
+    seen, inputs, live = scope
+    if not live():
+        raise BoardError("Node stopped before board operation")
+    key = board_scope.get()[0], obj["id"]
+    if source:
+        inputs.setdefault(key, seen.get(key, _stamp(obj)))
+    else:
+        seen[key] = _stamp(obj)
 
 SCHEMA = 1
 INLINE_BODY_MAX = 200_000          # chars; larger bodies go to a blob (lib/lens/dragPayload.ts cap)
@@ -338,9 +358,41 @@ class BoardService:
         return durability_queue.lane(f"board:{project_id}").flush(timeout)
 
     # ── helpers ─────────────────────────────────────────────────────────────
+    def guard_targets(self, project_id, params):
+        scope = board_observations.get()
+        if scope is None:
+            return
+        seen, inputs, live = scope
+        if not live():
+            raise BoardError("Node stopped before board operation")
+        st = self._state(project_id)
+        with st.lock:
+            for address in (params.get("object_id"), params.get("to"), *(params.get("object_ids") or [])):
+                if not isinstance(address, str):
+                    continue
+                oid = address.strip()
+                if oid not in st.data["objects"]:
+                    oid = oid.removeprefix("obj:")
+                obj = st.data["objects"].get(oid)
+                if obj:
+                    observe_plate(obj, source=True)
+            self._writable(st)
+
     def _writable(self, st: _BoardState) -> None:
         if st.read_only:
             raise BoardError(st.load_error or "board is read-only")
+        scope = board_observations.get()
+        if scope is not None and not self._rehearsal:
+            seen, inputs, live = scope
+            if not live():
+                raise BoardError("Node stopped before board write")
+            for (project, oid), expected in inputs.items():
+                if project != st.data["project_id"]:
+                    continue
+                obj = st.data["objects"].get(oid)
+                if not obj or obj.get("removed_at") or _stamp(obj) != expected:
+                    raise BoardError(f"{oid} changed or was removed since v{expected[0]}. "
+                                     "Reopen the current plate or inspect board_read before retrying.")
 
     def _obj(self, st: _BoardState, object_id: str) -> Dict[str, Any]:
         obj = st.data["objects"].get(object_id)
@@ -352,6 +404,15 @@ class BoardService:
         """Bump the revision, record history, schedule the save. Caller holds the lock."""
         st.data["rev"] += 1
         if entry is not None:
+            scope = board_observations.get()
+            if scope is not None and not self._rehearsal:
+                seen, inputs, _ = scope
+                for oid, obj in entry["after"].items():
+                    if obj:
+                        key = project_id, oid
+                        seen[key] = _stamp(obj)
+                        if key in inputs:
+                            inputs[key] = seen[key]
             hist = st.data["history"]
             hist["undo"].append(entry)
             if len(hist["undo"]) > HISTORY_MAX:
@@ -501,6 +562,11 @@ class BoardService:
             data = st.data
             oid = object_id or _new_id("obj")
             existing = data["objects"].get(oid)
+            if not self._rehearsal and board_observations.get() is not None and existing:
+                observe_plate(existing, source=True)
+                self._writable(st)
+                if base_version is not None and base_version != existing["head_version"]:
+                    raise BoardError(f"{oid} changed since v{base_version}. Reopen before editing.")
             # A verified repair is bound to the inspected revision. Unlike a
             # normal branch it must not advance the visible head on conflict.
             if expected_head is not None and (not existing or existing.get("removed_at")
