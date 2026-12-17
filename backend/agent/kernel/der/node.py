@@ -1062,7 +1062,7 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
             _found = _defects_of(tool, dict(args), raw) if not failed else []
             from backend.workspace.defects import is_measurement, measure_scope, measured_plate, measured_version
 
-            if _found or is_measurement(tool, args):
+            if _found or (not failed and is_measurement(tool, args)):
                 extra["defects"] = _found
             if is_measurement(tool, args) and not failed:
                 extra["measured_version"] = measured_version(tool, raw)

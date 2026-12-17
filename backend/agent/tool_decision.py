@@ -703,7 +703,7 @@ class ToolDecisionBox:
         self._infer = infer_fn
         self._memory_lookup = memory_lookup_fn or (lambda _goal: None)
         self._idem_cache: Dict[str, tuple[Any, float, dict]] = {}  # result, expiry, published stamps
-        self._tool_fails: Dict[str, int] = {}  # tool_name -> consecutive failures REQ-12
+        self._tool_fails: Dict[tuple, int] = {}  # per-call failures REQ-12
         self._last_call: Dict[str, tuple[str, bool, int]] = {}  # tool -> (args_hash, success, repeat_count) REQ-12
         # Board tools: tool -> (args_hash, result) of the last SUCCESS, one entry per tool. Their hash
         # carries the board epoch, so an identical repeat on an unchanged board has this same result.
@@ -713,12 +713,12 @@ class ToolDecisionBox:
         self._change_epoch = 0
         self._board_epoch = 0
         self._tool_call_nodes: list[ToolCallNode] = []  # REQ-13
-        # (tool, args_hash) -> how many times that exact call came back with a
-        # PERMANENT error. Deliberately NOT cleared by reset_failure_counters():
+        # Per turn and call -> (permanent failure count, non-retryable input label).
+        # Deliberately NOT cleared by reset_failure_counters():
         # the DER calls that on every _split_step, which is exactly how a
         # permanently-failing call kept escaping its failure budget. Cleared
         # for a given call as soon as that call succeeds.
-        self._permanent_failed_args: Dict[tuple, int] = {}
+        self._permanent_failed_args: Dict[tuple, Tuple[int, str]] = {}
         # REQ-11 AC11.4 (T15): objective -> the tools that failed for it, in
         # order. Two consecutive identical entries means a third identical
         # attempt must escalate instead of being grafted.
@@ -2500,6 +2500,8 @@ class ToolDecisionBox:
                 # refused in 4 of 6 consecutive turns).
                 if turn_id and turn_id != getattr(self, "_last_call_turn", None):
                     self._last_call.clear()
+                    self._permanent_failed_args.clear()
+                    self._tool_fails.clear()
                     self.__dict__.setdefault("_last_ok", {}).clear()
                     self._last_call_turn = turn_id
                 # ── Duplicate-call detection (REQ-12 AC2) — before execute ──
@@ -2650,7 +2652,7 @@ class ToolDecisionBox:
                 # times still stops (the replay guard backs it across splits), and a node's
                 # progress window bounds a loop that keeps changing its mind.
                 _budget = 3
-                _fail_key = (decision.tool, _args_hash)
+                _fail_key = (decision.tool, _args_hash, session_id, turn_id)
                 if decision.tool and self._tool_fails.get(_fail_key, 0) >= _budget:
                     logger.warning(
                         "[TOOL_DISPATCH] BUDGET EXCEEDED tool=%s fails=%d conv=%s",
@@ -2683,17 +2685,20 @@ class ToolDecisionBox:
                 # be a loop. Transient failures are untouched — retrying those
                 # is legitimate recovery.
                 _replay_limit = 3
-                if (
-                    decision.tool
-                    and self._permanent_failed_args.get(
-                        (decision.tool, _args_hash), 0
-                    ) >= _replay_limit
-                ):
+                count, rejected = self._permanent_failed_args.get(_fail_key, (0, ""))
+                if rejected:
+                    logger.info("[TOOL_DISPATCH] skipped rejected input tool=%s label=%s conv=%s",
+                                decision.tool, rejected, conversation_id)
+                    reason = (f"{decision.tool}: the same inputs were rejected ({rejected}). "
+                              "Correct the arguments or choose another action. No repeat dispatched.")
+                    return DispatchResult(success=False, error_type=rejected, error=reason,
+                                          result={"success": False, "error_type": rejected, "error": reason})
+                if decision.tool and count >= _replay_limit:
                     logger.warning(
                         "[TOOL_DISPATCH] REPLAY OF PERMANENT FAILURE tool=%s "
                         "args=%s attempts=%d conv=%s",
                         decision.tool, _args_hash,
-                        self._permanent_failed_args[(decision.tool, _args_hash)],
+                        count,
                         conversation_id,
                     )
                     dr = DispatchResult(
@@ -2749,9 +2754,7 @@ class ToolDecisionBox:
                         # This exact call demonstrably CAN succeed — drop any
                         # permanent-failure tally against it.
                         if _args_hash:
-                            self._permanent_failed_args.pop(
-                                (decision.tool, _args_hash), None
-                            )
+                            self._permanent_failed_args.pop(_fail_key, None)
                     elif _input_feedback(result):
                         # A refusal that returns a FIX LIST (the board blueprint's detail
                         # standard, a scene/video program validator) is feedback on the
@@ -2805,16 +2808,14 @@ class ToolDecisionBox:
                 # rejected as a loop instead of re-executed. Recorded only
                 # after the REQ-15 AC2 fixup above, so a healthy result that
                 # merely lacked an error string is never marked permanent.
-                if (
-                    not success
-                    and dr.error_type == "permanent"
-                    and decision.tool
-                    and _args_hash
-                ):
-                    _pf_key = (decision.tool, _args_hash)
-                    self._permanent_failed_args[_pf_key] = (
-                        self._permanent_failed_args.get(_pf_key, 0) + 1
-                    )
+                if not success and decision.tool and _args_hash:
+                    # FAULTLINE: the caller must change a rejected input.
+                    # World failures can recover without changing arguments.
+                    if (turn_id and _explicit_et and result.get("retryable") == "no"
+                            and result.get("blame") == "self"):
+                        self._permanent_failed_args[_fail_key] = (count + 1, _explicit_et)
+                    elif dr.error_type == "permanent":
+                        self._permanent_failed_args[_fail_key] = (count + 1, "")
 
                 # A successful file or board change starts a new epoch. Re-stamp THIS
                 # call with it, so an identical retry right after it (nothing
