@@ -96,6 +96,18 @@ Remaining, in this order:
 
 ### Verification checkpoints, 2026-12-17
 
+- T4.1 ecb4a355 shared manifests (16 viewers, 28 tools), 39395346 viewer failure boundary and
+  ab881e24 FFmpeg jobs. Five concurrent calls yielded two completions, two cancellations and
+  one overflow refusal. Cross-project cancel refused. User choice between overlapping viewers
+  and live fallback checks remain open.
+- T6.1 43b9606a reports the last hour of board activity on Monitor. 110 backend checks,
+  TypeScript and 32 frontend checks passed. Verify in the live Monitor after reconnecting.
+- T7.1 8f8b3ceb checked the real Playwright 1.60.0 driver and the renderer assets. Scans passed
+  for the 1641.2 MB frozen backend and the two binary-only inference folders.
+- T19 DeepSeek. The 596 port failed at 2373 s with 18 renders taking 256 s and approximate
+  model calls taking 1745 s. The 598 candle completed in 454 s. After d7c904be and 875fd6f3
+  the 604 candle used the native flame on the first render and completed in 778 s. Model times
+  rose from 258 to 592 s. No speedup claim. Both-model gate remains open.
 - ca14e955 restored the 4K globe render from iris-593-flight-ds (S215). The opaque plaster
   still hides the interior. T18.6a needs a new visually successful film.
 - 211aca68 T16.3 resolved page captures, scene renders and code graphics in three walkthroughs.
@@ -713,16 +725,16 @@ The old hub is replaced, not fixed. Its former tasks move:
   v2.
 
 ## Wave 4 — Modules and comments (REQ-7, REQ-5)
-- [ ] T4.1 (REQ-7 AC1, AC3, AC4, AC5): manifest format, registry (frontend + backend), per-object error
+- [~] T4.1 (REQ-7 AC1, AC3, AC4, AC5): manifest format, registry (frontend + backend), per-object error
   boundary, sidecar job runner (bounded queue, idle stop, cancel, progress events `module:*`). — RIPPLE:
   tool_registry.py:45 registration while enabled.
 - [~] T4.2 (REQ-7 AC2): built-in modules: text/markdown, code, diff (reuse components/chat/diff/*),
   data/JSON, diagram, HTML page in a sandboxed iframe (REQ-3 AC5), image, PDF, audio, terminal/dev
   server (T2.4 data). — RIPPLE: ViewsLane.tsx ViewBody (:15-42) folds in.
   - 2026-12-16 audit: bodies exist for text, code, diff, data, diagram, page, image, audio, video, terminal, PDF and 3D (`Plate.tsx`). Open: rendered PDF pages and diagram editing (T15 note).
-- [~] T4.3 (REQ-5 AC1-AC3): comment threads with module anchors; user edit -> new version + diff vs the
+- [x] T4.3 (REQ-5 AC1-AC3): comment threads with module anchors; user edit -> new version + diff vs the
   agent's version. — RIPPLE: CT-6.
-  - 2026-12-16 audit: threads, anchors, versions and undo tested (`test_board_service.py`). Open: the diff of a user edit against the agent version (CT-6).
+  - 2026-12-16 audit: threads, anchors, versions and undo tested (`test_board_service.py`). 2026-12-17 e7dbfeab exposes the diff from the nearest agent ancestor on board_open, including old-version branches.
 - [~] T4.4 (REQ-5 AC2, AC4, AC5): agent tools board_read/board_comments/board_reply/board_add/
   board_update; open comments into context by relevance (kernel/context.py); comment_read and user_edit
   transitions as memory references (REQ-10 AC4). — RIPPLE: CT-3, CT-6; Oracle tool choice sees new
@@ -972,7 +984,7 @@ questions into work steps. The unassisted comparison and rollback gates remain o
 Evidence baseline and scope decisions are in MCM pins pin_bd6b63a78905, pin_86d082739d5a, pin_8cfb80a89c82 and pin_0848f00d3a17.
 
 ## Wave 6 — Observability and standards (REQ-11)
-- [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
+- [~] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
   module load/fail, sidecar runs, save time/size).
 - [x] T6.2 (REQ-11 AC3): CT-4 as a standing guard; add a PROGRESS "Standards" row for board save time
   and the answer-path guard; pin before/after numbers (CLAUDE.md measured standards).
@@ -987,7 +999,7 @@ Evidence baseline and scope decisions are in MCM pins pin_bd6b63a78905, pin_86d0
   result -> define_feature -> crystallize_landmark).
 
 ## Wave 7 — Beta installer (REQ-12) — LAST
-- [ ] T7.1 (REQ-12 AC3, AC4): extend the release scan in scripts/build/build_backend.py /
+- [x] T7.1 (REQ-12 AC3, AC4): extend the release scan in scripts/build/build_backend.py /
   build_share.py to every bundled resource (llama.cpp-upstream junction included: binaries only, no
   logs, no models); bundle the LGPL FFmpeg + its notice and source link, and the Manifold notice; fail
   the build if `ffmpeg -version` shows --enable-gpl (C8).
