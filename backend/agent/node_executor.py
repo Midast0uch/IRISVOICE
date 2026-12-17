@@ -1147,7 +1147,11 @@ def _relative(text: str, workdir: str) -> str:
     for form in {base, base.replace("\\", "/"), base.replace("\\", "\\\\")}:
         for sep in ("\\\\", "\\", "/"):
             text = re.sub(re.escape(form + sep), "./", text, flags=re.I)
-        text = re.sub(re.escape(form), ".", text, flags=re.I)
+        # A sentence ending in the project root became "in .. Make ...".
+        # c15 then read both files from the parent. Keep the period outside
+        # the path and leave sibling directories with a shared prefix alone.
+        text = re.sub(re.escape(form) + r"(?=\.(?:\s|$)|[^\w.\-]|$)",
+                      lambda m: "`.`" if text.startswith(".", m.end()) else ".", text, flags=re.I)
     return text
 
 
