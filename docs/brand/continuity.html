@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IRIS • XurOrb studies</title>
+<style>
+body{background:#0b0b10;color:#f5f3ed;max-width:1450px;margin:auto;padding:4vw;font:17px/1.5 Segoe UI,sans-serif}
+header,article{margin:0 0 5em}h1,h2{letter-spacing:-.045em;line-height:1.05;margin:.5em 0}h1{font-size:clamp(38px,6vw,92px)}h2{font-size:36px}p{max-width:65ch;color:#cdcad8}button{color:inherit;background:none;border:1px solid #73717e;padding:10px 14px;margin:4px;font:inherit;cursor:pointer}button:hover,button:focus{background:#363346}
+svg{display:block;width:100%;height:auto}header svg{max-width:355px;float:right}article{clear:both}small{letter-spacing:.13em;color:#83e7eb}
+@media(max-width:750px){header svg{float:none;width:55%}}
+</style>
+<header><div id="symbol"></div><small>IRIS VOICE / XURORB</small><h1>What stays<br>when you let go?</h1>
+<p>One request changes a world. The next starts where you left it. Six studies in how a voice can leave a visible trace.</p>
+<p>Each petal records one eighth of a revolution. Particle preserves the film’s 80, 56 and 32 points at stage 0.45 with even visibility. The print study opens to 0.58 within the app’s breathing range and staggers the shells by 12° to carry the eye inward. Both use the same 7 and 9 harmonic geometry.</p>
+<div id="marks"></div></header><main></main>
+<script>
+const {PI,sin,cos,pow}=Math, T=2*PI, F=n=>+n.toFixed(2)
+const seq=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('')
+const svg=(w,h,s)=>'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'">'+s+'</svg>'
+const path=(d,c,w=0,o=1)=>'<path d="'+d+'" fill="'+(w?'none':c)+'" stroke="'+(w?c:'none')+'" stroke-width="'+w+'" opacity="'+F(o)+'"/>'
+const box=(x,y,w,h,c)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+c+'"/>'
+const dot=(x,y,r,c,o=1)=>'<circle cx="'+F(x)+'" cy="'+F(y)+'" r="'+F(r)+'" fill="'+c+'" opacity="'+F(o)+'"/>'
+const group=(tr,s,o=1)=>'<g transform="'+tr+'" opacity="'+F(o)+'">'+s+'</g>'
+const place=(x,y,k,s,a=0,o=1)=>group('translate('+F(x)+' '+F(y)+') rotate('+F(a)+') scale('+k+')',s,o)
+function ink(id,colors,angle=0){
+ return '<linearGradient id="'+id+'" gradientTransform="rotate('+angle+' .5 .5)">'+colors.map((c,i)=>'<stop offset="'+i/(colors.length-1)+'" stop-color="'+c+'"/>').join('')+'</linearGradient>'
+}
+function trace(a,k=1){
+ return [k*(7*cos(a)-1.74*cos(9*a)),k*(7*sin(a)-1.74*sin(9*a))]
+}
+// Follow the tangent on both sides of each stroke. Keep the XurOrb centreline intact.
+function stroke(k,a,b,width){
+ function edge(i,sign){
+  const t=i/48,u=a+(b-a)*t,[x,y]=trace(u,k)
+  const dx=-7*sin(u)+15.66*sin(9*u),dy=7*cos(u)-15.66*cos(9*u)
+  const r=sign*width*(.055+.945*pow(t,1.18))/Math.hypot(dx,dy)
+  return F(x-dy*r)+' '+F(y+dx*r)
+ }
+ return 'M'+seq(49,i=>edge(i,1)+' ')+seq(49,i=>edge(48-i,-1)+' ')+'Z'
+}
+function mark(colors,small=false){
+ return [1.05,.70,.42].slice(0,small?2:3).map((s,j)=>{
+  const k=49*s,c=colors[j]||colors[0],w=(small?40:25)*s
+  const p=path(stroke(k,.34,1.05,w),c)
+  return group('rotate('+(-12*j)+')',seq(8,i=>group('rotate('+i*45+')',p+dot(...trace(.30,k),w*.38,c))))
+ }).join('')+path('M0 -48Q4 -4 40 0Q4 4 0 48Q-4 4 -40 0Q-4 -4 0 -48',colors.at(-1))
+}
+const word=c=>path('M0 0H23L16 14V100H0Z M43 0H128L150 22V45L129 66L157 100H130L90 50H122L130 42V28L122 20H43Z M43 36H64V100H43Z M178 0H201L194 14V100H178Z M243 0H340L324 20H251L243 28V35L249 41H318L339 62V78L317 100H218L234 80H309L318 71V66L312 60H242L222 40V21Z',c)
+const studies=[
+ ['First contact','Voice','A voice crosses the frame as a vibration. It leaves the other side ordered into the eight turns of the mark. For a listening screen or the opening beat of a film.','080c18 b5fafa 55baff'],
+ ['Persistence','Versions','Each impression sits behind the next. Keep the earlier versions visible, even as the latest one comes sharply into focus. For release posters and save states.','250d32 ff4b46 f5dc95'],
+ ['Mycelium','Recall','A single thread lights the connections back to an earlier thought. Follow one bright route through a larger living network. For Memory Cortex and research.','12072a d5ff49 9b69ff'],
+ ['Section 08','Making','The same path becomes an exploded part drawing. The three shells register to a single axis. For the Forge and the editable construction behind a finished object.','ecf1ed 142dff 122549'],
+ ['The crossing','Continuity','A trail crosses a vast dark terrain and becomes one of the turns in the sky. For returning to an unfinished project after time away.','0b071b ff895e ffe8ad'],
+ ['Make it night','Direction','The towers keep their positions as the sky changes. One instruction transforms the same place. For a Workspace campaign paired with the actual edit on screen.','ffc344 282068 ff6250']
+]
+function artwork(i,w,h){
+ const [bg,a,b]=studies[i][3].split(' ').map(c=>'#'+c)
+ let state=61,rand=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296)
+ const H=1920*h/w,Y=H/2,wide=H<1300,sz=wide?1:1.45
+ const id='p'+i,light='url(#'+id+')',use='#m'+i
+ let s=box(0,0,1920,H,bg),defs='',logo=word(i===3?a:i===5?'#fff2bd':b)
+ const stars=(count,col)=>seq(count,j=>dot(rand()*1920,rand()*H,.5+rand()**5*3.5,col,.2+rand()*.8))
+ const glyph=(x,y,k,angle=0,o=1)=>place(x,y,k,'<use href="'+use+'"/>',angle,o)
+ const master=(colors)=>{defs+='<g id="m'+i+'">'+mark(colors)+'</g>'}
+ if(i===0){
+  master([a,b,'#fff'])
+  defs+=ink(id,[bg,b,a,b,bg])
+  for(let j=-26;j<=26;j++){
+   let d=''
+   for(let n=0;n<=320;n++){
+    let x=n*6,t=x-960,r=Math.abs(t),u=j/26
+    const amp=Math.exp(-(((r-613)/185)**2))
+    let y=Y+u*(16+amp*125)+amp*(210*sin(.018*t+u*3)+112*cos(t*.031-u))
+    d+=(n?'L':'M')+x+' '+F(y)
+   }
+   s+=path(d,light,j===0?4:1.35,.93-.57*Math.abs(j/26))
+  }
+  s+=box(960-(wide?215:315),Y-25,wide?430:630,50,bg)+glyph(960,Y,wide?.72:1.05)+place(960-170*(wide?.61:1.15),Y+(wide?410:675),wide?.61:1.15,logo)
+ }
+ if(i===1){
+  master([b,b,b])
+  const k=wide?.87:1.2,x=wide?1320:1160,y=Y-(wide?85:180)
+  for(let j=19;j>=2;j--){
+   const t=j/19
+   const col=['#ffbd5a','#fb6440','#ff384f','#cd2060','#851959','#531446'][Math.floor(t*5)]
+   const dx=x-t*(wide?1050:930),dy=y+sin(t*PI*.72)*H*.32
+   s+=place(dx,dy,k*(1-.78*t),'<use href="#echo"/>',-t*129,.15+.45*t).replace('<use','<use style="color:'+col+'"')
+  }
+  defs+='<g id="echo">'+mark(['currentColor'])+'</g>'
+  s+=glyph(x,y,k)+place(76,72,wide?1.46:2.25,logo)
+ }
+ if(i===2){
+  master([a,'#ebffae','#fafee5'])
+  const x=wide?1135:960,y=Y
+  s+=stars(1200,b)
+  function branch(x,y,u,n,hot){
+    if(!n)return ''
+    let len=(55+rand()*86)*(wide?1:1.52),end=u+rand()*.97-.485,xx=x+len*cos(end),yy=y+len*sin(end)
+    let c=hot?a:rand()<.4?'#e49afe':b
+    let r=path('M'+F(x)+' '+F(y)+' q'+F(cos(u)*len*.66)+' '+F(sin(u)*len*.66)+' '+F(xx-x)+' '+F(yy-y),c,n*(hot?.81:.45),hot?.97:.55)
+    if(rand()<.44||hot)r+=dot(xx,yy,hot?10:4,c)+dot(xx,yy,hot?5:2,bg)
+    return r+branch(xx,yy,end,n-1,hot)+(rand()<.67?branch(xx,yy,end+(rand()<.5?1:-1)*.85,n-1,false):'')
+  }
+  for(let j=0;j<32;j++){
+   let t=(j+.5)*T/32
+   s+=branch(x+cos(t)*365*sz,y+sin(t)*365*sz,t,7,j===16||j===29)
+  }
+  s+=glyph(x,y,.74*sz)+place(56,H-(wide?155:255),wide?.92:1.75,word('#f7ffd9'))
+ }
+ if(i===3){
+  defs+='<pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#cbd7df"/></pattern>'
+  s+=box(0,0,1920,H,'url(#grid)')
+  let x=wide?1130:960
+  for(let j=0;j<8;j++){
+   const t=T*(j+.5)/8
+   s+=path('M'+F(x+562*cos(t))+' '+F(Y-288*sz+210*sin(t))+'v'+F(580*sz),b,1.6,.56)
+  }
+  for(let j=2;j>=0;j--){
+   let y=Y+(j-1)*290*sz
+   let curve=seq(8,k=>group('rotate('+45*k+')',path(stroke(68,.34,1.05,28),j===0?a:b)))
+   for(let n=14;n>=0;n-=2)s+=group('translate('+x+' '+(y+n)+') scale(1 .365)',curve,n===0?1:.18)
+   s+=dot(x,y,11,a)+path('M'+x+' '+y+'h505l90 -68h72',b,2)+dot(x+667,y-68,8,a)
+  }
+  master([a]);s+=glyph(wide?214:960,wide?214:205,wide?.31:.265)+place(wide?75:960-340,Y+(wide?288:H*.37),wide?.89:2,logo)
+ }
+ if(i===4){
+  defs+=ink(id,['#0a061d','#301434','#d04d44',a,'#ffda8e'],90)
+  s+=box(0,0,1920,H*.71,light)+stars(1300,b)
+  const v=H*.69
+  for(let j=0;j<6;j++){
+   const y=v-100+j*28
+   let d='M0 '+H
+   for(let x=0;x<=1920;x+=8){
+    let yy=y+(65*sin(x/210+j)+36*sin(x/147+j*3)-109+rand()*6)*Math.abs(x/960-1)**.6
+    d+='L'+x+' '+F(yy)
+   }
+   s+=path(d+'V'+H+'Z',['#cf5452','#983651','#642044','#401536','#250d27',bg][j])
+  }
+  for(let j=0;j<32;j++){
+   const t=j/31
+   s+=path('M960 '+(v+40)+' C'+(550+t*300)+' '+(v+H*.13)+' '+(1590-230*t)+' '+(v+H*.12)+' '+(200+420*t)+' '+H,j%5? a:b,1.1,.75)
+  }
+  master([b,'#ffc58f','#fff9cc'])
+  s+=glyph(960,H*.34,wide?.6:1.09)+place(1920-(wide?495:725),H-(wide?195:300),wide?1.25:1.86,logo)
+ }
+ if(i===5){
+  defs+=ink(id,['#20104d','#4236aa','#ff6359'],90)+ink(id+'d',['#ff9135','#ffde73','#fff1a8'],90)
+  let base=H*.79
+  s+=box(0,0,960,H,'url(#'+id+'d)')+box(960,0,960,H,light)
+  s+=seq(420,()=>dot(960+rand()*960,rand()*base,rand()**5*3+1,'#fffada',rand()))
+  let cy=H*.29
+  s+=dot(339,cy,112,'#fff8c9')+dot(1581,cy,96,'#fffbab')+dot(1541,cy-34,92,'#322587')
+  for(let j=0;j<4;j++)for(let k=0;k<2;k++){
+   state=991+j;let col=(k?['#7152cb','#5436ab','#36237b','#120d3d']:['#ffac43','#fe803c','#e84b3e','#98213e'])[j]
+   let y=base+j*H*.025
+   let town=seq(19,n=>{
+    let x=54*n,w=31+rand()*61,ht=(rand()**3*240+60)*(1-j*.18),roof=rand()*92
+    return path('M'+x+' '+y+'v-'+F(ht)+'l'+F(w/2)+' -'+F(roof)+' '+F(w/2)+' '+F(roof)+'V'+y+'Z',col)+seq(3,m=>dot(x+w/2,y-ht+20+m*16,4,k?'#ffe376':'#ae2d31'))
+   })+box(0,y-2,960,H,col)
+   s+=group(k?'translate(1920 0) scale(-1 1)':'translate(0 0)',town)
+  }
+  defs+='<clipPath id="left"><rect width="960" height="'+H+'"/></clipPath>';master(['#fff6ce']);s+=glyph(960,H*.305,wide?.54:H<2200?.83:1.06)+'<g clip-path="url(#left)">'+place(960,H*.305,wide?.54:H<2200?.83:1.06,mark(['#96233f']))+'</g>'
+  s+=place(960-170*(wide?.87:1.36),H-(wide?112:200),wide?.87:1.36,logo)
+ }
+ return svg(w,h,'<defs>'+defs+'</defs>'+group('scale('+w/1920+')',s))
+}
+const sizes={Banner:[1920,1080],Social:[1080,1080],Story:[1080,1920]}
+function asset(i,format){
+ if(format==='Particle')return svg(1024,1024,place(512,512,1,[80,56,32].map((n,j)=>{
+  const k=[1.05,.7,.42][j]*54
+  return seq(n,i=>{
+   const a=(i+.2)*T/n
+   return dot(k*(7*cos(a)-1.35*cos(9*a)),k*(7*sin(a)-1.35*sin(9*a)),k*(.21+.25*(i%(n/8))/(n/8)),['#95ffff','#3ccfff','#89f7ff'][j])
+  })
+ }).join('')+dot(0,0,32,'#eeffff')))
+ if(i>=0)return artwork(i,...sizes[format])
+ if(format==='Wordmark')return svg(344,104,place(2,2,1,word('#0a0f1a')))
+ return svg(1024,1024,place(512,512,1,mark(format==='Carbon'?['#0a0f1a']:format==='Ice'?['#88ffff','#52d7ff','#efffff']:['#ffffff'],format==='Small')))
+}
+function download(url,name){
+ const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+function buttons(el,i,formats){
+ for(const f of formats)for(const ext of ['svg','png']){
+  const btn=document.createElement('button');btn.textContent=f+' / '+ext.toUpperCase()
+  btn.onclick=async()=>{
+   const name=(i<0?'XurOrb':studies[i][0])+'-'+f+'.'+ext
+   const url=URL.createObjectURL(new Blob([asset(i,f)],{type:'image/svg+xml;charset=utf-8'}))
+   if(ext==='svg')return download(url,name)
+   const im=new Image();im.src=url;await im.decode()
+   const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0)
+   URL.revokeObjectURL(url);c.toBlob(b=>download(URL.createObjectURL(b),name))
+  }
+  el.append(btn)
+ }
+}
+document.getElementById("symbol").innerHTML=asset(-1,'Ice')
+buttons(document.getElementById("marks"),-1,['Particle','Ice','Carbon','White','Small','Wordmark'])
+studies.forEach(([title,theme,desc,colors],i)=>{
+ const el=document.createElement('article')
+ el.innerHTML='<small>0'+(i+1)+' / '+theme.toUpperCase()+'</small><h2>'+title+'</h2><p>'+desc+'</p><div role="img" aria-label="'+title+'">'+asset(i,'Banner')+'</div><p>'+colors.split(' ').map(c=>'<span style="border-left:20px solid #'+c+'"> #'+c+' &nbsp;</span>').join('')+'</p>'
+ buttons(el,i,Object.keys(sizes));document.querySelector('main').append(el)
+})
+</script></html>
