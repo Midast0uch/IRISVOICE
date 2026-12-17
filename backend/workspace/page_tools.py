@@ -220,11 +220,10 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
 
         from backend.workspace.media.scenes import _fresh
 
-        res = []
         async with async_playwright() as pw:
             br = await pw.chromium.launch(headless=True, **chromium.launch_kwargs(pw))
             try:
-                for name in sizes:
+                async def measure(name: str) -> Dict[str, Any]:
                     w, h = VIEWPORTS[name]
                     pg = await br.new_page(viewport={"width": w, "height": h}, accept_downloads=False,
                                            device_scale_factor=2 if name == "phone" else 1)
@@ -286,11 +285,24 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                                        ctx.project_id, ctx.turn_id, oid, name, str(exc)[:160])
                         picture = {"image_path": "", "image_error": str(exc)[:160]}
                     a11y = await pg.evaluate(_A11Y_JS)
-                    res.append({"size": name, "viewport": [w, h], **picture, "errors": errors[:10], **interaction, **a11y})
+                    result = {"size": name, "viewport": [w, h], **picture, "errors": errors[:10], **interaction, **a11y}
                     await pg.close()
+                    return result
+
+                # Each viewport already owns its browser context. Overlap the
+                # independent waits, keeping request order and one render slot.
+                if len(sizes) == 1:
+                    return [await measure(sizes[0])]
+                tasks = [asyncio.create_task(measure(name)) for name in sizes]
+                try:
+                    return await asyncio.gather(*tasks)
+                finally:
+                    for task in tasks:
+                        if not task.done():
+                            task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
             finally:
                 await br.close()
-        return res
 
     with vt._RENDER_SLOTS:
         views = asyncio.run(run())
