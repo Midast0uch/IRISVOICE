@@ -25,11 +25,23 @@ button:not(.choose){border-color:currentColor}
 <nav><button>Black on white</button><button>White on black</button><button id="compare">Compare ↓</button></nav>
 <main></main><h2 id="heading">Side by side</h2><p>Each download has a transparent background. Use the small cut at 48 pixels and below.</p><div class="preview"></div>
 <script>
-const families=[
+const hybrid=location.hash!=='#finalists'
+if(hybrid){
+ document.title='XurOrb / Kinship × Call and Return'
+ document.querySelector('small').textContent='IRIS VOICE / XURORB • 04'
+ document.querySelector('h1').textContent='Kinship × Call and Return'
+ document.querySelector('header p').textContent='The same Kinship outline surrounds every design. Only the returning stroke and the central spark change. Pick one in each row, then compare below.'
+}
+const families=hybrid?[
+ ['K','Weight','The original inner echo from Call and Return, from full to fine.'],
+ ['R','Rotation','The echo turns inside the fixed outer stroke. Its weight stays the same.'],
+ ['S','Sweep','Longer, shorter and more tightly curled echoes.']
+]:[
  ['06','Call and Return','The long curve is the call. Its smaller echo is the part IRIS remembers.'],
  ['09','Kinship','The nodes turn toward one another while each keeps a separate path.'],
  ['11','Common Thread','Three trails cross at different speeds. A strand can pass through the whole pattern without losing its shape.']
 ]
+const variations=[['Full','Bold','Book','Medium','Light','Fine'],['0°','2°','4°','6°','8°','10°'],['Inset','Reach','Sweep','Hook','Fold','Flare']]
 const weights=['Original','Book','Light','Fine','Open','Drift']
 const themes=['Black','White']
 const colors=[['#000','#000','#000'],['#fff','#fff','#fff']]
@@ -48,37 +60,60 @@ function orbit(r,q,from,to,w,c,tiny){
  }
  return fill('M'+seq(57,j=>side(j,1))+seq(57,j=>side(56-j,-1))+'Z',c)
 }
+function echo(w,c,shape=''){
+ const z=(1-w)*1.72
+ const b=(a,d)=>+(a+(d-a)*z).toFixed(2)
+ const edge=w===1?'Q-7 -240 -31 -253Q-46 -270 -97 -273Z':
+  'C'+[b(-22,-12),b(-221,-196),b(-15,15),b(-244,-243),b(-31,12),b(-253,-278)].join(' ')+' Q'+[b(-46,7),b(-270,-324),-97,-273].join(' ')+'Z'
+ return fill(shape||'M-97 -273Q19 -353 28 -280C36 -224 -12 -188 -51 -182'+edge,c)
+}
 function draw(i,j,mode=0,tiny=false){
  const [A,B,C]=colors[mode],open=j===4,drift=j===5
  const w=(tiny?[1,.90,.80,.72,.81,.80]:[1,.82,.65,.49,.63,.65])[j]
  let s,core=''
- if(i===0){
+ if(hybrid){
+  const weight=tiny?.80:.65
+  const exterior=line('M-138 -306C-73 -418 115 -415 107 -262Q105 -175 12 -120',(tiny?44:29)*weight,A)
+   +dot(12,-120,(tiny?32:24)*Math.sqrt(weight),C)
+  const width=i===0?[1,.90,.8,.7,.6,.5][j]:.74
+  const shape=i!==2?'':[
+   '',
+   '',
+   'M-96 -263C-18 -341 66 -330 47 -257Q36 -209 -47 -178C35 -252 24 -316 -96 -263Z',
+   'M-100 -275C-25 -337 61 -321 39 -253C29 -222 -17 -199 -43 -209C-13 -213 6 -244 2 -268Q-4 -304 -100 -275Z',
+   'M-88 -269Q-3 -354 48 -280Q46 -229 -34 -182Q18 -257 2 -277Q-23 -293 -88 -269Z',
+   'M-100 -277C-5 -369 84 -315 38 -241Q11 -194 -36 -179C34 -253 23 -319 -100 -277Z'
+  ][j]
+  const arc=echo(tiny?.35+.65*width:width,B,shape)
+  const turn=i===1?[0,2,4,6,8,10][j]:0
+  const inner=i===2&&j<2?'<g transform="translate(0 '+(j===0?-58:8)+') scale('+(j===0?.79:1.07)+')">'+arc+'</g>':group(turn,arc,i===1?.92:1)
+  s=exterior+group(i===1?0:3,inner,tiny?.90:.98)
+  core=star((i===2?[.76,1.52,1.25,.93,1.5,1.12][j]:1.24),C)
+ }else if(i===0){
   const z=(1-w)*1.72
   const blend=(a,b)=>+(a+(b-a)*z).toFixed(2)
   const returnEdge=j===0?'C55 -195 99 -349 28 -350Q-26 -350 -113 -297Z':
    'C'+[blend(55,51),blend(-195,-136),blend(99,105),blend(-349,-219),blend(28,104),blend(-350,-285)].join(' ')+' C'+[blend(5,116),blend(-350,-423),blend(-26,-36),blend(-350,-417),-113,-297].join(' ')+'Z'
-  const echoEdge=j===0?'Q-7 -240 -31 -253Q-46 -270 -97 -273Z':
-   'C'+[blend(-22,-12),blend(-221,-196),blend(-15,15),blend(-244,-243),blend(-31,12),blend(-253,-278)].join(' ')+' Q'+[blend(-46,7),blend(-270,-324),-97,-273].join(' ')+'Z'
   s=fill('M-113 -297C-47 -437 131 -459 121 -287C116 -206 53 -124 -26 -110'+returnEdge,A)
-    +group(drift?-5:0,fill('M-97 -273Q19 -353 28 -280C36 -224 -12 -188 -51 -182'+echoEdge,B),open?.91:1)
+    +group(drift?-5:0,echo(j===0?1:w,B),open?.91:1)
   core=star(open?1.08:1.55*(.58+.42*w),C)
  }
- if(i===1){
+ if(!hybrid&&i===1){
   const end=open?'25 -151':'12 -120',k=tiny?44:29
   s=line('M-138 -306C-73 -418 115 -415 107 -262Q105 -175 '+end,k*w,A)+dot(open?25:12,open?-151:-120,(tiny?32:24)*Math.sqrt(w),C)
    +group(drift?-7:0,line('M-80 -280Q-4 -358 38 -298Q71 -237 -19 -192',(tiny?33:21)*w,B)+dot(-80,-280,(tiny?25:21)*Math.sqrt(w),B),open?.94:1)
   core=star(open?.78:Math.sqrt(w),C)
  }
- if(i===2){
+ if(!hybrid&&i===2){
   s=orbit(44,.95,open?.35:.27,.98,(tiny?31:21)*w,A,tiny&&j!==0?2:tiny)
     +group(drift?13:22.5,orbit(open?29:31,.89,.32,open?.96:1.02,(tiny?30:22)*w,B,tiny&&j!==0?2:tiny))
     +group(drift?-24:-12,fill('M0 -179Q'+(28+44*w)+' -124 4 -63Q28 -128 0 -179Z',C),open?.78:1)
  }
  return '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-512 -512 1024 1024" role="img" aria-label="'+label(i,j)+'">'+seq(8,k=>group(k*45,s))+core+'</svg>'
 }
-function label(i,j){return families[i][0]+String.fromCharCode(65+j)+' / '+weights[j]}
+function label(i,j){if(hybrid)return families[i][0]+(j+1)+' / '+variations[i][j];return families[i][0]+String.fromCharCode(65+j)+' / '+weights[j]}
 let mode=0
-const selected=[2,2,1]
+const selected=hybrid?[3,3,2]:[2,2,1]
 function download(i,tiny){
  const j=selected[i],url=URL.createObjectURL(new Blob([draw(i,j,mode,tiny)],{type:'image/svg+xml'}))
  const a=document.createElement('a');a.href=url;a.download=label(i,j).split(' ')[0]+'-'+families[i][1]+'-'+themes[mode]+(tiny?'-small':'')+'.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
