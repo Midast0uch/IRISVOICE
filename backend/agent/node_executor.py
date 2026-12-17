@@ -54,7 +54,7 @@ from backend.agent.context_view import (
     render_placeholder,
 )
 from backend.agent.context_gauge import estimate_tokens as _estimate_tokens
-from backend.agent.inference.errors import EmptyModelResponseError, MalformedToolCallError, RepeatedReasoningError
+from backend.agent.inference.errors import EmptyModelResponseError, MalformedToolCallError
 
 logger = logging.getLogger(__name__)
 
@@ -2256,7 +2256,6 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     # run_python (D6: the model sees code + purpose only).
     tools = ctx.tools if ctx.wb_node else _with_close_args(ctx.tools)
     malformed = 0
-    repeated_reasoning = False
     # Stuck detector (2026-10-01): a small local model called read_file on the
     # same file ~230 times in one step, each result unchanged; only the 300 s
     # budget ended it. The SAME call right after itself is not run again; three
@@ -2442,10 +2441,6 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             if writes and not own:
                 answer_tokens = max(answer_tokens, min(
                     WRITING_TOKENS, (ctx.window - prompt_tokens - 256) if ctx.window else WRITING_TOKENS))
-            if repeated_reasoning and not own:
-                # iris-584: three identical effort settings lost 194 s before the blueprint.
-                gen_extra["reasoning_effort"] = "off"
-                repeated_reasoning = False
             try:
                 _t_gen = time.monotonic()
                 text, _think, tool_calls = ("", "", own) if own else ctx.generate(
@@ -2484,8 +2479,6 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                             why="the previous model's answers were empty or invalid")})
                         continue
                     raise
-                repeated_reasoning = (isinstance(slip, RepeatedReasoningError)
-                                      and ctx.required_output in ONE_STEP_OUTPUTS | {"blueprint"})
                 _add(HARNESS_NOTE, {"role": "user", "content": (
                     _MALFORMED_HINT if isinstance(slip, MalformedToolCallError) else _EMPTY_HINT)})
                 continue

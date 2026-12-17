@@ -27,7 +27,7 @@ from abc import ABC, abstractmethod
 from typing import Any, Callable, Dict, List, Optional, Tuple, Protocol
 
 from backend.agent.call_context import call_class, priority_index
-from backend.agent.inference.errors import EmptyModelResponseError, MalformedToolCallError, RateLimitedError, RepeatedReasoningError
+from backend.agent.inference.errors import EmptyModelResponseError, MalformedToolCallError, RateLimitedError
 from backend.agent.rate_meter import get_rate_meter
 
 # One session id per process for OpenCode Zen (see the header below).
@@ -2199,7 +2199,7 @@ class OpenAICompatTransport:
                         if not parse_thinking(_m.get("content") or "")[1].strip() and not _m.get("tool_calls"):
                             self.last_usage = _extract_usage(result)
                             # The same slip a length-exhausted call raises: the node retries.
-                            raise RepeatedReasoningError(
+                            raise EmptyModelResponseError(
                                 f"Hidden reasoning repeated itself after {_w.total} characters "
                                 f"from {self._endpoint}")
                     elif getattr(_resp, "watch", None) is not None and _resp.watch.total >= REPEAT_WINDOW_CHARS:
