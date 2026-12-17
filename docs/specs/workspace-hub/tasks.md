@@ -122,6 +122,38 @@ Start from the [audit and recorded baselines](der-clm-audit.md). In order:
   learning, progress and speech. Check the [ripple map](der-clm-audit.md#ripple-map-and-failure-cases)
   before rollout. A full replacement requires a reproduced limitation and rollback path.
 
+#### First implementation checks, 2026-12-17
+
+- 1a84ce77. A delayed REPLAN or SPLIT event for a temporary store reached an engine
+  bound to a different file. Observed before the fix on the committed baseline. The
+  event reference now checks the expected store at append time. Both replan suites
+  passed together, including a replay with zero writes to the wrong active engine.
+  Four tests in `test_memory_events_behavior.py` failed before and after this change
+  with SQLCipher installed. The fixture opens the encrypted file using plain sqlite3.
+  No test changes. This environment still needs a compatible fixture.
+- 490d49d9. The existing known-case fixture recorded a verified coding fix. Neither
+  ordinary tools nor Workbench received it in the first request before this change.
+  Both received the bounded record afterward. The model boundary used a fixture router.
+- c8340bf4. The 614 native part lost its identity on a productive split with an empty
+  output string. Replaying the saved plan now retains its goal, part ID, tools and
+  check. Replaying the six calls before the timeout delivered the replacement scene
+  address to the next model request. Repairs are scoped to their turn in execution,
+  recovery, verification and grading. Repeated side effects still need independent
+  reconciliation. These checks do not establish autonomous completion.
+- cf2f69ec. When earlier results overflow the prompt, the model sees excerpts from
+  required dependencies first. Replaying four large saved 611 scene bodies through
+  the old and new prompt builders retained four step labels instead of one at 8,192
+  tokens and four instead of two at 32,768 and 1,000,000. These are packing checks,
+  not measurements of model comprehension. The 614 inventory listed all four live
+  heads and excluded the removed scene. In a temporary Workbench process a refused
+  98,970-character batch previously returned success with one stale step. It now
+  clears the refused value and requests ordinary tool execution.
+- Final targeted kernel, CLM, Workbench and Workspace run passed 359 tests with one
+  warning in 183.32 s. Kernel globals and all 397 manifest entries matched. The
+  separate memory behavior failures above remain open. No scheduler or model changes.
+  Next verify edits during inference and retry after uncertain write acknowledgement.
+  Compare reuse and overlap only after the input revision checks hold.
+
 ### Verification checkpoints, 2026-12-17
 
 - REQ-26 AC9–12, [lifecycle audit](lifecycle-audit.md) dca373bb and scope 7679220f.
