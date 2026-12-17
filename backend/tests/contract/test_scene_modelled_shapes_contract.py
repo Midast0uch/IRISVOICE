@@ -53,10 +53,49 @@ def test_a_field_no_object_has_is_named_not_dropped_in_silence(ctx):
     assert made["ok"] and "colour" in made["ignored"]
 
 
+def test_a_part_sticks_to_a_curved_body_where_it_is_seen(ctx):
+    """2026-12-16: a whale's mouth was inside its head and its eye beside it: a surface was guessed in numbers."""
+    from PIL import Image
+
+    body = {"id": "body", "shape": "blob", "balls": [[0, 0, 0, 1.2, .9, .8]], "material": {"color": "#0000ff"}}
+    lit = lambda c: {"color": c, "emissive": c, "emissive_intensity": 1}
+    parts = [{"id": "eye", "shape": "sphere", "size": [.12], "stick": {"to": "body", "at": [.7, .3]}, "material": lit("#ff0000")},
+             {"id": "mouth", "shape": "tube", "path": [[-.6, -.2, 0], [0, -.45, 0], [.6, -.2, 0]], "radius": .05,
+              "stick": {"to": "body"}, "material": lit("#00ff00")},
+             {"id": "lost", "shape": "sphere", "size": [.12], "position": [-.7, .3, 0], "material": lit("#ff0000")}]
+    made = bt.run("scene_edit", {"op": "create", "title": "Face", "size": "960x540", "seconds": 1, "background": "#000000",
+                                 "objects": [body, *parts], "lights": [{"type": "ambient", "color": "#ffffff", "intensity": 2}],
+                                 "camera": {"fov": 30, "position": [0, 0, 9], "target": [0, 0, 0]}}, ctx)
+    assert made["ok"], made
+    im = Image.open(bt.run("scene_render", {"object_id": made["address"], "still_at": .5}, ctx)["file"]).convert("RGB")
+    unit = 540 / (2 * 8.3 * .2679)
+    at = lambda x, y: im.getpixel((int(480 + x * unit), int(270 - y * unit)))
+    assert at(.7, .3)[0] > 120 > at(.7, .3)[2] and at(0, -.42)[1] > 120, "the eye and the mouth are on the skin"
+    assert at(-.7, .3)[2] > at(-.7, .3)[0], "the guessed one is inside the body, where nobody sees it"
+
+
+def test_a_picture_on_a_soft_box_is_not_stretched(ctx):
+    from PIL import Image
+
+    half = Image.new("RGB", (100, 100), "#ff0000")
+    half.paste("#00ff00", (0, 0, 100, 30))
+    half.save(ctx.project_root + "/half.png")
+    made = bt.run("scene_edit", {"op": "create", "title": "Sail", "size": "600x600", "seconds": 1, "background": "#000000", "objects": [
+        {"id": "s", "shape": "box", "size": [2, 2, .06], "bevel": .03, "bulge": .3, "taper": .8, "image": "half.png"}],
+        "lights": [{"type": "ambient", "color": "#ffffff", "intensity": 3}],
+        "camera": {"fov": 20, "position": [0, 0, 9], "target": [0, 0, 0]}}, ctx)
+    assert made["ok"], made
+    im = Image.open(bt.run("scene_render", {"object_id": made["address"], "still_at": .5}, ctx)["file"]).convert("RGB")
+    column = [im.getpixel((300, y)) for y in range(600)]
+    green, red = sum(g > 90 and r < 60 for r, g, b in column), sum(r > 90 and g < 60 for r, g, b in column)
+    assert .25 < green / (green + red) < .36, (green, red)
+
+
 @pytest.mark.parametrize("wrong,says", [
     ({"shape": "lathe", "profile": [[-1, 0], [0, 1]]}, "profile"), ({"shape": "extrude", "outline": [[0, 0]]}, "outline"),
     ({"shape": "tube"}, "path"), ({"shape": "blob", "balls": [[0, 0, 0, 0]]}, "balls"),
-    ({"shape": "sphere", "copies": [[0, 0, 0]] * 2001}, "copies"), ({"shape": "box", "material": {"fade": ["red"]}}, "fade")])
+    ({"shape": "sphere", "copies": [[0, 0, 0]] * 2001}, "copies"), ({"shape": "box", "material": {"fade": ["red"]}}, "fade"),
+    ({"shape": "box", "stick": {"to": "x", "at": [0, 0]}}, "stick")])
 def test_a_wrong_shape_is_answered_with_what_it_needs(wrong, says):
     prog = scene3d.new_program(640, 360, 1, "#000000")
     prog["objects"] = [{"id": "x", **wrong}]

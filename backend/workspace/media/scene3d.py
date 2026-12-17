@@ -39,6 +39,7 @@ SHAPES = ("box", "sphere", "cylinder", "cone", "torus", "torusknot", "plane", "c
           "icosahedron", "dodecahedron", "octahedron", "text", "image", "model", "character", "creature", "vessel",
           "lathe", "extrude", "tube", "blob")
 COPIES_MAX, POINTS_MAX, BALLS_MAX = 2000, 400, 80
+SIDES = ("front", "back", "left", "right", "top", "bottom")
 CHAR_CLIPS = ("idle", "walk", "run", "wave", "point", "talk", "cheer", "sit")
 RIGS = ("humanoid", "quadruped", "bird", "serpent", "tentacle", "custom")
 RIG_CLIPS = {"humanoid": CHAR_CLIPS, "quadruped": ("idle", "walk", "run", "sit", "wag"),
@@ -272,7 +273,7 @@ def _modelled(o: Dict[str, Any], path: str) -> List[str]:
         errs.append(f"{path}.balls: the forms that melt into one body, [[x, y, z, r] or [x, y, z, rx, ry, rz], ...] "
                     "with radii above 0; blend 0..1 says how softly")
     for key, lo, hi in (("bevel", 0, 10), ("depth", 1e-4, 1e3), ("radius", 1e-4, 1e3), ("radius_end", 0, 1e3),
-                        ("blend", 0, 1), ("detail", 16, 110)):
+                        ("blend", 0, 1), ("detail", 16, 110), ("taper", 0, 4), ("bulge", -1e3, 1e3)):
         v = o.get(key)
         if v is not None and shape in ("box", "lathe", "extrude", "tube", "blob") and (
                 isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi):
@@ -282,6 +283,13 @@ def _modelled(o: Dict[str, Any], path: str) -> List[str]:
             errs.append(f"{path}.copies: on a primitive or a modelled shape")
         elif not _points(o["copies"], 3, 1, COPIES_MAX):
             errs.append(f"{path}.copies: where each copy stands, [[x, y, z, turn?, scale?], ...], at most {COPIES_MAX}")
+    stick = o.get("stick")
+    if stick is not None and not (isinstance(stick, dict) and isinstance(stick.get("to"), str) and stick["to"] != o.get("id")
+                                  and stick.get("side", "front") in SIDES
+                                  and (shape == "tube" or _points([stick.get("at")], 2, 1, 1))
+                                  and isinstance(stick.get("out", 0), (int, float))):
+        errs.append(f"{path}.stick: {{to: the id of the body it sits on, side: {'|'.join(SIDES)}, at: [x, y] seen from that "
+                    "side in scene units, out: how far it stands off}; a tube sticks point by point and needs no at")
     fade = (o.get("material") or {}).get("fade") if isinstance(o.get("material"), dict) else None
     if fade is not None and not (isinstance(fade, list) and 2 <= len(fade) <= 6 and all(
             re.fullmatch(r"#[0-9a-fA-F]{6}", str(c)) for c in fade)):
@@ -450,6 +458,9 @@ function softBox(w, h, d, r) {
     v.sub(c); if (v.lengthSq() > 1e-12) { v.normalize(); g.attributes.normal.setXYZ(i, v.x, v.y, v.z); v.multiplyScalar(r); }
     p.setXYZ(i, c.x + v.x, c.y + v.y, c.z + v.z);
   }
+  const uv = g.attributes.uv, face = p.count / 6;       // pulled points keep their true place on a picture
+  for (let i = 0; i < p.count; i++) { const f = Math.floor(i / face), X = p.getX(i) / w, Y = p.getY(i) / h, Z = p.getZ(i) / d;
+    uv.setXY(i, .5 + [-Z, Z, X, X, X, -X][f], .5 + [Y, Y, -Z, Z, Y, Y][f]); }
   return g;
 }
 function taperTube(o) {
@@ -472,7 +483,7 @@ function taperTube(o) {
 // Balls and eggs that melt into one skin: a smooth minimum of their distances, meshed with surface nets.
 function blob(o) {
   const B = o.balls.map(q => [q[0], q[1], q[2], q[3], q[4] ?? q[3], q[5] ?? q[3]]), small = Math.min(...B.map(b => Math.min(b[3], b[4], b[5])));
-  const k = Math.max(1e-4, (o.blend ?? .35) * Math.max(...B.map(b => Math.max(b[3], b[4], b[5]))) * .8), lo = [0, 1, 2].map(i => Math.min(...B.map(b => b[i] - b[i + 3])) - k * .6), hi = [0, 1, 2].map(i => Math.max(...B.map(b => b[i] + b[i + 3])) + k * .6);
+  const k = Math.max(1e-4, (o.blend ?? .35) * Math.max(...B.map(b => Math.max(b[3], b[4], b[5]))) * 1.3), lo = [0, 1, 2].map(i => Math.min(...B.map(b => b[i] - b[i + 3])) - k * .6), hi = [0, 1, 2].map(i => Math.max(...B.map(b => b[i] + b[i + 3])) + k * .6);
   const span = Math.max(...hi.map((v, i) => v - lo[i])), N = Math.round(o.detail ?? Math.min(96, Math.max(44, span / small * 9))), h = span / N, n = hi.map((v, i) => Math.ceil((v - lo[i]) / h) + 3), at = i => [lo[0] - h, lo[1] - h, lo[2] - h][i];
   const dist = (x, y, z) => { let d = 1e9; for (const b of B) { const X = (x - b[0]) / b[3], Y = (y - b[1]) / b[4], Z = (z - b[2]) / b[5], l = Math.hypot(X, Y, Z), g = Math.hypot(X / b[3], Y / b[4], Z / b[5]);
     const e = g < 1e-9 ? -Math.min(b[3], b[4], b[5]) : l * (l - 1) / g, m = Math.max(k - Math.abs(d - e), 0) / k; d = Math.min(d, e) - m * m * m * k / 6; } return d; };
@@ -492,6 +503,14 @@ function blob(o) {
   for (let i = 0; i < pos.length; i += 3) { const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]], g = new THREE.Vector3(dist(x + e, y, z) - dist(x - e, y, z), dist(x, y + e, z) - dist(x, y - e, z), dist(x, y, z + e) - dist(x, y, z - e)).normalize(), d = dist(x, y, z);
     pos[i] -= g.x * d; pos[i + 1] -= g.y * d; pos[i + 2] -= g.z * d; nor.set([g.x, g.y, g.z], i); uv.push((x - lo[0]) / span, (y - lo[1]) / span); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g;
+}
+// taper: how wide the top is against the foot. bulge: the middle pushed towards +z, like a sail full of wind.
+function reshape(geo, o) {
+  geo.computeBoundingBox(); const b = geo.boundingBox, p = geo.attributes.position, w = b.max.x - b.min.x || 1, h = b.max.y - b.min.y || 1, cx = (b.min.x + b.max.x) / 2;
+  for (let i = 0; i < p.count; i++) { const u = (p.getX(i) - cx) / w * 2, v = (p.getY(i) - b.min.y) / h;
+    if (o.bulge) p.setZ(i, p.getZ(i) + o.bulge * (1 - u * u) * Math.sin(Math.PI * Math.min(1, Math.max(0, v))) ** .8);
+    if (o.taper !== undefined) { const k = 1 + (o.taper - 1) * v; p.setX(i, cx + (p.getX(i) - cx) * k); if (o.shape !== 'box' || !o.bulge) p.setZ(i, p.getZ(i) * k); } }
+  geo.computeVertexNormals(); return geo;
 }
 function fadeColours(geo, stops) {       // painted light: the colour runs from the foot to the top
   geo.computeBoundingBox(); const b = geo.boundingBox, p = geo.attributes.position, c = new Float32Array(p.count * 3), S = stops.map(x => new THREE.Color(x)), q = new THREE.Color();
@@ -1323,6 +1342,7 @@ for (const o of P.objects || []) {
     tex.needsUpdate = true; tex.colorSpace = THREE.SRGBColorSpace;
   }
   const geo = (o.shape === 'text' && !o.size) ? new THREE.PlaneGeometry(aspect * (o.height || 0.6), o.height || 0.6) : geometry(o);
+  if (o.bulge || o.taper !== undefined) reshape(geo, o);
   if (!tex && dressed(o)) metric(geo, o.scale);
   const mat = material(o, tex);
   // Data textures stay linear. Color conversion would bend even a neutral normal.
@@ -1445,10 +1465,39 @@ if (P.contact_shading) {
     window.__sceneError = 'Contact shading unavailable. Turn it off and retry. ' + String(e);
   }
 }
+// A part that sits on a curved body: the engine finds the surface. Guessed by numbers, a whale's mouth was inside
+// its head and its eye floated (2026-12-16); the same guess put lamps above tables in the models' scenes.
+{
+  const FROM = {front: [0, 0, 1], back: [0, 0, -1], right: [1, 0, 0], left: [-1, 0, 0], top: [0, 1, 0], bottom: [0, -1, 0]};
+  const ray = new THREE.Raycaster(), n = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  const land = (body, side, a, b) => {          // a, b: across and up as seen from that side
+    const d = new THREE.Vector3(...FROM[side]), at = new THREE.Vector3(), box = new THREE.Box3().setFromObject(body), far = box.getSize(new THREE.Vector3()).length() + 10;
+    if (side === 'front' || side === 'back') at.set(a, b, 0); else if (side === 'top' || side === 'bottom') at.set(a, 0, b); else at.set(0, b, a);
+    ray.set(at.clone().addScaledVector(d, far + at.length()), d.clone().negate());
+    const hit = ray.intersectObject(body, true).find(h => h.face); if (!hit) return null;
+    return {point: hit.point, normal: n.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).clone()};
+  };
+  for (const o of P.objects || []) transformAt(o, nodes[o.id], 0);
+  scene.updateMatrixWorld(true);
+  for (const o of P.objects || []) {
+    const s = o.stick, body = s && nodes[s.to], me = nodes[o.id]; if (!body) continue;
+    const side = s.side || 'front', out = s.out || 0;
+    if (o.shape === 'tube') {
+      const c = new THREE.CatmullRomCurve3(o.path.map(q => new THREE.Vector3(...q.slice(0, 3))), !!o.closed, 'centripetal').getPoints(Math.max(12, o.path.length * 5));
+      const path = c.map(q => { const [a, b] = side === 'front' || side === 'back' ? [q.x, q.y] : side === 'top' || side === 'bottom' ? [q.x, q.z] : [q.z, q.y], h = land(body, side, a, b); return h && h.point.addScaledVector(h.normal, out).toArray(); }).filter(Boolean);
+      if (path.length > 1) { me.geometry = taperTube({...o, path}); me.position.set(0, 0, 0); me.rotation.set(0, 0, 0); }
+    } else {
+      const h = land(body, side, ...s.at); if (!h) { (window.__unstuck ||= []).push(o.id); continue; }
+      const spin = me.quaternion.clone(); me.position.copy(h.point).addScaledVector(h.normal, out); me.quaternion.setFromUnitVectors(Z, h.normal).multiply(spin);
+    }
+    me.userData.stuck = true; me.updateMatrixWorld(true);
+    const b = P.objects.find(q => q.id === s.to); if (b.keys || b.spin || b.float || b.parent) body.attach(me);      // it goes where the body goes
+  }
+}
 window.render = (t) => {
   for (const o of P.objects || []) {
     const n = nodes[o.id], k = o.keys || {};
-    transformAt(o, n, t);
+    if (!n.userData.stuck) transformAt(o, n, t);
     const op = sample(k.opacity, t, o.ease); if (op !== null && n.material) n.material.opacity = op;
   }
   for (const mx of mixers) {

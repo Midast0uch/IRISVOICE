@@ -1027,6 +1027,8 @@ def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
         if mid == "film" or mid in made or any(t["id"] == mid for t in to_make):
             mid = f"{mid}-{i + 1}"
         make, use = str(m.get("make") or "").strip()[:700], str(m.get("use") or "").strip()
+        if make and re.fullmatch(r"(?i)(?:obj:|media:)?(?:new|none|null|n/?a|todo|tbd|make|create|-+)?", use):
+            use = ""        # "obj:new", "none", "-": not an address, so it is to be made (iris-581)
         if use:
             try:
                 made[mid] = {"ref": use, "path": str(vt._media_path(ctx, use)), "make": make}

@@ -251,6 +251,17 @@ def test_a_plate_the_user_has_is_used_as_it_is(board):
     assert blueprint.turn_record(board.turn_id)["made"]["logo"]["ref"] == ref
 
 
+def test_a_word_in_place_of_an_address_means_make_it(board):
+    """iris-581 wrote use "obj:new" for every material; the whole plan was refused."""
+    import backend.workspace.board_tools as bt
+    from backend.workspace import blueprint
+
+    blueprint.expect_film(board.turn_id, seconds=10, size="landscape", title="N")
+    new = [dict(BLUEPRINT["materials"][0], use=w, id=f"m{i}") for i, w in enumerate(("obj:new", "none"))]
+    saved = bt.run("board_blueprint", {"op": "write", "blueprint": {**BLUEPRINT, "materials": new}}, board)
+    assert saved["ok"] and saved["order"] == ["m0", "m1", "film"], saved
+
+
 def test_the_film_waits_for_its_materials_and_gets_them(board):
     from types import SimpleNamespace
 
