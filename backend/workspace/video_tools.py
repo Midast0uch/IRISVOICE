@@ -1274,17 +1274,28 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 prog["layers"].append(_caption_layer(prog, cap, it["id"]))
         elif op == "update":
             it = items[idx(items)]
+            # A full take follows the replacement's duration. Preserve intentional trims.
+            full_take = False
+            if (params.get("clip") and params["clip"] != it["clip"]
+                    and params.get("out") is None and not it.get("still") and not it.get("in")):
+                try:
+                    full_take = it["out"] == _media_len(ctx, it["clip"])
+                except (BoardError, ff.MediaError, OSError):
+                    # Replacing missing media must still work. Keep the known cut.
+                    pass
             _apply_item_fields(ctx, it, {k: params[k] for k in ITEM_KEYS if k in params})
-            # the file decides: a moving picture is never a still (B20, 2026-12-08)
-            if it.get("still") and not _is_still(ctx, str(it.get("clip") or "")):
-                it.pop("still", None)
             if params.get("clip"):
                 it["clip"] = str(params["clip"])
                 it["alpha"] = _has_alpha(ctx, it["clip"])
+            # the file decides: a moving picture is never a still (B20, 2026-12-08)
+            if it.get("still") and not _is_still(ctx, str(it.get("clip") or "")):
+                it.pop("still", None)
             if params.get("clip") or params.get("source_sha256"):
                 bind_source(it, params.get("source_sha256"))
             if not it.get("still"):
                 length = _media_len(ctx, it["clip"])
+                if full_take:
+                    it["out"] = length
                 if not 0 <= float(it.get("in", 0)) < float(it["out"]) <= length + 0.05:
                     return _err(f"in/out must be inside the clip (0..{length:.2f} s)")
         elif op == "remove":

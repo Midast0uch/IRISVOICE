@@ -46,8 +46,8 @@ Remaining, in this order:
   text against the right edge. Measure text against the safe edge of a program film as the poster check does.
 - [ ] T18.8 Curation, live: a comment on a film changes that film and keeps the rest (comment, new version, new
   cut). Only still plates and video layers are proven.
-- [ ] T18.9 `video_edit op=update` with a new clip keeps the old `out`: a longer film was cut at the old length
-  (39.4 s of 44.1). When the old clip ran in full, the new one must too.
+- [x] T18.9 `video_edit op=update` follows the new clip when the old clip ran in full. Real board replay
+  2026-12-17 with both One flight exports went from 39.37 to 44.07 s and kept a deliberate 12 s cut.
 - [ ] T18.10 Pages and games through the same route (short blueprint, materials, free writing, look, correct). Not
   built and not measured.
 - [ ] T18.11 Long films (over 60 s) and voice still take the long blueprint; no such film has finished live.
