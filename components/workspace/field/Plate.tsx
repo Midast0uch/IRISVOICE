@@ -166,12 +166,27 @@ function DataTable({text,o,projectId}:{text:string;o:BoardObject;projectId:strin
   </Studio>
 }
 
+// Board text is untrusted. Keep inline labels, never navigate or fetch media.
+const Markdown = React.lazy(async () => {
+  const [{default: Render}, {default: gfm}] = await Promise.all([import('react-markdown'), import('remark-gfm')])
+  return {default: memo(function BoardMarkdown({text}: {text:string}){
+    return <div className="ifr-markdown"><Render remarkPlugins={[gfm]} skipHtml
+      components={{a:({children})=><span>{children}</span>, img:({alt})=><span>{alt}</span>}}
+    >{text}</Render></div>
+  })}
+})
+function proseView(text:string){
+  return <React.Suspense fallback={<div className="ifr-text">{text}</div>}><Markdown text={text}/></React.Suspense>
+}
+
 function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { extra?:React.ReactNode; context?:{projectId:string;o:BoardObject;issue?:string}; text: string; numbered: boolean; max?: number; inspect?:boolean }) {
   const [spatial,setSpatial]=useState(false)
   const [query,setQuery] = useState('')
   const [match,setMatch] = useState(0)
   const prose=!!context && ['document','note','pdf','task'].includes(context.o.kind)
   const [wrap,setWrap] = useState(prose)
+  const [source,setSource]=useState(false)
+  const markdown=(context?.o.kind==='document'||context?.o.kind==='note') && text.length<=120000
   const [line,setLine] = useState<number>()
   const active = React.useRef<HTMLDivElement>(null)
   const [syntax,setSyntax]=useState<typeof import('prism-react-renderer')>()
@@ -194,12 +209,13 @@ function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { ex
     if(!showOutline)return []
     const rows=[]
     for(let i=0;i<Math.min(max,lines.length) && rows.length<200;i++){
-      const name=lines[i].trim()
-      if(name && (!rows.length || /^(?:#+\s|@@|diff --git|(?:export\s+)?(?:async\s+)?(?:def|function|class|interface|type|const)\s|[A-Z][^:]{1,50}:$)/.test(name) || i%40===0 || (prose && !lines[i-1]?.trim())))
+      const rawLine=lines[i].trim()
+      const name=markdown?rawLine.slice(0,320).replace(/^(?:#+|[-*+>])\s+/,'').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\*\*|__|~~|\x60/g,''):rawLine
+      if(name && (!rows.length || /^(?:#+\s|@@|diff --git|(?:export\s+)?(?:async\s+)?(?:def|function|class|interface|type|const)\s|[A-Z][^:]{1,50}:$)/.test(rawLine) || i%40===0 || (prose && !lines[i-1]?.trim())))
         rows.push({id:String(i),name:name.slice(0,100),detail:'Line '+(i+1)})
     }
     return rows
-  },[showOutline,lines,max,prose])
+  },[showOutline,lines,max,prose,markdown])
   useEffect(() => {
     if (inspect && selected!==undefined) active.current?.scrollIntoView({block:'center',inline:'nearest'})
   },[inspect,selected,spatial])
@@ -218,7 +234,8 @@ function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { ex
   )
   const ext=context?.o.title.split('.').pop()?.toLowerCase()??''
   const language=({js:'javascript',mjs:'javascript',ts:'typescript',py:'python',html:'markup',htm:'markup'} as Record<string,string>)[ext]??ext
-  const content=highlight&&syntax?<syntax.Highlight code={text} language={language} theme={syntax.themes.vsDark}>
+  const reading=markdown && !source && !query && selected===undefined
+  const content=reading?proseView(text):highlight&&syntax?<syntax.Highlight code={text} language={language} theme={syntax.themes.vsDark}>
     {({tokens,getTokenProps})=>renderLines(tokens.slice(0,max).map(row=>row.map((token,i)=>
       <span key={i} {...getTokenProps({token})}/>)))}
   </syntax.Highlight>:renderLines()
@@ -232,7 +249,8 @@ function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { ex
       <output aria-live="polite">{hits.length ? index+1 : 0} / {hits.length}</output>
       <button title="Previous matching line" disabled={!hits.length} onClick={() => setMatch((index+hits.length-1)%hits.length)}><ChevronLeft/></button>
       <button title="Next matching line" disabled={!hits.length} onClick={() => setMatch((index+1)%hits.length)}><ChevronRight/></button>
-      <button aria-pressed={wrap} onClick={() => setWrap(!wrap)}>Wrap</button>
+      {markdown && <button onClick={()=>{setLine(undefined);setQuery('');setSource(reading)}}>{reading?'Source':'Read'}</button>}
+      {!reading && <button aria-pressed={wrap} onClick={() => setWrap(!wrap)}>Wrap</button>}
   </>
   const section=Math.max(0,outline.reduce((hit,item,i)=>Number(item.id)<=(selected??0)?i:hit,0))
   const readout=(lines.length>max ? (prose?'Search covers first ':'Showing first ')+max+' lines' : lines.length+' lines')+' / Read only'
@@ -261,7 +279,7 @@ function Lines({ text, numbered, max = 60, inspect=false, context, extra }: { ex
       select={i=>{setQuery('');setLine(Number(outline[i].id))}} close={()=>setSpatial(false)} read={i=>{
         const start=Number(outline[i].id)
         return {title:outline[i].name,caption:outline[i].detail,content:lines.slice(start+1,Math.min(start+14,Number(outline[i+1]?.id??max))).join('\n').slice(0,900)}
-      }}/>:<div className={ui.source}>{content}</div>}
+      }}/>:<div className={ui.source} style={reading?{padding:'16px 22px 56px'}:undefined}>{content}</div>}
   </Studio>
 }
 
@@ -963,8 +981,11 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
       return head ? <Lines text={diffText(head)} numbered={false} max={inside ? 2000 : 24} inspect={inside} /> : null
     case 'note':
       if(inside)return reader(body)
-      return <div className="ifr-voice">{body}</div>
+      return <div className="ifr-voice">{proseView(body.slice(0,1200))}</div>
     case 'document':
+      if(!inside)return proseView(body.slice(0,1200))
+      if(body)return reader(body)
+      return <div className="ifr-text">No readable text for this revision.</div>
     case 'pdf':
       if(inside && body)return reader(body)
       if(inside)return <div className="ifr-text">No readable text for this revision.</div>

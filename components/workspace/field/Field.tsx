@@ -190,6 +190,20 @@ export function Field(props: Props) {
     return m
   }, [comments])
   const regions = useMemo(() => regionRects(onField), [onField])
+  // Expanded regions can share a corner. Keep the original columns and lift
+  // each label above plates spanning its header, including other regions.
+  const labelY = useMemo(() => {
+    const y = {} as Record<RegionId,number>
+    for (const {id,base} of REGIONS) {
+      y[id] = regions[id].y
+      for (const {layout:p} of onField) {
+        if (p.x < base.x + 520 && p.x+p.w > base.x && p.y+p.h > y[id])
+          y[id] = Math.min(y[id],p.y-60)
+      }
+    }
+    y.make = Math.min(y.make, y.media-100)
+    return y
+  }, [regions,onField])
   const dimmed = useCallback((o: BoardObject): boolean => {
     if (filter.kinds.size && !filter.kinds.has(o.kind)) return true
     if (filter.by !== 'all' && (filter.by === 'agent') !== (o.source?.by === 'agent')) return true
@@ -1020,7 +1034,7 @@ export function Field(props: Props) {
           {REGIONS.map((r) => (
             <div key={r.id} className={`ifr-region${hotRegion === r.id ? ' hot' : ''}`}
               style={{ left: regions[r.id].x, top: regions[r.id].y, width: regions[r.id].w, height: regions[r.id].h }}>
-              <div className="rt">{r.title}<span className="note">{r.note}</span><span>{onField.filter((o) => regionOfKind(o.kind) === r.id).length}</span></div>
+              <div className="rt" style={{ transform: `translate(${r.base.x-regions[r.id].x}px,${labelY[r.id]-regions[r.id].y}px)` }}>{r.title}<span className="note">{r.note}</span><span>{onField.filter((o) => regionOfKind(o.kind) === r.id).length}</span></div>
             </div>
           ))}
           {onField.filter((o) => visible.has(o.id) || dragIds.has(o.id)).map((o) => (

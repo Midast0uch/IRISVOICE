@@ -35,7 +35,7 @@ export const FIELD_CSS = `
 .ifr-region .rt span{letter-spacing:.04em;text-transform:none;font-weight:400;opacity:.7}
 .ifr-region.hot .rt{color:var(--b1)}
 .z-far .ifr-region .rt .note{display:none}
-.z-far .ifr-region .rt{letter-spacing:.12em;font-size:calc(13px * var(--inv,1));top:calc(14px * var(--inv,1));color:var(--fg)} .z-far .ifr-region .rt span{font-size:calc(11px * var(--inv,1))}
+.z-far .ifr-region .rt{letter-spacing:.12em;font-size:calc(13px * var(--inv,1));top:calc(48px - 15px * var(--inv,1));color:var(--fg)} .z-far .ifr-region .rt span{font-size:calc(11px * var(--inv,1))}
 .ifr-plate{position:absolute;border-radius:14px;background:linear-gradient(180deg,color-mix(in oklab,var(--ink-3) 88%,transparent),color-mix(in oklab,var(--ink-2) 96%,transparent));
   border:1px solid var(--hair);box-shadow:inset 0 1px 0 rgba(200,220,255,.05);transition:opacity .35s,filter .35s,border-color .25s,box-shadow .3s;display:flex;flex-direction:column;outline:none}
 .ifr-plate.glide{transition:left .9s cubic-bezier(.3,.7,.2,1),top .9s cubic-bezier(.3,.7,.2,1),opacity .35s,filter .35s,border-color .25s}
@@ -103,6 +103,12 @@ export const FIELD_CSS = `
 .z-far .ifr-plate:not(.folded) .ifr-ph,.z-far .ifr-plate:not(.folded) .ifr-pb{visibility:hidden}
 .ifr-code{font:11.5px/1.7 var(--mono);color:#b9c1d6;white-space:pre;overflow:hidden;margin:0}
 .ifr-code .a{color:var(--ok)} .ifr-code .d{color:var(--bad)} .ifr-code .ln{display:inline-block;width:26px;color:var(--faint);opacity:.6;user-select:none}
+.ifr-markdown{white-space:normal;overflow-wrap:anywhere;line-height:1.5;font-family:var(--sans)}
+.ifr-markdown :is(h1,h2,h3,h4,h5,h6){font-weight:650;margin:.45em 0;font-size:1.12em}
+.ifr-markdown h1{font-size:1.42em}.ifr-markdown h2{font-size:1.25em}
+.ifr-markdown :is(p,pre,ul,ol,table){margin:0 0 .65em}
+.ifr-markdown ul{list-style:disc;padding-left:1.4em}.ifr-markdown ol{list-style:decimal;padding-left:1.4em}
+.ifr-markdown pre{white-space:pre-wrap}.ifr-markdown :is(td,th){padding:.2em .45em;border:1px solid var(--hair-3)}
 .ifr-text{font:12.5px/1.55 var(--sans);color:#c9cfdd;white-space:pre-wrap;overflow:hidden}
 .ifr-voice{font:16px/1.4 var(--voice);color:var(--fg);white-space:pre-wrap}
 .ifr-ap{position:absolute;width:16px;height:16px;border-radius:50%;display:grid;place-items:center;cursor:pointer;z-index:2}
