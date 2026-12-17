@@ -256,6 +256,9 @@ class SurfaceMixin:
 
         # Strip code fences and their content entirely â€” code is unreadable aloud
         cleaned = _re.sub(r"```[\s\S]*?```", "", full_response)
+        # Export footers are for copying from the visible reply. Remove the
+        # whole line before normalization spells out the drive and folders.
+        cleaned = _re.sub(r"(?im)^[ \t]*Saved to (?:[A-Z]:[\\/]|/|\\\\)[^\r\n]+$", "", cleaned)
         # Inline code: a plain-word name is said as words (`page_check` ->
         # "page check"); an id or expression is dropped, with the brackets and
         # the space it leaves (iris-500 spoke "board page ()" and "re-ran :").

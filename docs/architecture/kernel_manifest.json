@@ -374,7 +374,7 @@
   "method:initialize_vps_gateway": "38f3a5981dfe0e15c0e5fd359da8130d50d5654f1a838ccaca81479bf0935fa8",
   "method:mark_external_tool": "7f3c17efdac2d3aca901e052e920a50a0ede28a08d5759b1fabb71560090286f",
   "method:plan_task": "eeb39c8c9627e636d8a8b1be4819bb6b84992667b0dd113bb1f1fce67a537278",
-  "method:prepare_spoken_text": "2221c9e44809035a61ede8cd6419b2f25b8770d86f32ebc3fbde356c4775d446",
+  "method:prepare_spoken_text": "d483129e9254d0c8bdd33ccb29f5bd802c4ed2944f30920819a8fc92ad53b8c6",
   "method:prewarm_lmstudio": "04108b91f4a556c63368cd646e0e0d03f85d8448ebbb2576ee3c6ad2272c460d",
   "method:process_text_message": "d1c212352a7b0a679124596789ea0bdaa003b35ea18928bba49549216072a141",
   "method:reformat_document": "3cc7c1b5318f07ca0832c4e61eb6a8364f5d3b0a329e9428707e8ec3c68cd9b9",
