@@ -492,6 +492,11 @@ def _framing_advice(f: Dict[str, Any]) -> List[str]:
     """The picture's composition faults in words, each with its cure (iris-560, 564, 570: a local model put a
     small table far away, and the wall ended inside the picture)."""
     out = []
+    for item in f.get("split_copies", []):
+        out.append(f"{item['id']}.copies[{item['below']}] lies entirely below {item['surface']} "
+                   f"(top is {item['gap']:.3g} below its surface), while copy {item['above']} is above. "
+                   "Copy offsets are local. Group rotation also rotates their positions. "
+                   "Check the source transform if unintended.")
     if buried := f.get("buried"):
         out.append(f"{buried['cover']} is opaque, with {buried['below']:.3g} of its {buried['height']:.3g} m "
                    f"below the floor. It hides {', '.join(buried['parts'])}. Check the floor and base height. "
@@ -812,8 +817,10 @@ async def _still(page_html: str, t: float, out: str, size, transparent: bool = F
                 if lighting:
                     view["lighting"] = lighting
                 texts = await page.evaluate("window.__textView(true)")
-                view["framing"] = await page.evaluate("window.__framing()")
-                view["floating"] = await page.evaluate("window.__floating()")
+                view.update(await page.evaluate("""() => {
+                    const framing = window.__framing();
+                    return {framing, floating: window.__floating(framing)};
+                }"""))
                 view["bakes"] = await page.evaluate("window.__bakes()")
                 return dict(view, texts=texts) if texts else view
             except Exception as exc:

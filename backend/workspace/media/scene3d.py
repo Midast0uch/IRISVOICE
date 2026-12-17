@@ -2284,9 +2284,10 @@ window.__framing = () => {
     // Preserve the visible part in source-image coordinates. Never merge spaced
     // instances into a fictitious single surface spanning the gaps between them.
     const front = first?.object, name = ids.get(front);
-    if (name && front.visible && !front.isInstancedMesh && !flat.has(front) && front.material?.visible) {
-      let b = footprints.get(name);
-      if (!b) { b = [i, j, i, j, 0]; footprints.set(name, b); }
+    if (name && front.visible && !flat.has(front) && front.material?.visible) {
+      const key = first.instanceId == null ? name : name + '.copies[' + first.instanceId + ']';
+      let b = footprints.get(key);
+      if (!b) { b = [i, j, i, j, 0]; footprints.set(key, b); }
       b[0] = Math.min(i, b[0]); b[2] = Math.max(i, b[2]); b[3] = j; b[4]++;
     }
     let cover;
@@ -2344,13 +2345,55 @@ window.__framing = () => {
 };
 // What hangs in the air: boxes that touch no other box, nor the floor (iris-581: crates, balls and planks over a
 // harbour; nobody sees that in their own numbers). Things that fly, shine or move on purpose are left out.
-window.__floating = () => {
+window.__floating = (framing) => {
   const SKY = /sun|moon|star|cloud|bird|balloon|lantern|lamp|light|snow|rain|spark|bubble|fish|fly|flies|leaf|leaves|petal|dust|halo|comet|planet|glow|orb|smoke|mist|flag|text|sky/i;
   const all = [], m = new THREE.Matrix4(), v = new THREE.Vector3();
+  let slab, area = 0;
   for (const o of P.objects || []) { const n = nodes[o.id]; if (!n || !n.visible) continue; n.updateWorldMatrix(true, true);
     const free = o.floats || SKY.test(o.id) || o.float || o.keys?.position || o.spin || (o.material?.emissive_intensity > 0 && o.material?.emissive) || ['text', 'image', 'plane'].includes(o.shape);
-    if (o.copies) { n.geometry.computeBoundingBox(); const k = Math.min(n.count, 150); for (let i = 0; i < k; i++) { n.getMatrixAt(i, m); all.push({id: o.id, n: n.count, free: free || n.count > 150, box: n.geometry.boundingBox.clone().applyMatrix4(m.premultiply(n.matrixWorld))}); } }
-    else all.push({id: o.id, n: 1, free, box: new THREE.Box3().setFromObject(n)}); }
+    if (o.copies) {
+      n.geometry.computeBoundingBox();
+      const k = Math.min(n.count, 150);
+      for (let i = 0; i < k; i++) {
+        n.getMatrixAt(i, m);
+        all.push({id: o.id, index: i, n: n.count, free: free || n.count > 150,
+          box: n.geometry.boundingBox.clone().applyMatrix4(m.premultiply(n.matrixWorld))});
+      }
+    } else {
+      const box = new THREE.Box3().setFromObject(n);
+      all.push({id: o.id, n: 1, free, box});
+      // A level solid slab is a reference surface, never a mandatory ground plane.
+      if (framing && o.shape === 'box' && !o.cut && !o.parent && !n.children.length &&
+          n.material?.visible && !n.material.transparent && !n.material.transmission &&
+          !n.material.wireframe && !n.rotation.x && !n.rotation.y && !n.rotation.z) {
+        const s = box.getSize(v);
+        if (Math.min(s.x, s.z) > 10*s.y && s.x*s.z > area) {
+          slab = {id: o.id, box};
+          area = s.x*s.z;
+        }
+      }
+    }
+  }
+  // Reuse the world bounds from the contact pass. A group can touch the set
+  // while individual local offsets have rotated entirely through its support.
+  if (slab) {
+    const {min, max} = slab.box, split = [];
+    let group, below, above;
+    for (const a of all) {
+      if (a.n < 2 || a.free || group === a.id && below && above) continue;
+      if (group !== a.id) { group = a.id; below = above = null; }
+      const b = a.box;
+      if (b.min.x < min.x || b.max.x > max.x || b.min.z < min.z || b.max.z > max.z) continue;
+      if (b.max.y < min.y - .001) below = a;
+      if (b.min.y >= max.y - .001) above = a;
+      if (below && above) {
+        split.push({id: group, surface: slab.id, below: below.index, above: above.index,
+          gap: +(max.y - below.box.max.y).toFixed(4)});
+        if (split.length === 6) break;
+      }
+    }
+    if (split.length) framing.split_copies = split;
+  }
   if (all.length < 4) return [];
   const whole = all.reduce((b, a) => b.union(a.box), new THREE.Box3()), eps = whole.getSize(v).length() * .004, up = all.map((_, i) => i);
   const root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, grown = all.map(a => a.box.clone().expandByScalar(eps));
