@@ -862,3 +862,46 @@ and outcome, and invalidate on changes or uncertainty. No command cache,
 role restrictions, additional prompt instructions or provider branches
 were shipped. Historic outlier attribution and cross-node deduplication
 remain open.
+
+## Audit of verification authority at 43926380
+
+**Decision.** Keep the existing DAG. Do not wire goal coverage directly
+to dispatch. A high score can precede the action the user requested.
+
+In GLM runs 943, 954 and 962, coverage reached 1.000 after the first
+read and remained there through the edit and test. In 954 the first
+settlement was at 17:11:53. The two pytest runs passed later. In the
+932 968 coding logs, 25 first settlements had only read_file or
+run_python purposes beginning with Read in the recorded node calls.
+24 already had C=1.000. A purpose is a label, not proof of what a script
+did. Across 14 page trials, eight first settlements had C=1.000.
+These selected runs are diagnostic, not an accuracy estimate.
+
+### Reproducing the distinction
+
+Used the unchanged der-954-c15-glm.request with goal_contract.extract_required.
+It yielded one change fact combining the edit, test protection and confirmation.
+Called mark_coverage on that Contract with one VERIFIED result at a time.
+The strings below isolate the rules. They are diagnostic inputs, not transcripts.
+
+| Evidence supplied | _checked_after_change | C |
+| --- | --- | ---: |
+| Read test and implementation files | false | 0 |
+| Same text plus a separate check: passed line | true | 1 |
+| Successful write_file roman.py only | false | 1 |
+| Successful run_command python -m pytest other.py only | true | 1 |
+| Passing test_roman.py command followed by a successful roman.py write | false | 1 |
+
+The Workbench manifest in node_executor.py:3299 3307 carries a local
+check result. finalize.py:1054 credits that step. goal_contract.py:174 202
+accepts the check marker without binding it to tested files. With no
+change in the same result, the command search starts at action zero.
+Lines 288 299 and 804 805 allow a successful write alone. This explains
+how an accurate local observation can overstate the global outcome.
+The probe demonstrates sufficiency, not which branch fired on every run.
+
+The present consumer in finalize.py:2025 2076 first requires an exhausted
+queue before considering a continuation. Coverage suppresses extra planning
+there. It does not remove s3 from a live plan. In 954 and 962 the verifier
+saw the passing output and still had an explicit run assignment. Reusing
+C as a skip signal would turn an overstatement into missing work.
