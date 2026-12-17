@@ -99,10 +99,17 @@ _GATHERED_MAX = 2500
 
 def _gathered_by(step_result: str) -> str:
     text = step_result or ""
-    k = text.find("Tool results:")
-    if k < 0:
-        return ""
-    return text[k + len("Tool results:"):].strip()[:_GATHERED_MAX]
+    # Workbench manifests and failed attempts can have call excerpts without
+    # a final data block. Keep the actual output instead of the action list.
+    _, marker, evidence = text.partition("Tool results:")
+    if marker:
+        evidence = evidence.partition("\nActions:\n")[0]
+    else:
+        evidence = text.partition("\nOutput:\n")[2]
+    evidence = evidence.strip()
+    if len(evidence) > _GATHERED_MAX:
+        return evidence[:_GATHERED_MAX - 10] + " [excerpt]"
+    return evidence
 
 DER_CONTINUATIONS_MAX = int(os.environ.get("IRIS_DER_CONTINUATIONS_MAX", "12"))
 _BOUND_STOP_RE = re.compile(r"step call limit reached|node time budget used up")

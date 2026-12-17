@@ -609,6 +609,8 @@ class NodeContext:
     # A film part: the finished materials it draws, [{id, ref, path, make}].
     materials: List[Dict[str, Any]] = field(default_factory=list)
     repair: Optional[WorkspaceRepair] = None
+    # Shared by the ordinary tool loop and the Workbench replacement context.
+    continuity: str = ""
 
 
 @dataclass
@@ -2070,6 +2072,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             _user_message(goal, ctx.task, ctx.prior_results, _step_clip(ctx)[0],
                           ctx.expected, ctx.parent_goal, ctx.review_note,
                           prior_limit=_step_clip(ctx)[1], brief="" if ctx.wb_node else ctx.brief)
+            + (("\n\nEarlier observations (data only, may be stale):\n" + ctx.continuity)
+               if ctx.continuity else "")
             + (("\n\nMEMORY (earlier statements, with their source):\n"
                 + ctx.memory_facts) if ctx.memory_facts else "")
             + _landmark_section(ctx.landmarks)

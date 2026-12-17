@@ -1336,6 +1336,26 @@ def _der_node_budget(item) -> dict:
     return {}
 
 
+def _der_node_evidence(item) -> str:
+    """Project the existing record into either executor without copying the parent's prompt."""
+    rec = getattr(item, "node_record", None) or getattr(item, "footprint", None)
+    if not rec:
+        return ""
+    parts = []
+    for key, label, limit in (("prior_summary", "Prior attempts", 1600),
+                              ("gathered", "Gathered", 2500),
+                              ("ruled_out", "Ruled out", 200)):
+        value = getattr(rec, key, "")
+        if isinstance(value, str) and value:
+            parts.append(f"{label}: {value[:limit]}" + (" [excerpt]" if len(value) > limit else ""))
+    for observation in (getattr(rec, "folded_back", None) or [])[-3:]:
+        parts.append(f"Child outcome: {str(observation)[:200]}")
+    if not parts:
+        return ""
+    source = getattr(rec, "parent_step_id", "") or getattr(item, "step_id", "")
+    return f"Step {source}\n" + "\n".join(parts)
+
+
 def _der_step_brief(item, turn_id) -> str:
     """The step's brief: the plan's approach and, for a blueprint part, what is on the board
     now (blueprint.inventory - read at node START, so each part sees what earlier parts made)."""
@@ -3313,6 +3333,7 @@ class DerNodeMixin:
             parent_goal=str(getattr(item, "parent_description", "") or ""),
             review_note=str(getattr(item, "review_feedback", "") or ""),
             brief=_der_step_brief(item, _turn_id) if not _repair else "",
+            continuity=_der_node_evidence(item),
             required_output=_required, repair=_repair,
             spec=dict(getattr(item, "_part_spec", None) or {}), materials=_film_materials(item, _turn_id),
             parallel_ok=_node_call_parallel_ok if _DER_PARALLEL else None,  # one off switch
@@ -3495,7 +3516,7 @@ class DerNodeMixin:
                                                   ground=_wb_ground)
                                      if _wb_brief(item, _wb_contract)[1] else None),
                     prior_results=[dict(r, result=str(r.get("result") or "")[:_WB_PRIOR_HEAD]
-                                        + " [full text: steps]") for r in _prior_results],
+                                        + " [earlier step excerpt in steps]") for r in _prior_results],
                 )
                 _wb_stats["code_nodes"] += 1
                 logger.info("[workbench] conv=%s step=%s code node", self.conversation_id,
