@@ -1023,3 +1023,73 @@ establish a property. Where the plan does not distinguish them, keep
 the assignment. Benchmark matching plans as well as freely generated
 plans. Count false skips, stale accepts, extra calls, actual tool time,
 tokens, hidden checks and independent render verdicts.
+
+## Command latency investigation, separate from DER scheduling
+
+The native path is tool_bridge.py:4687 4741,4811 4826 into
+backend/dev/subprocess_manager.py:545 632. Despite the older session
+shell description, agent commands use run_isolated. Strings use the
+configured shell, argv lists launch directly. Workbench worker.py:186 237
+uses Popen with shell selected by argument type. A script can run
+several children. Comparing its total tool duration with a single
+native command would mix different boundaries.
+
+Of the retained c15 logs from 917 to 968, these nine slow dispatches
+had both a running event and terminal output. The threshold here is
+eight seconds for reporting. Event timestamps have one-second precision.
+First output can be buffered.
+
+| Trial | Dispatch seconds | Running to first received line, seconds |
+| --- | ---: | ---: |
+| 917 | 54.623 | 53 |
+| 930 | 87.133 | 85 |
+| 932 | 47.625 | 47 |
+| 940 | 14.797 | 14 |
+| 941 | 15.859 | 14 |
+| 942 | 9.781 | 9 |
+| 943 first | 86.278 | 85 |
+| 943 second | 11.935 | 12 |
+| 950 | 38.000 | 30 |
+
+In the verbose 930 and 932 runs the header itself arrived late.
+The long interval was inside a launched command, before observed output.
+That excludes a pre-dispatch model wait as its primary explanation.
+Quiet output alone cannot distinguish disk waits, import work,
+collection, a test or a blocked child. A second execution adds cost
+independently of this tail.
+
+### Matched interpreter profiles
+
+Git Bash resolved python to C:\Python314\python.exe and pytest to
+the Python312 Scripts launcher. Its embedded interpreter path confirms
+3.12. Copied the same run 943 Python files to one temporary project.
+Ran the two resolved interpreters with -m cProfile -o timing.dat -m pytest
+test_roman.py -q through the same Bash and noninteractive environment
+in order 12,14,14,12,12,14. Plugin discovery remained enabled. Each
+trial passed 13 tests. No forced cold cache. Wall time includes profiling.
+These runs compare the installed environments, not Python releases alone.
+
+| Environment | Wall seconds | Plugin entry point loading, cumulative seconds | pytest reported seconds |
+| --- | --- | --- | --- |
+| 3.12 | 2.530, 1.601, 1.616 | .241, .254, .245 | .57, .47, .47 |
+| 3.14 | 2.450, 2.341, 2.496 | 1.186, 1.178, 1.349 | .06, .05, .05 |
+
+Median wall time was 1.616 versus 2.450 s. Plugin entry point loading
+consumed about half of the 3.14 wall time. Code opens and filesystem
+metadata calls were prominent in both profiles. These timings do not
+reproduce or explain the 85-second silent interval. No justification
+for disabling plugins, changing interpreters or caching arbitrary commands.
+
+The next useful measurement on a slow run is per-command timing for
+queue entry, spawn, first line, exit and drain, correlated with child
+CPU and I/O deltas. Pair with import and collection timing on an
+isolated replay. Use existing command handles and omit arguments and
+output from telemetry. Keep the two execution paths separate.
+
+### Verification of this audit
+
+181 passed, one pre-existing skip across 12 targeted modules covering
+DER seams, steering, pause, goal coverage, Workbench, CLM offload,
+revision handling and command time limits. The skipped permission
+round-trip in behavioral/test_goal_contract_coverage.py documents a
+bridge setup change. No test inputs, assertions or runtime code changed.
