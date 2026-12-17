@@ -1114,6 +1114,52 @@ def _stdout_budget(window: int) -> int:
     return 1200 + (window - 8192) * (12000 - 1200) // (32768 - 8192)
 
 
+def observation_key(name, params):
+    """Exact request identity for comparison only. Never infer command dependencies."""
+    import hashlib
+
+    try:
+        encoded = json.dumps([name, params], sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return hashlib.sha256(encoded.encode("utf8", "surrogatepass")).hexdigest()
+
+
+def call_evidence(name, params, raw, failed):
+    """Bounded, structured observations. No transcript, prompt or inferred task verdict."""
+    from backend.workspace.defects import is_measurement
+
+    data = raw if isinstance(raw, dict) else {}
+    if isinstance(data.get("result"), dict):
+        data = data["result"]
+        failed = failed or _failed(data)
+    status = "failed" if failed else "unknown"
+    if name in ("run_command", "read_command_output"):
+        kind = "command"
+        if data.get("running") is True or data.get("status") == "running":
+            status = "pending"
+        elif type(data.get("returncode")) is int and not failed:
+            status = "exit_zero"
+    elif name in ("run_python", "run_python_pair"):
+        kind = "local_check" if type(data.get("check_ok")) is bool else "script"
+        if not failed and data.get("ok") is True:
+            status = "completed" if kind == "script" else ("passed" if data["check_ok"] else "failed")
+    elif is_measurement(name, params):
+        kind = "measurement"
+        if not failed and (data.get("ok") is True or data.get("success") is True):
+            status = "reported"  # findings, subject and version live on this same call
+    elif producing_call(name, params) or name in ("write_file", "edit_file", "delete_file", "board_remove"):
+        kind = "mutation"
+        if not failed and (data.get("written") or data.get("ok") is True or data.get("success") is True):
+            status = "reported"
+    else:
+        return {}
+    evidence = {"kind": kind, "status": status}
+    if kind in ("command", "measurement"):
+        evidence["request"] = observation_key(name, params)
+    return {"evidence": evidence}
+
+
 def _failed(raw: Any) -> bool:
     if isinstance(raw, dict):
         if raw.get("success") is False:
@@ -2856,7 +2902,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         if type(_res.get("version")) is int:
                             _produced["plate_version"] = _res["version"]
                 calls.append({"tool": name, "target": _tgt, "ok": not failed,
-                              **_produced,
+                              **_produced, **call_evidence(name, params, raw, failed),
                               **({"reports": raw["helpers"]} if name == "helper_strands" and isinstance(raw, dict)
                                  and raw.get("helpers") else {}),
                               **({"defects": _defects} if _defects or (not failed and _is_measurement(name, params)) else {}),

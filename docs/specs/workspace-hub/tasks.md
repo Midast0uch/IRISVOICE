@@ -1207,7 +1207,7 @@ See [the lifecycle audit](der-clm-audit.md#audit-of-verification-authority-at-43
 Existing coverage C measures progress. Preserve the change-credit and
 data-manifest contracts. Never use C or a model summary as a receipt.
 
-- [ ] EA1 Capture scoped evidence from actual calls on the existing
+- [x] EA1 Capture scoped evidence from actual calls on the existing
   node log. Separate local checks, mutation, completed command outcomes,
   versioned measurements and delivery. Preserve failures and uncertainty.
 - [ ] EA2 Observe reconciliation at live dispatch. Compare required

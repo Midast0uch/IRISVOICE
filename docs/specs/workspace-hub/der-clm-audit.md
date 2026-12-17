@@ -1093,3 +1093,40 @@ DER seams, steering, pause, goal coverage, Workbench, CLM offload,
 revision handling and command time limits. The skipped permission
 round-trip in behavioral/test_goal_contract_coverage.py documents a
 bridge setup change. No test inputs, assertions or runtime code changed.
+
+## Scoped evidence rollout (EA1 through EA3)
+
+### EA1 on 84dea00b plus call capture
+
+The existing call record carries a small evidence field. Native node calls and
+Workbench callbacks classify the raw result before any CLM excerpt. Direct
+dispatcher calls use the same classifier in a separate item field because a
+synthetic node log would change legacy settlement. A script can complete
+while a nested call fails. Keep both records, without inferring their temporal
+order from a merged log. A local check belongs to the script. A command
+requires an integer exit code, and a running handle is pending. A zero exit
+says nothing about which requirements were exercised. Measurement status
+means a report arrived. Read its findings, measured subject and measured
+version before drawing conclusions. Film delivery still has its own gate.
+Automatic inspections retain their existing version and findings fields.
+No new model input, persistent cache or permission is created.
+
+Live protocol for all stages uses serial DER in the isolated WebSocket
+harness, Workbench and CLM offload enabled, opencodego DeepSeek V4.1 Flash
+and GLM 5.3 Flash. Each gets c15_iterate_until_green and the same seeded
+pagefix. Reply seconds exclude speech. Tokens are the sum of transport
+records in the trial log including auxiliary calls. The coding verdict is
+the unchanged hidden suite on a copy. The page screen checks visible
+"Open daily" and document width at 390, 820 and 1280 in Edge with script
+and networking disabled. This detects horizontal overflow and missing copy.
+It does not score aesthetics or prove complete layout quality. One sample
+per cell measures behavior and cost, with no statistical speed claim.
+
+Stage 970 (EA1), reply s / tokens. DeepSeek coding 33.30 / 24297,
+GLM coding 34.36 / 21021. Each passed 10 hidden tests. DeepSeek page
+99.46 / 222797, GLM page 85.57 / 179245. Both final v3 heads placed
+the text below the heading and fit all widths. Both v2 heads had the
+text but measured 1424 pixels wide at 390. GLM already had C=1.
+This is a concrete reason to keep content progress separate from
+geometry and version-specific inspection. 228 tests passed, one existing
+skip. No scheduling change.

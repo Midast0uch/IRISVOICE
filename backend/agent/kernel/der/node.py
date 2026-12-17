@@ -1028,7 +1028,7 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
     again). The result a script gets has no picture and trimmed marks. After each browser_act
     on an element, `on_browser_act(args, ok, page_text, history)` gets the observation the
     script last saw. `.sight_poor()` = the last observation had too few marks to script."""
-    from backend.agent.node_executor import _ID_KEYS, _failed, _output_excerpt, _target
+    from backend.agent.node_executor import _ID_KEYS, _failed, _output_excerpt, _target, call_evidence
 
     state = {"closed": False, "n_browser": 0, "obs": "", "marks_n": None, "hist": []}
     deadline = None if wall_s is None else time.monotonic() + wall_s
@@ -1054,7 +1054,7 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
         failed = _failed(raw)
         # D41: a script's own measurements and the plates it made feed the revision loop
         # exactly like a menu call's (code mode recorded neither before 2026-12-14).
-        extra = {}
+        extra = call_evidence(tool, args, raw, failed)
         try:
             from backend.workspace.defects import from_tool as _defects_of
             from backend.agent.node_executor import NODE_PRODUCING_TOOLS
@@ -1307,6 +1307,16 @@ def _node_live(self, item, _turn_id) -> bool:
             return False
     live_id = getattr(self, "_der_turn_id", None)
     return _turn_id is None or live_id is None or live_id == _turn_id
+
+
+def _log_evidence(item, calls):
+    for call in calls:
+        fact = call.get("evidence")
+        if fact:
+            logger.info("[authority] step=%s tool=%s kind=%s status=%s version=%s findings=%s delivery=%s",
+                        getattr(item, "step_id", "?"), call.get("tool"), fact["kind"], fact["status"],
+                        call.get("measured_version"), len(call.get("defects") or ()),
+                        bool(call.get("film_export")))
 
 
 def _dispatch_observed(self, item, box, decision, _session, _turn_id, timeout, attempt):
@@ -3837,6 +3847,7 @@ class DerNodeMixin:
         _der_revision_outcome(getattr(self, "_tool_bridge", None), _session, item, _turn_id, result)
         projects = getattr(getattr(self, "_tool_bridge", None), "_session_project_ids", None) or {}
         _der_propose_revision(item, _repair, projects.get(_session) or "personal")
+        _log_evidence(item, item.node_call_log)
         item.bound_stop = bool(getattr(result, "bound_stop", False))
         item.plate_discovered = item.bound_stop and bool(_node_state.get("plate_discovered"))
         # A node's identity for repeat detection is the calls it made: its
@@ -4023,6 +4034,13 @@ class DerNodeMixin:
                             result=_raw_dr,
                         )
                 self._der_after_call(item, item.tool, item.params, _dr, _session, _turn_id)
+                from backend.agent.node_executor import call_evidence, _failed
+
+                raw = getattr(_dr, "result", None)
+                item._direct_observation = {
+                    "tool": item.tool, **call_evidence(item.tool, item.params, raw,
+                                                       not getattr(_dr, "success", False) or _failed(raw))}
+                _log_evidence(item, [item._direct_observation])
                 step_result = self._format_tool_result_for_step(
                     getattr(_dr, "result", None), item.tool,
                 ) if _dr else ""
