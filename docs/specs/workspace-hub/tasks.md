@@ -96,6 +96,20 @@ Remaining, in this order:
 
 ### Verification checkpoints, 2026-12-17
 
+- T18.6a remains open. In iris-593 the intended planet floor was an opaque plaster sphere.
+  The shelves fit entirely inside it. d179cd83 and 9afb6c02 use existing ray hits to report
+  hidden parts and withhold a buried set when a common opaque cover hides multiple parts.
+  This is separate from the browser crash. The original globe was not rebuilt.
+- iris-608 took 1,766 s. The supplied static comment already contained text, the blueprint
+  changed the words and the film drew over them. The brief called for one change. This run
+  cannot demonstrate original assets or four edits. ac9fae84 clarified scene parameters and
+  5bb19452 separated controls from artwork. First previews arrived at 710–1,129 s and all
+  four missed visual review at the 600 s cutoff. 4f51114d gives a late first picture one
+  review opportunity. 54 contracts passed. Measure the cost and actual corrections live.
+- iris-609 stopped during direction with no assets. “Create and export” and “16:9” each
+  defeated short film detection. 7702924c recognizes both. The identical empty-board brief
+  entered direction with one step in iris-610. This run predates 4f51114d. These are
+  development runs, excluded from the deferred REQ-34 holdout.
 - T4.1 ecb4a355 shared manifests (16 viewers, 28 tools), 39395346 viewer failure boundary and
   ab881e24 FFmpeg jobs. Five concurrent calls yielded two completions, two cancellations and
   one overflow refusal. Cross-project cancel refused. User choice between overlapping viewers
