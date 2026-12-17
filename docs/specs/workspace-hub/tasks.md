@@ -96,6 +96,30 @@ Remaining, in this order:
 
 ### Verification checkpoints, 2026-12-17
 
+- T18.6a, REQ-26. See the [composition assessment](foundations.md#can-the-work-survive-a-change-of-agent--2026-12-17).
+  Iris-610 had four portrait previews because "short" in ordinary prose overrode 16:9.
+  170122b1 prioritizes numeric ratios. 29dd42b9 preserves quoted titles. Iris-611 made an
+  original landscape film in 4,295 s with stereo audio. First cut showed only one of the
+  four intended comments. Fourth showed four, with clipping and character drift.
+  Keep the quality gate open. The written brief described the product demo in detail.
+- 91f670a8 restored repeated meshes in final lighting on the saved shed scene. 4f51114d
+  and b3fea6c5 allow a late first picture to be reviewed and the corrected picture to be
+  rendered. 738d36a4 refuses the eight corrupting replacements from the repair attempt.
+  91a35fc4 introduced shared subject data. e2175f75 removed shot-specific coaching.
+- 0c451371 and 843429bb record out-of-range camera stops and source times. Replaying
+  the first and fourth cuts at 1080p30 found indices 1–3 versus 0–4. 61610804 passes
+  visible source bounds to the film step. c4c78a7e returns real board and inner media
+  rectangles. Verified on the 611 stage with the orchard framed. A media element can
+  extend beyond the clipped plate. Automatic capture during free writing remains open.
+- Iris-612 development probe, ten seconds from a plain request. fa8e39c8 entered direction
+  without the redundant general plan. 3f107e60 let the model choose a bright score.
+  One 495.87 s scene call returned no answer. The wheel batch rotated its two offsets
+  together with its cylinders, placing one below ground. Spatial binding remains open.
+  The 1,127 s run selected cut 4/4 with all three flags clear. Full decode passed
+  (300 frames, 1080p, stereo). The scoop turns pink, but the painted wheels from cut
+  three disappear in cut four and the cart floats. The 3D source stayed at v4.
+  The harness lacked a speech pipeline for the spoken reply. The film has audio.
+  TypeScript passed with the stage geometry changes.
 - T18.6a remains open. In iris-593 the intended planet floor was an opaque plaster sphere.
   The shelves fit entirely inside it. d179cd83 and 9afb6c02 use existing ray hits to report
   hidden parts and withhold a buried set when a common opaque cover hides multiple parts.
