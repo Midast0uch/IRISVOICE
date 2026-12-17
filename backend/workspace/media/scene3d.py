@@ -236,6 +236,30 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 errs.append(f"{path}.src: the model file (a media: name or a path)")
         if (o.get("shape") == "image" or o.get("image")) and not str(o.get("image") or "").startswith(("data:image/", "media:", "obj:")):
             errs.append(f"{path}.image: a picture (scene_edit resolves a media: name or a file path)")
+    plumes = 0
+    particles = 0
+    for o in objs:
+        for mode in ("smoke", "flame"):
+            if mode not in o:
+                continue
+            plumes += 1
+            cfg = o[mode]
+            if not isinstance(cfg, dict) or o.get("copies"):
+                errs.append(f"{mode}: give settings on one source object without copies.")
+                continue
+            amount = cfg.get("amount", 24)
+            if type(amount) is not int or not 1 <= amount <= 64:
+                errs.append(f"{mode}.amount: 1-64 particles.")
+            else:
+                particles += amount
+            if (not _vec(cfg.get("from", [0, 0, 0])) or not _vec(cfg.get("drift", [0, 0, 0]))
+                    or not all(type(cfg.get(k, 1)) in (int, float) and 0 < cfg.get(k, 1) <= 100 for k in ("size", "rise"))
+                    or cfg.get("kind", "smoke") not in ("smoke", "steam", "fog")
+                    or type(cfg.get("volume", False)) is not bool
+                    or not re.fullmatch(r"#[0-9a-fA-F]{6}", str(cfg.get("color", "#ffffff")))):
+                errs.append(f"{mode}: local from and drift [x,y,z], positive size and rise up to 100, kind smoke/steam/fog, #rrggbb color and volume true/false.")
+    if plumes > 8 or particles > 256:
+        errs.append("Use up to 8 emitters and 256 particles across the scene. Reduce amount.")
     waters = [o for o in objs if "water" in o]
     if len(waters) > 1:
         errs.append("Use one water plane per scene.")
@@ -1703,6 +1727,62 @@ if (P.contact_shading) {
 // Each renderer page owns exactly one immutable scene revision. Bake once per
 // simulated object. Sampling never advances the solver or changes stored frames.
 const bakes = new Map();
+// Immutable seeded paths. Reuse the same cycle at every seek. A lit puff is
+// either one billboard or six back-to-front slices of a 24 x 24 x 6 density field.
+const plumes=[];
+function bakePlume(o,c,fire){
+  const start=performance.now(), count=c.amount??24, fog=c.kind==='fog', steam=c.kind==='steam';
+  const size=c.size??(fire ? .3 : 1), rise=c.rise??(fog ? .16 : fire?1:2);
+  const span=fire ? .85 : fog?9:3, layers=c.volume?6:1;
+  const drift=new THREE.Vector3(...(c.drift||[0,0,0])),origin=new THREE.Vector3();
+  const color=new THREE.Color(c.color||(fire?'#ff9632':steam?'#f5ffff':fog?'#bacdda':'#808590'));
+  let seed=1;
+  for(const ch of o.id)seed=(seed*31+ch.charCodeAt(0))%2147483647;
+  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+  const phases=Array.from({length:count},(_,j)=>[(j+rand())/count,rand()*6.28,rand()-.5,rand()-.5]);
+  const geom=new THREE.PlaneGeometry(),pose=new THREE.Object3D(),forward=new THREE.Vector3();
+  const sheets=[];
+  for(let k=0;k<layers;k++){
+    const buf=new Uint8Array(24*24*4),z=2*(k+.5)/layers-1;
+    for(let i=0;i<576;i++){
+      const x=(i%24-11.5)/12,y=(Math.floor(i/24)-11.5)/12;
+      const density=Math.max(0,1-x*x-y*y-z*z+.08*Math.sin(11*x+z)*Math.cos(13*y-z));
+      buf.set([255,255,255,Math.min(255,255*density*density)],i*4);
+    }
+    const map=new THREE.DataTexture(buf,24,24);map.magFilter=map.minFilter=THREE.LinearFilter;map.needsUpdate=true;
+    const material=new THREE.MeshLambertMaterial({map,color,transparent:true,depthWrite:false,
+      opacity:(fire ? .58 : fog ? .18 : .29)*(layers===1?1:2/layers),emissive:fire?color:0,emissiveIntensity:fire?1.4:0});
+    const cloud=new THREE.InstancedMesh(geom,material,count);
+    cloud.frustumCulled=false;cloud.renderOrder=1;scene.add(cloud);sheets.push(cloud);
+  }
+  const lamp=fire?new THREE.PointLight(color,1,size*6):null;
+  if(lamp)scene.add(lamp);
+  function draw(t){
+    origin.fromArray(c.from||[0,0,0]);nodes[o.id].localToWorld(origin);
+    forward.set(0,0,1).applyQuaternion(cam.quaternion);
+    pose.quaternion.copy(cam.quaternion);
+    if(lamp){
+      lamp.position.copy(origin);lamp.position.y+=size*.3;
+      lamp.intensity=size*size*(5+Math.sin(t*19)+.6*Math.sin(t*29));
+    }
+    for(let j=0;j<count;j++){
+      const [phase,a,x,z]=phases[j],u=(phase+t/span)%1;
+      const r=size*Math.min(1,u*14)*(1-u)*(fire ? .44 : fog?3:steam ? .93 : 1.45)*(.6+u);
+      pose.scale.set(r,r*(fire?2.3:fog ? .43 : 1),1);
+      const spread=size*(fog?3:fire ? .13 : .4*u);
+      for(let k=0;k<layers;k++){
+        pose.position.copy(origin).addScaledVector(drift,u).addScaledVector(forward,r*((k+.5)/layers-.5));
+        pose.position.x+=spread*(x+.45*Math.sin(8*u+a));
+        pose.position.z+=spread*z;
+        pose.position.y+=size*rise*u;
+        pose.updateMatrix();sheets[k].setMatrixAt(j,pose.matrix);
+      }
+    }
+    for(const sheet of sheets)sheet.instanceMatrix.needsUpdate=true;
+  }
+  return {draw,sheets,stats:{id:o.id,effect:fire?'flame':c.kind||'smoke',points:count,bytes:count*32+layers*(2304+count*64),
+    ms:Math.round(performance.now()-start),problems:[]}};
+}
 var sea;
 function bakeWater(o) {
   const vessel=o.shape==='vessel',start=performance.now(),mesh=vessel?nodes[o.id].children[1]:nodes[o.id];
@@ -1775,7 +1855,7 @@ function bakeWater(o) {
     n.rotation.z+=Math.atan2(height(x+e,z,t)-y,e);
     n.rotation.x-=Math.atan2(height(x,z+e,t)-y,e);
   }
-  return {read,geometry,mesh,floatAt,sprayAt,stats:{id:o.id,steps,points:rest.length/3,impacts:hits.length,
+  return {read,geometry,mesh,floatAt,sprayAt,drops,stats:{id:o.id,steps,points:rest.length/3,impacts:hits.length,
     bytes:rest.byteLength+hits.length*(24+12*64),ms:Math.round(performance.now()-start),problems}};
 }
 function bakeCloth(o) {
@@ -1894,8 +1974,12 @@ function bakeCloth(o) {
 try {
   for (const o of P.objects || []) if(o.cloth)bakes.set(o.id,bakeCloth(o));
   for(const o of P.objects||[])if(o.water)bakes.set(o.id,sea=bakeWater(o));
+  for(const o of P.objects||[]){
+    if(o.smoke)plumes.push(bakePlume(o,o.smoke,false));
+    if(o.flame)plumes.push(bakePlume(o,o.flame,true));
+  }
 } catch(err) {window.__sceneError='Simulation: '+err.message;window.__sceneReady=true;throw err;}
-window.__bakes = ()=>[...bakes.values()].map(b=>b.stats);
+window.__bakes = ()=>[...bakes.values(),...plumes].map(b=>b.stats);
 window.render = (t) => {
   sea?.sprayAt(t);
   for (const {geometry:g,read} of bakes.values()) {
@@ -1933,6 +2017,7 @@ window.render = (t) => {
   cam.position.set(...cp);
   const fov = sample((C.keys || {}).fov, t, 'inout'); if (fov !== null) { cam.fov = fov; cam.updateProjectionMatrix(); }
   cam.lookAt(...(sample((C.keys || {}).target, t, 'inout') || C.target || [0, 0, 0]));
+  for(const p of plumes)p.draw(t);
   renderer.render(scene, cam);
   if (contactPass) contactPass();
 };
@@ -2306,6 +2391,37 @@ window.__exportScene = async (fmt) => {
       if (pos.length) tracks.push(new THREE.VectorKeyframeTrack(id+'.position', times, pos));
       if (rot.length) tracks.push(new THREE.QuaternionKeyframeTrack(id+'.quaternion', times, rot));
       if (sc.length) tracks.push(new THREE.VectorKeyframeTrack(id+'.scale', times, sc));
+    }
+    // glTF has no animated instance matrices. Keep instances in the renderer,
+    // share geometry and material across independently animated export nodes.
+    const particles=[...plumes.flatMap(p=>p.sheets),...(sea?.drops||[])];
+    if(particles.length){
+      const count=Math.min(96,Math.ceil(P.seconds*24))+1, matrix=new THREE.Matrix4();
+      const keys=Array.from({length:count},(_,i)=>P.seconds*i/(count-1));
+      const groups=particles.map(m=>Array.from({length:m.count},()=>{
+        const n=new THREE.Mesh(m.geometry,m.material);scene.add(n);
+        return {n,pos:[],scale:[]};
+      }));
+      for(const t of keys){
+        for(const o of P.objects)if(!nodes[o.id].userData.stuck)transformAt(o,nodes[o.id],t);
+        for(const p of plumes)p.draw(t);
+        sea?.sprayAt(t);
+        particles.forEach((m,k)=>groups[k].forEach(({n,pos,scale},i)=>{
+          if(m.visible){
+            m.getMatrixAt(i,matrix);matrix.decompose(n.position,n.quaternion,n.scale);
+          }else n.scale.setScalar(0);
+          pos.push(n.position.x,n.position.y,n.position.z);
+          scale.push(n.scale.x,n.scale.y,n.scale.z);
+        }));
+      }
+      for(const o of P.objects)if(!nodes[o.id].userData.stuck)transformAt(o,nodes[o.id],0);
+      for(const p of plumes)p.draw(0);
+      for(const m of particles)scene.remove(m);
+      for(const group of groups)for(const {n,pos,scale} of group){
+        n.position.fromArray(pos);n.scale.fromArray(scale);
+        tracks.push(new THREE.VectorKeyframeTrack(n.uuid+'.position',keys,pos));
+        tracks.push(new THREE.VectorKeyframeTrack(n.uuid+'.scale',keys,scale));
+      }
     }
     if (tracks.length) clips.push(new THREE.AnimationClip('Workspace', P.seconds, tracks));
   }
