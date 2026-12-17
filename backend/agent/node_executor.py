@@ -2434,6 +2434,15 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     gen_extra["tool_choice"] = forced
             _shrink(gen_tools)
             _msgs = _outgoing()
+            if (ctx.required_output == "blueprint" and 0 < ctx.window <= 32768 and _msgs
+                    and _msgs[-1].get("name") == "board_open" and not malformed):
+                from backend.workspace.blueprint import focus_film_plan
+                focused = focus_film_plan(gen_tools, _msgs, film_seconds(ctx.task, default=0))
+                if focused:
+                    tool, instruction = focused
+                    gen_tools = [tool]
+                    gen_extra["tool_choice"] = "board_blueprint"
+                    _msgs = [*_msgs, {"role": "user", "content": instruction}]
             prompt_tokens = _note_peak(ctx, _msgs, gen_tools)
             _band(prompt_tokens)
             # The newest unit cannot leave. If it still crowds the router's

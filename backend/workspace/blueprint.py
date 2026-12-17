@@ -956,6 +956,44 @@ def score_text(score: Dict[str, Any]) -> str:
             + ". Move the beats of the plan to the nearest bar. The track is added for you.")
 
 
+def focus_film_plan(tools, messages, seconds: int):
+    """After reading the only reference, keep the local writer on the short film form."""
+    last = messages[-1]
+    if last.get("role") != "tool" or last.get("name") != "board_open":
+        return None
+    menu = {t["function"]["name"]: t for t in tools if "function" in t}
+    if set(menu) != {"board_read", "board_open", "board_blueprint"}:
+        return None
+    plan = menu["board_blueprint"]
+    schema = plan["function"].get("parameters", {}).get("properties", {}).get("blueprint", {})
+    if not {"beats", "materials"} <= schema.get("properties", {}).keys():
+        return None
+    try:
+        ref = json.JSONDecoder().raw_decode(str(last.get("content", "")).lstrip())[0]
+    except ValueError:
+        return None
+    if not isinstance(ref, dict) or not ref.get("ok") or ref.get("kind") != "image":
+        return None
+    addresses = {a for m in messages if m.get("name") == "board_read"
+                 for a in re.findall(r"obj:[a-f0-9]{12}", str(m.get("content", "")))}
+    if len(addresses) != 1 or ref.get("address") not in addresses:
+        return None
+    # Never mutate the shared tool catalog or the conversation history.
+    from copy import deepcopy
+    if not FILM_LONG_S < seconds <= 60:
+        return None
+    fn = deepcopy(plan["function"])
+    fields = fn["parameters"]["properties"]["blueprint"]["properties"]
+    fn["strict"] = True
+    fields["beats"].update(minItems=2, maxItems=10, description=f"Six to ten distinct shots. End exactly at {seconds} seconds. Stop the list there.")
+    fields["materials"]["items"]["properties"]["use"]["description"] = (
+        "Empty string for a new material. Only a separate existing picture gets its board address.")
+    return {"type": "function", "function": fn}, (
+        f"The references are ready. Write board_blueprint now. Six beats spanning the full {seconds} seconds. "
+        "Use the empty string for use on each new scene. Add the opened image as a separate picture with "
+        "its own id and use address. Use short concrete sentences. Do not calculate camera paths or write code.")
+
+
 def film_tool(tool: Dict[str, Any], *, page: bool = False) -> Dict[str, Any]:
     """board_blueprint as the film's direction step sees it: only the fields of the short form."""
     def obj(props, required):

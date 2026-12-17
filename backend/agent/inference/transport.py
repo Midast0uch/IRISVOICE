@@ -1843,6 +1843,10 @@ class OpenAICompatTransport:
         # answer and tool bodies keep max_tokens. Local endpoints only (cloud may 400).
         if thinking is False and _is_local_endpoint(self._endpoint):
             _budget = _local_thinking_budget()
+            if tool_choice == "board_blueprint" and tools and tools[0].get("function", {}).get("strict"):
+                import os
+                if "IRIS_LOCAL_THINKING_BUDGET" not in os.environ:
+                    _budget = 128
             if _budget > 0:
                 _body["thinking_budget_tokens"] = _budget
             # The budget alone did not stop iris-468: the model closed and REOPENED its
