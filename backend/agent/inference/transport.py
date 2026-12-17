@@ -769,30 +769,37 @@ def _post_hedged(client, url, headers, body, hedge_after: float, on_hedge) -> An
     import threading as _th
 
     cond = _th.Condition()
-    results: List[Tuple[Any, Optional[BaseException]]] = []
+    results: List[Tuple[Any, Optional[BaseException], str]] = []
+    started = _perf_t.monotonic()
 
-    def _one() -> None:
+    def _one(source: str) -> None:
         try:
             out = (client.post(url, headers=headers, json=body), None)
         except BaseException as exc:  # noqa: BLE001 - reported to the waiter
             out = (None, exc)
         with cond:
-            results.append(out)
+            results.append((*out, source))
             cond.notify_all()
 
-    _th.Thread(target=_one, daemon=True, name="api-request").start()
+    _th.Thread(target=_one, args=("original",), daemon=True, name="api-request").start()
     with cond:
         cond.wait_for(lambda: bool(results), timeout=hedge_after)
         sent = 1
         if not results:
             on_hedge()
-            _th.Thread(target=_one, daemon=True, name="api-hedge").start()
+            _th.Thread(target=_one, args=("duplicate",), daemon=True, name="api-hedge").start()
             sent = 2
         cond.wait_for(lambda: any(r[0] is not None for r in results) or len(results) >= sent)
-        for resp, _exc in results:
+        for resp, _exc, source in results:
             if resp is not None:
-                return resp
-        raise results[0][1]
+                break
+        else:
+            raise results[0][1]
+    if sent == 2:
+        logger.info("[ApiHttpx] hedge result model=%s winner=%s status=%s after_s=%.3f elapsed_s=%.3f",
+                    body.get("model"), source, getattr(resp, "status_code", None), hedge_after,
+                    _perf_t.monotonic() - started)
+    return resp
 
 
 # Stream usage (2026-10-26): a streamed reply carried no token counts (Inception sends them only when asked), so
