@@ -11,6 +11,7 @@ import json
 import time
 from dataclasses import dataclass, field
 from backend.agent.kernel.base import (
+    _turn_repair,
     DER_MAX_UNVERIFIED_REPROPOSE,
     _step_calls,
     _step_decisive_call,
@@ -453,7 +454,7 @@ class DerReportMixin:
                 open_unblocked=_gc_open,
                 blocked=_gc_blocked,
             )
-            repair = (_gc_state or {}).get("repair")
+            repair = _turn_repair(_gc_state, _turn_id)
             if repair and not repair.current():
                 _grade = "capped"
                 _reasons.append("Unverified repair: " + repair.hint)

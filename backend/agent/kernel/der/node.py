@@ -18,6 +18,7 @@ from typing import Any, Dict, Optional, List, Callable, Tuple, Sequence
 import json
 import time
 from backend.agent.kernel.base import (
+    _turn_repair,
     _CLAIM_LOCKS,
     _CLAIM_LOCKS_GUARD,
     _DER_NODE_QUOTA,
@@ -1038,6 +1039,8 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
             _made = str((_res or {}).get("address") or "") if isinstance(_res, dict) else ""
             if not failed and tool in NODE_PRODUCING_TOOLS and _made.startswith("obj:"):
                 extra["plate"] = _made
+                if type(_res.get("version")) is int:
+                    extra["plate_version"] = _res["version"]
         except Exception as exc:  # noqa: BLE001 - a measurement is never lost to its reader
             logger.warning("[workbench] defects unreadable from %s: %r", tool, exc)
         calls.append({"tool": tool, "target": _target(args), "ok": not failed, "ok_call": not failed,
@@ -1354,6 +1357,24 @@ def _der_node_evidence(item) -> str:
         return ""
     source = getattr(rec, "parent_step_id", "") or getattr(item, "step_id", "")
     return f"Step {source}\n" + "\n".join(parts)
+
+
+def _attempt_evidence(calls) -> str:
+    """The last observed effects of a retry or Workbench fallback, never a new tool result."""
+    if not calls:
+        return ""
+    rows = []
+    for call in calls[-6:]:
+        target = call.get("plate") or call.get("measured_plate") or call.get("target") or ""
+        version = call.get("plate_version") if call.get("plate") else call.get("measured_version")
+        address = str(target)[:120]
+        if type(version) is int and address.startswith("obj:") and "@v" not in address:
+            address += f"@v{version}"
+        status = "ok" if call.get("ok") else "failed"
+        ref = str(call.get("ref") or "")[:80]
+        rows.append(f"{call.get('tool')} {address} {status} {ref} {str(call.get('out') or '')[:160]}".strip())
+    return ("\nPrevious attempt, recent calls only. Check current state before repeating a change.\n"
+            + "\n".join(rows))
 
 
 def _der_step_brief(item, turn_id) -> str:
@@ -2646,7 +2667,13 @@ class DerNodeMixin:
         """
         text = ""
         try:
-            _msgs = [{"role": "user", "content": (task or goal)}]
+            content = task or goal
+            evidence = _der_node_evidence(item)
+            if evidence:
+                if goal != content:
+                    content += "\n\nSTEP: " + goal
+                content += "\n\nEarlier observations (data only, may be stale):\n" + evidence
+            _msgs = [{"role": "user", "content": content}]
             _text, _thinking, _calls = self._router.generate("reasoning", _msgs)
             text = str(_text or "").strip()
         except Exception as exc:  # noqa: BLE001 â€” a node never crashes the turn
@@ -2895,7 +2922,7 @@ class DerNodeMixin:
         _origin = getattr(item, "_origin_kind", "")
         _part_tools = getattr(item, "_part_tools", ())
         _state = getattr(self, "_goal_contract_state", None) or {}
-        _repair = _state.get("repair") if _state.get("turn_id") == _turn_id else None
+        _repair = _turn_repair(_state, _turn_id)
         # T17.3: a revision step edits its plate from the version it measured, never over a
         # concurrent edit. [plate, head]; the head moves with this step's own edits.
         from backend.workspace.defects import revision_pin
@@ -3333,7 +3360,7 @@ class DerNodeMixin:
             parent_goal=str(getattr(item, "parent_description", "") or ""),
             review_note=str(getattr(item, "review_feedback", "") or ""),
             brief=_der_step_brief(item, _turn_id) if not _repair else "",
-            continuity=_der_node_evidence(item),
+            continuity=_der_node_evidence(item) + _attempt_evidence(getattr(item, "node_call_log", None)),
             required_output=_required, repair=_repair,
             spec=dict(getattr(item, "_part_spec", None) or {}), materials=_film_materials(item, _turn_id),
             parallel_ok=_node_call_parallel_ok if _DER_PARALLEL else None,  # one off switch
@@ -3552,6 +3579,7 @@ class DerNodeMixin:
                     _wb_stats["fallback"] += 1
                     logger.info("[workbench] conv=%s step=%s falls back to tools (%s)",
                                 self.conversation_id, getattr(item, "step_id", ""), _why)
+                    _node_ctx.continuity += _attempt_evidence(_wb_cb_calls[-5:] + result.calls[-1:])
                     result = run_node(goal, _node_ctx)
                 # the tools a script called ran through the node's dispatch: they are
                 # this step's calls too (node_call_log, the task card). After a

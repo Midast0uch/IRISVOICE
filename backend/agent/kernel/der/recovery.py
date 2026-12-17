@@ -9,6 +9,7 @@ from typing import Any, Dict, Optional, List, Callable, Tuple, Sequence
 import json
 import time
 from backend.agent.kernel.base import (
+    _turn_repair,
     DER_MAX_GRAFTS,
     _der_ledger_storage_path,
     _der_recovery_lock,
@@ -1783,7 +1784,7 @@ class DerRecoveryMixin:
         if _recovery_queued:
             logger.info("[DER] %s failed - a recovery step is queued; no graft split",
                         item.step_id)
-        repair = (getattr(self, "_goal_contract_state", None) or {}).get("repair")
+        repair = _turn_repair(getattr(self, "_goal_contract_state", None), _turn_id)
         if (
             _split_ok and not (repair and repair.stalled)
             and (item.critical or _productive)

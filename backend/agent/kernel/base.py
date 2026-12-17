@@ -102,6 +102,11 @@ def _step_calls(item) -> list:
     return [{"tool": str(tool), "target": str(next(iter(args.values()), ""))[:80],
              "ok": True, "args": args}]
 
+def _turn_repair(state, turn_id):
+    """A repair may govern execution, recovery and grading only in its own turn."""
+    return state.get("repair") if state and state.get("turn_id") == turn_id else None
+
+
 def _step_evidence_cap(item) -> int:
     """How much of a settled step's result later steps, the window and the
     synthesis see. A node step has no item.tool, so the by-tool rule gave it the

@@ -14,6 +14,7 @@ from backend.utils.observability import (
     broadcast_inference_event,
 )
 from backend.agent.kernel.base import (
+    _turn_repair,
     DER_FOLD_BACK_MAX,
     ExecutionMode,
     _der_fold_envelope,
@@ -645,7 +646,7 @@ class DerFinalizeMixin:
             # A tool-less follow-up normally has only words to compare to the
             # plan. Here it can recheck the same saved heads as the original step.
             state = getattr(self, "_goal_contract_state", None) or {}
-            repair = state.get("repair")
+            repair = _turn_repair(state, _turn_id)
             if (repair and step_success and not item.tool and repair.current()
                     and repair.evidence in str(step_result) and item.envelope.match == "unclear"):
                 item.envelope.match = "matched"
@@ -1069,7 +1070,7 @@ class DerFinalizeMixin:
                 tool=_step_tool(item),
                 success=step_success,
             )
-        _repair = (getattr(self, "_goal_contract_state", None) or {}).get("repair")
+        _repair = _turn_repair(getattr(self, "_goal_contract_state", None), _turn_id)
         if _repair:
             step_success = step_success and _repair.current()
             _verified = "VERIFIED" if step_success else "UNVERIFIED"

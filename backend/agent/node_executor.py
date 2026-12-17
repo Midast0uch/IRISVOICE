@@ -2815,12 +2815,16 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 except Exception as _dexc:  # noqa: BLE001 - a measurement is never lost to its reader
                     logger.warning("[run_node] conv=%s defects unreadable from %s: %r", ctx.conv_id, name, _dexc)
                     _defects = []
-                _made = ""
+                _produced = {}
                 if not failed and name in NODE_PRODUCING_TOOLS and isinstance(raw, dict):
                     _res = raw.get("result") if isinstance(raw.get("result"), dict) else raw
-                    _made = str(_res.get("address") or "") if isinstance(_res, dict) else ""
+                    _made = str(_res.get("address") or "")
+                    if _made.startswith("obj:"):
+                        _produced["plate"] = _made
+                        if type(_res.get("version")) is int:
+                            _produced["plate_version"] = _res["version"]
                 calls.append({"tool": name, "target": _tgt, "ok": not failed,
-                              **({"plate": _made} if _made.startswith("obj:") else {}),
+                              **_produced,
                               **({"reports": raw["helpers"]} if name == "helper_strands" and isinstance(raw, dict)
                                  and raw.get("helpers") else {}),
                               **({"defects": _defects} if _defects or _is_measurement(name, params) else {}),
