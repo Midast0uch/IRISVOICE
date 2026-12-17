@@ -28,15 +28,20 @@ Built and committed:
 
 Remaining, in this order:
 
-- [ ] T18.6 The agent's own promo. Run iris-581 (DeepSeek) built five 3D places and was writing its film when the
-  session ended; read `D:/IRIS/scratch/repair-447/iris-581-flight-ds.out`. Then run it again with the fixes it led
-  to (S210-S212) and the owner's message: curation and taste, not one prompt and not a fixed workflow; everything in
-  one place. The prompt is the `flight` seed in `live.py`; add that message to it.
-  - 2026-12-16 20:30: the film step of iris-581 answered EMPTY three times, about 8 minutes each, at low effort with
-    five 4K places in its request (301,567 characters, mostly pictures). Measure the answer first: was it cut by
-    hidden reasoning (the stream gives no reasoning count, so `_learn_reasoning` saw nothing)? Candidates: send
-    smaller pictures of the materials; on an empty answer change something (less reasoning, text notes in place of
-    pictures) and never send the same request three times.
+- [x] T18.6 The agent's own promo, end to end. iris-583 (DeepSeek, 2026-12-16): one request, no help, RESULT ok in
+  2,267 s: plan, five places, one film of 45.0 s with music, two corrections of its own, export. iris-581 and 582
+  ended without a film; the seven causes and their cures are PROGRESS S213 and S214. Once is not a rate: repeat it.
+- [ ] T18.6a Quality of that film. Looked at: the dives, the snow globe, the coral gate, the message and the living orb are
+  good; the harbour is broken (the camera stands against a wall for 7 s), the message stands still for 10 s and the last
+  picture repeats four texts. In this order:
+  1. Places without hidden thinking from the start. Five long answers of iris-583 were nothing but thinking (102,053 to
+     118,167 characters, about 8 minutes each), so places ran out of time. Only the try AFTER a loss is made without it
+     (`_THOUGHT_TOO_LONG`). Measure 3 places each way, looked at, before switching: for coding it cost correctness (S168).
+  2. A place whose picture is mostly one near surface is not finished: measure it in the render as framing is (share of
+     the picture within a short distance of the camera) and never hand such a place to the film while time is left; when
+     time is up, leave it out.
+  3. A film that stands still: compare frames of the sheet; name a stretch over 4 s with almost no change as work.
+  4. The end holds the logo and the name; each sentence of the message is shown once.
 - [ ] T18.7 The same request with the local model. iris-578 finished but was weak: an empty room, little motion,
   text against the right edge. Measure text against the safe edge of a program film as the poster check does.
 - [ ] T18.8 Curation, live: a comment on a film changes that film and keeps the rest (comment, new version, new
