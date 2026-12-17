@@ -28,6 +28,16 @@ Built and committed:
 
 Remaining, in this order:
 
+The [lifecycle audit](lifecycle-audit.md) sets the following priorities for T18.6a.
+Keep these gates open until the behavior survives a fresh turn.
+
+- [ ] A / AC9. Recover both saved films and all five upstream uses, with explicit ambiguity.
+- [ ] B / AC10. Reopen structured intent, actual part outputs and declared relationships.
+- [ ] C / AC11. Show distinct, agent-chosen production paths across lenses including native
+  edits and free writing. No required aesthetic or shot sequence.
+- [ ] D / AC12. Evaluate initial geometry, then change one target, inspect affected and
+  unaffected uses and undo. Include intentional exceptions and an independent visual check.
+
 - [x] T18.6 The agent's own promo, end to end. iris-583 (DeepSeek, 2026-12-16): one request, no help, RESULT ok in
   2,267 s: plan, five places, one film of 45.0 s with music, two corrections of its own, export. iris-581 and 582
   ended without a film; the seven causes and their cures are PROGRESS S213 and S214. Once is not a rate: repeat it.

@@ -636,6 +636,13 @@ PASSED 2026-12-06: concept v2 approved (D16) — see "Approved concept" below.
 
 ## Composition state (REQ-26, D30)
 
+The [lifecycle audit](lifecycle-audit.md) traces the difference between scheduling, source
+lineage and spatial attachment. DER orders work. Actual writes and media records identify
+outputs. Native scene parents and tracks describe spatial relationships. Join these on read
+using project-scoped IDs and revisions. Do not treat a scheduled predecessor, matching name
+or current head as evidence of a binding. Preserve alternatives when several origins fit.
+Keep automation optional across lenses. The same request may yield different valid plans.
+
 **One projection, no second truth.** `backend/workspace/composition.py` derives a bounded snapshot
 from `board_service.read(project)` at call time. The board remains the only store and its existing
 lane the only writer. `backend/workspace/media/reel.py` resolves the video timeline; the composition

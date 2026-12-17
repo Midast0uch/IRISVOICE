@@ -1145,6 +1145,19 @@ coherent result, so that expressive parts do not lose timing, intent or lineage 
   fixture does not force those findings. A user comment during assembly appears in the next node's
   state. Two independent plate edits both survive. An export from an old head is marked stale. The
   live promo and comment gates pass without a fixed storyboard or editing recipe.
+- AC9 (recover). Follow a selected derivative to the exact revision of its inputs, distinguishing
+  inputs from products. Preserve pins, report missing or ambiguous origins, and include related
+  comments. Opening a project never advances a reference. The [lifecycle audit](lifecycle-audit.md)
+  identifies five recoverable scene uses across two saved productions.
+- AC10 (preserve). Keep structured creative intent alongside readable direction. Preserve the
+  binding from part to actual result through reopen, including declared identities and attachments.
+  An opaque program can remain editable at program granularity. Never infer identity from spelling.
+- AC11 (creative autonomy, all lenses). The user and agent choose medium, sequence, style, tool
+  combinations and degree of decomposition. Support both free writing and native edits. Convenience
+  paths must leave a choice, including reuse and revision. Do not grade variation by forcing randomness.
+- AC12 (verify). Distinguish file validity from evidence of a requested change. Measure placement
+  in the correct coordinate space, visibility and unaffected regions where observable. Surface
+  uncertainty. A heuristic cannot veto intentional artistic choices or certify a whole composition.
 
 ### REQ-27 — Editable, reproducible work (D31, P0)
 
