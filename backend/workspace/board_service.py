@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from backend.utils import durability_queue
+from backend.workspace.modules import by_kind
 
 logger = logging.getLogger(__name__)
 board_scope = ContextVar("board_scope", default=("personal", None))
@@ -524,7 +525,7 @@ class BoardService:
             created = existing is None
             if created:
                 obj = {
-                    "id": oid, "project_id": project_id, "kind": kind, "module": None,
+                    "id": oid, "project_id": project_id, "kind": kind, "module": by_kind.get(kind),
                     "title": title, "links": [],
                     "source": dict(source or {}, by=by),
                     "head_version": 0, "status": status,

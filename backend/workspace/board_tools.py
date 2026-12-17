@@ -1064,6 +1064,9 @@ def _as_params(name: str, params: Any) -> Dict[str, Any]:
 
 def run(name: str, params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     """Dispatch one board tool. Never raises: an error is a result the model reads."""
+    from backend.workspace.modules import unavailable
+    if reason := unavailable(name):
+        return _err(reason)
     fn = HANDLERS.get(name)
     if fn is None:
         from backend.workspace import image_tools, page_tools, scene_tools, video_tools

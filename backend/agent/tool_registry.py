@@ -2340,7 +2340,8 @@ def register_builtin_tools() -> None:
         ),
     ]
 
-    specs.extend(_board_tool_specs())
+    from backend.workspace.modules import unavailable
+    specs.extend(spec for spec in _board_tool_specs() if not unavailable(spec.name))
     specs.extend(_plan_tool_specs())
     for spec in specs:
         register_tool(spec)

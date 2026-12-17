@@ -15,6 +15,7 @@ import audioStyles from './AudioScope.module.css'
 import { SceneLens, type Program } from './SceneLens'
 import type { BoardObject, BoardVersion, CommentThread } from '@/lib/workspace/boardApi'
 import { boardApi } from '@/lib/workspace/boardApi'
+import { viewerFor } from '@/lib/workspace/modules'
 import { Table2, FileText, ImageIcon, Box, Lightbulb, Clapperboard, Mic, ChevronLeft, ChevronRight, Repeat, AudioLines, RotateCcw, Smartphone, Monitor, Tablet, Code2, Play, Pause, Volume2, VolumeX } from 'lucide-react'
 import ui from './Drawing.module.css'
 import {Deck,DepthButton,Jog,SceneMap} from './DepthView'
@@ -1012,7 +1013,7 @@ function Body({ projectId, o, inside, pageLive, onViewer }: { onViewer?: PlatePr
   const reader=(text:string,issue?:string)=><Lines key={o.id+':'+o.head_version} text={text} numbered={o.kind==='code'}
     max={2000}
     inspect context={{o,projectId,issue}}/>
-  switch (o.kind) {
+  switch (viewerFor(o)) {
     case 'code':
     case 'file':
     case 'terminal':
