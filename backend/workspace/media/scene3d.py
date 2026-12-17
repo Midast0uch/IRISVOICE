@@ -115,9 +115,13 @@ def validate(prog: Dict[str, Any]) -> List[str]:
     for k in ("position", "target"):
         if k in cam and not _vec(cam[k]):
             errs.append(f"camera.{k}: [x, y, z]")
-    for k, v in (cam.get("keys") or {}).items():
-        if not _keys_ok(v, 1 if k == "fov" else 3):
-            errs.append(f"camera.keys.{k}: [[t, value], ...]")
+    camera_keys = cam.get("keys")
+    if camera_keys is not None and not isinstance(camera_keys, dict):
+        errs.append("camera.keys: use {position:[[time,[x,y,z]],...], target:[[time,[x,y,z]],...], fov:[[time,degrees],...]}")
+    else:
+        for k, v in (camera_keys or {}).items():
+            if k not in ("position", "target", "fov") or not _keys_ok(v, 1 if k == "fov" else 3):
+                errs.append(f"camera.keys.{k}: position, target and fov take [[time, value], ...]")
     ids = set()
     for i, li in enumerate(prog.get("lights") or []):
         if li.get("type") == "area" and (

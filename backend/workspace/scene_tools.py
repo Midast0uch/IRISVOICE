@@ -442,8 +442,14 @@ def _scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
             if sum(len(prog[c]) for c in ("objects", "lights", "rigs")) == before:
                 return _err(_missing_id("remove", target, prog))
         elif op == "camera":
-            prog["camera"] = {**(prog.get("camera") or {}),
-                              **{k: params[k] for k in _CAMERA_KEYS if k in params}}
+            nested = params.get("camera")
+            if nested is not None and not isinstance(nested, dict):
+                return _err("camera needs an object with position, target, fov, orbit or keys")
+            values = {**(nested or {}), **params}
+            cam = {k: values[k] for k in _CAMERA_KEYS if k in values}
+            if not cam:
+                return _err("camera needs position, target, fov, orbit or keys={position:[[time,[x,y,z]],...]}")
+            prog["camera"] = {**(prog.get("camera") or {}), **cam}
         elif op == "settings":
             if "environment" in params:
                 prog["environment"] = _lighting(ctx, params["environment"])
