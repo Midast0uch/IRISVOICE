@@ -2552,7 +2552,7 @@ try {{
     for (const ref of [o.image, o.height_map, o.normal_map, o.roughness_map, ...Object.values(o.material?.maps || {{}})]) {{
     if (!ref || window.__pictures.has(ref)) continue;
     const img = new Image();
-    img.src = ref;
+    img.src = window.__PROG._pictures?.[ref] ?? ref;
     await img.decode();
     window.__pictures.set(ref, img);
   }}

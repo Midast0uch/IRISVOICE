@@ -177,7 +177,7 @@ def _scene_page(ctx, prog):
             mime = ("image/jpeg" if data.startswith(b"\xff\xd8") else "image/webp" if data[8:12] == b"WEBP"
                     else "image/svg+xml" if data.lstrip().startswith(b"<svg") else "image/png")
             pictures[ref] = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
-        return pictures[ref]
+        return ref
 
     def dress(thing):
         """The stored recipe stays small; only the page gets every value and picture."""
@@ -198,7 +198,7 @@ def _scene_page(ctx, prog):
         objects.append(obj)
     env = prog.get("environment", "none")
     panorama = scene3d.serve_url(_panorama(ctx, env), "") if env.startswith(("media:", "light:")) else ""
-    return scene3d.html(dict(prog, objects=objects, ground=dress(prog.get("ground"))), _models(ctx, prog), panorama=panorama)
+    return scene3d.html(dict(prog, objects=objects, ground=dress(prog.get("ground")), _pictures=pictures), _models(ctx, prog), panorama=panorama)
 
 
 def _textures(ctx, item, changes, data):
