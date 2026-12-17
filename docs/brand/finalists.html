@@ -2,23 +2,27 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>IRIS / XurOrb finalists</title>
+<title>IRIS / XurOrb in black and white</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;background:#090b16;color:#f1f4f7;font:16px/1.5 "Segoe UI",sans-serif;max-width:1700px;padding:3vw}
-h1,h2{letter-spacing:-.05em;line-height:1.04;margin:.35em 0}h1{font-size:clamp(42px,5vw,84px)}h2{font-size:clamp(28px,3vw,52px)}p{color:#bfc5d5;max-width:62ch}small{letter-spacing:.17em;color:#81efde}
-nav{position:sticky;top:0;background:#090b16;z-index:1;padding:12px 0}button{cursor:pointer;padding:10px 14px;color:inherit;background:transparent;border:1px solid #515669;font:inherit}button:focus-visible,button:hover,button[aria-pressed=true]{background:#f4f0e7;color:#090b16}
+*{box-sizing:border-box}body{margin:auto;background:#000;color:#fff;font:16px/1.5 "Segoe UI",sans-serif;max-width:1700px;padding:3vw}
+h1,h2{letter-spacing:-.05em;line-height:1.04;margin:.35em 0}h1{font-size:clamp(42px,5vw,84px)}h2{font-size:clamp(28px,3vw,52px)}p{color:#fff;max-width:62ch}small{letter-spacing:.17em;color:#fff}
+nav{position:sticky;top:0;background:#000;z-index:1;padding:12px 0}button{cursor:pointer;padding:10px 14px;color:inherit;background:transparent;border:1px solid #000;font:inherit}button:focus-visible,button:hover,button[aria-pressed=true]{background:#fff;color:#000}
 section{margin:42px 0 72px}article{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
-figure{margin:0;text-align:center}svg{display:block;width:100%;height:auto}.choose{border:0;display:block;background:#111420;width:100%;padding:5%}.choose:hover,.choose[aria-pressed=true]{outline:2px solid #89ffeb;background:#181f31;outline-offset:-2px}
-.ink .choose,.ink .preview{background:#f4f0e7}
+figure{margin:0;text-align:center}svg{display:block;width:100%;height:auto}.choose{border:0;display:block;background:#000;width:100%;padding:5%}.choose:hover,.choose[aria-pressed=true]{outline:2px solid #fff;background:#000;outline-offset:-2px}
+.ink .choose,.ink .preview{background:#fff}
 .sizes{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 0}.sizes div{width:var(--s)}
-.preview{display:grid;grid-template-columns:repeat(3,1fr);background:#111420;gap:12px;text-align:center}.preview svg{max-height:44vh}.ink .preview{color:#090b16}
+.preview{display:grid;grid-template-columns:repeat(3,1fr);background:#000;gap:12px;text-align:center}.preview svg{max-height:44vh}.ink .preview{color:#000}
 strong{display:block;margin-top:12px}.save{text-align:center;padding:12px 0}
 @media(max-width:1020px){article{grid-template-columns:repeat(3,1fr);row-gap:22px}}
 @media(max-width:560px){article{grid-template-columns:repeat(2,1fr)}.preview{gap:0}.save button,nav button{padding:7px;font-size:14px}}
+.ink,.ink nav,.ink small,.ink p{background:#fff;color:#000}
+.ink .choose:hover,.ink .choose[aria-pressed=true]{outline-color:#000}
+.ink button:not(.choose):hover,.ink button:not(.choose)[aria-pressed=true],.ink button:not(.choose):focus-visible{background:#000;color:#fff}
+button:not(.choose){border-color:currentColor}
 </style>
 <header><small>IRIS VOICE / XURORB • 03</small><h1>Three ways to remember.</h1>
 <p>Select one shape in each row to compare all three at the bottom. A is the original. B through D progressively lighten the same drawing. E and F change the spacing or turn as well.</p></header>
-<nav><button>Spectrum</button><button>Chalk</button><button>Ink</button><button id="compare">Compare ↓</button></nav>
+<nav><button>Black on white</button><button>White on black</button><button id="compare">Compare ↓</button></nav>
 <main></main><h2 id="heading">Side by side</h2><p>Each download has a transparent background. Use the small cut at 48 pixels and below.</p><div class="preview"></div>
 <script>
 const families=[
@@ -27,8 +31,8 @@ const families=[
  ['11','Common Thread','Three trails cross at different speeds. A strand can pass through the whole pattern without losing its shape.']
 ]
 const weights=['Original','Book','Light','Fine','Open','Drift']
-const themes=['Spectrum','Chalk','Ink']
-const colors=[['#89ffeb','#4db5ff','#fffcf0'],['#faf6ed','#faf6ed','#faf6ed'],['#111126','#111126','#111126']]
+const themes=['Black','White']
+const colors=[['#000','#000','#000'],['#fff','#fff','#fff']]
 const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
 const group=(a,s,k=1)=>'<g transform="rotate('+a+') scale('+k+')">'+s+'</g>'
 const fill=(d,c)=>'<path d="'+d+'" fill="'+c+'"/>'
@@ -84,11 +88,11 @@ function compare(){
  document.querySelectorAll('.choose').forEach((b,n)=>b.setAttribute('aria-pressed',selected[Math.floor(n/6)]===n%6))
 }
 function refresh(m){
- mode=m;document.body.classList.toggle('ink',m===2)
+ mode=m;document.body.classList.toggle('ink',m===0)
  document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===mode))
- document.querySelector('main').innerHTML=seq(3,i=>'<section><small>'+families[i][0]+'</small><h2>'+families[i][1]+'</h2><p>'+families[i][2]+'</p><article>'+seq(6,j=>'<figure><button class="choose" aria-label="'+label(i,j)+'" onclick="selected['+i+']='+j+';compare()">'+draw(i,j,m)+'</button><strong>'+label(i,j)+'</strong><div class="sizes">'+[24,32,48].map(n=>'<div style="--s:'+n+'px">'+draw(i,j,1,true)+'</div>').join('')+'</div></figure>')+'</article></section>')
+ document.querySelector('main').innerHTML=seq(3,i=>'<section><small>'+families[i][0]+'</small><h2>'+families[i][1]+'</h2><p>'+families[i][2]+'</p><article>'+seq(6,j=>'<figure><button class="choose" aria-label="'+label(i,j)+'" onclick="selected['+i+']='+j+';compare()">'+draw(i,j,m)+'</button><strong>'+label(i,j)+'</strong><div class="sizes">'+[24,32,48].map(n=>'<div style="--s:'+n+'px">'+draw(i,j,m,true)+'</div>').join('')+'</div></figure>')+'</article></section>')
  compare()
 }
-document.querySelectorAll('nav button').forEach((b,j)=>b.onclick=()=>j===3?document.getElementById('heading').scrollIntoView():refresh(j))
+document.querySelectorAll('nav button').forEach((b,j)=>b.onclick=()=>j===2?document.getElementById('heading').scrollIntoView():refresh(j))
 refresh(0)
 </script></html>
