@@ -569,6 +569,9 @@ _REASONING_EFFORT_PROVIDERS = frozenset({"inceptionlabs"})
 # (iris-581): low 0 of 4 (about 480 s each, 97,980 characters of thinking and none of film); thinking off 3 of 3, whole
 # programs in 37 to 70 s. Only this call: on coding turns it cost correctness (S168, withdrawn below).
 _WRITING_WITHOUT_THINKING = {"opencodego": {"thinking": {"type": "disabled"}}}
+# Set by a long answer that was all thinking; the next long call of the same step is then made without it, tools or not
+# (iris-583: 110,470 characters of thinking for a 3D place, and no answer). One step is one thread.
+_THOUGHT_TOO_LONG = _threading.local()
 # Providers that accept ONE temperature only. SubQ (docs.subq.ai, 2026-12-06): any value other than 1 is a 400
 # ("temperature is fixed at 1"), so every call to it carries 1 whatever the caller asked for.
 _FIXED_TEMPERATURE = {"subq": 1.0}
@@ -964,7 +967,8 @@ class ApiHttpxTransport:
             body["tool_choice"] = _tool_choice_field(tool_choice)
         if reasoning_effort and getattr(self, "_provider_id", "") in _REASONING_EFFORT_PROVIDERS:
             body["reasoning_effort"] = reasoning_effort
-        elif not tools and _writes_long(timeout_s):
+        elif _writes_long(timeout_s) and (not tools or getattr(_THOUGHT_TOO_LONG, "last", False)):
+            _THOUGHT_TOO_LONG.last = False
             body.update(_WRITING_WITHOUT_THINKING.get(getattr(self, "_provider_id", "") or "", {}))
         _fixed_t = _FIXED_TEMPERATURE.get(getattr(self, "_provider_id", "") or "")
         if _fixed_t is None and "api.subq.ai" in self._api_base_url:
@@ -1343,6 +1347,7 @@ class ApiHttpxTransport:
                                        "-- not sent again as it is", model,
                                        result.get("choices", [{}])[0].get("finish_reason"),
                                        len(_msg.get("reasoning_content") or ""))
+                        _THOUGHT_TOO_LONG.last = True
                         break
                     if not _reply and not _tool_calls and attempt < 2:
                         logger.warning(

@@ -499,6 +499,15 @@ def test_a_long_empty_answer_is_not_asked_for_again_as_it_is(monkeypatch):
         t.generate("m", [{"role": "user", "content": "x"}], None, max_tokens=100, timeout_s=900)
     assert len(sent) == 1
 
+    # the next try of the step changes something: it writes without hidden thinking, once, tools or not
+    t._provider_id, tool = "opencodego", [{"type": "function", "function": {"name": "t", "parameters": {"type": "object"}}}]
+    tmod._THOUGHT_TOO_LONG.last = False
+    for _ in range(3):
+        with pytest.raises(tmod.EmptyModelResponseError):
+            t.generate("m", [{"role": "user", "content": "x"}], tool, max_tokens=100, timeout_s=900)
+    tmod._THOUGHT_TOO_LONG.last = False
+    assert [bool(b.get("thinking")) for b in sent[1:]] == [False, True, True]
+
 
 def test_a_film_part_tried_again_is_the_same_part():
     """The second try of iris-581 had neither the plan nor the materials; it browsed the library."""
