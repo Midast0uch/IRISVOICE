@@ -229,17 +229,19 @@ def media_index(ctx) -> Dict[str, Dict[str, Any]]:
     return out
 
 
-def _index(ctx, media: str, origin: Optional[str], extra: Optional[Dict[str, Any]] = None) -> None:
+def _index(ctx, media: str, origin: Optional[str], extra: Optional[Dict[str, Any]] = None) -> bool:
     if not origin:
-        return
+        return False
     try:
         f = get_board_service().blob_path(ctx.project_id, "0" * 64).parent / "media_index.jsonl"
         f.parent.mkdir(parents=True, exist_ok=True)
         rec = {"media": media, "tool": origin, "turn_id": ctx.turn_id, "at": time.time(), **(extra or {})}
         with _INDEX_LOCK, open(f, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec) + "\n")
+        return True
     except OSError as exc:
-        logger.debug("[video] media index write failed: %s", exc)
+        logger.warning("[video] project=%s media index write failed: %s", ctx.project_id, exc)
+        return False
 
 
 def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None,
@@ -254,7 +256,11 @@ def _store(ctx: bt.BoardToolContext, path: Path, mime: str, save_as: Any = None,
     data = path.read_bytes()
     blob = get_board_service().put_blob(ctx.project_id, data, mime)
     out: Dict[str, Any] = {"media": _mname(blob['sha256']), "bytes": blob["bytes"]}
-    _index(ctx, out["media"], origin, {**(extra or {}), **({"save_as": str(save_as)[:80]} if save_as else {})})
+    indexed = _index(ctx, out["media"], origin, {**(extra or {}), **({"save_as": str(save_as)[:80]} if save_as else {})})
+    if indexed and origin == "scene_render" and extra and extra.get("scene"):
+        out["output_ref"] = f"{extra['scene']}@v{extra['scene_version']}#render:{out['media'][6:]}"
+    if indexed and origin == "video_graphic" and extra and extra.get("code_plate"):
+        out["output_ref"] = f"{bt._addr(extra['code_plate'])}@v{extra['code_version']}#graphic:{out['media'][6:]}"
     if ctx.project_root and Path(ctx.project_root).is_dir():
         try:
             dest = _save_path(ctx, save_as or Path("iris-media") / path.name)

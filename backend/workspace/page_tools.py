@@ -296,6 +296,12 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         views = asyncio.run(run())
     problems = []
     for v in views:
+        if params.get("capture") and v.get("image_path"):
+            blob = get_board_service().put_blob(ctx.project_id, Path(v["image_path"]).read_bytes(), "image/png")
+            media = vt._mname(blob["sha256"])
+            if vt._index(ctx, media, "page_check", {"page": bt._addr(oid), "page_version": obj["head_version"],
+                                                    "size": v["size"]}):
+                v["output_ref"] = f"{bt._addr(oid)}@v{obj['head_version']}#{v['size']}:{media[6:]}"
         if click and not v["interaction"]["passed"]:
             problems.append(f"{v['size']}: click on {click} did not verify {observe}")
         if v["errors"]:

@@ -1285,6 +1285,7 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "observe": {"type": "string", "description": "Visible CSS target to check after click", **o},
                         "expected_text": {"type": "string", "description": "Required with click and observe. Check views[].interaction.passed and problems, not ok alone.", **o},
                         "sizes": {"type": "array", "items": {"type": "string"}, "description": "phone, tablet, desktop", **o},
+                        "capture": {"type": "boolean", "description": "Keep each screenshot as a pinned output_ref for other plates", **o},
                         "full_page": {"type": "boolean", "description": "Whole page (default true) or the first screen", **o}},
             required=["object_id"], long_running=True, **ro),
         ToolSpec(name="video_inspect", description=(

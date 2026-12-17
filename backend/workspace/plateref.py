@@ -149,6 +149,54 @@ def _part_id(shape: str, content: Any, part: str) -> str:
 
 # ── binding ────────────────────────────────────────────────────────────────
 
+def _named_output(project, obj, version, part):
+    """A bare plate is never silently rendered. Resolve only its recorded output."""
+    from backend.workspace import board_tools as bt, video_tools as vt
+
+    kind = obj["kind"]
+    tool, plate_field, version_field, names = {
+        "model3d": ("scene_render", "scene", "scene_version", ("render",)),
+        "page": ("page_check", "page", "page_version", ("phone", "tablet", "desktop")),
+        "code": ("video_graphic", "code_plate", "code_version", ("graphic",)),
+    }[kind]
+    label, _, digest = part.partition(":")
+    if label not in names or (digest and not re.fullmatch("[0-9a-f]{16}", digest)):
+        raise BoardError(f"Use {tool} and its output_ref ({', '.join(names)}).")
+    oid = obj["id"]
+    address = bt._addr(oid)
+    index = get_board_service().blob_path(project, "0" * 64).parent / "media_index.jsonl"
+    found = None
+    try:
+        with index.open(encoding="utf-8") as rows:
+            for row in rows:
+                if tool not in row or (digest and digest not in row):
+                    continue
+                try:
+                    item = json.loads(row)
+                except ValueError:
+                    continue
+                if (not isinstance(item, dict) or item.get("tool") != tool
+                        or item.get(plate_field) not in (address, oid) or item.get(version_field) != version
+                        or (kind == "page" and item.get("size") != label)):
+                    continue
+                media = item.get("media")
+                if not isinstance(media, str) or not re.fullmatch("media:[0-9a-f]{16}", media):
+                    continue
+                if digest and media != "media:" + digest:
+                    continue
+                if found and found != media:
+                    raise BoardError(f"Multiple {label} outputs. Use the exact output_ref from {tool}.")
+                found = media
+                if digest:
+                    break
+    except OSError as exc:
+        raise BoardError(f"No readable output index. Run {tool} first.") from exc
+    if not found:
+        raise BoardError(f"No matching {label} for {address} v{version}. Run {tool} first.")
+    path = vt._media_path(bt.BoardToolContext(project), found)
+    return label + ":" + found[6:], path
+
+
 def pin(project: str, text: str) -> str:
     """A reference as written -> its pinned form `obj:<id>@v<n>[#<part id>]`.
 
@@ -166,6 +214,10 @@ def pin(project: str, text: str) -> str:
     if entry is None:
         raise BoardError(f"{address} has no v{version} (latest v{obj['head_version']})")
     shape, content = _shape(obj, project, entry)
+    if shape == "none" and part and content in _NO_MEDIA:
+        from backend.workspace import board_tools as bt
+        name, _ = _named_output(project, obj, version, part)
+        return f"{bt._addr(obj['id'])}@v{version}#{name}"
     if shape == "none":
         raise BoardError(f"{address} is a {content} plate. " + _NO_MEDIA.get(content, "It has no picture or sound to use."))
     from backend.workspace import board_tools as bt
@@ -262,6 +314,8 @@ def status(project: str, text: str, data: Optional[Dict[str, Any]] = None) -> Di
         except (StopIteration, BoardError, OSError, ValueError) as exc:
             logger.info("[plateref] project=%s ref=%s part status unavailable: %r", project, text, exc)
     if out["status"] == "changed":
+        if obj["kind"] in _NO_MEDIA and part:
+            part = part.partition(":")[0]
         refresh = f"{address}@v{head}" + (f"#{part}" if part else "")
         out["refresh"] = refresh
     return out
@@ -344,6 +398,8 @@ def resolve(ctx, text: str) -> Path:
         if part:
             raise BoardError("a Reel program is used whole: reference it without #part")
         return _program_export(project, obj, version, address)
+    if shape == "none" and part and content in _NO_MEDIA:
+        return _named_output(project, obj, version, part)[1]
     if shape == "none":
         raise BoardError(f"{address} is a {content} plate. " + _NO_MEDIA.get(content, "It has no picture or sound to use."))
     key = f"{obj['id']}@v{version}#{part or ''}|{RENDERER}"
