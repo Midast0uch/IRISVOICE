@@ -1209,3 +1209,48 @@ successful page reports in 972 had versions. 263 passed, one skip
 including four additional command modules. Some regression checks
 overlapped live runs (970 startup and late 972 timeout). Do not use
 these single-run timings as a controlled latency comparison.
+
+### EA4 motivated by der-972-pagefix-glm
+
+The browser measures phone at 390, tablet at 820 and desktop at 1440.
+A 1424px document fits only the last. Keep the latest measurement per
+returned viewport. An interaction also binds click, observed selector
+and expected text. A plain layout measurement cannot close a click
+finding. The same scopes enter open_defects, revision_outcome and
+final_marks. Request digests at the dispatch observer alone do not
+change those readers. Other media retain their existing units such as
+a particular layer pair. These scopes describe what was actually
+examined. They prescribe no design, template or sequence of actions.
+
+Controlled replay on the saved der-972-pagefix-glm v2 in Chromium.
+Run page_check at all three built-in widths, then desktop alone. Feed
+the same raw observations through f075cbbe and EA4. Both initially
+reported horizontal overflow on phone and tablet. After the successful
+desktop-only check f075cbbe returned no open defects. EA4 retained
+both. This reproduces the loss mechanism. The original log lacks all
+raw viewport arrays, so the replay does not prove the exact historical
+arguments. A separate read-only replay of 20 recorded page reports
+against their final heads, reconstructing matching session and goal
+bindings, yielded eight revision changes, six current reports with
+findings and six current reports without findings. The timed-out trial
+had no settled measurement to replay.
+
+Stage 973. DeepSeek coding 40.73 s / 28425 tokens, GLM coding
+26.46 s / 20943 tokens. Both passed 10 hidden tests. GLM's repeated
+command was classified command_inputs_unknown and ran. DeepSeek page
+88.61 s / 159750 tokens, GLM page 64.79 s / 167505 tokens. DeepSeek's
+identical page request after editing was classified revision_changed
+and ran. Both v2 pages overflowed. Both v3 final pages put Open daily
+below the heading and fit 390, 820 and 1280 independently.
+
+Outstanding risk. The 972 timeout occurred inside s1 before settlement.
+The Workbench progress window in node_executor can renew on a distinct
+script observation outside checked exploration. The log does not retain
+each fingerprint or the reason the window renewed. Instrument those
+decisions before narrowing what counts as discovery. A passing rerun
+does not demonstrate that this loop is fixed. No speedup, universal
+agent quality or readiness for unattended verification reuse is claimed.
+
+Final regression gate on EA4. 263 passed, one existing skip across
+19 targeted modules. Kernel globals and manifest checks passed.
+No assertions, test inputs, provider prompts or creative plans changed.

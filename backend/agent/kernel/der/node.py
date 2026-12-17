@@ -1853,7 +1853,8 @@ def _der_revision_outcome(bridge, session_id, item, turn_id, result=None):
                                       if o["id"] == hoid), None)
             except Exception as exc:  # noqa: BLE001 - an unknown head reads as unmeasured
                 logger.warning("[DER] revision head unreadable step=%s: %r", getattr(item, "step_id", "?"), exc)
-        scopes = {(c.get("tool"), c.get("measure_scope") or "") for c in mine}
+        scopes = {(c.get("tool"), scope) for c in mine
+                  for scope in (c.get("page_scopes") or [c.get("measure_scope") or ""])}
         neighbors = None
         named = named_layers(before.get("defects") or [])
         if named and bridge is not None and after_version != before.get("version"):

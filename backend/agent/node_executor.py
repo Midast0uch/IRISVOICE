@@ -1160,6 +1160,10 @@ def call_evidence(name, params, raw, failed):
     evidence = {"kind": kind, "status": status}
     if kind in ("command", "measurement"):
         evidence["request"] = observation_key(name, params)
+    if name == "page_check" and status == "reported":
+        from backend.workspace.defects import page_scopes
+
+        return {"evidence": evidence, "page_scopes": page_scopes(data)}
     return {"evidence": evidence}
 
 

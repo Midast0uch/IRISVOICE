@@ -254,7 +254,9 @@ Keep three decisions separate.
   An opaque command has unknown input dependencies even after exit zero.
   Script internals need their own observable calls for comparison.
 * **Verification and delivery.** Board checks bind to the measured
-  object and revision, including automatic inspections. A matching
+  object and revision, including automatic inspections. Page layout
+  findings close per returned viewport. A click probe also binds the
+  action, observed selector and expected text. A matching
   revision can still have defects. Settlement refreshes head content
   facts, dropping obsolete positives. Revision, film and final delivery
   gates remain responsible for their respective decisions.

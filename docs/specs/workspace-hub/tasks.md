@@ -1218,7 +1218,7 @@ data-manifest contracts. Never use C or a model summary as a receipt.
   ownership or mismatched revisions. Recheck before any future reuse.
   Measure each stage on both models, coding and board tasks. Keep
   scheduling unchanged until fresh independent outcomes validate reuse.
-- [ ] EA4 Keep independent viewport observations separate during revision
+- [x] EA4 Keep independent viewport observations separate during revision
   and reporting. Recheck the final head at three widths on both models.
 
 Ripple map covers plan and steering, ready selection, CLM offload,

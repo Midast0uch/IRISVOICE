@@ -102,6 +102,8 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
                 if (before and before == inter.get("after") and
                         before == " ".join(str(inter.get("expected") or "").split())):
                     out[-1]["probe_only"] = True
+            if inter and inter.get("passed") is False:
+                out[-1]["probe_scope"] = _probe_scope(size, inter)
             if view.get("errors"):
                 out.append(_rec(plate, version, name, {"viewport": size}, "script_errors",
                                 len(view["errors"]), 0, "high"))
@@ -223,6 +225,28 @@ def measure_scope(name: str, params: Dict[str, Any]) -> str:
     return "overlap:" + "|".join(sorted(str(x) for x in pair)) if isinstance(pair, list) and pair else ""
 
 
+def _probe_scope(size, probe):
+    import hashlib
+    import json
+
+    fields = [probe.get(k) for k in ("click", "observe", "expected")]
+    return "interaction:" + str(size) + ":" + hashlib.sha256(json.dumps(fields).encode()).hexdigest()
+
+
+def page_scopes(data):
+    """Use returned viewports, including clean ones. Layout alone cannot clear a click."""
+    scopes = []
+    for view in data.get("views") or ():
+        if not isinstance(view, dict) or not view.get("size"):
+            continue
+        size = str(view["size"])
+        scopes.append("layout:" + size)
+        probe = view.get("interaction")
+        if isinstance(probe, dict) and probe.get("observe"):
+            scopes.append(_probe_scope(size, probe))
+    return scopes
+
+
 def open_defects(calls: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
     """The LATEST measurement per (plate, tool, scope) decides; an earlier one it superseded does not."""
     latest: Dict[tuple, List[Dict[str, Any]]] = {}
@@ -230,6 +254,15 @@ def open_defects(calls: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, An
         if not isinstance(call, dict) or "defects" not in call:
             continue
         key = (call.get("measured_plate") or call_plate(call), call.get("tool"), call.get("measure_scope") or "")
+        if "page_scopes" in call:
+            # A later desktop-only report says nothing about a phone.
+            for scope in call["page_scopes"]:
+                latest[key[:2] + (scope,)] = []
+            for defect in call.get("defects") or ():
+                scope = defect_scope(defect)
+                if scope:
+                    latest.setdefault(key[:2] + (scope,), []).append(defect)
+            continue
         for other in latest:            # cut text is read on the WHOLE picture, whatever pair was asked
             if other[:2] == key[:2] and other != key:
                 latest[other] = [d for d in latest[other] if d.get("measure") != "cut_text"]
@@ -375,6 +408,12 @@ def changed_neighbors(before_body: Any, after_body: Any, named: List[str]) -> Op
 
 def defect_scope(d: Dict[str, Any]) -> str:
     """The measure_scope of the call that can see this defect again (see measure_scope)."""
+    where = d.get("where") or {}
+    if d.get("tool") == "page_check" and where.get("viewport"):
+        size = str(where["viewport"])
+        if d.get("measure") in ("interaction", "probe_selector"):
+            return d.get("probe_scope") or "interaction:" + size + ":" + str(where.get("selector"))
+        return "layout:" + size
     layers = (d.get("where") or {}).get("layers") if d.get("measure") == "overlap_pixels" else None
     return "overlap:" + "|".join(sorted(str(x) for x in layers)) if isinstance(layers, list) and layers else ""
 
