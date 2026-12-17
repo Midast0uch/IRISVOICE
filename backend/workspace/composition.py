@@ -226,6 +226,7 @@ def snapshot(project_id: str, *, turn_id: Optional[str] = None,
         out["media"] = refs[:MEDIA_MAX]
         sources_by_id = {o["id"]: o for o in data["objects"] if o.get("kind") == "code"}
         bindings = [{"group": group, "index": i, "sha256": row["graphic_source"].get("sha256"),
+                     **({"source_camera": row["graphic_source"]["camera"]} if row["graphic_source"].get("camera") else {}),
                      **code_source(row["graphic_source"], sources_by_id)}
                     for group in ("items", "overlays") for i, row in enumerate(prog.get(group) or [])
                     if isinstance(row, dict) and isinstance(row.get("graphic_source"), dict)]

@@ -3008,6 +3008,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         if not hand:
                             look_note = (f"Render {len(film_renders)}. " + " ".join(
                                 data[k] for k in ("text_review", "motion_review") if data.get(k)))
+                            camera = data.get("camera")
+                            if isinstance(camera, dict) and camera.get("stops"):
+                                look_note += " Nearest camera scene by source second (first to last sampled frame): " + ", ".join(
+                                    f"{stop['index']} at {stop['at']:.2f}-{stop['last']:.2f}" for stop in camera["stops"])
+                                if camera.get("truncated"):
+                                    look_note += " (truncated)"
                             if len(film_renders) > 1:
                                 look_note += (" Compare with earlier renders for legibility, movement and fidelity. "
                                               "To select one, write KEEP RENDER N on its own line before STATUS: done.")

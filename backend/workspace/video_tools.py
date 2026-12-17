@@ -219,6 +219,8 @@ def media_index(ctx) -> Dict[str, Dict[str, Any]]:
                         if rec.get("code_plate"):
                             variants[src["sha256"]].update(code_plate=rec["code_plate"],
                                                            code_version=rec.get("code_version"))
+                            if rec.get("camera"):
+                                variants[src["sha256"]]["camera"] = rec["camera"]
                     if variants:
                         rec["source_revisions"] = variants
                     out[key] = rec
@@ -723,7 +725,7 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
                 "size": list(size), "fps": 30}
         if code_id:
             meta.update(code_plate=code_id, code_version=obj["head_version"])
-        motion_notes = []
+        motion_notes = {}
         edge = _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size),
                                                 fps=meta["fps"], transparent=transparent, code_plate=bool(code_id),
                                                 motion_review=motion_notes))
@@ -733,8 +735,10 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
         if blank:
             return _err(blank)
         motion = _still_stretch(sheet, seconds, n, cols) if sheet and code_id and not transparent and seconds > 4 else ""
-        if motion_notes:
-            motion = " ".join([*motion_notes, motion]).strip()
+        if motion_notes.get("warning"):
+            motion = (motion_notes["warning"] + " " + motion).strip()
+        if motion_notes.get("camera"):
+            meta["camera"] = motion_notes["camera"]
         stored = _store(ctx, out, mime, str(movie), "video_graphic", meta, exclusive=movie != requested)
     finally:
         try:

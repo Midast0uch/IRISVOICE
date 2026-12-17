@@ -181,6 +181,18 @@ PROGRAM_MAX_S = 60.0      # a code plate: one continuous film (2026-12-16)
 # entrance can cross the safe edge briefly, so report only sustained overruns.
 _FILM_TEXT = """() => {
   const runs = new Map(), proto = CanvasRenderingContext2D.prototype
+  // Source times, not Reel times. A continuous flight crosses a midpoint in either direction.
+  const stops = []
+  let truncated = false
+  window.__recordFlight = depth => {
+    const at = window.__filmTime, index = Math.round(depth)
+    if (!Number.isFinite(at) || !Number.isSafeInteger(index) || index < 0) return
+    const prev = stops[stops.length - 1]
+    if (prev && prev.index === index && at - prev.last < .1) { prev.last = at; return }
+    if (stops.length >= 32) { truncated = true; return }
+    stops.push({index, at, last:at})
+  }
+  Object.defineProperty(window, '__flightTimes', {value: () => ({stops, truncated})})
   for (const method of ['fillText', 'strokeText']) {
     const draw = proto[method]
     proto[method] = function(text, x, y, maxWidth) {
@@ -337,10 +349,15 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
     if rc != 0 or not Path(out).is_file() or Path(out).stat().st_size == 0:
         raise ff.MediaError(f"graphic encode failed (rc={rc}, {n} frames): {err.decode('utf-8', 'replace')[-400:]}")
     if code_plate:
-        edge, flight = await page.evaluate("""[window.__filmEdge, window.__flightReview].map(
-            value => typeof value === 'string' ? value.slice(0,240) : null)""")
-        if flight and motion_review is not None:
-            motion_review.append(flight)
+        edge, flight, timing = await page.evaluate("""[
+            ...[window.__filmEdge, window.__flightReview].map(
+                value => typeof value === 'string' ? value.slice(0,240) : null),
+            window.__flightTimes()]""")
+        if motion_review is not None:
+            if flight:
+                motion_review["warning"] = flight
+            if timing["stops"]:
+                motion_review["camera"] = timing
         return edge
 
 
