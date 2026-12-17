@@ -1314,7 +1314,7 @@ def new_web_page(goal: str) -> bool:
 
 
 # One whole piece made in one step: no direction, no parts.
-ONE_STEP_OUTPUTS = frozenset({"code_image", "scene_still", "short_film", "web_page"})
+ONE_STEP_OUTPUTS = frozenset({"code_image", "scene_still", "scene_clip", "short_film", "web_page"})
 
 _HELPERS_RE = re.compile(
     r"(?i)\b(?:use|open|start|spawn|launch|run|send|with|as|split (?:it|this|the work) (?:between|across|among))\s+"
@@ -1335,6 +1335,16 @@ def workspace_output(origin, part_tools, goal):
         return "helpers"
     if code_image_pair(goal) or (not origin and new_still(goal)):
         return "code_image"
+    # A single timed scene already renders to a checked MP4. iris-594 spent an
+    # hour feeding an unnecessary soundtrack, timeline and separate export.
+    if not origin and _NEW_SCENE_RE.search(goal or "") and re.search(r"(?i)\b(?:workspace|whiteboard|board|plate)\b", goal):
+        duration = _FILM_SECONDS_RE.findall(goal)
+        if (len(duration) == 1 and 1 <= int(duration[0]) <= 20
+                and re.search(r"(?i)\b(?:animat\w*|clip|render|video)\b", goal)
+                and not re.search(r"(?i)\b(?:existing|edit|shots|scenes|films?|clips|stills?|pictures?|images?|"
+                                  r"website|music|sound\w*|audio|voice\w*|narrat\w*|timeline|cutaway|transitions?|"
+                                  r"reel|montage|obj:|attached|uploaded|import|posters?|glb|stl|gif|transparent)\b", goal)):
+            return "scene_clip"
     if not origin and new_scene(goal):
         return "scene_still"
     if not origin and new_web_page(goal):
@@ -1814,6 +1824,8 @@ _OUTPUT_HINT = {
     "web_page": "Write one complete offline document in a single ```html block including <html> and </html>. "
                 "IRIS saves it on the board and checks it on phone, tablet and desktop.",
     "code_image": "Write the complete program in one ```js code block. IRIS places, draws and exports it and shows you the picture. (With tools: board_add kind=code, image_edit op=from_code, image_export PNG.) A lookup alone leaves the image missing.",
+    "scene_clip": "Make one moving 3D scene with scene_edit and render the complete clip with scene_render "
+                  "stage=production, without still_at. Every edit needs a fresh clip.",
     "scene_still": "Build the scene with scene_edit, then scene_render its address with still_at for the picture. A scene that changed after its last render needs a new render.",
     "helpers": "The user asked for helpers. Read what you need to divide the work, then call helper_strands once with every independent piece. Give each helper a complete instruction: what to make or find, the exact plate addresses or files, what it must not touch, and what to report. Two helpers never change the same plate or file. When the reports are back, check them and finish.",
     "short_film": "Write the complete film program in one ```js code block. IRIS places it, films it and shows you its frames.",
@@ -2018,6 +2030,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "or write the whole program again in a code block when the film is weak, at most three times. IRIS "
                   "films every change. When the film is right, answer STATUS: done and one line about it: IRIS "
                   "edits and exports it. Write no measuring scripts.")
+    elif ctx.required_output == "scene_clip":
+        repair = (_OUTPUT_HINT["scene_clip"] + " Use one op=create with title, requested size and seconds, "
+                  "objects, lights and camera. Model the entire subject and motion before checking the framing. "
+                  "For a moving camera use camera.keys.position and target as [[time,[x,y,z]],...] from 0 to "
+                  "the end. Use grounded geometry, material presets, and the scene physics the request needs. "
+                  "Check a still if useful. Batch corrections, then deliver the clip directly. No music or timeline.")
     elif ctx.required_output == "scene_still":
         repair = (_OUTPUT_HINT["scene_still"] +
                   " Make the WHOLE scene in this step: never a part, a placeholder or a plan. Work in metres. First "
@@ -2862,6 +2880,32 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         if not pair and stills > _CORRECTIONS_MAX:
                             batch_done = True
                             batch_summaries.append(f"The picture {design_address} is finished and exported.")
+                elif ctx.required_output == "scene_clip" and not failed and isinstance(raw, dict):
+                    data = raw["result"] if isinstance(raw.get("result"), dict) else raw
+                    if name == "scene_edit" and data.get("address") and not data.get("branched"):
+                        if png_call is not None:
+                            png_call.pop("image_png", None)
+                            png_call = None
+                        design_address = data["address"]
+                        missing = f"Render {design_address} with scene_render stage=production, no still_at."
+                    elif (name == "scene_render" and design_address and data.get("preview_current")
+                          and (params or {}).get("object_id") == design_address and data.get("media")
+                          and params.get("still_at") is None and params.get("stage") == "production"):
+                        request = ctx.task or goal
+                        length = _FILM_SECONDS_RE.search(request)
+                        if length and data.get("seconds") != int(length[1]):
+                            missing = f"Set seconds={length[1]} and render the full clip again."
+                        elif (re.search(r"(?i)\b(?:camera (?:fly|push|dolly|mov|orbit|travel)\w*|"
+                                      r"(?:fly|push|dolly|move|orbit|animate) (?:the )?camera)\b", request)
+                              and not data.get("camera_moves")):
+                            missing = "The camera stayed in place. Set camera keys.position and render again."
+                        elif (data.get("inspection") or {}).get("status") == "complete":
+                            png_call = calls[-1]
+                            png_call["image_png"] = {"path": data.get("file") or data["media"],
+                                                       "design": design_address, "media": data["media"]}
+                            missing = ""
+                            batch_done = True
+                            batch_summaries.append(f"Rendered {design_address} as a checked clip.")
                 elif ctx.required_output == "scene_still" and not failed and isinstance(raw, dict):
                     data = raw["result"] if isinstance(raw.get("result"), dict) else raw
                     if name == "scene_edit" and data.get("address") and data.get("version"):

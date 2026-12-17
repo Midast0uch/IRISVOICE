@@ -699,6 +699,11 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     except Exception as exc:  # noqa: BLE001 - the clip stands without its preview frame
         inspection["comparison_error"] = str(exc)[:180]
         logger.debug("[scene] project=%s preview frame failed: %r", ctx.project_id, exc)
+    camera = prog.get("camera") or {}
+    orbit = camera.get("orbit")
+    positions = (camera.get("keys") or {}).get("position") or []
+    stored["camera_moves"] = (bool(orbit.get("turns", 1)) if isinstance(orbit, dict) else
+                              any(k[0] < seconds and k[1] != nxt[1] for k, nxt in zip(positions, positions[1:])))
     attach(stored, seconds=seconds, transparent=lossless)
     return {"ok": True, **stored, "seconds": seconds, "transparent": transparent,
             **({"image_path": str(frame)} if frame.exists() else {}),

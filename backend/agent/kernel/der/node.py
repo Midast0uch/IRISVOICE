@@ -163,7 +163,7 @@ _MENU_SHARE = 0.15
 # other step keeps the menu budget: "export" skipped it with them (382d8820), so one export call
 # carried all 60 tools - a 29,677-token prompt, 242 s of reading on a local model, with the next
 # step waiting behind it (live iris-494 and iris-511, 2026-12-15).
-_OWN_MENU_OUTPUTS = frozenset({"repair", "code_image", "scene_still", "short_film", "web_page", "helpers", "blueprint"})
+_OWN_MENU_OUTPUTS = frozenset({"repair", "code_image", "scene_still", "scene_clip", "short_film", "web_page", "helpers", "blueprint"})
 # What proves the other kinds (node_executor._workspace_proof): these never leave the menu.
 _OUTPUT_TOOLS = {"export": frozenset({"video_export", "image_export"}),
                  "timeline": frozenset({"video_edit", "video_import"}),
@@ -2671,7 +2671,7 @@ class DerNodeMixin:
             # W0: node model calls read "node" in the baseline rows; a code node's
             # generate (below) passes "code_node" ahead of this default.
             # iris-536: the turn was stopped at 600 s with the poster's program still being written.
-            _drawing = _required in ("code_image", "scene_still", "short_film", "web_page")
+            _drawing = _required in ("code_image", "scene_still", "scene_clip", "short_film", "web_page")
             if _drawing:
                 self._der_drawing = getattr(self, "_der_drawing", 0) + 1
             try:
@@ -2864,7 +2864,7 @@ class DerNodeMixin:
         _part_output = getattr(item, "_part_output", "")
         if not _repair and _part_output:
             _required = "blueprint" if _part_output in ("film_plan", "page_plan") else _part_output
-        elif not _repair and workspace_output("", (), task) in ("code_image", "scene_still", "short_film", "web_page", "helpers"):
+        elif not _repair and workspace_output("", (), task) in ("code_image", "scene_still", "scene_clip", "short_film", "web_page", "helpers"):
             _required = workspace_output("", (), task)
         if _repair:
             if _repair.current():
@@ -2906,7 +2906,7 @@ class DerNodeMixin:
         if _required == "helpers":
             _menu = {"helper_strands", "board_read", "board_open", "board_find", "list_directory", "read_file",
                      "glob_files", "grep_files", "tool_help"}
-        if _required == "scene_still":
+        if _required in ("scene_still", "scene_clip"):
             _menu &= {"scene_edit", "scene_render", "board_library", "board_open", "board_read", "board_add",
                       "image_edit", "image_export", "tool_help"}
         if _required == "short_film":
