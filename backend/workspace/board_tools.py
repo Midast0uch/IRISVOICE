@@ -101,6 +101,8 @@ def _plate(o: Dict[str, Any], head: Optional[Dict[str, Any]], *, excerpt: bool =
         "by": (o.get("source") or {}).get("by"),
         "region": lay.get("parent_frame") or placement.region_of(o.get("kind", "")),
     }
+    if head and head.get("by") == "user" and head.get("parent"):
+        entry["edited_by"] = "user"
     if o.get("status"):
         entry["status"] = o["status"]
     state = [k for k in ("folded", "parked") if lay.get(k)]
@@ -277,6 +279,29 @@ def _text_head(ctx, head):
     return head.get("body")
 
 
+def _user_edit(ctx, base, head, body):
+    """One contiguous replacement, even for a single long line of scene JSON."""
+    change = {"agent_version": base["n"], "user_version": head["n"]}
+    blobs = [v.get("blob") or {} for v in (base, head)]
+    if any(b and (b.get("mime") != "text/plain; charset=utf-8" or
+                  b.get("bytes", 0) > 2_000_000) for b in blobs):
+        return dict(change, replaced_files=blobs)
+    try:
+        old = _text_head(ctx, base) or ""
+        new = body if body is not None else (_text_head(ctx, head) or "")
+    except (OSError, UnicodeError):
+        return dict(change, unavailable="Could not read both revisions")
+    if old == new:
+        return dict(change, body_unchanged=True)
+    start = len(os.path.commonprefix([old, new]))
+    suffix = len(os.path.commonprefix([old[start:][::-1], new[start:][::-1]]))
+    removed, added = len(old) - suffix - start, len(new) - suffix - start
+    return dict(change, offset=start, line=old.count("\n", 0, start) + 1,
+                removed=old[start:start + min(removed, 1600)],
+                added=new[start:start + min(added, 1600)],
+                removed_chars=removed, added_chars=added, truncated=max(removed, added) > 1600)
+
+
 def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     """The full head body of one plate (board_read only gives an excerpt)."""
     svc = get_board_service()
@@ -315,6 +340,10 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         if renders:
             out["renders"] = renders
     body = _text_head(ctx, head) if obj["kind"] in ("image", "model3d", "code", "page") else head.get("body")
+    if head.get("by") == "user" and head.get("parent"):
+        base = svc.agent_ancestor(ctx.project_id, oid, head)
+        if base:
+            out["user_edit"] = _user_edit(ctx, base, head, body)
     if isinstance(body, str):
         if obj["kind"] == "model3d" and "_source" in body:
             import json

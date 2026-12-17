@@ -396,6 +396,21 @@ class BoardService:
             self._obj(st, object_id)
             return copy.deepcopy(st.data["versions"].get(object_id, []))
 
+    def agent_ancestor(self, project_id: str, object_id: str, head: dict) -> Optional[dict]:
+        """Follow the opened revision, including branches, without copying history."""
+        st = self._state(project_id)
+        with st.lock:
+            versions = st.data["versions"].get(object_id, [])
+            parent = head.get("parent")
+            for version in reversed(versions):
+                if not parent:
+                    break
+                if version["n"] == parent:
+                    if version["by"] == "agent":
+                        return copy.deepcopy(version)
+                    parent = version.get("parent")
+        return None
+
     def removed(self, project_id: str) -> List[Dict[str, Any]]:
         """The Keel's "Removed" list (REQ-2 AC4)."""
         st = self._state(project_id)
