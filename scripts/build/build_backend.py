@@ -64,9 +64,9 @@ RELEASE_EXCLUDE = {"backend/memory/implementation_plan.md"}
 SEED_MEMORY_CONFIG = {"db_path": "data/memory.db", "encryption_enabled": True, "key_source": "keychain"}
 
 # Anything matching these must not be in a share bundle.
-_FORBIDDEN_NAMES = re.compile(r"(^\.env(\..*)?$)|(\.(db|db-wal|db-shm|sqlite|sqlite3)$)", re.I)
+_FORBIDDEN_NAMES = re.compile(r"(^\.env(\..*)?$)|(\.(db|db-wal|db-shm|sqlite|sqlite3|log|gguf|ggml|safetensors|ckpt|onnx|pt|pth)$)", re.I)
 _FORBIDDEN_DIRS = {"sessions", ".iris-logs", "tts_dumps", "narration_logs", "terminal_history"}
-_TEXT_EXT = {".json", ".py", ".txt", ".yaml", ".yml", ".toml", ".cfg", ".ini", ".md", ".log", ".env"}
+_TEXT_EXT = {".json", ".py", ".txt", ".yaml", ".yml", ".toml", ".cfg", ".ini", ".md", ".log", ".env", ".js", ".html", ".jsonl", ".csv"}
 _SECRET_PATTERNS = [
     re.compile(p) for p in (
         r"ghp_[A-Za-z0-9]{30,}", r"github_pat_[A-Za-z0-9_]{30,}", r"sk-ant-[A-Za-z0-9_-]{20,}",
@@ -130,6 +130,8 @@ def _stage_release_source() -> Path:
         ["git", "ls-files", "-z", "backend"], cwd=PROJECT_ROOT,
         capture_output=True, text=True, check=True,
     ).stdout.split("\0")
+    if RELEASE_SRC.resolve() != PROJECT_ROOT / "build_pyinstaller/release_src":
+        raise RuntimeError("Unexpected staging path")
     if RELEASE_SRC.exists():
         shutil.rmtree(RELEASE_SRC)
     count = 0
@@ -160,7 +162,8 @@ def _copy_release_files(bundle_root: Path) -> None:
     if reference_audio.exists():
         shutil.copy2(reference_audio, seed / reference_audio.name)
     tracked = subprocess.run(
-        ["git", "ls-files", "-z", "integrations", "models"], cwd=PROJECT_ROOT,
+        ["git", "ls-files", "-z", "integrations", "models", "lib/workspace/elements.json",
+        "lib/workspace/craft", "lib/workspace/library", "lib/workspace/motion", "resources/notices"], cwd=PROJECT_ROOT,
         capture_output=True, text=True, check=True,
     ).stdout.split("\0")
     for rel in filter(None, tracked):
@@ -171,12 +174,61 @@ def _copy_release_files(bundle_root: Path) -> None:
             shutil.copy2(src, dst)
 
 
+    # Only ship the named runtime assets. The source directories may contain local work.
+    from importlib.metadata import distribution
+
+    def copy_asset(rel: str) -> None:
+        src = PROJECT_ROOT / rel
+        if not src.resolve().is_relative_to(PROJECT_ROOT) or ".." in Path(rel).parts:
+            raise ValueError(f"Unexpected asset path: {rel}")
+        dst = internal / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+
+    for name in ("ffmpeg.exe", "ffprobe.exe", "LICENSE.txt", "SOURCE.txt", "avcodec-62.dll",
+                 "avdevice-62.dll", "avfilter-11.dll", "avformat-62.dll", "avutil-60.dll",
+                 "swresample-6.dll", "swscale-9.dll"):
+        copy_asset("resources/ffmpeg/" + name)
+    ff = internal / "resources/ffmpeg/ffmpeg.exe"
+    version = subprocess.check_output([str(ff), "-version"], cwd=ff.parent, text=True, timeout=15)
+    if "configuration:" not in version or "--enable-gpl" in version or "--enable-nonfree" in version:
+        raise RuntimeError("Share build requires a verified LGPL FFmpeg")
+    copy_asset("resources/materials/index.json")
+    index = json.loads((internal / "resources/materials/index.json").read_text(encoding="utf8"))
+    for material in index["materials"].values():
+        for layer in material["maps"].values():
+            copy_asset("resources/materials/" + layer["file"])
+    for light in index["lights"].values():
+        copy_asset("resources/materials/" + light["file"])
+    for name in ("manifold-3d/manifold.js", "manifold-3d/manifold.wasm",
+                 "three-gpu-pathtracer/build/index.umd.cjs", "three-mesh-bvh/build/index.umd.cjs",
+                 "three/build/three.min.js", "three/build/three.module.js"):
+        copy_asset("node_modules/" + name)
+    for path in (PROJECT_ROOT / "node_modules/three/examples/jsm").rglob("*.js"):
+        copy_asset(path.relative_to(PROJECT_ROOT).as_posix())
+    notices = internal / "resources/notices"
+    for name in ("SOURCES.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt", "OCP-LICENSE.txt"):
+        if not (notices / name).stat().st_size:
+            raise ValueError(f"Empty notice: {name}")
+    for name in ("three", "three-gpu-pathtracer", "three-mesh-bvh", "manifold-3d"):
+        shutil.copy2(PROJECT_ROOT / "node_modules" / name / "LICENSE", notices / f"{name}-LICENSE.txt")
+    manifold = distribution("manifold3d")
+    for name in ("LICENSE", "AUTHORS"):
+        source = next(f for f in manifold.files if f.as_posix().endswith("/licenses/" + name))
+        shutil.copy2(source.locate(), notices / f"manifold3d-{name}.txt")
+
+
 def scan_share_bundle(root: Path) -> list[str]:
     """Return every reason this folder must not be shared (empty = clean)."""
     problems: list[str] = []
     owner_home = str(Path.home()).lower().replace("\\", "/")
+    if not root.is_dir() or root.is_symlink() or root.is_junction():
+        return [f"missing or linked resource: {root}"]
     for path in root.rglob("*"):
         rel = path.relative_to(root).as_posix()
+        if path.is_symlink() or path.is_junction():
+            problems.append(f"linked resource: {rel}")
+            continue
         if path.is_dir():
             # backend/sessions is also a code package: flag a folder with one of
             # these names only when it holds something that is not code.
@@ -188,10 +240,11 @@ def scan_share_bundle(root: Path) -> list[str]:
         if _FORBIDDEN_NAMES.search(path.name):
             problems.append(f"private file: {rel}")
             continue
-        if path.suffix.lower() in _TEXT_EXT and path.stat().st_size < 4 * 1024 * 1024:
+        if path.suffix.lower() in _TEXT_EXT:
             try:
                 text = path.read_text(encoding="utf-8", errors="ignore")
             except OSError:
+                problems.append(f"unreadable: {rel}")
                 continue
             for pat in _SECRET_PATTERNS:
                 if pat.search(text):
@@ -210,11 +263,12 @@ def main() -> None:
                         help="share build: no owner data, git-tracked source only")
     args = parser.parse_args()
 
+    dist = BUILD_DIR / "share" if args.release else DIST_DIR
     print(">> IRIS Backend Build Script")
     print(f"   Mode:      {'SHARE (release)' if args.release else 'private'}")
     print(f"   Platform:  {sys.platform}")
     print(f"   Entry:     {ENTRY_POINT}")
-    print(f"   Output:    {RESOURCES_DIR}")
+    print(f"   Output:    {dist}")
     print()
 
     if not check_pyinstaller():
@@ -229,6 +283,10 @@ def main() -> None:
         print(f"[ERROR] Spec file not found: {SPEC_PATH}")
         sys.exit(1)
 
+    if dist.resolve() != PROJECT_ROOT / "build_pyinstaller" / dist.name:
+        raise RuntimeError(f"Unexpected build path: {dist}")
+    if WORK_DIR.resolve() != PROJECT_ROOT / "build_pyinstaller/work":
+        raise RuntimeError("Unexpected work path")
     BUILD_DIR.mkdir(parents=True, exist_ok=True)
 
     # The spec owns the full dependency/data graph. A plain --onefile invocation
@@ -237,7 +295,7 @@ def main() -> None:
         _python_executable(), "-m", "PyInstaller",
         "--noconfirm",
         "--clean",
-        "--distpath", str(DIST_DIR),
+        "--distpath", str(dist),
         "--workpath", str(WORK_DIR),
         str(SPEC_PATH),
     ]
@@ -252,18 +310,15 @@ def main() -> None:
         print("[ERROR] PyInstaller failed — see output above")
         sys.exit(1)
 
-    built = DIST_DIR / "iris-backend"
+    built = dist / "iris-backend"
     exe_name = "iris-backend.exe" if sys.platform == "win32" else "iris-backend"
     if not (built / exe_name).exists():
         print(f"[ERROR] Expected PyInstaller output not found: {built / exe_name}")
         sys.exit(1)
 
-    if RESOURCES_DIR.exists():
-        shutil.rmtree(RESOURCES_DIR)
-    shutil.copytree(built, RESOURCES_DIR)
     if args.release:
-        _copy_release_files(RESOURCES_DIR)
-        problems = scan_share_bundle(RESOURCES_DIR)
+        _copy_release_files(built)
+        problems = scan_share_bundle(built)
         if problems:
             print(f"[ERROR] share bundle is NOT clean ({len(problems)} problem(s)):")
             for p in problems[:50]:
@@ -271,10 +326,15 @@ def main() -> None:
             sys.exit(2)
         print("[OK] share scan: no secrets, databases or owner data found")
     else:
+        if RESOURCES_DIR.exists():
+            if RESOURCES_DIR.resolve() != PROJECT_ROOT / "src-tauri/resources/iris-backend":
+                raise RuntimeError("Unexpected backend resource path")
+            shutil.rmtree(RESOURCES_DIR)
+        shutil.copytree(built, RESOURCES_DIR)
         _copy_runtime_files(RESOURCES_DIR)
 
-    total = sum(p.stat().st_size for p in RESOURCES_DIR.rglob("*") if p.is_file())
-    print(f"\n[OK] Backend bundle copied to: {RESOURCES_DIR}")
+    total = sum(p.stat().st_size for p in built.rglob("*") if p.is_file())
+    print(f"\n[OK] Backend bundle: {built}")
     print(f"[OK] Build complete — {total / (1024 * 1024):.1f} MB")
     print()
     print("Next steps:")

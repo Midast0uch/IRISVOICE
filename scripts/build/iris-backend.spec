@@ -80,6 +80,10 @@ hidden_imports = [
     # OpenAI / Anthropic clients
     'openai', 'anthropic',
 
+    # Board tools loaded dynamically by the agent
+    'backend.workspace.scene_tools', 'backend.workspace.video_tools', 'playwright.sync_api',
+    'manifold3d', 'OCP.OCP',
+
     # Memory / DB
     'sqlite3', 'sqlcipher3',
 

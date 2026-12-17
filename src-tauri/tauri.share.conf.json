@@ -4,12 +4,16 @@
     "beforeBuildCommand": "npm run build:static"
   },
   "bundle": {
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "resources": {
       "../llama.cpp/build/bin/Release": null,
-      "resources/llama-server": "llama-server",
-      "../llama.cpp-upstream": "llama.cpp-upstream",
-      "resources/iris-backend": "iris-backend"
+      "../llama.cpp-upstream": null,
+      "resources/iris-backend": null,
+      "../build_pyinstaller/share/iris-backend": "iris-backend",
+      "../build_pyinstaller/share/llama-server": "llama-server",
+      "../build_pyinstaller/share/llama.cpp-upstream": "llama.cpp-upstream"
     },
     "windows": {
       "nsis": {

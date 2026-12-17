@@ -94,6 +94,14 @@ def launch_kwargs(pw) -> Dict[str, Any]:
             rank = (int(m.group(1)), "headless_shell" in d.name)
             if best is None or rank > best[0]:
                 best = (rank, exe)
+    if best is None and os.name == "nt":
+        # A per-user install has no developer Playwright cache. Use the system
+        # Edge in Playwright's temporary, isolated browser profile.
+        for base_dir in ("ProgramFiles(x86)", "ProgramFiles"):
+            root = os.environ.get(base_dir)
+            if root and (Path(root) / "Microsoft/Edge/Application/msedge.exe").is_file():
+                _cached = {"channel": "msedge"}
+                return _cached
     if best is None:
         raise RuntimeError("no Chromium is installed for Playwright (run: python -m playwright install chromium)")
     logger.warning("[media] Playwright's pinned Chromium is missing; using %s", best[1])

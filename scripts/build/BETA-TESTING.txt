@@ -1,0 +1,25 @@
+IRIS Voice | Windows beta
+
+Use a clean Windows test profile. Compare the installer SHA-256 with the
+one provided by the owner. The beta may be unsigned. If Windows warns you,
+check with the owner before continuing. No administrator access is expected.
+
+1. Launch IRIS. Look for onboarding, default settings and empty history.
+   Stop and report any unfamiliar chats, projects, account or file paths.
+2. Open the board. Add a note, move it, undo and reopen it. Connect a
+   disposable project folder. Check that previews stay within the project.
+3. Try a CAD part and a short video trim. Compare the saved result with the
+   preview. Mention missing controls or tools in your report.
+4. Restart. Check that your changes remain. If testing an upgrade, back up
+   your test data first and check for any missing items after the upgrade.
+
+Without a suitable GPU, choose an API provider for model features. It needs
+your own credentials and may send prompts to that provider and incur costs.
+If startup reports port_busy, note whether port 8000 or 8090 is occupied.
+
+Report privately to the person who gave you this build. Include the installer
+hash, Windows version, GPU, time, steps, expected and actual result, and
+whether it repeats. Include only the relevant redacted log lines. Look in
+logs/ under the installed iris-backend/_internal folder for crash logs.
+User data is under %LOCALAPPDATA%\IRIS\data. Keep this folder private.
+Never send your database, keys, private files or full logs.
