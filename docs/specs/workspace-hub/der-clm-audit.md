@@ -599,3 +599,28 @@ were hedged, and 264 s went to inference. The run did not establish
 a speed or quality gain. Keep the experiment out of the default path.
 The targeted regression run passed 475 checks on rerun. One Windows
 child cleanup assertion failed once under load and remains a risk.
+
+## Cross-model speed baseline (2026-12-17)
+
+At 96309d43, serial DER scheduling for comparison, CLM offload and Workbench
+on. The isolated IRIS WebSocket harness bound both roles to OpenCode Go.
+No local D1 service was started. The app lifespan was disabled. Fresh projects
+ran the unchanged c15_iterate_until_green fixture and Night desk page request
+twice per model. No prescribed plan or creative sequence. Times exclude speech.
+Input includes reported cache hits. Missing or discarded work is not priced.
+
+| Run | Model | Task | Reply s | Model s | Calls | Input | Cached | Output | Hedges |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 932 | DeepSeek v4.1 Flash | Code | 68.77 | 17.3 | 6 | 15785 | 5297 | 1608 | 0 |
+| 933 | DeepSeek v4.1 Flash | Code | 26.55 | 22.9 | 5 | 6341 | 0 | 1368 | 0 |
+| 934 | GLM 5.3 Flash | Code | 31.12 | 22.1 | 7 | 20014 | 0 | 832 | 0 |
+| 935 | GLM 5.3 Flash | Code | 63.00 | 42.0 | 14 | 41959 | 6720 | 1210 | 0 |
+| 932 | DeepSeek v4.1 Flash | Page | 71.64 | 61.2 | 16 | 171485 | 136704 | 5295 | 0 |
+| 933 | DeepSeek v4.1 Flash | Page | 86.04 | 78.0 | 13 | 136349 | 88320 | 3771 | 1 |
+| 934 | GLM 5.3 Flash | Page | 96.45 | 82.8 | 21 | 210038 | 126560 | 2932 | 5 |
+| 935 | GLM 5.3 Flash | Page | 117.93 | 100.0 | 25 | 294895 | 166880 | 3378 | 1 |
+
+Every coding result passed 10 hidden checks. Edge independently confirmed
+the requested line below the heading, existing text and no overflow at 390,
+820 and 1280 on all four final pages. Plans varied. These fixtures measure
+coding and DOM repair, not general creative quality or model equivalence.
