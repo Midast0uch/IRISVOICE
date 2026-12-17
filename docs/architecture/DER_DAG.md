@@ -107,6 +107,33 @@ Per boundary (between node starts): topology halt check, steering inbox
 (`_der_check_steering`, which also runs the **streak gate**), live context refresh,
 mid-loop recall, Reviewer veto, pre-execution validation.
 
+### One turn across execution paths
+
+The DirectorQueue is the live session for this turn. A queue item identifies
+work. It does not own the conversation, or require an independent agent. The
+original request, part brief, prior results and checks still seed the model.
+At each model boundary the native and Workbench loops read the same
+`DirectorQueue.session_view`. Direct reasoning reads it at entry. Updates
+are bounded to eight entries, with failure and active changes first. They
+are charged to the context window. A model is idle between requests.
+It can see a change on the next request, including one made while it was
+waiting on a tool. The dispatcher still checks the binding and the observed
+inputs at the point of use. The session view cannot authorize writes.
+
+A split to investigate a blocker keeps the part ID, tool set, brief and
+acceptance check, including for native parts without a typed output. A
+recovery probe can follow its own approach without treating the whole
+project as its deliverable. Race losers and canceled or superseded items
+do not contribute active observations.
+
+For a short film the blueprint names the final part. A successful intermediate
+render is available to other work but cannot close the film. The final
+step needs an export from the current timeline. The measured duration and
+requested audio are checked inside the loop, then the queue owner rechecks
+the assembly, blueprint, timeline and export versions and the file at
+delivery. Audio presence cannot prove track identity or creative quality.
+See [the full promo trace](../specs/workspace-hub/der-clm-audit.md#full-promo-trace-2026-12-17).
+
 ### 3.1 What crosses an edge
 
 | Boundary | Evidence and action |

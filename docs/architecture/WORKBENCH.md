@@ -5,6 +5,24 @@ applies across code execution, ordinary tool use and fallback. The Python namesp
 expires independently of the conversation. Use current file and check evidence when
 reconciling an earlier attempt.
 
+### One working session (2026-12-17)
+
+[DER's live queue](DER_DAG.md#one-turn-across-execution-paths) supplies
+current goals, effects, part ownership and unresolved work. Workbench owns
+the persistent Python namespace for the conversation and bound directory.
+A node with a checked script holds the namespace for the step. An ordinary
+node with a working folder, command access and an offered Python tool can
+use that same interpreter between native operations. It releases the
+interpreter after the script, before requesting another resource. Dedicated
+repair and creative menus retain their limits. Language runtimes, renderers,
+native verification and permission checks still run in their own tools.
+
+A checked script that has yet to assign any required output can gather
+evidence without consuming a failed check. Changing the digest alone does
+not restart the progress window. On exhaustion the agent resumes with the
+native menu and its recent evidence. Side effects still use the existing
+receipts. A raw Python write has no automatic rollback.
+
 ### Changes during execution (2026-12-17)
 
 Tool callbacks and ordinary calls share the DER item's observations. FileManager

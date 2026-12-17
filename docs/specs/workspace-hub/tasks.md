@@ -106,6 +106,14 @@ Keep these gates open until the behavior survives a fresh turn.
 
 ### DER continuity across Workspace and Workbench (REQ-26 AC13)
 
+The full promo exposed two gaps after the original gates. See the
+[run evidence](der-clm-audit.md#full-promo-trace-2026-12-17). Use a single
+turn queue across code and native work. Re-read it before model calls,
+preserve ownership during recovery, and check the final assembly against
+the request. A useful partial result must remain distinguishable from a
+finished project. Independent jobs may overlap. No fixed creative sequence
+or minimum shot count is required.
+
 Start from the [audit and recorded baselines](der-clm-audit.md). In order:
 
 - [x] Deliver the existing parent record to both model paths. Make bounded evidence

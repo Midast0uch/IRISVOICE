@@ -510,3 +510,92 @@ can overlap. Multiplying miss counts by probe time overstates the savings.
 The Wave 2 tool server suite has four failures reproduced with the d1 change
 removed. The 26B GGUF is missing and the local tool, provider and vision
 bindings differ from the fixtures. No user configuration or tests changed.
+
+## Full promo trace, 2026-12-17
+
+The input was a 44-second reference sampled every two seconds and its
+demuxed AAC audio. No prior project assets were supplied. The fieldwork
+harness used the real agent, WebSocket and board. It bypassed desktop
+startup, so the native ledger was unavailable. The evidence below comes
+from router, dispatch, scheduler and transport logs and the persisted board.
+GPU d1 served decisions. It did not author or validate the film.
+
+| Run | Seconds | Router input | Router output | Observed result |
+|---|---:|---:|---:|---|
+| 611, prior brief with original score | 4,295 | 1,574,713 | 441,040 | Watch it change, multiple sets and closing reveal |
+| 924, current defaults | 1,228 | 1,807,409 | 78,014 | Reference and music studied. Board stage initially offline. Workbench s3 did not settle within 600 s. |
+| 925, shorter brief, stage online | 782 | 33,243 | 12,318 | Blueprint only. Separate transport responses spent 8,218 and 24,602 reasoning tokens with no usable answer. |
+| 926, tool-call reasoning disabled in isolated process | 871 | 5,279,465 | 37,375 | 44 s silent comment clip, no restyles or board reveal |
+| 927, corrective turn on 926 | ~556 | 1,861,961 | 39,531 | Stopped manually after 26 successful scripts named Measure underline extent. Missing outputs kept the loop in exploration. |
+| 928, native menu on 926 | 46 | 63,770 | 3,159 | No repaired film. |
+| 929, continuous original graphic | 2,438 | 798,978 | 85,380 | First export at about 1,843 s. Selected version four at 2,017 s. Stopped redundant recovery after export. |
+
+Do not treat these as a controlled speed comparison or invoice. Responses
+include repeated prefixes and exclude some discarded requests. 926 reported
+4,608,000 cached input tokens and 267 Oracle decisions with median 267 ms
+latency. Thirty-nine scene edits and 38 renders preceded the composite.
+The reference was available to 926. No reference inspection was confirmed
+in that turn. The temporary model setting was never enabled in the app.
+
+### Why a component was delivered as a film
+
+The graph retained the dependencies. Direction added x3 (world), x4
+(restyles), x5 (comments), x6 (board, needs x4 and x5) and x7 (timeline,
+needs x3 through x6). After three recovery attempts x4_s0_s0 failed.
+The board and timeline nodes never started. Sibling x5_s0 exported a
+graphic linked to code version 5 and completed. Its reel had one 44 s
+item, empty layers and audio, and null music. ffprobe found H.264 only.
+A two-second frame sample showed the same meadow under all four requests.
+
+The goal contract reported one of one covered. In
+`kernel/der/run.py` the short-film path looks backwards for an
+`image_png` receipt from **any** completed item. Even if the queue
+verdict is partial, the non-canceled response stamps the session using
+the receipt's presence and reports a saved film. The response came from
+IRIS. No model synthesis was required to make this error.
+
+The acceptance boundary needs to distinguish an intermediate export
+from the current final assembly and surface blocked dependencies. A
+request for music needs evidence from the exported stream. The graph
+must allow creative alternatives that actually meet the brief. Neither
+one clip nor a specific number of cuts determines quality. Repeated
+successful reads with unchanged output also need to count toward
+stagnation even when script variable names and paths change.
+
+### Intervention and limits of the comparison
+
+929 used the pre-change process and an explicit single-program brief.
+DeepSeek authored Lumen Tide on the board. Four transformations share a
+continuous world. The plate labels remain small and artwork intrudes on
+the end card. The reference informed pacing. The soundtrack was muxed
+separately. Stream hashes matched the selected original video and supplied
+audio. Of 798,978 reported input tokens, 471,424 were reported cached.
+78 D1 decisions took 17.84 seconds in aggregate (median 250.5 ms).
+These counts cover reported calls through the manual stop. They do not
+include unreported provider work. Different prompts and settings prevent
+attributing the improvement to D1 or the queue change.
+
+The repaired delivery check replayed against 926 returns
+`no verified export from the final assembly`. The intermediate reel also
+lacks the requested audio. Workers now see current queue effects before
+their next request and keep their part when recovering. The live session
+is turn-scoped. There is no background model inference between calls.
+
+### Verification and speed experiment
+
+The changed code ran on the live DeepSeek harness. The coding fixture
+930 passed all ten hidden cases. Its 123.1 s reply included 87.1 s inside
+one command. Running the test command separately took 55.8 s including
+startup, with 13 visible checks passing. No inference speedup is claimed.
+
+| Night desk, same request | Reply | Input | Generated | Revision tools | Independent Edge result |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 930, shared queue | 125.7 s | 203,992 | 4,491 | 70 | v3 contains Open daily and fits 390 and 1280 |
+| 931, experimental measured menu | 301.5 s | 120,342 | 16,951 | 7 | v2 contains Open daily, width 1424 on both screens. IRIS reported the remaining overflow. |
+
+The menu experiment reduced tool estimates from roughly 19,404 to
+2,008 tokens per revision call. The second plan differed, several calls
+were hedged, and 264 s went to inference. The run did not establish
+a speed or quality gain. Keep the experiment out of the default path.
+The targeted regression run passed 475 checks on rerun. One Windows
+child cleanup assertion failed once under load and remains a risk.
