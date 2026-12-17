@@ -2275,12 +2275,20 @@ window.__framing = () => {
   // A distant opaque shell can hide the subject even when near_share is zero (iris-593).
   // Reuse the sorted ray hits. Only diagnose named solid meshes, never infer from a bounding box.
   const ids = new Map((P.objects || []).map(o => [nodes[o.id], o.id]));
-  const seen = new Set(), behind = new Map();
+  const seen = new Set(), behind = new Map(), footprints = new Map();
   let none = 0, things = 0;
   for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
     const u = (i + .5) / COLS, v = (j + .5) / ROWS;
     ray.setFromCamera(new THREE.Vector2(2 * u - 1, 1 - 2 * v), cam);
     const intersections = ray.intersectObjects(scene.children, true), first = intersections[0];
+    // Preserve the visible part in source-image coordinates. Never merge spaced
+    // instances into a fictitious single surface spanning the gaps between them.
+    const front = first?.object, name = ids.get(front);
+    if (name && front.visible && !front.isInstancedMesh && !flat.has(front) && front.material?.visible) {
+      let b = footprints.get(name);
+      if (!b) { b = [i, j, i, j, 0]; footprints.set(name, b); }
+      b[0] = Math.min(i, b[0]); b[2] = Math.max(i, b[2]); b[3] = j; b[4]++;
+    }
     let cover;
     for (const {object} of intersections) {
       const id = ids.get(object), mat = object.material;
@@ -2328,7 +2336,10 @@ window.__framing = () => {
       }
     }
   }
-  return {blocked, near_share, buried, hidden: hidden.slice(0, 6), walls: flat.size, empty: none / (COLS * ROWS), empty_sides: Object.keys(empty).filter(k => empty[k] > 1), things: size,
+  const visible_bounds = Object.fromEntries([...footprints].filter(([, b]) => b[4] >= 2)
+    .sort((a,b) => b[1][4] - a[1][4]).slice(0, 20).map(([id, [l,t,r,b]]) =>
+      [id, [l/COLS, t/ROWS, (r+1)/COLS, (b+1)/ROWS].map(x => +x.toFixed(3))]));
+  return {blocked, near_share, buried, visible_bounds, hidden: hidden.slice(0, 6), walls: flat.size, empty: none / (COLS * ROWS), empty_sides: Object.keys(empty).filter(k => empty[k] > 1), things: size,
     closer: size && size < .5 ? at.map((p, k) => +(aim[k] + (p - aim[k]) * Math.max(.25, size / .72)).toFixed(3)) : null};
 };
 // What hangs in the air: boxes that touch no other box, nor the floor (iris-581: crates, balls and planks over a

@@ -1941,6 +1941,9 @@ def _material_notes(ctx: "NodeContext") -> tuple:
             seen = "shown below"
         elif shot and ctx.look is not None:
             seen = _safe_look(ctx, shot, _MATERIAL_QUESTION, page=False)
+        if m.get("visible_bounds"):
+            line += (". Sampled visible bounds in this image before pan/zoom (40x24 grid; left,top,right,bottom "
+                     "as fractions from top left): " + json.dumps(m["visible_bounds"], separators=(",", ":")))
         lines.append(line + ". " + (seen or f"It was made from: {m.get('make') or 'a plate of the user'}"))
     if ctx.required_output == "web_page":
         return "\n\nReady images. Put each iris-material: identifier directly in an img src or CSS url.\n" + "\n".join(lines), shots
@@ -2953,6 +2956,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         if not blocked:
                             png_call["image_png"] = {"path": data.get("file") or data.get("media"), "design": design_address,
                                                      **({"media": data["media"]} if data.get("media") else {})}
+                            bounds = ((data.get("inspection") or {}).get("framing") or {}).get("visible_bounds")
+                            if bounds and ctx.spec.get("part"):
+                                png_call["image_png"]["visible_bounds"] = bounds
                         # What the render measured as wrong is work, not a remark: iris-575 closed beside it. One
                         # reminder; the step's own limit on corrections still ends it.
                         missing = " ".join(data.get("framing") or []) if blocked or stills < _CORRECTIONS_MAX - 1 else ""

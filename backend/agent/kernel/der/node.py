@@ -1369,7 +1369,7 @@ def _note_material(item, turn_id, calls) -> None:
         from backend.workspace.blueprint import note_made
 
         note_made(turn_id, spec["part"], str(done.get("media") or done.get("design") or ""),
-                  str(done.get("path") or ""), str(item.description or ""))
+                  str(done.get("path") or ""), str(item.description or ""), visible_bounds=done.get("visible_bounds"))
 
 
 _PROPOSAL_KEYS = ("goal", "after", "before", "why")

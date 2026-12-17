@@ -1200,12 +1200,16 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
             "note": f"Saved. The materials and then the {final} are made next, as their own steps. Finish this step."}
 
 
-def note_made(turn_id: Optional[str], part: str, ref: str, path: str = "", make: str = "") -> None:
+def note_made(turn_id: Optional[str], part: str, ref: str, path: str = "", make: str = "", *,
+              visible_bounds: Optional[Dict[str, Any]] = None) -> None:
     """A material is ready: the film step draws it by this reference."""
     with _lock:
         rec = _turns.get(turn_id or "-")
         if rec is not None and part and ref:
-            rec["made"] = {**(rec.get("made") or {}), part: {"ref": ref, "path": path, "make": make[:300]}}
+            material = {"ref": ref, "path": path, "make": make[:300]}
+            if visible_bounds:
+                material["visible_bounds"] = visible_bounds
+            rec["made"] = {**(rec.get("made") or {}), part: material}
 
 
 INVENTORY_MAX = 1800
