@@ -41,6 +41,10 @@ class EmptyModelResponseError(RuntimeError):
     """
 
 
+class RepeatedReasoningError(EmptyModelResponseError):
+    """The local repetition guard stopped a call before any usable output."""
+
+
 class RateLimitedError(RuntimeError):
     """Raised when a provider refuses a request with HTTP 429 and all
     configured retry attempts are exhausted.
