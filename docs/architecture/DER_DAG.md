@@ -134,6 +134,28 @@ the assembly, blueprint, timeline and export versions and the file at
 delivery. Audio presence cannot prove track identity or creative quality.
 See [the full promo trace](../specs/workspace-hub/der-clm-audit.md#full-promo-trace-2026-12-17).
 
+### What warrants another attempt (2026-12-17)
+
+There are three distinct decisions. A slow inference can race a second
+request. Log which response arrived first, HTTP status, delay and elapsed
+time. This race sends no additional tool action. A tool failure flows
+through [FAULTLINE](FAULTLINE.md#replaying-a-rejected-call-2026-12-17).
+Changing arguments or advancing the input revision allows another
+attempt. A measurement that actually ran may justify a graph revision.
+
+For a measured correction, count revisions for the plate across the
+turn in `der_expand_graph`. A later proposer cannot restart the two-round
+budget. A superseded proposal withdrawn for a split consumed no round.
+Existing checks on the measured version, improvement and active owner
+still apply. Each plate retains its own budget.
+
+A failed inspection cannot close earlier findings. Both script callbacks
+and native dispatch omit the measurement when it did not run. A successful
+inspection with no findings can still clear its measured scope. If a
+click leaves the expected text unchanged from before the click, the
+interaction remains unverified. This alone cannot justify changing the
+page. Other defects such as overflow still trigger correction.
+
 ### 3.1 What crosses an edge
 
 | Boundary | Evidence and action |

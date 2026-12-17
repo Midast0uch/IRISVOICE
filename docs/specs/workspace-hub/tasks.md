@@ -373,6 +373,9 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
     version as `expected_head`; each own edit moves the pin. Video and scene
     marks name the program version (`from_version`, `scene_version`).
   - 2026-12-16 audit: one bounded revision per plate from the measured version (`expected_head`); a second open one is refused and a retried step withdraws its own (5de1f4bd).
+  - 2026-12-17 verified the per-plate bound across sibling proposers. A failed check
+    cannot clear earlier measurements. An inconclusive text transition stays visible
+    without authorizing a rewrite. See [cross-model benchmarks](der-clm-audit.md#cross-model-speed-baseline-2026-12-17).
 - [x] T17.4 Same-evidence re-measure plus unchanged neighbors; keep, roll back
   or stop; before/after pairs (pinned refs, both values) in the reply.
   - 2026-12-14 built: `_der_revision_outcome` compares the revision's latest

@@ -654,3 +654,83 @@ coding and DOM repair, not general creative quality or model equivalence.
   separate parameter errors. As of 0432cb79 the winning request, status,
   threshold and elapsed time are visible for new races. Losing work and
   provider billing remain unknown.
+
+### Retained execution changes
+
+1. **Page measurement** (fe1a076a). Alternate the serial and concurrent
+   functions in the same interpreter using 930's fitted page and 931's
+   overflowing page. Each invocation launched Chromium. Six observations
+   per arm gave medians of 2.538 and 1.713 s. Hashes of all three PNGs
+   and the full measurement payload (substituting image digests for
+   filenames) were identical within each fixture. Order, network
+   restrictions, fresh contexts, 400 ms settle and click checks remain.
+   The existing render slot covers up to three isolated pages at once.
+2. **Video inspection** (f697a27c). Reuse the decode inside an inspection.
+   Keep the black detector on the full stream and scaling only on the
+   contact sheet. Alternating old/new/new/old on saved silent and audio
+   files gave medians of 6.24 and 3.42 s for these two operations.
+   Contact sheet hashes matched. Both clips had no black spans. Whole
+   inspection times were 8.42, 7.28, 7.94 s before and 5.58, 4.37,
+   9.11 s after. Default and custom frame lists gave matching full
+   payload hashes after replacing paths with file digests. One run
+   regressed. No cached page, script or user-editable file is trusted.
+3. **Revision eligibility** (62814b1f). In 939 a heading was clicked to
+   verify a line that already read Open daily. IRIS asked for a change
+   to that same value and added JavaScript to the page. Replaying the
+   check failed all three interaction assertions before and after, but
+   proposed one edit before and none after. A second replay of the
+   recorded x3, x4, x5 proposals now accepts x3 and x4 only. x5 alone
+   occupied 51.6 s without reducing any marks. This is avoidable work
+   on that trace, not a predicted end-to-end saving.
+4. **Dispatcher** (cab89e13). Dispatch the malformed page check three
+   times through the real bridge with failure-counter resets. Three
+   executions became one. The corrected request ran in that turn and
+   the original ran again on a fresh turn. A rejected call costs little
+   locally. The guard cannot recover tokens already spent proposing it.
+   Failed checks no longer replace earlier observations with clean ones.
+
+### Excluded experiment
+
+936 to 939 added argument descriptions to the Workbench signatures and
+the native click field. No model name, workflow or new instruction about
+taste was involved. Both DeepSeek pages (72.4 and 55.0 s) and GLM pages
+(99.1 and 185.0 s) kept the copy and matched the baseline mobile screenshot
+hash. GLM edit rejections went from four to zero across two runs, but
+verification rejections went from three to six. One page acquired
+unrequested behavior. The signature changes were removed.
+
+Six races in these four turns split evenly between the original and
+duplicate winning. These measurements cannot tell when the loser would
+have finished. Keep the existing latency rule and distinguish speculative
+requests from HTTP retries, model corrections and graph revisions.
+
+### Shared retry guard and viewport overlap (cab89e13)
+
+Same fixtures and provider as 932 to 935. Failures count logged tool
+failures. A rejected input suppressed before dispatch is separate.
+
+| Run | Model | Task | Reply s | Model s | Calls | Input | Cached | Output | Hedges | Failures |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 940 | GLM | Code | 44.83 | 32.9 | 7 | 19959 | 4480 | 876 | 0 | 0 |
+| 940 | GLM | Page | 113.00 | 99.9 | 29 | 217935 | 161280 | 3057 | 1 | 13 |
+| 941 | DeepSeek | Code | 55.57 | 16.2 | 7 | 23123 | 10880 | 1631 | 0 | 0 |
+| 941 | DeepSeek | Page | 85.46 | 69.2 | 17 | 191642 | 155904 | 5344 | 0 | 0 |
+| 942 | DeepSeek | Code | 35.41 | 23.4 | 7 | 21848 | 10496 | 1752 | 0 | 0 |
+| 942 | DeepSeek | Page | 101.13 | 87.3 | 16 | 189826 | 175744 | 6579 | 1 | 0 |
+| 943 | GLM | Code | 124.63 | 23.3 | 7 | 20018 | 4480 | 837 | 0 | 0 |
+| 943 | GLM | Page | 80.18 | 63.4 | 23 | 176666 | 95200 | 2127 | 1 | 9 |
+
+Every coding trial passed all ten hidden checks. All pages retained
+copy and fit the three widths. Each independent mobile PNG matched
+the passing baseline byte for byte. No consistent end-to-end speedup.
+In 943 s2 spent 86.28 s executing pytest and s3 another 11.94 s running
+the same command with no recorded intervening edit. Independent
+verification may require a fresh process. A command string cannot
+establish equivalent inputs or safe reuse.
+
+Each GLM page suppressed one identical rejection. The worker also
+changed arguments, hit the same validation rule and sometimes caught
+ToolError inside Python. In 940 two consecutive probes each had two
+failed callbacks and a successful script exit. A changed printout could
+renew the work window. DeepSeek pages spent 69.2 and 87.3 s in model
+calls without any logged tool failure. These are separate costs.

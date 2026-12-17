@@ -281,3 +281,23 @@ import lives in the DER-loop function). Escalation died at 18:05:09 with
 decoration. The gather decision must consult what the agent already knows —
 URLs fetched this turn, queries already asked, window fullness — BEFORE
 dispatching. Successful fetches need memory too, not just failures.
+
+## Replaying a rejected call (2026-12-17)
+
+The shared ToolDecisionBox consumes the normalized envelope before handing
+the nested tool result back to a worker. On a named turn, a typed failure
+with `retryable=no` and `blame=self` records a rejection on the existing
+permanent failure ledger. An identical later dispatch returns the label and
+asks for a correction without executing the tool. No arguments or tool
+outputs are copied into the ledger.
+
+Identity includes tool, argument hash, session and turn. The existing file
+epoch, and for board operations board epoch, project and revision, distinguish
+changed inputs. The entry survives split resets. New turns start fresh.
+An untyped permanent failure retains the three-attempt guard. A world-side
+failure, stale input, permission or uncertain side effect still follows its
+own recovery rules. The guard works after a result is known. It cannot
+deduplicate concurrent in-flight calls or infer equivalence between different
+scripts. A legacy error classified as a crash still needs diagnosis.
+
+See the [two-model measurements](../specs/workspace-hub/der-clm-audit.md#cross-model-speed-baseline-2026-12-17).
