@@ -63,7 +63,9 @@ export interface FieldHandle {
     /** The smallest plate type on screen, in px (what a film's viewer can read); null when none */
     uiPx: () => number | null
     /** Real plate rectangles in stage-normalised coordinates, for SVG overlays and traces. */
-    targets: (priority?: string[]) => { id: string; box: [number, number, number, number] }[]
+    targets: (priority?: string[], includeMedia?: boolean) => {
+      id: string; box: [number, number, number, number]; mediaBox?: [number, number, number, number]
+    }[]
   }
 }
 
@@ -1035,19 +1037,32 @@ export function Field(props: Props) {
             })
           return Number.isFinite(min) ? Math.round(min * 10) / 10 : null
         },
-        targets: (priority = []) => {
+        targets: (priority = [], includeMedia = false) => {
           // B25 (2026-12-10): post-render callouts were positioned by eye and cut across plates.
           // Give the agent the REAL screen boxes, so an SVG trace can follow the same transform.
           const root = fieldRef.current?.getBoundingClientRect()
           if (!root) return []
           // The field clips plates, but the screencast includes the surrounding chrome.
           const viewport = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
-          const out: { id: string; box: [number, number, number, number] }[] = []
+          const out: { id: string; box: [number, number, number, number]; mediaBox?: [number, number, number, number] }[] = []
           document.querySelectorAll<HTMLElement>('.ifr-plate[data-plate]').forEach((el) => {
+            if (!priority.length && out.length >= 16) return
             const r = el.getBoundingClientRect()
             if (!screenBoxVisible(r, root)) return
             const id = el.dataset.plate
-            if (id) out.push({ id, box: normalizeScreenBox(r, viewport) })
+            if (!id) return
+            const plate = { id, box: normalizeScreenBox(r, viewport) }
+            // Still captures can align artwork to the inner element without covering the title bar.
+            let media: DOMRect | undefined
+            if (includeMedia) {
+              for (const child of Array.from(el.querySelectorAll('img,video,canvas'))) {
+                const rect = child.getBoundingClientRect()
+                if (screenBoxVisible(rect, root) && (!media || rect.width * rect.height > media.width * media.height)) {
+                  media = rect
+                }
+              }
+            }
+            out.push(media ? { ...plate, mediaBox: normalizeScreenBox(media, viewport) } : plate)
           })
           if (out.length > 16 && priority.length) {
             const wanted = new Set(priority)

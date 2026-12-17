@@ -184,3 +184,70 @@ inputs, permissions and budget. Use only suitable development fixtures. Keep
 credentials out of artifacts. Different outcomes suggest a model or interaction
 issue and do not establish causality. Do not route production work by model name.
 These checks never replace the deferred Codex/Inkling REQ-34 evaluation.
+
+## Can the work survive a change of agent? · 2026-12-17
+
+The useful test is to reopen an exported project, switch models and ask for
+one change to one object. The replacement must find the same object in every
+shot, preserve unaffected work, show the difference and let the user undo it.
+That is the value Workspace can provide beyond sending a brief to a model.
+
+### Evidence from Watch it change
+
+DeepSeek v4.1 Flash inside IRIS made iris-611-studio-ds from an empty board.
+The reference informed a written brief. No reference visuals or audio were
+copied. The export decoded fully at 1920 × 1080, 1,350 frames, 45 s, stereo AAC.
+It fails visual acceptance. Keep this project out of the independent holdout.
+
+| Stage | Elapsed | What mattered |
+| --- | ---: | --- |
+| Start through direction | about 7 min 32 s | A general plan timed out and retried before a second planner authored the blueprint. |
+| Parallel materials | 51 min 36 s | The windmill finished last. Two failed model calls took 451.89 and 545.91 s. After 08:45:07 only that set was still running. |
+| Film assembly and export | 12 min 27 s | Four full renders took 388.45 s together. The final export took 18.86 s. |
+
+Wall time was 4,295 s. Model calls overlapped. Never sum their durations as
+wall time. The owner's under-15-minute reference is an experience target.
+The reference project's scripts had access to different inputs and operations,
+so these timings cannot rank the underlying models.
+
+The reference captured the actual stage, measured the media rectangles inside
+the plates and used those rectangles to place moving content. It could render
+specific timestamps before paying for an entire cut. The embedded run drew a
+board inside a canvas. Reel received one 45 s graphic, zero separate overlays
+and a music track. The editable JS survived. The four visible comments were
+drawn examples, with no corresponding board comment operations.
+
+The storyboard was consistent. The separate sets gave the recurring character
+three different bodies. The film received flattened stills. It panned one image
+under fixed sign lettering, gave a comment the camera's transform, and rotated
+an entire room for a local motion request. The first cut drew four comments but
+showed only one at the intended time. The agent repaired the omitted opening
+on review. The fourth cut still clipped a comment at 16.5 s. A separate renderer
+defect dropped repeated meshes during final lighting, even with valid transforms.
+
+### Engineering priorities
+
+1. Keep the board, Reel and original source revisions authoritative. Let one
+   owned subject appear by reference in several places. Store the target id,
+   local position, scale, parent transform and time span of each requested
+   change. Keep screen controls outside scene transforms. Preserve the option
+   to write free-form programs for original effects.
+2. Review before expensive export. Resolve pre-change, change and visible hold
+   times from the same clock. Render those frames, including cuts, at readable
+   size. Compare target placement and unaffected regions. Reserve subjective
+   judgments for the viewer. A sparse sheet cannot establish that a short cue
+   landed correctly.
+3. Preserve the last valid revision on repair. Reuse verified materials and
+   retry the failed operation. Remove redundant planning, repeated full exports
+   for local placement checks and generic source writes that bypass validation.
+4. Use the real stage for product demonstrations. Measure visible plate edges
+   separately from inner artwork. Require an actual recorded comment and a
+   corresponding version change before claiming that an edit was performed.
+5. Compare models only after matching tools, source access, budgets and review
+   evidence. Measure first usable preview, time to correct one object, reuse of
+   previous work and total export time. Keep a failed first attempt in the record.
+
+The new visibility samples are coarse source-image bounds. The camera trace
+records the nearest scene during a flight, even when another layer covers it.
+Neither proves a visible, correctly attached edit. Stable object references,
+screen-space compositing and verified before/after behavior remain open.

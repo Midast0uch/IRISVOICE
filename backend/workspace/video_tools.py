@@ -476,6 +476,8 @@ def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         plan.append((name, mv, sh.get("save_as"), _tmp(f"view_{name}", ".png")))
     size = tuple(params.get("size") or (1920, 1080)) if isinstance(params.get("size"), list) else (1920, 1080)
 
+    targets = []
+
     async def shoot(stage):
         for _, mv, _, out in plan:
             await stage.act("clear")
@@ -484,6 +486,8 @@ def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             for m in mv:
                 await stage.act(m["do"], _stage_arg(m["arg"], ctx))
             await asyncio.sleep(1.6)
+            # The same viewport coordinates used by board_film, measured after the camera settles.
+            targets.append(await stage.page.evaluate("() => window.__irisStage.targets([], true)"))
             await stage.screenshot(str(out))
 
     if capture.recording_active():
@@ -491,13 +495,16 @@ def board_view(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     capture.run_stage(ctx.project_id, shoot, size=size)
     pictures = []
     board_now = _board_content(ctx)
-    for name, _, save_as, out in plan:
+    for (name, _, save_as, out), boxes in zip(plan, targets, strict=True):
         keep = _work_dir() / f"board_{ctx.project_id}_{name}_{int(time.time())}.png"
         keep.write_bytes(out.read_bytes())
-        pictures.append({"name": name, "image_path": str(keep), **_store(ctx, out, "image/png", save_as, "board_view", board_now)})
+        pictures.append({"name": name, "image_path": str(keep), "targets": boxes,
+                         **_store(ctx, out, "image/png", save_as, "board_view", board_now)})
     if len(pictures) == 1:
         return _board_says({"ok": True, **pictures[0],
-                            "note": "the board as the user sees it; read image_path with a vision tool to check it"},
+                            "note": "Real board. targets lists up to 16 visible plates with [left,top,right,bottom] "
+                                    "as fractions of this frame. box includes chrome. mediaBox is the largest "
+                                    "visible image, video or canvas element when present."},
                            board_now)
     return _board_says({"ok": True, "pictures": pictures}, board_now)
 
