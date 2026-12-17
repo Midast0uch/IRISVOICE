@@ -974,9 +974,9 @@ Evidence baseline and scope decisions are in MCM pins pin_bd6b63a78905, pin_86d0
 ## Wave 6 — Observability and standards (REQ-11)
 - [ ] T6.1 (REQ-11 AC1-AC2): structured logs + Monitor counts (objects by source, comments answered,
   module load/fail, sidecar runs, save time/size).
-- [~] T6.2 (REQ-11 AC3): CT-4 as a standing guard; add a PROGRESS "Standards" row for board save time
+- [x] T6.2 (REQ-11 AC3): CT-4 as a standing guard; add a PROGRESS "Standards" row for board save time
   and the answer-path guard; pin before/after numbers (CLAUDE.md measured standards).
-  - 2026-12-16 audit: CT-4 stands as a test. Open: a PROGRESS row for board save time.
+  - 2026-12-17 CT-4 passed with original load. S216 records ten saves and byte counts.
 - [ ] T6.5 (REQ-22 AC8): the understanding evals ("what is waiting for me", "move this", "the chart on
   the left" among 30, "park everything that is done", "what am I looking at") on the real app; then a
   scoped Oracle report for board_target / board_place (oracle.md section 0 cohort rules) - switch a

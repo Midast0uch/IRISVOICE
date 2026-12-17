@@ -229,17 +229,17 @@ class BoardService:
 
     def _flush(self, project_id: str) -> None:
         st = self._state(project_id)
+        t0 = time.perf_counter()
         with st.lock:
             st.save_pending = False
             rev = st.data["rev"]
             text = json.dumps(st.data, ensure_ascii=False, separators=(",", ":"))
-        t0 = time.perf_counter()
         try:
             d = self._board_dir(project_id)
             d.mkdir(parents=True, exist_ok=True)
             tmp = d / "board.json.tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                fh.write(text)
+            with open(tmp, "wb") as fh:
+                size = fh.write(text.encode("utf-8"))
                 fh.flush()
                 os.fsync(fh.fileno())   # a reboot right after a write can leave nulls
             os.replace(tmp, d / "board.json")
@@ -255,7 +255,7 @@ class BoardService:
             st.retry_s = 1.0
             dirty = st.data["rev"] > st.saved_rev
         logger.info("[board] saved project=%s rev=%s bytes=%d ms=%.1f",
-                    project_id, rev, len(text), (time.perf_counter() - t0) * 1000)
+                    project_id, rev, size, (time.perf_counter() - t0) * 1000)
         self._emit("board:saved", {"project_id": project_id, "rev": rev})
         if dirty:
             with st.lock:
