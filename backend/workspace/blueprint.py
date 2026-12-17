@@ -860,6 +860,9 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
 FILM_MATERIALS_MAX, FILM_MATERIALS_LONG, FILM_LONG_S = 3, 6, 20
 
 
+_OWN_LOGO_RE = re.compile(r"(?i)\bxur[-_ ]?orb|\biris[-_ ]?(?:logo|orb)\b")
+
+
 def film_materials_max(seconds: float) -> int:
     return FILM_MATERIALS_LONG if seconds > FILM_LONG_S else FILM_MATERIALS_MAX
 
@@ -884,7 +887,8 @@ def film_direction(seconds: float, music: bool = False) -> str:
         f"{film_materials_max(seconds)} materials at most, none when the film is only type and shape. "
         + ("When the camera travels from place to place, say in each scene's make where the next place is hidden in it (a "
            "window, a screen, a globe, a picture on the wall). " if long else "")
-        + "If the user names or brings a plate, find it with board_read and give its address as use: it is then used as it "
+        + "The IRIS logo (the XurOrb) is ready and alive in every film: never make it or list it. "
+        "If the user names or brings a plate, find it with board_read and give its address as use: it is then used as it "
         "is. make: in two or three sentences what the material shows: each thing with the parts that make it "
         "recognisable, its real surfaces, the main light and the rim light, what is near, in the middle and far, and the "
         "empty side left for the words.")
@@ -1029,6 +1033,9 @@ def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
         make, use = str(m.get("make") or "").strip()[:700], str(m.get("use") or "").strip()
         if make and re.fullmatch(r"(?i)(?:obj:|media:)?(?:new|none|null|n/?a|todo|tbd|make|create|-+)?", use):
             use = ""        # "obj:new", "none", "-": not an address, so it is to be made (iris-581)
+        if not use and _OWN_LOGO_RE.search(mid):
+            logger.info("[blueprint] the IRIS logo is ready, not made turn=%s", ctx.turn_id)
+            continue        # the film draws the living orb with iris.xurorb; iris-581 invented another one
         if use:
             try:
                 made[mid] = {"ref": use, "path": str(vt._media_path(ctx, use)), "make": make}

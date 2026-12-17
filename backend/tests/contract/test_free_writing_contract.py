@@ -262,6 +262,17 @@ def test_a_word_in_place_of_an_address_means_make_it(board):
     assert saved["ok"] and saved["order"] == ["m0", "m1", "film"], saved
 
 
+def test_the_logo_is_never_made_again(board):
+    """iris-581 drew its own XurOrb, with coloured leaves. The real one is ready in every film (iris.xurorb)."""
+    import backend.workspace.board_tools as bt
+    from backend.workspace import blueprint
+
+    blueprint.expect_film(board.turn_id, seconds=10, size="landscape", title="N")
+    orb, other = dict(BLUEPRINT["materials"][0], id="xurorb", kind="picture"), dict(BLUEPRINT["materials"][0], id="shop-logo")
+    saved = bt.run("board_blueprint", {"op": "write", "blueprint": {**BLUEPRINT, "materials": [orb, other]}}, board)
+    assert saved["ok"] and saved["order"] == ["shop-logo", "film"], "somebody else's logo is made as usual"
+
+
 def test_the_film_waits_for_its_materials_and_gets_them(board):
     from types import SimpleNamespace
 
