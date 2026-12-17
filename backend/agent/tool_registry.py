@@ -319,6 +319,10 @@ ORACLE_HINTS: Dict[str, str] = {
     "video_review": "Have a demanding critic review a video plate: what is generic, empty or flat, and how to push it",
     "scene_edit": "Build a 3D scene on the board: shapes, text and image panels, materials, lights, camera, animation, rigs",
     "scene_render": "Film a 3D scene plate into a clip or one still, for a video shot or layer",
+    "cad_generate": "Build a measured CAD part from a Forge operation tree in mm",
+    "cad_edit": "Edit a CAD part by a JSON patch and recheck the solid",
+    "cad_inspect": "Open a CAD part with its program, faces, dimensions and checks",
+    "cad_export": "Export a CAD part to STL, GLB, OBJ, SVG section or 3MF",
     "scene_export": "Export a 3D scene plate as a GLB, glTF, OBJ, STL, PLY or USDZ file",
     "board_blueprint": "Plan the whole piece as a detailed blueprint before making it: tools, taste, design system, parts",
     "board_library": "The studio library: tagged motion graphics, transitions, effects, looks, text, 3D, sound, layouts",
@@ -623,7 +627,24 @@ def _board_tool_specs() -> List[ToolSpec]:
     side = dict(ro, permission_tier="side_effect")
     preview_args = {"port": {"type": "integer", "description": "A listening project port", **o},
                     "html_path": {"type": "string", "description": "Instead, one project HTML file", **o}}
+    from backend.workspace.forge.schema import PROGRAM
     specs = [
+        ToolSpec(name="cad_generate", description="Build a checked Forge CAD plate in millimetres. "
+                 "Example: forge=1, parts={base:{op:box,size:[40,40,40]}}. Set center=true on both "
+                 "operands of a difference to drill through the centre.",
+                 parameters={"program": PROGRAM, "title": {"type": "string", **o}},
+                 required=["program"], **ro),
+        ToolSpec(name="cad_edit", description="Apply JSON Patch operations add, remove or replace to the "
+                 "inspected program. A failed feature leaves the old version current.",
+                 parameters={"object_id": addr, "base_version": {"type":"integer"},
+                             "patch": {"type":"array", "items":{"type":"object"}}},
+                 required=["object_id", "base_version", "patch"], **ro),
+        ToolSpec(name="cad_inspect", description="Read a CAD program, checks, face names and measures.",
+                 parameters={"object_id": addr}, required=["object_id"], **ro),
+        ToolSpec(name="cad_export", description="Export a named CAD part. SVG is a mid-plane section.",
+                 parameters={"object_id": addr, "format":{"type":"string","enum":["stl","glb","obj","3mf","svg"]},
+                             "part":{"type":"string", **o}, "save_as":{"type":"string", **o}},
+                 required=["object_id","format"], **ro),
         ToolSpec(name="project_ports", description="Find the connected project's run commands, running jobs and answering ports before previewing.",
                  parameters={}, required=[], **ro),
         ToolSpec(name="project_run", description="Start a configured server by name. Check project_ports for readiness.",

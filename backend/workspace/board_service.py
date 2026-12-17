@@ -433,6 +433,11 @@ class BoardService:
             raise BoardError(f"unknown author: {by}")
         if status is not None and status not in TASK_STATUSES:
             raise BoardError(f"unknown status: {status}")
+        if kind == "cad":
+            from backend.workspace.forge import prepare
+            if not isinstance(body, str) or blob is not None:
+                raise BoardError("A CAD plate requires a Forge JSON program.")
+            meta = prepare(self, project_id, body)
         st = self._state(project_id)
         with st.lock:
             self._writable(st)
@@ -502,6 +507,8 @@ class BoardService:
             rev = self._commit(project_id, st, entry)
             out = {"object": copy.deepcopy(obj), "version": obj["head_version"],
                    "created": created, "branched": branched, "rev": rev}
+        if kind == "cad":
+            out["parts"] = meta["parts"]
         logger.info("[board] upsert project=%s object=%s kind=%s by=%s v=%s created=%s branched=%s",
                     project_id, oid, kind, by, out["version"], created, branched)
         self._emit("board:object_upserted", {"project_id": project_id, "object": out["object"],

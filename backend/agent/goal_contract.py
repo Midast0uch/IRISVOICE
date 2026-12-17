@@ -268,7 +268,8 @@ _BOARD_ASK_RE = re.compile(
 _BOARD_CHANGE_TOOLS = frozenset({
     "board_add", "board_update", "board_task", "image_edit", "image_export", "page_edit",
     "video_edit", "video_export", "video_graphic", "video_text", "video_card", "video_voice",
-    "video_music", "video_sound", "video_import", "scene_edit", "scene_render", "scene_export"})
+    "video_music", "video_sound", "video_import", "cad_generate", "cad_edit", "cad_export",
+    "scene_edit", "scene_render", "scene_export"})
 
 
 def _asks_for_board_change(fact: str) -> bool:

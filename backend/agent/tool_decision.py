@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 _IDEMPOTENCY_TTL = 86400  # seconds (24 hours)
 # Board tools: their call hash carries the board epoch (an unchanged board = the same call).
-_BOARD_HASH_PREFIXES = ("board_", "page_", "image_", "video_", "scene_")
+_BOARD_HASH_PREFIXES = ("board_", "page_", "image_", "video_", "scene_", "cad_")
 
 # REQ-27 AC27.2: the engine cache's documented bound. A long-lived backend
 # accumulates one entry per distinct question; past this the oldest entry is
@@ -302,7 +302,8 @@ _FILE_CHANGE_TOOLS = frozenset(
 _BOARD_CHANGE_TOOLS = frozenset({
     "board_add", "board_update", "board_remove", "board_layout", "board_task",
     "board_reply", "board_comment", "page_edit", "image_edit", "image_export",
-    "video_edit", "video_export", "scene_edit", "scene_render", "scene_export",
+    "video_edit", "video_export", "cad_generate", "cad_edit", "cad_export",
+    "scene_edit", "scene_render", "scene_export",
 })
 
 

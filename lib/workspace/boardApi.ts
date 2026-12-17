@@ -227,6 +227,9 @@ export const boardApi = {
   restoreSnapshot: (p: string, id: string) => call('POST', `${base(p)}/snapshots/${encodeURIComponent(id)}/restore`),
   setViews: (p: string, views: unknown[]) => call('PUT', `${base(p)}/views`, { views }),
   viewReport: (p: string, report: Record<string, unknown>) => call('POST', `${base(p)}/view_report`, report),
+  cadExport: (p: string, id: string, version: number, part: string, format: string) =>
+    call<{media:string}>('POST', base(p)+'/objects/'+encodeURIComponent(id)+'/cad_export',
+      {base_version: version, part, format}),
   blobUrl: (p: string, sha256: string) => `${base(p)}/blobs/${sha256}`,
   designPreview: async (p:string,id:string,params:{version:number;edits:object;pair?:string[]},signal:AbortSignal)=>{
     const res=await fetch(`${base(p)}/objects/${encodeURIComponent(id)}/design_preview`,{

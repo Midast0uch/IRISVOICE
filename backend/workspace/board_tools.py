@@ -19,9 +19,10 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Callable, Dict, List, Optional
 
-from backend.workspace import placement
+from backend.workspace import forge, placement
 from backend.workspace.board_service import (
     KINDS,
     TASK_STATUSES,
@@ -974,6 +975,10 @@ HANDLERS: Dict[str, Callable[[Dict[str, Any], BoardToolContext], Dict[str, Any]]
     "board_library": board_library,
     "scene_edit": scene_edit,
     "scene_render": scene_render,
+    "cad_generate": partial(forge.run, "cad_generate"),
+    "cad_edit": partial(forge.run, "cad_edit"),
+    "cad_inspect": partial(forge.run, "cad_inspect"),
+    "cad_export": partial(forge.run, "cad_export"),
     "scene_export": scene_export,
     "board_verdict": board_verdict,
     "board_read": board_read,

@@ -108,6 +108,7 @@ NODE_SCREEN_TOOLS = (
 # whiteboard workspace" had only file tools and searched the disk with run_python
 # for "whiteboard data" nine times; the board tools existed but no step could call them.
 NODE_BOARD_TOOLS = (
+    "cad_generate", "cad_edit", "cad_inspect", "cad_export",
     "project_run", "project_stop", "project_ports", "preview_open", "preview_screenshot",
     "board_read", "board_find", "board_open", "board_add", "board_update", "board_remove",
     "board_layout", "board_task", "board_comments", "board_reply", "board_comment", "board_snapshot",
@@ -121,6 +122,7 @@ NODE_BOARD_TOOLS = (
 # _split_step): calls that leave something behind - files, board changes, media. Not
 # reads, searches or clicks.
 NODE_PRODUCING_TOOLS = frozenset({
+    "cad_generate", "cad_edit", "cad_export",
     "write_file", "edit_file", "create_directory", "create_artifact",
     "board_add", "board_update", "board_layout", "board_task", "board_reply", "board_comment",
     "board_film", "board_record", "board_view", "video_graphic", "video_text", "video_card", "video_voice",
@@ -216,6 +218,7 @@ _BOARD_NEED = (
     (("preview",), ("preview_open", "preview_screenshot", "project_ports")),
     (("3d", "mesh", "terrain", "heightmap", "displacement", "relief", "turntable"),
      ("scene_edit", "scene_render", "board_library")),
+    (("cad", "forge", "stl", "3mf", "through-hole"), ("cad_generate", "cad_edit", "cad_inspect", "cad_export")),
     (("glb", "gltf", "usdz", "stl"), ("scene_export",)),
     (("illustrat", "painting", "painted", "procedural", "texture", "drawing", "pigment"),
      ("image_edit", "image_export", "board_library", "board_add", "craft_guide")),

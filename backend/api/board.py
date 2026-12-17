@@ -237,6 +237,21 @@ async def audio_fx(project_id: str, object_id: str, request: Request):
     return await _call(render)
 
 
+@router.post("/{project_id}/objects/{object_id}/cad_export")
+async def cad_export(project_id: str, object_id: str, request: Request):
+    from backend.workspace.board_tools import BoardToolContext
+    from backend.workspace.forge import run
+    b = await _json(request)
+    params = {k: b.get(k) for k in ("part", "format", "base_version")}
+    result = await _call(run, "cad_export", dict(params, object_id=object_id),
+                         BoardToolContext(project_id), by="user")
+    if isinstance(result, JSONResponse):
+        return result
+    if not result.get("ok"):
+        return _err(BoardError(result.get("error", "CAD export failed")))
+    return result
+
+
 @router.post("/{project_id}/objects/{object_id}/scene_mesh")
 async def scene_mesh(project_id: str, object_id: str, request: Request):
     from backend.workspace.scene_tools import inspection_mesh

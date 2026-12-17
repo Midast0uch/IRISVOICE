@@ -1095,6 +1095,9 @@ export function Field(props: Props) {
         <div style={{ position: 'absolute', left: menu.x, top: menu.y, zIndex: 70 }} role="menu" aria-label="Board menu">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, background: 'var(--ink-2)', border: '1px solid var(--hair-2)', borderRadius: 12, padding: 6 }}>
             {[
+              ['cad', 'Forge part', () => void addAt('cad', 'Forge part', JSON.stringify({
+                forge: 1, units: 'mm', parts: { base: { op: 'box', size: [40, 40, 40], center: true } }
+              }, null, 2), { x: menu.wx, y: menu.wy })],
               ['note', '✎ note here', () => void addAt('note', 'note', '', { x: menu.wx, y: menu.wy })],
               ...(selected.size ? [
                 ['comment', '◌ comment', () => doAction([...selected][0], 'comment')],

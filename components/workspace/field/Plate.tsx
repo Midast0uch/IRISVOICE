@@ -76,7 +76,7 @@ export function useHead(projectId: string, o: BoardObject): { head: BoardVersion
   const head = useBoardStore((s) => s.boards[projectId]?.heads[o.id])
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
-  const needsSource = (o.kind === 'image' || o.kind === 'page' || o.kind === 'code' || o.kind === 'model3d') &&
+  const needsSource = (o.kind === 'image' || o.kind === 'page' || o.kind === 'code' || o.kind === 'model3d' || o.kind === 'cad') &&
     head?.blob?.mime === 'text/plain; charset=utf-8' && head.body === undefined
   useEffect(() => {
     if (!needsSource || !head?.blob) return
@@ -167,6 +167,7 @@ function DataTable({text,o,projectId}:{text:string;o:BoardObject;projectId:strin
 }
 
 // Board text is untrusted. Keep inline labels, never navigate or fetch media.
+const ForgeStudio = React.lazy(() => import('./ForgeStudio'))
 const Markdown = React.lazy(async () => {
   const [{default: Render}, {default: gfm}] = await Promise.all([import('react-markdown'), import('remark-gfm')])
   return {default: memo(function BoardMarkdown({text}: {text:string}){
@@ -1028,6 +1029,12 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
         bytes={inside || (head.blob.mime==='audio/wav' && head.blob.bytes<=2*1024*1024) ? head.blob.bytes : undefined}
         src={boardApi.blobUrl(projectId,head.blob.sha256)}/>
       return <div className="ifr-text">{body || 'No audio file yet.'}</div>
+    case 'cad':
+      if (!inside) return <div className="ifr-text"><strong>{o.title}</strong><p>Forge / mm</p>
+        <p>Step inside to orbit, measure or edit the solid.</p></div>
+      return <React.Suspense fallback={<div>Opening Forge...</div>}>
+        <ForgeStudio key={o.id + ':' + o.head_version} projectId={projectId} o={o} body={body} meta={head?.meta ?? {}}/>
+      </React.Suspense>
     case 'model3d':
       return <SceneProgram key={`${projectId}:${o.id}:${o.head_version}:${inside}`} projectId={projectId} o={o} body={body} inside={inside && head?.n===o.head_version}/>
     case 'page':

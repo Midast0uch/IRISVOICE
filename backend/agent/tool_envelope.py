@@ -82,13 +82,14 @@ _ACTION_TOOLS = frozenset({
     "video_voice", "video_music", "video_sound", "video_import", "video_edit", "video_export",
     "image_edit", "image_export", "page_edit", "board_verdict",
     "board_blueprint",   # writes the blueprint plate (its read/catalog/seed ops answer too)
+    "cad_generate", "cad_edit", "cad_export",
     "scene_edit", "scene_render", "scene_export",   # the 3D scene plate (T8.5)
     "board_library",     # op=save writes a library item (list/get answer too)
 })
 _READ_TOOLS = frozenset({
     "read_file", "get_document", "read_document", "get_rendered_document",
     # the board and media READS (see _ACTION_TOOLS): the reference resolved
-    "project_ports", "board_read", "board_find", "board_open", "board_comments", "board_view", "video_inspect",
+    "cad_inspect", "project_ports", "board_read", "board_find", "board_open", "board_comments", "board_view", "video_inspect",
     "video_beats", "page_check", "craft_guide", "video_review",
 })
 
