@@ -199,7 +199,8 @@ def image_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         t = float(params.get("time", prog.get("time", 0)))
         try:
             frames = vt._run_async(imagecomp.code_layers(source, prog["w"], prog["h"], t,
-                                                         vt.program_pictures(ctx, source)))
+                                                         vt.program_pictures(ctx, source),
+                                                         vt.program_clips(ctx, source)))
         except Exception as exc:
             return _input_err(f"Code plate {source_id} at {t}s: {str(exc)[:500] or type(exc).__name__}")
         if op == "rebuild" and set(prog.get("outputs", [])) != set(frames):

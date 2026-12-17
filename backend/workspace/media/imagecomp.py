@@ -20,6 +20,7 @@ import json
 import logging
 import math
 import re
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from backend.workspace.media import layers as lay
@@ -165,6 +166,7 @@ def validate(program: Dict[str, Any]) -> List[str]:
 _CODE_RUNTIME = """(() => {
 const layers = new Map()
 window.iris = {width:innerWidth, height:innerHeight,
+clip(ref) {throw Error("iris.clip needs one video plate address or media name as plain quoted text, got "+ref)},
 picture(ref) {throw Error("iris.picture needs one plate address or media name as plain quoted text, got "+ref)},
 // Coordinate-based value noise. Sampling order and frame rate cannot change a mark.
 noise(seed=0) {
@@ -231,6 +233,9 @@ window.collectLayers=async t=>{
 
 _PICTURE_RE = re.compile(r"""iris\.picture\(\s*(['"`])([^'"`$]{1,300})\1\s*\)""")
 PICTURES_MAX = 12
+_CLIP_RE = re.compile(r"""iris\.clip\(\s*(['"`])([^'"`$]{1,300})\1\s*\)""")
+CLIPS_MAX, CLIP_MAX_S, CLIP_FPS, CLIP_W = 4, 8.0, 15, 1280
+FILM_JS = Path(__file__).resolve().parents[3] / "lib" / "workspace" / "motion" / "iris-film.js"
 
 
 def program_pictures(source: str) -> List[str]:
@@ -238,14 +243,30 @@ def program_pictures(source: str) -> List[str]:
     return list(dict.fromkeys(m.group(2).strip() for m in _PICTURE_RE.finditer(source)))
 
 
+def program_clips(source: str) -> List[str]:
+    """The video plates a program draws: every iris.clip('...') it names."""
+    return list(dict.fromkeys(m.group(2).strip() for m in _CLIP_RE.finditer(source)))
+
+
 # The program starts when its pictures are decoded, so it can draw and measure them at once.
 _PICTURES_JS = """window.__sceneReady=false
-window.__pictures=Promise.all(Object.entries(PICS).map(async([ref,url])=>{
+const load=async(ref,url)=>{
   const image=new Image(); image.src=url
   try { await image.decode() } catch(e) { throw Error(ref+' is not a picture this page can draw') }
-  return [ref,image]
-})).then(list=>{
+  return image
+}
+window.__pictures=Promise.all([
+  ...Object.entries(PICS).map(async([ref,url])=>[ref,await load(ref,url)]),
+  ...Object.entries(CLIPS).map(async([ref,c])=>[ref,{fps:c.fps,frames:await Promise.all(c.frames.map(u=>load(ref,u)))}])
+]).then(list=>{
   const known=new Map(list)
+  iris.clip=ref=>{
+    const c=known.get(String(ref).trim())
+    if(!c||!c.frames) throw Error('iris.clip: '+ref+' was not loaded. Write its address as plain quoted text.')
+    const n=c.frames.length
+    return {seconds:n/c.fps,width:c.frames[0].width,height:c.frames[0].height,
+      at:(t,loop=true)=>{const i=Math.floor(t*c.fps); return c.frames[loop?((i%n)+n)%n:Math.min(n-1,Math.max(0,i))]}}
+  }
   iris.picture=ref=>{
     const image=known.get(String(ref).trim())
     if(!image) throw Error('iris.picture: '+ref+' was not loaded. Write its address as plain quoted text.')
@@ -256,9 +277,16 @@ window.__pictures=Promise.all(Object.entries(PICS).map(async([ref,url])=>{
 }).catch(e=>{window.__sceneError=String(e.message||e)}).finally(()=>{window.__sceneReady=true})"""
 
 
-def code_page(source: str, pictures: Optional[Dict[str, str]] = None) -> str:
+def _film_js() -> str:
+    js = FILM_JS.read_text(encoding="utf-8")
+    if "</script" in js.lower():      # would close the inline tag early
+        raise OSError("iris-film.js contains </script")
+    return js
+
+
+def code_page(source: str, pictures: Optional[Dict[str, str]] = None, clips: Optional[Dict[str, Any]] = None) -> str:
     """One offline Three.js runtime for individual layers and frame-accurate movies.
-    `pictures`: {reference: data URL} for iris.picture."""
+    `pictures`: {reference: data URL} for iris.picture; `clips`: {reference: {fps, frames: [data URL]}} for iris.clip."""
     from backend.workspace.media.scene3d import THREE_JS
 
     return ("""<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"
@@ -266,13 +294,14 @@ def code_page(source: str, pictures: Optional[Dict[str, str]] = None) -> str:
         <style>body{margin:0;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}</style><body>
         <script>window.onerror = msg => {window.__sceneError=String(msg)}</script>"""
         + "<script>" + THREE_JS.read_text(encoding="utf-8") + "</script><script>" + _CODE_RUNTIME
-        + "</script><script>" + (
-            "{const PICS=" + json.dumps(pictures).replace("</", "<\\/") + ",SOURCE="
+        + "</script><script>" + _film_js() + "</script><script>" + (
+            "{const PICS=" + json.dumps(pictures or {}).replace("</", "<\\/") + ",CLIPS=" + json.dumps(clips or {}) + ",SOURCE="
             + json.dumps(source).replace("</", "<\\/") + "\n" + _PICTURES_JS + "}"
-            if pictures else source.replace("</script", "<\\/script")) + "</script>")
+            if pictures or clips else source.replace("</script", "<\\/script")) + "</script>")
 
 
-async def code_layers(source: str, w: int, h: int, t: float, pictures: Optional[Dict[str, str]] = None):
+async def code_layers(source: str, w: int, h: int, t: float, pictures: Optional[Dict[str, str]] = None,
+                      clips: Optional[Dict[str, Any]] = None):
     """A code plate draws named transparent canvases. No server-side JS execution."""
     import asyncio
     import base64
@@ -289,7 +318,7 @@ async def code_layers(source: str, w: int, h: int, t: float, pictures: Optional[
             pg.on("console", lambda msg: errors.append(msg.text[:300]) if msg.type == "error" and not errors else None)
 
             async def draw():
-                await pg.set_content(code_page(source, pictures))
+                await pg.set_content(code_page(source, pictures, clips))
                 return await pg.evaluate("t => window.collectLayers(t)", t)
             layers = await asyncio.wait_for(draw(), timeout=45)
             if errors:

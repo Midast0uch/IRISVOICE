@@ -275,7 +275,7 @@ def test_the_film_waits_for_its_materials_and_gets_them(board):
     assert _film_materials(material, board.turn_id) == []
 
 
-def test_the_film_step_sees_its_materials(tmp_path):
+def test_the_film_step_sees_its_materials(tmp_path, caplog):
     from PIL import Image
 
     path = tmp_path / "set.png"
@@ -295,6 +295,8 @@ def test_the_film_step_sees_its_materials(tmp_path):
         assert "iris.picture('media:abc'), 640 x 360" in read[1]["content"]
         assert ("0.62 to 0.70" in read[1]["content"]) is (not sees)
         assert any(isinstance(m["content"], list) for m in read) is sees
+        assert "iris.flight(" in read[0]["content"], "a tool nobody is told about is never used"
+    assert "context view failed" not in caplog.text, "iris-579: the pictures were not in the step's memory view"
 
 
 def test_a_material_is_not_yet_the_film():
@@ -331,3 +333,48 @@ def test_only_a_long_program_without_tools_thinks_less(monkeypatch):
         t._provider_id = provider
         t.generate("m", [{"role": "user", "content": "x"}], tools, max_tokens=100, timeout_s=timeout)
     assert sent == ["low", None, None, None]
+
+
+def test_the_film_orb_is_the_orb_of_the_app():
+    """The logo is never redrawn: the film helper and the app's own drawing code share their numbers (owner 2026-12-16)."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[3]
+    app = (root / "components/iris/orb/OrbCanvas.tsx").read_text(encoding="utf-8")
+    film = (root / "lib/workspace/motion/iris-film.js").read_text(encoding="utf-8")
+    shells = lambda text: [[float(v) for v in re.findall(r"(?:scale|speed|count|alpha|size): ?([\d.]+)", row)]
+                           for row in re.findall(r"\{ scale: [^}]+\}", text)][:3]
+    assert len(shells(app)) == 3 and shells(app) == shells(film)
+    number = lambda name: float(re.search(rf"{name} = ([\d.]+)", app).group(1))
+    for name, short in (("BLOOM_ALPHA", "BLOOM_ALPHA"), ("BLOOM_RADIUS", "BLOOM_RADIUS")):
+        assert number(name) == float(re.search(rf"{short} = ([\d.]+)", film).group(1))
+    assert number("PULSE_DURATION") / 1000 == float(re.search(r"PULSE_S = ([\d.]+)", film).group(1))
+    assert number("DEFAULT_ORBIT_PERIOD_MS") / 1000 == float(re.search(r"ORBIT_S = ([\d.]+)", film).group(1))
+
+
+def test_a_dive_lands_on_the_next_world_and_a_clip_plays_inside(board, tmp_path):
+    import subprocess
+
+    from PIL import Image
+
+    import backend.workspace.board_service as bs
+    import backend.workspace.board_tools as bt
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import ffmpeg as ff
+    from backend.workspace.media import imagecomp
+
+    clip = tmp_path / "c.mp4"
+    subprocess.run([ff.ffmpeg_bin(), "-v", "error", "-y", "-f", "lavfi", "-i", "color=red:s=64x36:d=1:r=15", "-f", "lavfi",
+                    "-i", "color=blue:s=64x36:d=1:r=15", "-filter_complex", "concat=n=2", "-pix_fmt", "yuv420p", str(clip)], check=True)
+    ref = vt._mname(bs._service.put_blob("shop", clip.read_bytes(), "video/mp4")["sha256"])
+    body = ("const W=iris.width,H=iris.height,g=iris.layer('F').getContext('2d'),film=iris.clip('REF')\n"
+            "const worlds=[{door:{x:.8,y:.3,w:.1,turn:20},draw:g=>{g.fillStyle='#00ff00';g.fillRect(0,0,W,H)}},\n"
+            "{draw:g=>g.drawImage(film.at(1.5),0,0,W,H)}]\n"
+            "window.render=t=>{g.clearRect(0,0,W,H);iris.flight(g,worlds,iris.keys(t,[[0,0],[1,1,'dive']]))}").replace("REF", ref)
+    frame = lambda t: Image.open(__import__("io").BytesIO(vt._run_async(imagecomp.code_layers(
+        body, 160, 90, t, {}, vt.program_clips(board, body)))["F"][0])).convert("RGB")
+    start, end = frame(0), frame(1)
+    assert start.getpixel((5, 5))[1] > 200 and start.getpixel((128, 27))[2] > 150, "the next world waits behind its door"
+    corners = [end.getpixel(p) for p in ((1, 1), (158, 1), (1, 88), (158, 88), (80, 45))]
+    assert all(b > 150 and g < 90 for _, g, b in corners), corners

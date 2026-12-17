@@ -176,6 +176,7 @@ def brand_color() -> str:
 
 # ── motion graphics: any HTML/CSS/JS animation, filmed frame by frame ──────
 GRAPHIC_MAX_S = 30.0
+PROGRAM_MAX_S = 60.0      # a code plate: one continuous film (2026-12-16)
 _STEP_JS = """(t) => {
   for (const a of document.getAnimations()) { a.pause(); a.currentTime = t * 1000 }
   if (typeof window.render === 'function') return Promise.resolve(window.render(t)).then(() => undefined)
@@ -311,7 +312,7 @@ async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1
 
     # A scene accepts 0.1 s. Stretching it to a graphic's minimum adds
     # frames after the requested cut and shifts the downstream timeline.
-    seconds = max(0.1 if gl else 0.2, min(float(seconds), GRAPHIC_MAX_S))
+    seconds = max(0.1 if gl else 0.2, min(float(seconds), PROGRAM_MAX_S if code_plate else GRAPHIC_MAX_S))
     async with async_playwright() as pw:
         browser = await chromium.launch_renderer(pw, gl or code_plate)
         try:

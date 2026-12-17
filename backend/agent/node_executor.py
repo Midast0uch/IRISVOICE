@@ -1840,6 +1840,15 @@ _WRITE_FREELY = (
     "it needs, never inside a tool call. Before the block, plan it in a few short lines: what it shows, the materials "
     "it needs, what happens when, and the exact facts. A picture plate is drawn with "
     "ctx.drawImage(iris.picture('obj:...'), x, y, w, h), its address written out as plain text. ")
+_FILM_TOOLS = (
+    "Ready film tools, all optional: iris.keys(t, [[second, value, ease], ...]) gives a value over time (ease is how it "
+    "ARRIVES: smooth, in, out, linear, dive, snap, spring). iris.flight(ctx, worlds, depth) is a camera that dives from "
+    "one world into the next: worlds=[{draw(ctx){paints all of W x H}, door:{x,y,w,turn}}, ...] where the door (centre "
+    "and width in shares of the frame) is the place in that world where the next one is hidden, a window, a screen, a "
+    "picture, an eye; shape(ctx,W,H,p) clips the opening; depth 0 is the first world, 1 the second, 1.5 halfway into the "
+    "third, and going back down flies out again. Drive depth with iris.keys and the ease dive. iris.rush(canvas, 0..1) "
+    "is the speed blur of a fall. iris.clip('obj:...').at(t) is a frame of a video plate. iris.xurorb(ctx, x, y, size, t) "
+    "is the living IRIS logo: use it only when the film is about IRIS, and always pass the running t. ")
 
 
 def run_node(goal: str, ctx: NodeContext) -> NodeResult:
@@ -1884,7 +1893,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         repair = _OUTPUT_HINT["helpers"]
     elif ctx.required_output == "short_film":
         repair = ("Make the WHOLE film in this step as one program: one world that changes, never a row of slides. "
-                  + _WRITE_FREELY.format(what="film") + "Its form: const W=iris.width, H=iris.height, "
+                  + _WRITE_FREELY.format(what="film") + _FILM_TOOLS + "Its form: const W=iris.width, H=iris.height, "
                   "ground=iris.layer('Ground').getContext('2d'), type=iris.layer('Type').getContext('2d'); "
                   "window.render = t => { for (const g of [ground, type]) g.clearRect(0,0,W,H); ... }. Layers stack in "
                   "the order you take them; there is nothing else to look up. render draws the exact frame at t "
@@ -2161,6 +2170,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     try:
         view.admit_live(SYSTEM, messages[0], protected=True)
         view.admit_live(STEP_GOAL, messages[1], protected=True)
+        for shown in messages[2:]:      # the materials of a film (iris-579 lost its view for want of this)
+            view.admit_live(SCREENSHOT, shown)
     except Exception as exc:  # noqa: BLE001 - counted, never blocks a step
         _view_failed(exc)
     # A code node closes by its check (or a STATUS line): no step_done / step_summary on

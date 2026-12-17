@@ -610,6 +610,29 @@ def program_pictures(ctx: bt.BoardToolContext, source: str) -> Dict[str, str]:
     return found
 
 
+def program_clips(ctx: bt.BoardToolContext, source: str) -> Dict[str, Any]:
+    """{reference: {fps, frames: [data URL]}} for every video plate a drawing program names with iris.clip."""
+    import base64
+    from backend.workspace.media import imagecomp as ic
+
+    refs = ic.program_clips(source)
+    if len(refs) > ic.CLIPS_MAX:
+        raise BoardError(f"a program draws at most {ic.CLIPS_MAX} clips (it names {len(refs)})")
+    found = {}
+    for ref in refs:
+        with tempfile.TemporaryDirectory(prefix="iris_clip_") as tmp:
+            run = subprocess.run(
+                [ff.ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-t", str(ic.CLIP_MAX_S), "-i",
+                 str(_media_path(ctx, ref)), "-vf", f"fps={ic.CLIP_FPS},scale='min({ic.CLIP_W},iw)':-2", "-q:v", "4",
+                 str(Path(tmp) / "%04d.jpg")], capture_output=True, timeout=120)
+            frames = [p.read_bytes() for p in sorted(Path(tmp).glob("*.jpg"))]
+        if not frames:
+            raise BoardError(f"iris.clip: {ref} is not a video ({run.stderr.decode('utf-8', 'replace')[:160]})")
+        found[ref] = {"fps": ic.CLIP_FPS, "frames": ["data:image/jpeg;base64," + base64.b64encode(f).decode("ascii")
+                                                     for f in frames]}
+    return found
+
+
 def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     """Film any self-contained HTML animation (CSS animations or window.render(t))."""
     from backend.workspace.media import scenes
@@ -629,12 +652,13 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
         if not js:
             return _err("The JavaScript code plate is empty")
         try:
-            htm = imagecomp.code_page(js, program_pictures(ctx, js))
+            htm = imagecomp.code_page(js, program_pictures(ctx, js), program_clips(ctx, js))
         except BoardError as exc:
             return _err(str(exc))
     if "<" not in htm:
         return _err("html is required: a full page whose CSS animations (or window.render(t)) draw the graphic")
-    seconds = max(0.2, min(float(params.get("seconds") or 4), scenes.GRAPHIC_MAX_S))
+    seconds = max(0.2, min(float(params.get("seconds") or 4),
+                           scenes.PROGRAM_MAX_S if code_id else scenes.GRAPHIC_MAX_S))
     transparent = bool(params.get("transparent", True))
     size = _size_of(params.get("size"))
     if size is None:
