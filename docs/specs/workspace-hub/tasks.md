@@ -96,6 +96,14 @@ Remaining, in this order:
 
 ### Verification checkpoints, 2026-12-17
 
+- ca14e955 restored the 4K globe render from iris-593-flight-ds (S215). The opaque plaster
+  still hides the interior. T18.6a needs a new visually successful film.
+- 211aca68 T16.3 resolved page captures, scene renders and code graphics in three walkthroughs.
+  A forged digest was refused. T16.2 remains subject to owner review.
+- b1c05b59 Forge mesh walkthrough covered a through hole, section, measurements and export.
+  The B-rep evaluator and the two-model gate remain outstanding.
+- 3245570e restored camera keys in a replay of castle revision 77. The original autonomous
+  attempt failed. e923e263 sends short silent scene clips through a single production step.
 - 5b53d458 final light, five warm 4K pairs on RTX 3070. Final took 5.49 to 10.5 s and fast
   took 2.1 to 2.3 s. The software fallback stays bounded. Film integration remains open.
 - 96b83f6f fixed-step cloth, 2d1d0061 sculpting with a browser save and undo,
@@ -154,7 +162,7 @@ API with real media and saved revisions. Widths included 410 and 1320 px.
   - 2026-12-16 audit: live gate passed (landmark workspace-plate-references-live, PROGRESS S191). T16.2 and T16.3 stay open.
 - [ ] T16.2 Interface: linked-source label, changed badge with Re-pin, and
   drag a layer to another plate (interface agent; owner reviews first).
-- [ ] T16.3 More sources as their media paths exist: page capture, scene
+- [x] T16.3 More sources as their media paths exist: page capture, scene
   render and code outputs by name. Each keeps the pinned, refusal-first rules.
 
 **Revision and verification loop, owner 2026-12-14 (top priority).**
