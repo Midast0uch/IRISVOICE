@@ -2299,6 +2299,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         code_address, stale_design = pair
         missing = repair
     png_call = film_clip = edit_address = None
+    film_renders = []  # (review flags, media, source hash), one per successful render, no frame copies
     # Free writing (free_writing.py): the model writes the program, IRIS makes the calls around it.
     web_page = ctx.required_output == "web_page"
     writes = ctx.required_output in ("code_image", "short_film", "web_page") and not pair
@@ -2308,6 +2309,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     scored = False               # its music is in the cut (or could not be added)
     in_cut = False               # the video plate already holds a version of this film
     approved = ""                # what the model said about the film it accepted
+    chosen_source = None
     nudged = False
     check_failures = 0
     checked_outputs = set()
@@ -2367,6 +2369,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 name, params = "video_edit", {"op": "create", "title": title, "size": size}
         if not name or name not in allowed:
             return None
+        if name == "video_edit" and params.get("clip") and chosen_source:
+            params["source_sha256"] = chosen_source
         return [{"id": f"iris_{len(calls)}", "type": "function",
                  "function": {"name": name, "arguments": json.dumps(params)}}]
 
@@ -2455,6 +2459,21 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                 ctx.spec.get("part"), time.monotonic() - started)
                     return NodeResult(True, f"{design_address} is ready; its time was up and the film goes on.", calls,
                                       last_command_failed=bool(last_command_failed), helped=helped)
+            if hand == "deliver" and film_renders and not design_address and (not edit_address or in_cut):
+                # Use an explicit editorial choice, otherwise prefer reviewed, readable, moving
+                # cuts in that order. Ties keep the correction. Never rerender to roll back.
+                keep = re.search(r"(?im)^KEEP RENDER (\d{1,2})\s*$", approved)
+                pick = int(keep[1]) - 1 if keep else -1
+                if not 0 <= pick < len(film_renders):
+                    pick = min(range(len(film_renders)), key=lambda i: (film_renders[i][0], -i))
+                flags, film_clip, chosen_source = film_renders[pick]
+                if keep:
+                    approved = approved.replace(keep[0], "").strip()
+                if pick != len(film_renders) - 1:
+                    approved = (f"Kept render {pick + 1} of {len(film_renders)} for the cut. "
+                                "The newer source revisions remain on the board.")
+                logger.info("[run_node] conv=%s selected film render=%d/%d flags=%s",
+                            ctx.conv_id, pick + 1, len(film_renders), flags)
             own = _own_call() if hand else None
             # A reminder cannot turn a blueprint illustration into a JSON tool argument
             # (iris-587 spent 490 s on board_add and lost the entire picture).
@@ -2884,12 +2903,20 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     elif name == "video_graphic" and data.get("media"):
                         stills += 1
                         film_clip, design_address = data["media"], None
+                        flags = (not data.get("contact_sheet"), bool(data.get("text_review")),
+                                 bool(data.get("motion_review")))
+                        source = data.get("source") or {}
+                        film_renders.append((flags, film_clip, source.get("sha256") if isinstance(source, dict) else None))
                         hand = "deliver" if stills > _CORRECTIONS_MAX else ""
                         missing = (("That was the last correction. " if stills > _CORRECTIONS_MAX else "")
                                    + "When the film is right, answer STATUS: done and one line about it. It is then "
                                    "edited and exported.")
                         if not hand:
-                            look_note = " ".join(data[k] for k in ("text_review", "motion_review") if data.get(k))
+                            look_note = (f"Render {len(film_renders)}. " + " ".join(
+                                data[k] for k in ("text_review", "motion_review") if data.get(k)))
+                            if len(film_renders) > 1:
+                                look_note += (" Compare with earlier renders for legibility, movement and fidelity. "
+                                              "To select one, write KEEP RENDER N on its own line before STATUS: done.")
                     elif name == "video_edit" and args.get("op") == "create" and data.get("address"):
                         edit_address = data["address"]
                     elif name == "video_edit" and film_clip and film_clip in json.dumps(args, default=str):
