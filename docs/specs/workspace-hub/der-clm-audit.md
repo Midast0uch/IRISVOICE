@@ -734,3 +734,27 @@ ToolError inside Python. In 940 two consecutive probes each had two
 failed callbacks and a successful script exit. A changed printout could
 renew the work window. DeepSeek pages spent 69.2 and 87.3 s in model
 calls without any logged tool failure. These are separate costs.
+
+### Callback evidence in isolation
+
+Repeated the two GLM pages from 940 and 943 with the same prompts.
+The change returns the failed last callback and bounded parameter
+schema from the node's own catalog. It preserves the script exit
+status and prevents all-failed callbacks from earning more exploration
+on stdout alone. See [FAULTLINE](../../architecture/FAULTLINE.md#replaying-a-rejected-call-2026-12-17).
+
+| Run | Model | Task | Reply s | Model s | Calls | Input | Cached | Output | Hedges | Failures |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 944 | GLM | Page | 72.46 | 50.9 | 19 | 165894 | 125440 | 1816 | 1 | 2 |
+| 945 | GLM | Page | 72.95 | 60.9 | 20 | 212546 | 129920 | 1941 | 0 | 4 |
+
+Mean reply 96.59 to 72.71 s, total calls 52 to 39, input including
+cache hits 394601 to 378440, output 5184 to 3757. Logged failures
+22 to 6. Both workers corrected each rejected script callback on the
+next attempt. In 945 a native edit also rejected a missing field and
+a stale page check recovered by reopening the plate. All six width
+checks passed, both mobile hashes matched and neither page added script.
+These are small independent samples on a single fixture. Only GLM
+exercised the callback change in this comparison. DeepSeek had zero
+logged failures in 941 and 942. No inference about film quality, D1
+latency or parity across models follows from these measurements.

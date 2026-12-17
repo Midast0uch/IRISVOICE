@@ -3119,6 +3119,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                             ("FAILED: " + str(raw.get("error") if isinstance(raw, dict) else raw)[:160])
                             if failed else "ok")
                 _full = _relative(ctx.format_result(name, raw) or "", ctx.workdir)
+                callbacks_failed = False
+                if (ctx.wb_node and name in ("run_python", "run_python_pair")
+                        and isinstance(raw, dict) and raw.get("_wb_failure")):
+                    detail = json.dumps(raw["_wb_failure"], ensure_ascii=False, default=str)
+                    _full += "\nCallback failure: " + _relative(detail[:1500], ctx.workdir)
+                    callbacks_failed = raw.get("_wb_all_failed", False)
                 _rid = ""
                 if ctx.record_result is not None:
                     try:
@@ -3147,6 +3153,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     new_outputs = ((set(raw.get("assigned_outputs") or ()) & set(ctx.wb_outputs))
                                    - checked_outputs) if exploring else set()
                     if ((not exploring or new_outputs) and not ctx.repair and not failed and fingerprint not in seen_code
+                            and (not callbacks_failed or new_outputs)
                             and _code_call_produced(content, last_code_content)):
                         progress["last"] = len(calls)
                         seen_code.add(fingerprint)

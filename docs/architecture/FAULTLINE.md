@@ -301,3 +301,12 @@ deduplicate concurrent in-flight calls or infer equivalence between different
 scripts. A legacy error classified as a crash still needs diagnosis.
 
 See the [two-model measurements](../specs/workspace-hub/der-clm-audit.md#cross-model-speed-baseline-2026-12-17).
+
+A Workbench script may handle ToolError and exit normally. The script
+exit and the outcome of its last callback are separate facts. When that
+callback failed, return its bounded excerpt plus the offered parameter
+schema once per tool per node. Keep the script status. If every callback
+failed, changed stdout alone cannot renew the code exploration window.
+Output checks retain their own authority. An earlier failure followed
+by a successful callback remains in the call ledger. This does not infer
+whether the later success repaired the earlier failure.

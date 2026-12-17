@@ -3696,8 +3696,32 @@ class DerNodeMixin:
                         scope=_wb_scope, via="run_python",
                         conversation_id=self.conversation_id or "")
 
+                # ToolError can be caught inside a successful script. Keep both
+                # outcomes. Only expose schemas already available to this node.
+                _wb_explained = set()
+
+                def _wb_execute(name, params):
+                    start = len(_wb_cb_calls)
+                    raw = _execute(name, params)
+                    if (name not in ("run_python", "run_python_pair") or not isinstance(raw, dict)
+                            or start == len(_wb_cb_calls) or _wb_cb_calls[-1]["ok"]):
+                        return raw
+                    last = _wb_cb_calls[-1]
+                    tool = last["tool"]
+                    failure = {"tool": tool, "error": last["out"]}
+                    if tool not in _wb_explained:
+                        _wb_explained.add(tool)
+                        for entry in _full_tools:
+                            fn = entry.get("function") or {}
+                            if fn.get("name") == tool:
+                                failure["parameters"] = fn.get("parameters") or {}
+                                break
+                    return {**raw, "_wb_failure": failure,
+                            "_wb_all_failed": not any(_wb_cb_calls[i]["ok"] for i in range(start, len(_wb_cb_calls)))}
+
                 _wb_ctx = _dc.replace(
                     _node_ctx,
+                    execute=_wb_execute,
                     workdir=workdir,
                     ground=_wb_ground,
                     memory_facts="",      # D3: in code mode the MEMORY text is the `memory` variable only
