@@ -1586,7 +1586,7 @@ def _der_revision_outcome(bridge, session_id, item, turn_id, result=None):
         return None
 
 
-def _der_propose_revision(item, repair) -> list:
+def _der_propose_revision(item, repair, project=None) -> list:
     """D41 revision loop: when this step's LATEST measurement of a plate still shows a
     high or medium defect, propose ONE correction goal per plate (it joins the plan when the
     step settles, through der_settle_proposals and its bounds). A repair turn has its own
@@ -1604,6 +1604,7 @@ def _der_propose_revision(item, repair) -> list:
 
         proposed = []
         have = list(getattr(item, "proposed_goals", None) or [])
+        removed = None
         for plate, defects in open_defects(getattr(item, "node_call_log", None) or []).items():
             # A mark only the user can resolve ("needs": material the engine lacks) is
             # reported by the reply (defects.final_marks), never revised (iris-501/502).
@@ -1614,6 +1615,15 @@ def _der_propose_revision(item, repair) -> list:
                 continue
             goal = revision_goal(plate, defects, str(getattr(item, "description", "") or ""))
             if goal and len(have) + len(proposed) < 4:
+                # A node can replace a measured object before it settles. Editing
+                # the discarded version would bring it back onto the board.
+                if project and removed is None:
+                    from backend.workspace.board_service import get_board_service
+
+                    removed = {_plate_key(o["id"]) for o in get_board_service().removed(project)}
+                if removed and _plate_key(plate) in removed:
+                    logger.info("[DER] revision skipped removed plate=%s project=%s", plate, project)
+                    continue
                 version = next((x.get("version") for x in defects if x.get("version")), None)
                 proposed.append({"goal": goal, "after": "this",
                                  "why": f"revision: {len(defects)} measured defect(s) on {plate}",
@@ -3555,7 +3565,8 @@ class DerNodeMixin:
         item.node_call_log = [dict(c) for c in (result.calls or [])]
         _der_auto_inspect(getattr(self, "_tool_bridge", None), _session, item, _repair, _turn_id, result)
         _der_revision_outcome(getattr(self, "_tool_bridge", None), _session, item, _turn_id, result)
-        _der_propose_revision(item, _repair)   # D41: open defects -> one bounded revision goal
+        projects = getattr(getattr(self, "_tool_bridge", None), "_session_project_ids", None) or {}
+        _der_propose_revision(item, _repair, projects.get(_session) or "personal")
         item.bound_stop = bool(getattr(result, "bound_stop", False))
         item.plate_discovered = item.bound_stop and bool(_node_state.get("plate_discovered"))
         # A node's identity for repeat detection is the calls it made: its
