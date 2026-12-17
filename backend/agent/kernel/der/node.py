@@ -1250,6 +1250,14 @@ def _node_claim_of(tool: str) -> Optional[str]:
             return _claim
     return None
 
+def _project_binding(kernel, session):
+    bridge = getattr(kernel, "_tool_bridge", None)
+    return tuple(mapping.get(session) or "" if isinstance(mapping, dict) else ""
+                 for mapping in (getattr(bridge, "_session_project_ids", None),
+                                 getattr(bridge, "_session_projects", None),
+                                 getattr(bridge, "_session_workdirs", None)))
+
+
 def _node_live(self, item, _turn_id) -> bool:
     if getattr(self, "_der_stop_requested", False):
         return False
@@ -1259,6 +1267,15 @@ def _node_live(self, item, _turn_id) -> bool:
         return False
     if getattr(self, "_der_turn_active", True) is False:
         return False
+    binding = getattr(item, "_project_binding", None)
+    if isinstance(binding, tuple):
+        session, expected = binding
+        current = _project_binding(self, session)
+        if current != expected and not (
+                not expected[2] and current[:2] == expected[:2]
+                and current[2] == getattr(item, "_wb_scratch", None)):
+            item._node_cancelled = "Project or working folder changed during execution"
+            return False
     live_id = getattr(self, "_der_turn_id", None)
     return _turn_id is None or live_id is None or live_id == _turn_id
 
@@ -2814,7 +2831,7 @@ class DerNodeMixin:
             return _node_live(self, item, _turn_id)
 
         attempt = object()
-        _ended = "turn ended (reply sent or stopped); this node does no more work"
+        _ended = "Turn stopped, superseded or project changed. This node does no more work."
 
         def _generate(role, messages, **kw):
             if not _turn_live():
@@ -3482,6 +3499,8 @@ class DerNodeMixin:
                         _held.append(_cl)
                 _wb_wait = time.perf_counter() - _wb_t0
                 _wb_stats["wb_wait_s"] += _wb_wait
+                if not _turn_live():
+                    return _ended, False
                 if _wb_go and _wb_browser and not workdir:
                     # C8: no bound folder in personal mode = the private scratch folder, bound for
                     # this node so run_python (which reads the session workdir) agrees with the seed
@@ -3490,6 +3509,7 @@ class DerNodeMixin:
                     if _scratch:
                         workdir = _scratch
                         if hasattr(self._tool_bridge, "set_session_workdir"):
+                            item._wb_scratch = workdir
                             self._tool_bridge.set_session_workdir(_session, workdir)
                             _wb_bound.append(workdir)
                 if _wb_go and not _wb_seed(
@@ -3683,6 +3703,7 @@ class DerNodeMixin:
             if _band_key:
                 note_context_view(self, _band_key, None)   # the node's view is gone
             if _wb_bound:   # C8: the scratch binding lasts for this node only
+                item._wb_scratch = None
                 _sw = getattr(self._tool_bridge, "_session_workdirs", None)
                 if isinstance(_sw, dict) and _sw.get(_session) == _wb_bound[0]:
                     _sw.pop(_session, None)

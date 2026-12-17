@@ -36,6 +36,7 @@ from backend.agent.kernel.der.finalize import (
     _der_post_step,
 )
 from backend.agent.kernel.der.node import (
+    _project_binding,
     _der_start_node,
     _der_take_finished,
 )
@@ -908,6 +909,7 @@ class DerRunMixin:
         self._der_start_time = _der_start_time
         self._der_last_progress = _der_start_time   # the stagnation window starts with the turn
         self._der_session = _session
+        _binding = (_session, _project_binding(self, _session))
         self._der_turn_id = _turn_id
         self._der_turn_active = True
         self._der_last_client_check = 0.0
@@ -1908,6 +1910,7 @@ class DerRunMixin:
             # own thread (it always did - a bounded daemon thread, session 269);
             # the loop no longer joins it here but goes on to the next ready
             # node. _der_post_step settles each node when it finishes. â”€â”€
+            item._project_binding = _binding
             _der_start_node(self, item, _run_step, _inflight, _finished,
                                  verdict=verdict, phase=_phase)
             continue
