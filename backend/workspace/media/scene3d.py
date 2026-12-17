@@ -2071,7 +2071,36 @@ window.__finalStill = async (samples = 32) => {
       quad.render(renderer);
     };
     pt.tiles.set(Math.ceil(W/1024), Math.ceil(H/1024));
-    pt.setScene(scene, cam);
+    // The tracer bakes one geometry per visible Mesh and ignores instanceMatrix.
+    // Supply ordinary meshes just for the bake, keeping the animated parent transform.
+    const batches = [], expanded = new THREE.Group();
+    let triangles = 0;
+    scene.traverseVisible(node => {
+      if (!node.isInstancedMesh) return;
+      const g = node.geometry;
+      triangles += (g.index || g.attributes.position).count / 3 * node.count;
+      if (triangles > 1000000)
+        throw Error('Final lighting exceeds one million repeated triangles. Use fast lighting or simplify the copies.');
+      batches.push(node);
+    });
+    scene.updateMatrixWorld(true);
+    try {
+      for (const batch of batches) {
+        batch.isMesh = false;
+        for (let i = 0; i < batch.count; i++) {
+          const copy = new THREE.Mesh(batch.geometry, batch.material);
+          copy.matrixAutoUpdate = false;
+          batch.getMatrixAt(i, copy.matrix);
+          copy.matrix.premultiply(batch.matrixWorld);
+          expanded.add(copy);
+        }
+      }
+      scene.add(expanded);
+      pt.setScene(scene, cam);
+    } finally {
+      scene.remove(expanded);
+      for (const batch of batches) batch.isMesh = true;
+    }
     while (pt.samples < samples - 1e-6) {
       if (gl.isContextLost() || performance.now() - started > 180000)
         throw Error('Final lighting exceeded device limits. Try draft size or fast lighting.');
