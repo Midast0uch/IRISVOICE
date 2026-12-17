@@ -72,6 +72,7 @@ interface Props {
   objects: BoardObject[]
   comments: CommentThread[]
   filter: FieldFilter
+  livePorts?: number[]
   brandColor?: string
   /** True on the stage (a film or a board view): a page plate runs when the camera is close to it. */
   stage?: boolean
@@ -514,24 +515,28 @@ export function Field(props: Props) {
   }, [inputState, dragIds])
 
   // REQ-22 AC3: what the user sees now, to the board service (debounced, memory only)
+  const [cursorPart, setCursorPart] = useState<string>()
+  useEffect(() => setCursorPart(undefined), [projectId, insideId, fillId])
   const lastReport = useRef('')
   useEffect(() => {
     const t = setTimeout(() => {
       const v = visibleWorld(cam.current, size.current.w, size.current.h)
       const r = (n: number) => Math.round(n)
       const report = {
-        selected: [...selected], inside: insideId, fill: fillId,
+        selected: [...selected], inside: insideId, fill: fillId, cursor_part: cursorPart,
+        filter: { kinds: [...filter.kinds], by: filter.by, status: filter.status },
+        live_ports: props.livePorts,
         visible_rect: { x: r(v.x), y: r(v.y), w: r(v.w), h: r(v.h) },
         camera: { x: r(cam.current.x), y: r(cam.current.y), s: Math.round(cam.current.s * 100) / 100 },
         windows: objects.filter((o) => o.layout.window).map((o) => o.id),
       }
-      const key = JSON.stringify(report)
+      const key = JSON.stringify([projectId, report])
       if (key === lastReport.current) return                                     // nothing new to say
       lastReport.current = key
       void boardApi.viewReport(projectId, report).catch(() => { lastReport.current = '' /* retried next change */ })
     }, 500)
     return () => clearTimeout(t)
-  }, [projectId, selected, insideId, fillId, visible, objects])
+  }, [projectId, selected, insideId, fillId, visible, objects, cursorPart, filter, props.livePorts])
 
   // ── layout operations (all through the board service) ─────────────────────
   const commitLayout = useCallback(async (changes: Record<string, Partial<BoardObject['layout']>>, label: string) => {
@@ -1013,7 +1018,12 @@ export function Field(props: Props) {
     : showTips ? <><span><b>drag</b> a plate by its top</span><span><b>double-click</b> steps inside</span><span><b>wheel</b> zooms</span><span><b>Ctrl+F</b> find</span></> : null
 
   return (
-    <div className="ifr-stage" onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
+    <div className="ifr-stage" onClickCapture={e => {
+      const row = (e.target as Element).closest<HTMLElement>('[data-line]')
+      const plate = row?.closest<HTMLElement>('[data-plate]')
+      setCursorPart(insideId && plate?.dataset.plate === insideId && row
+        ? 'line:' + (Number(row.dataset.line) + 1) : undefined)
+    }} onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
       <div ref={fieldRef} className={`ifr-field z-${level}${selected.size === 1 && inputState === 'INSIDE' ? ' spot' : ''}${filtering ? ' filtered' : ''}${dropOver ? ' ifr-dock-drop' : ''}`}
         tabIndex={0} role="application"
         aria-label="Project board. Arrows pan, plus and minus zoom, Tab moves between plates, Enter steps inside, Escape steps out, Space opens the menu."

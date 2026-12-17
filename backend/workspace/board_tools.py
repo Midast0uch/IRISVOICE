@@ -181,6 +181,10 @@ def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         plan.setdefault(card, []).append(f"{_addr(t['id'])} {t.get('status')}: {t.get('title')}")
     dock = [_addr(o["id"]) for o in data["objects"]
             if (o.get("layout") or {}).get("parked") or (o.get("layout") or {}).get("window")]
+    from backend.workspace.ports import get_port_service
+
+    view = svc.view_report(ctx.project_id)
+    jobs = get_port_service().jobs(ctx.project_id)
     out: Dict[str, Any] = {
         "ok": True,
         "project": ctx.project_id,
@@ -196,6 +200,12 @@ def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
             "keel:plan": plan,
             "keel:plan_superseded": superseded,
             "keel:dock": dock,
+            "keel:filter": view.get("filter"),
+            "keel:live": {"ports": view.get("live_ports"), "refresh": "project_ports",
+                          "jobs": [{k: j[k] for k in ("id", "name", "running", "exit_code")}
+                                   for j in jobs[-16:]]},
+            "keel:removed": [{"address": _addr(o["id"]), "title": o["title"]}
+                             for o in svc.removed(ctx.project_id)[-30:]],
             "keel:views": [v.get("name") for v in data.get("views") or [] if isinstance(v, dict)],
             "keel:snapshots": [f"{s['id']} {s['name']}" for s in data["snapshots"][-10:]],
         },
@@ -207,7 +217,7 @@ def board_read(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
                           if r not in regions],
         "save_state": svc.save_state(ctx.project_id).get("state"),
         "can_undo": data["can_undo"],
-        "user_context": svc.view_report(ctx.project_id),
+        "user_context": view,
     }
     if len(objs) > MAP_PLATES_MAX:
         out["more"] = f"{len(objs) - MAP_PLATES_MAX} more plates: use board_find to page"
@@ -238,7 +248,7 @@ def element_registry() -> Dict[str, Any]:
         p = Path(__file__).resolve().parents[2] / "lib" / "workspace" / "elements.json"
         raw = json.loads(p.read_text(encoding="utf-8"))
         _ELEMENTS = {"stage_moves": raw["stage_moves"],
-                     "types": [{k: e[k] for k in ("type", "label", "address", "actions", "does", "show", "readOnly")
+                     "types": [{k: e[k] for k in ("type", "label", "address", "map", "actions", "does", "show", "readOnly")
                                 if k in e} for e in raw["elements"]]}
     return _ELEMENTS
 

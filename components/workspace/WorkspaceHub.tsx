@@ -35,6 +35,7 @@ export function WorkspaceHub({ stageProject }: { stageProject?: string } = {}) {
   const board = useBoardStore((s) => s.boards[projectId])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [live, setLive] = useState<{project: string; ports: number[]}>()
   const [filter, setFilter] = useState<FieldFilter>({ kinds: new Set(), by: 'all', status: 'all' })
   const [strip, setStrip] = useState(false)
   const [waiting, setWaiting] = useState(0)
@@ -227,7 +228,7 @@ export function WorkspaceHub({ stageProject }: { stageProject?: string } = {}) {
         </div>
       )}
       <div className="ifr-body">
-        <Keel projects={projects} projectId={projectId} onProject={(id) => useBoardStore.getState().setActiveProject(id)}
+        <Keel onLivePorts={setLive} projects={projects} projectId={projectId} onProject={(id) => useBoardStore.getState().setActiveProject(id)}
           onConnect={() => void onConnect()} objects={objects} comments={comments} snapshots={board?.snapshots ?? []}
           filter={filter} onFilter={setFilter} onReveal={(id) => {
             const o = board?.objects[id]
@@ -237,7 +238,7 @@ export function WorkspaceHub({ stageProject }: { stageProject?: string } = {}) {
           onUnpark={(o) => void layout({ [o.id]: { parked: false } })}
           onFocusWindow={(o) => (windows.current[o.id] ? windows.current[o.id].focus() : void onOwnWindow(o))}
           onFit={() => field.current?.fit()} onError={showError} strip={strip} onStrip={setStrip} />
-        <Field projectId={projectId} objects={objects} comments={comments} filter={filter} brandColor={glow} stage={!!stageProject}
+        <Field livePorts={live?.project === projectId ? live?.ports : undefined} projectId={projectId} objects={objects} comments={comments} filter={filter} brandColor={glow} stage={!!stageProject}
           onReady={(h) => {
             field.current = h
             if (stageProject) {

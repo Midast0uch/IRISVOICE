@@ -895,7 +895,7 @@ class BoardService:
 
     # ── user context (REQ-22 AC3): what the user sees now; memory only ──────
     _VIEW_REPORT_KEYS = frozenset({"selected", "inside", "fill", "cursor_part", "visible_rect",
-                                   "windows", "keel_open", "camera"})
+                                   "windows", "keel_open", "camera", "filter", "live_ports"})
 
     def set_view_report(self, project_id: str, report: Dict[str, Any]) -> None:
         """Store the hub's view report. Never persisted, never in the history."""
@@ -913,8 +913,10 @@ class BoardService:
         with st.lock:
             report = st.view_report or {}
             held = [oid for oid in list(st.holds) if self._held_by(st, oid) == "user"]
-            if not held and _now() - report.get("at", 0) > 120:
-                return None
+            if _now() - report.get("at", 0) > 120:
+                if not held:
+                    return None
+                report = {}
             selected = held or report.get("selected") or [report.get("inside")]
             if not isinstance(selected, list) or len(selected) != 1 or not isinstance(selected[0], str):
                 return {}

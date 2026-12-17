@@ -52,6 +52,7 @@ interface Props {
   comments: CommentThread[]
   snapshots: { id: string; name: string; at: number }[]
   filter: FieldFilter
+  onLivePorts?: (v?: {project: string; ports: number[]}) => void
   onFilter: (f: FieldFilter) => void
   onReveal: (objectId: string) => void
   onUnpark: (o: BoardObject) => void
@@ -77,10 +78,17 @@ export function Keel(p: Props) {
 
   // Live: read while the section is open, every 10 s (bounded; never on the answer path)
   useEffect(() => {
+    setPorts(null)
+    setPortsErr(null)
+    p.onLivePorts?.()
     if (!open.live || !project?.path) return
     let live = true
-    const load = () => boardApi.ports(p.projectId).then((r) => { if (live) { setPorts(r); setPortsErr(null) } })
-      .catch((e: Error) => live && setPortsErr(e.message))
+    const load = () => boardApi.ports(p.projectId).then((r) => { if (live) {
+      setPorts(r)
+      setPortsErr(null)
+      p.onLivePorts?.({project: p.projectId, ports: r.map.ports.filter(x => x.listening).slice(0, 16).map(x => x.port)})
+    } })
+      .catch((e: Error) => { if (live) { setPorts(null); p.onLivePorts?.(); setPortsErr(e.message) } })
     void load()
     const t = setInterval(load, 10000)
     return () => { live = false; clearInterval(t) }

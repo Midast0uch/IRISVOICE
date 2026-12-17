@@ -1,5 +1,5 @@
 {
- "_doc": "The ONE registry of board element types (workspace hub REQ-22 AC1, D24). Read by lib/workspace/elements.ts (hub, list view) and by the backend (board_read with elements=true). Each type: its address form, where it is in the agent's board map, the agent actions (or readOnly with a reason), what it does for the user (`does`), and the stage moves that show it on film (`show`, for board_film). Knowledge only: nothing here plans a video or a board.",
+ "_doc": "The ONE registry of board element types (workspace hub REQ-22 AC1, D24). Read by the backend (board_read with elements=true). Each type: its address form, where it is in the agent's board map, the agent actions (or readOnly with a reason), what it does for the user (`does`), and the stage moves that show it on film (`show`, for board_film). Knowledge only: nothing here plans a video or a board.",
  "stage_moves": {
   "fit": "frame the whole board",
   "region": "fly to a region: build, make, media or run",
@@ -56,7 +56,7 @@
    "type": "plate",
    "label": "Plate",
    "address": "obj:<id>",
-   "map": "regions[].plates[]",
+   "map": "regions[region][]",
    "actions": [
     "board_open",
     "board_update",
@@ -147,7 +147,7 @@
    "type": "page",
    "label": "Live page",
    "address": "obj:<page id>",
-   "map": "regions.run",
+   "map": "regions[region:run]",
    "actions": [
     "board_add kind=page"
    ],
@@ -161,7 +161,7 @@
    "type": "media",
    "label": "Images, video, diagrams",
    "address": "obj:<image|video|diagram id>",
-   "map": "regions.make|media",
+   "map": "regions[region:make|region:media]",
    "actions": [
     "board_add",
     "video_edit",
@@ -176,7 +176,7 @@
   {
    "type": "keel",
    "label": "The Keel",
-   "address": "keel:<waits|plan|dock|live|views|filter>",
+   "address": "keel:<waits|plan|dock|live|views|filter|snapshots|removed>",
    "map": "keel",
    "actions": [
     "board_read"
@@ -190,7 +190,7 @@
    "type": "history",
    "label": "Versions, snapshots, undo",
    "address": "obj:<id>@v<n>",
-   "map": "regions[].plates[].version",
+   "map": "regions[region][].version",
    "actions": [
     "board_snapshot save|restore|undo|redo"
    ],
@@ -203,7 +203,7 @@
    "type": "link",
    "label": "Link",
    "address": "link:<a>-><b>",
-   "map": "regions[].plates[].links",
+   "map": "regions[region][].links",
    "actions": [
     "board_layout link|unlink"
    ],
@@ -216,7 +216,7 @@
    "type": "frame",
    "label": "Frame",
    "address": "obj:<frame id>",
-   "map": "regions[].plates[]",
+   "map": "regions[region][]",
    "actions": [
     "board_add kind=frame",
     "board_layout frame|unframe"
@@ -243,7 +243,7 @@
    "type": "window",
    "label": "Own window",
    "address": "obj:<id>",
-   "map": "regions[].plates[].state",
+   "map": "regions[region][].state",
    "actions": [
     "board_layout window|dock"
    ],
@@ -298,7 +298,7 @@
    "type": "removed",
    "label": "Removed list",
    "address": "keel:removed",
-   "map": "keel",
+   "map": "keel:removed",
    "actions": [
     "board_snapshot undo"
    ],
@@ -308,13 +308,50 @@
   {
    "type": "port",
    "label": "Port and job",
-   "address": "port:<n>|job:<id>",
+   "address": "port:<n>",
    "map": "keel:live",
-   "actions": [],
+   "actions": [
+    "project_ports",
+    "preview_open",
+    "preview_screenshot"
+   ],
    "does": "The project's running servers and jobs, with start and stop.",
    "show": [
     "keel"
    ]
+  },
+  {
+   "type": "job",
+   "label": "Project job",
+   "address": "job:<id>",
+   "map": "keel:live",
+   "actions": [
+    "project_run",
+    "project_stop",
+    "project_ports"
+   ],
+   "show": []
+  },
+  {
+   "type": "part",
+   "label": "Part of a plate",
+   "address": "obj:<id>#line:<n>",
+   "map": "user_context.cursor_part",
+   "actions": [
+    "board_open",
+    "board_comment"
+   ],
+   "show": []
+  },
+  {
+   "type": "entry",
+   "label": "Keel entry",
+   "address": "keel:<section>/<n>",
+   "map": "keel",
+   "actions": [
+    "board_read"
+   ],
+   "show": []
   }
  ]
 }
