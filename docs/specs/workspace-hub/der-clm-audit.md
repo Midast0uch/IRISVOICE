@@ -1254,3 +1254,27 @@ agent quality or readiness for unattended verification reuse is claimed.
 Final regression gate on EA4. 263 passed, one existing skip across
 19 targeted modules. Kernel globals and manifest checks passed.
 No assertions, test inputs, provider prompts or creative plans changed.
+
+## Workbench progress audit after 84cba95b
+
+Trial der-972-pagefix-ds, conversation conv-af6f681844. The application
+conversation store retained 38 run_python source records and one separate
+large result for s1. The live log records 38 successful script dispatches,
+one code node, no node settlement, no exploration or check-failure logs
+and timeout at 240 seconds. First two edit attempts are scripts 9 and 11.
+Every script from 14 through 38 contains board_open. Later scripts
+recompute placement and reassign s2 despite still being in s1. Some
+contain conditional writes. Source alone does not prove those ran.
+The final script computes placement, count and preservation again,
+sets wrote_this_run false and returns another s2 dictionary.
+
+run_node renewed the existing eight-answer window on novel Workbench
+fingerprints including stdout, returned value and changed variable
+previews. Nested calls reached the evidence log after the progress
+decision. A fresh description of a known state could renew indefinitely.
+No per-call fingerprint trace survived, so exact renewal indices are
+unknown. The failure window depends on a check and cannot catch an
+unchecked successful script. The code path also advertises automatic
+closure for a brief even when it lacks an executable check. Trace
+checked versus unchecked separately. No access to private reasoning
+is required to identify these boundaries.
