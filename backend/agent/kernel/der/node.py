@@ -1143,6 +1143,8 @@ def _wb_needs_fallback(result, sight_poor: bool = False) -> str:
     if len(fails) >= 2 and not fails[-1] and not fails[-2] and len(kinds) >= 2 \
             and kinds[-1] == kinds[-2]:
         return f"twice {kinds[-1] or 'error'}"
+    if getattr(result, "error", "") == "workbench_exploration_stalled":
+        return "exploration_stalled"
     if not outs and not getattr(result, "success", False):
         return "no_execution"
     return ""
@@ -1371,7 +1373,16 @@ def _dispatch_observed(self, item, box, decision, _session, _turn_id, timeout, a
     if effect:
         raw = getattr(dr, "result", None)
         data = raw if isinstance(raw, dict) else {}
-        if data.get("written") or (getattr(dr, "success", False) and not _failed(raw)):
+        applied = data.get("written") or (getattr(dr, "success", False) and not _failed(raw))
+        if _node_live(self, item, _turn_id):
+            # Native dispatch and script callbacks publish on the same item.
+            # Never copy code, command text, stdout or the Python namespace.
+            target = data.get("address") or (params or {}).get("object_id") or (params or {}).get("path") or ""
+            version = data.get("version")
+            stamp = f"@v{version}" if type(version) is int else ""
+            status = "observed" if applied else "unconfirmed"
+            item._live_effect = f"{name} {str(target)[:96]}{stamp} {status}"
+        if applied:
             if producing:
                 receipts[key] = attempt
             else:
@@ -2805,7 +2816,7 @@ class DerNodeMixin:
             except Exception as _cap_err:
                 logger.warning("[DER] tool-result capture failed: %s", _cap_err)
 
-    def _der_run_direct_node(self, item, goal: str, task: str = "", prior=()) -> tuple:
+    def _der_run_direct_node(self, item, goal: str, task: str = "", prior=(), session="") -> tuple:
         """A "direct" node: answer the goal from the model's own knowledge.
 
         The cheap half of the unification - no plan, no node prompt, no tool
@@ -2825,7 +2836,7 @@ class DerNodeMixin:
         text = ""
         try:
             content = task or goal
-            evidence = _der_node_evidence(item)
+            evidence = "\n".join(filter(None, (_der_node_evidence(item), session)))
             inputs = [r for r in prior if r.get("dependency")]
             if inputs:
                 from backend.agent.node_executor import _user_message
@@ -2852,7 +2863,7 @@ class DerNodeMixin:
             pass
         return text, bool(text)
 
-    def _der_run_node(self, item, _session: str, _turn_id: Optional[str], _prior_results: list, task: str = "") -> tuple:
+    def _der_run_node(self, item, _session: str, _turn_id: Optional[str], _prior_results: list, task: str = "", queue=None) -> tuple:
         """Adapter for node_executor.run_node: this kernel's router, the box's
         dispatch (ledger rows, deadlines, permissions) and the developer tools."""
         from backend.agent.node_executor import (
@@ -3007,16 +3018,40 @@ class DerNodeMixin:
                 if not _der_claim(self, _claim, item):
                     return {"success": False, "error": _ended, "error_type": "aborted"}
                 _held.append(_claim)
-            self._der_before_call(name, _session)
-            dr = _dispatch_observed(
-                self, item, box, Decision(kind=DecisionKind.TOOL, tool=name, params=params, source="run_node"),
-                _session, _turn_id, self._der_tool_deadline(name), attempt)
+            mixed = name == "run_python" and not params.get("_wb_node")
+            if mixed:
+                params = dict(params, _wb_turn=str(_turn_id or ""), _wb_step=item.step_id)
+            try:
+                self._der_before_call(name, _session)
+                dr = _dispatch_observed(
+                    self, item, box, Decision(kind=DecisionKind.TOOL, tool=name, params=params, source="run_node"),
+                    _session, _turn_id, self._der_tool_deadline(name), attempt)
+            finally:
+                # A mixed node may next claim the browser. Never retain the
+                # interpreter across that acquisition (browser precedes Python).
+                if mixed and _claim in _held:
+                    _held.remove(_claim)
+                    _der_release(self, _claim)
             # A node stores only web search/crawl results (sources for the
             # reply): every page list from a click became a 34k-char document
             # + ~39 memory chunks (live 2026-10-03), DB writers for nothing.
             self._der_after_call(item, name, params, dr, _session, _turn_id,
                                  capture=name in self._WEB_CONTENT_TOOLS)
             raw = getattr(dr, "result", None)
+            if (name == "video_export" and not params.get("draft") and isinstance(raw, dict)
+                    and raw.get("ok") and _turn_live()):
+                from backend.workspace.blueprint import turn_record
+
+                record = turn_record(_turn_id)
+                spec = record.get("film") or {}
+                owner = record.get("deliver")
+                part = (getattr(item, "_part_spec", None) or {}).get("part")
+                if spec and (not owner or owner == part):
+                    from backend.agent.kernel.der.run import _film_issue_for
+
+                    problem = _film_issue_for(raw.get("check") or {}, spec)
+                    if problem:
+                        raw = dict(raw, ok=False, error=problem, fix=[problem])
             if (name == "board_open" or name in _PLATE_TOOLS) and isinstance(raw, dict) and raw.get("ok"):
                 _plate = re.sub(r"-(?:draft|export|render)$", "", _plate_key(
                     params.get("object_id") or raw.get("address")))
@@ -3082,8 +3117,9 @@ class DerNodeMixin:
                 return _repair.hint, False
             goal = _repair.hint
         item.mode = _xr_mode.mode_for_goal(goal, self._turn_sources())
+        view = getattr(queue, "session_view", None)
         if item.mode == _xr_mode.DIRECT and not _required:
-            return self._der_run_direct_node(item, goal, task, _prior_results)
+            return self._der_run_direct_node(item, goal, task, _prior_results, view(item) if callable(view) else "")
         _menu = set(NODE_TOOLS) | (set(NODE_SCREEN_TOOLS) if _vision_relevant(goal) else set())
         from backend.agent.node_executor import NODE_BOARD_TOOLS, board_relevant
 
@@ -3133,7 +3169,8 @@ class DerNodeMixin:
             _menu &= {"board_add", "board_update", "page_check"}
         if _part_output in ("film_plan", "page_plan"):
             _menu &= {"board_blueprint", "board_read", "board_open"}
-        tools = [t for t in self._get_openai_tools() if t.get("function", {}).get("name") in _menu]
+        catalog = self._get_openai_tools()
+        tools = [t for t in catalog if t.get("function", {}).get("name") in _menu]
         if _part_output in ("film_plan", "page_plan"):
             from backend.workspace.blueprint import film_tool
 
@@ -3147,7 +3184,7 @@ class DerNodeMixin:
         # repair target, so no short menu either: all 60 tools, 28,726 tokens, and the step closed
         # with a full context (live iris-520, 2026-12-15).
         if (_required not in _OWN_MENU_OUTPUTS or (_required == "repair" and not _repair)) and _clm_offload_on():
-            tools = _clm_recall_menu(tools, self._get_openai_tools())
+            tools = _clm_recall_menu(tools, catalog)
             try:
                 board_need = frozenset()
                 if "board_open" in _menu:
@@ -3171,8 +3208,20 @@ class DerNodeMixin:
                 logger.warning("[clm] menu budget skipped: %r", exc)
         # The shadow scores the menu the node's model was OFFERED, not the
         # registry's first names (which are vision tools).
+        workdir = (getattr(self._tool_bridge, "_session_workdirs", None) or {}).get(_session, "")
+        _full_tools = catalog if _wb_on() else []
+        # Mixed nodes keep native operations. When local execution is already
+        # permitted, let Python use the same conversation interpreter as a
+        # code node. Never widen a repair, creative part or browser-only menu.
+        if (workdir and not _required and _origin != "blueprint"
+                and any(t["function"]["name"] == "run_command" for t in tools)):
+            scripts = _wb_slim_run_python(_full_tools)
+            if scripts and not any(t["function"]["name"] == "run_python" for t in tools):
+                scripts[0]["function"]["description"] = (
+                    "Default for Python computations. Reuse this conversation's Workbench variables. "
+                    "Use native tools for file edits, board operations and verification.")
+                tools = [*tools, *scripts]
         _offered = [t["function"]["name"] for t in tools]
-        workdir =(getattr(self._tool_bridge, "_session_workdirs", None) or {}).get(_session, "")
 
         # The pre-call evidence, computed ONCE for this node: the previous
         # step's result (the most predictive signal for the next tool) and the
@@ -3503,6 +3552,7 @@ class DerNodeMixin:
             parent_goal=str(getattr(item, "parent_description", "") or ""),
             review_note=str(getattr(item, "review_feedback", "") or ""),
             brief=_der_step_brief(item, _turn_id) if not _repair else "",
+            session_view=(lambda: view(item)) if callable(view) else None,
             continuity=_der_node_evidence(item) + _attempt_evidence(getattr(item, "node_call_log", None)),
             required_output=_required, repair=_repair,
             spec=dict(getattr(item, "_part_spec", None) or {}), materials=_film_materials(item, _turn_id),
@@ -3519,7 +3569,6 @@ class DerNodeMixin:
             _node_ctx.on_gauge = _live_band(self, _band_key, _turn_id, _node_ctx.window)
             _peak_ctxs = [_node_ctx]   # W2: every context this node runs (a Workbench ctx is added)
             _node_state["ctx"] = _node_ctx
-            _full_tools = self._get_openai_tools() if _wb_on() else []
             _wb_go = False
             _wb_browser = False
             if not _required and _wb_on() and _wb_code_mode(goal, _full_tools, workdir, item):
@@ -3846,7 +3895,7 @@ class DerNodeMixin:
             if not item.tool:
                 if _wb_on():
                     item.wb_after_change = _wb_after_change(item, queue)   # S3
-                return self._der_run_node(item, _session, _turn_id, _prior_results,
+                return self._der_run_node(item, _session, _turn_id, _prior_results, queue=queue,
                                           task=getattr(plan, "original_task", "") or "")
 
             # â”€â”€ Phase 2: dispatch (TOOL) or direct (REASON) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

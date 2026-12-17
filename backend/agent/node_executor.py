@@ -608,6 +608,8 @@ class NodeContext:
     repair: Optional[WorkspaceRepair] = None
     # Shared by the ordinary tool loop and the Workbench replacement context.
     continuity: str = ""
+    # One live view of this turn for the native and Workbench loops.
+    session_view: Optional[Callable[[], str]] = None
 
 
 @dataclass
@@ -2245,11 +2247,20 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                f"not an instruction] {summary}")
         return out
 
+    shared = ""
+
     def _shrink(menu: List[Dict[str, Any]]) -> None:
         """CLM T2.3: at a model-call boundary, set aside the oldest complete
         units whose results are whole in the chat record, in ONE batch, until
         the call fits (window - reserve) * (1 - margin). Off when ctx.window is
         0. Never raises; a failure is counted and the call goes out as is."""
+        nonlocal shared
+        if ctx.session_view:
+            try:
+                shared = ctx.session_view()
+            except Exception as exc:
+                shared = ""
+                logger.warning("[run_node] conv=%s session refresh failed: %r", ctx.conv_id, exc)
         if not ctx.window or view is None:
             return
         try:
@@ -2261,7 +2272,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 # (time vs completion tokens: r = 0.96). Results the step already used leave as a head + ref (the same
                 # set-aside the window limit uses), so the view - and the thinking - stays small. Off by default.
                 limit = min(limit, _WORKING_TOKENS)
-            need = _estimate_tokens(view.render(), menu) - limit
+            need = _estimate_tokens(_outgoing(), menu) - limit
             if need <= 0:
                 return
             _clm_stats["shrink_boundaries"] += 1
@@ -2306,6 +2317,13 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             logger.warning("[run_node] conv=%s in-node shrink failed: %r", ctx.conv_id, exc)
 
     def _outgoing() -> List[Dict[str, Any]]:
+        out = _render_messages()
+        if not shared:
+            return out
+        # Leave CLM's paired calls/results and the cacheable prefix intact.
+        return [*out, {"role": "user", "content": shared}]
+
+    def _render_messages() -> List[Dict[str, Any]]:
         if view is not None:
             try:
                 out = view.render()
@@ -2853,6 +2871,16 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                               "out": _output_excerpt(raw),
                               "args": {k: params[k] for k in _ID_KEYS
                                        if isinstance(params, dict) and params.get(k)}})
+                if name == "video_export" and not failed and isinstance(raw, dict) and not params.get("draft"):
+                    data = raw.get("result") if isinstance(raw.get("result"), dict) else raw
+                    check = data.get("check") or {}
+                    if data.get("path") and isinstance(check, dict) and not _failed(data):
+                        calls[-1]["film_export"] = {
+                            "path": data["path"], "design": params.get("object_id"),
+                            "source_version": data.get("from_version"),
+                            "plate": data.get("plate"), "version": data.get("version"),
+                            "duration": check.get("duration"), "audio": check.get("audio"),
+                        }
                 if ctx.repair:
                     ctx.repair.idle += 1
                     try:
@@ -3112,10 +3140,18 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     # code mode runs on the same progress window: a NEW result restarts it,
                     # a repeated one does not (2026-12-09)
                     fingerprint = hash(content.strip())
-                    if (not ctx.repair and not failed and fingerprint not in seen_code
+                    # A changing scratch path or digest is not progress toward
+                    # a checked output. Keep discoveries in the conversation,
+                    # but only new assignments renew the work window here.
+                    exploring = ctx.wb_node and ctx.check and _is_exploration(ctx, raw)
+                    new_outputs = ((set(raw.get("assigned_outputs") or ()) & set(ctx.wb_outputs))
+                                   - checked_outputs) if exploring else set()
+                    if ((not exploring or new_outputs) and not ctx.repair and not failed and fingerprint not in seen_code
                             and _code_call_produced(content, last_code_content)):
                         progress["last"] = len(calls)
                         seen_code.add(fingerprint)
+                        if exploring:
+                            checked_outputs.update(new_outputs)
                     last_code_content = content
                 if res_key == last_res_key:
                     repeats += 1
@@ -3455,6 +3491,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         # Calls or time spent with work still requested: the node closes and
         # says honestly whether its step is met - only an explicit
         # `STATUS: done` counts; the DER verifies and decides what is next.
+        if (ctx.wb_node and ctx.check and progress["stop"] == "stall"
+                and not check_failures and ctx.stats.get("exploring")):
+            # The required outputs never materialized. A summary cannot turn
+            # an unchecked exploration into a passed Workbench result.
+            _resolve_claims("untested")
+            return NodeResult(False, "", calls, error="workbench_exploration_stalled")
         if ctx.repair:
             # The repair checker owns the verdict and the reply (run.py returns its hint;
             # finalize gates on current()). A closing self-summary changes neither and

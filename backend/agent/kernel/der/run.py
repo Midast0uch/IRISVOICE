@@ -476,6 +476,9 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> bool:
 
     turn = getattr(kernel, "_current_turn_id", None)
     goals, brief = blueprint.pop_pending(turn)
+    record = blueprint.turn_record(turn)
+    if record.get("deliver"):
+        queue.delivery_part = record["deliver"]
     if not goals:
         # A design revision can keep every part ID. Refresh only the brief we
         # attached, preserving local direction and work already in progress.
@@ -534,6 +537,57 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> bool:
                           cause="blueprint_supersedes", detail=f"sketch={[it.step_id for it in sketch]} parts={new}")
     logger.info("[DER] blueprint compiled: %d part step(s) %s", len(new), new)
     return True
+
+
+def _film_issue_for(measured, spec):
+    duration = measured.get("duration") if isinstance(measured, dict) else None
+    if not isinstance(duration, (float, int)) or not abs(duration - spec["seconds"]) <= 0.25:
+        return "the measured duration does not match the request"
+    if spec.get("music") and not measured.get("audio"):
+        return "the export is missing the requested audio"
+    return ""
+
+
+def _film_delivery(items, queue, turn_id, project):
+    """Only the accepted assembly can close the film. Never use a sibling's draft."""
+    from backend.agent.free_writing import film_seconds, wants_music
+    from backend.workspace import blueprint, board_tools as bt
+
+    record = blueprint.turn_record(turn_id)
+    owner = record.get("deliver") or getattr(queue, "delivery_part", "")
+    if owner and not record.get("plate"):
+        return None, "the current blueprint could not be verified"
+    if record.get("project") and record["project"] != project:
+        return None, "the project changed"
+    for step in reversed(items):
+        if (step.step_id not in queue.completed_ids or getattr(step, "_race_lost", "")
+                or getattr(step, "_node_cancelled", "")):
+            continue
+        if owner and (getattr(step, "_part_spec", None) or {}).get("part") != owner:
+            continue
+        receipt = next((c["film_export"] for c in reversed(getattr(step, "node_call_log", ()) or ())
+                        if c.get("film_export")), None)
+        if not receipt:
+            continue
+        issue = _film_issue_for(receipt, {"seconds": film_seconds(queue.objective),
+                                           "music": wants_music(queue.objective)})
+        if issue:
+            return None, issue
+        try:
+            heads = bt.get_board_service().read(project)["heads"]
+            versions = {bt._addr(k): v["n"] for k, v in heads.items() if v}
+            for key, stamp in (("design", "source_version"), ("plate", "version")):
+                if not receipt.get(stamp) or versions.get(receipt[key]) != receipt[stamp]:
+                    return None, "the timeline or export changed"
+            if record.get("plate") and versions.get(record["plate"]) != record.get("plate_version"):
+                return None, "the blueprint changed"
+            if not os.path.isfile(receipt["path"]):
+                return None, "the exported file is missing"
+        except Exception:
+            logger.exception("[DER] turn=%s cannot verify exported film", turn_id)
+            return None, "the final versions could not be verified"
+        return receipt, ""
+    return None, "no verified export from the final assembly"
 
 
 def der_seed_direction(kernel, queue, plan) -> None:
@@ -1967,7 +2021,13 @@ class DerRunMixin:
         # honesty never moves â€” only the run verdict does.
         _board_facts = (getattr(self, "_goal_contract_state", None) or {}).get("board_facts", {})
         _png = None
-        if _deliverable in ("code_image", "scene_still", "scene_clip", "short_film"):
+        if _deliverable == "short_film":
+            if _project_binding(self, _session) != _binding[1]:
+                _film_issue = "the project or working folder changed"
+            else:
+                _png, _film_issue = _film_delivery(
+                    completed_items, queue, _turn_id, _binding[1][0] or "personal")
+        elif _deliverable in ("code_image", "scene_still", "scene_clip"):
             _png = next((c["image_png"] for it in reversed(completed_items)
                          for c in reversed(getattr(it, "node_call_log", None) or []) if c.get("image_png")), None)
         if _deliverable in ("code_image", "scene_still", "scene_clip", "short_film") and not _png:
@@ -2255,7 +2315,7 @@ class DerRunMixin:
             _emit_terminal_event()
             return _with_open_marks(
                 f"The film is on the Workspace board (`{_png['design']}`) and saved (`{_png['path']}`)."
-                if _png else "The film is not finished: no export shows its latest version.", completed_items, queue)
+                if _png else f"The film is unfinished because {_film_issue}.", completed_items, queue)
         if _deliverable == "scene_clip" and outcome != "cancelled":
             self._der_stamp_session_exit(bool(_png))
             _emit_terminal_event()

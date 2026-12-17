@@ -845,7 +845,8 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
             _pending.move_to_end(ctx.turn_id or "-")
             while len(_pending) > _TURNS_MAX:
                 _pending.popitem(last=False)
-    _remember(ctx.turn_id, plate=address, plate_version=res.get("version"), brief=brief, project=ctx.project_id)
+    _remember(ctx.turn_id, plate=address, plate_version=res.get("version"), brief=brief, project=ctx.project_id,
+              deliver=str(bp.get("deliver") or ""))
     return {"ok": True, "address": address, "version": res.get("version"),
             "order": [p["id"] for p in order], "new_steps": [g["id"] for g in goals], "advice": advice,
             **({"open": open_points} if open_points else {}),
@@ -1182,7 +1183,7 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
             while len(_pending) > _TURNS_MAX:
                 _pending.popitem(last=False)
     _remember(ctx.turn_id, plate=res["address"], plate_version=res.get("version"),
-              brief="", project=ctx.project_id, made=made)
+              brief="", project=ctx.project_id, made=made, deliver=final)
     logger.info("[blueprint] %s saved turn=%s beats=%d to_make=%s ready=%s", final, ctx.turn_id, len(beats),
                 [(m["id"], m["kind"]) for m in to_make], list(made))
     return {"ok": True, "address": res["address"], "version": res.get("version"), "order": [g["id"] for g in goals],

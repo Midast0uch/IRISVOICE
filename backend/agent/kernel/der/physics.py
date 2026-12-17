@@ -886,12 +886,13 @@ class DerPhysicsMixin:
             inherit_observations(child, item, same_work=True)
             if _continuation:
                 child.continuation_n = int(getattr(item, "continuation_n", 0) or 0) + 1
-            if getattr(item, "_part_output", "") or (
-                _continuation and getattr(item, "_origin_kind", "") == "blueprint"
-            ):
+            if getattr(item, "_part_output", "") or getattr(item, "_origin_kind", "") == "blueprint":
                 # A blueprint part tried again is the SAME part: its whole goal, its materials, its output. Without
                 # them the second try of iris-581 was a step that browsed the library (2026-12-16).
-                child.description = item.description
+                # A recovery probe keeps its blocker. It must never inherit
+                # the whole turn's output contract instead of its own part.
+                if _continuation or getattr(item, "_part_output", ""):
+                    child.description = item.description
                 child.approach = getattr(item, "approach", "") or ""
                 for _k in ("_origin_kind", "_part_tools", "_part_output", "_part_spec", "_part_check"):
                     if hasattr(item, _k):

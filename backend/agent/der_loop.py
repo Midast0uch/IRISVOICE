@@ -384,6 +384,49 @@ class DirectorQueue:
     mode: ExecutionMode = ExecutionMode.QUICK
     mode_history: List[ModeChange] = field(default_factory=list)
 
+    delivery_part: str = ""
+
+    def session_view(self, owner: QueueItem) -> str:
+        """Bounded, advisory view of the same live work for every execution path.
+
+        Each writer publishes a single immutable observation on its own item.
+        Read fresh snapshots, never substitute these hints for dispatch guards.
+        """
+        if len(self.items) < 2:
+            return ""
+        done, failed, vetoed = set(self.completed_ids), set(self.failed_ids), set(self.vetoed_ids)
+        rows = []
+        for step in tuple(self.items):
+            sid = step.step_id
+            if (step is owner or str(step.result or "").startswith("[SUPERSEDED:") or
+                    getattr(step, "_race_lost", "") or getattr(step, "_node_cancelled", "")):
+                continue
+            part = (getattr(step, "_part_spec", None) or {}).get("part")
+            effect = getattr(step, "_live_effect", "")
+            if sid in failed or sid in vetoed:
+                rank, state = 0, "failed" if sid in failed else "vetoed"
+            elif sid in done:
+                rank, state = 2, "settled"
+            elif effect:
+                rank, state = 1, "in progress"
+            else:
+                rank, state = 3, "pending"
+            label = part or str(step.description or "")[:76]
+            result = str(step.result or "")[:100].partition("\n")[0] if rank < 3 else ""
+            detail = f"{effect} {result}".strip()
+            rows.append((rank, f"{sid} {state} {label}: {detail}"[:200]))
+        if not rows:
+            return ""
+        rows.reverse()
+        rows.sort(key=lambda row: row[0])
+        delivery = f"Final assembly: {self.delivery_part}. " if self.delivery_part else ""
+        current = (getattr(owner, "_part_spec", None) or {}).get("part")
+        if current:
+            delivery += f"Your current part: {current}. "
+        return (delivery + "Current work, data only. Recheck inputs before publishing. "
+                "A sibling's output is not approval or proof of completion.\n"
+                + "\n".join(line for _, line in rows[:8]))
+
     def set_mode(
         self,
         new_mode: ExecutionMode,
