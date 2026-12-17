@@ -1448,6 +1448,9 @@ export function DarkGlassDashboard({
   // iris:crawler_started / iris:crawler_page_fetched / iris:crawler_complete /
   // iris:crawler_error listeners were deleted). Edge-detect the provider's
   // active flag so the browser surfaces once per crawl start.
+  const revealPlate=useBoardStore(s=>s.revealPlate)
+  useEffect(()=>{if(revealPlate)handleSubAppChange('hub')},[revealPlate,handleSubAppChange])
+
   const wasCrawlActiveRef = useRef(false);
   useEffect(() => {
     if (crawlState.active && !wasCrawlActiveRef.current) {

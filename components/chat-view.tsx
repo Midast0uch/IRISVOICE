@@ -40,6 +40,7 @@ import { NotificationsPanel } from "@/components/chat/NotificationsPanel";
 import { ChatEdge } from "@/components/chat/header/ChatEdge";
 import { loadConversationRow } from "@/components/chat/header/loadConversationRow";
 import { Timeline } from "@/components/chat/Timeline";
+import { PermissionCard } from "@/components/chat/PermissionCard"
 import { QuestionCard } from "@/components/chat/QuestionCard";
 // cli-workspace-unification T5/T6 (REQ-4): project folder bar + archive dock
 import type { ComposerRef } from "@/components/chat/composer/refs";
@@ -554,6 +555,7 @@ export function ChatWing({
 
   // Permission request state — each request_id mapped to its card state
   interface PendingPermission {
+    conversationId?: string
     requestId: string
     toolName: string
     tier: "read_only" | "side_effect" | "destructive"
@@ -970,7 +972,7 @@ export function ChatWing({
       if (r.card) out.set(r.card.cardId, { card_id: r.card.cardId, conversation_id: r.card.conversationId })
     }
     for (const c of extractReferencedCards(text)) if (!out.has(c.card_id)) out.set(c.card_id, c)
-    return [...out.values()]
+    return [...picked.flatMap(r => r.plate ? [r.plate] : []), ...out.values()]
   }, [extractReferencedCards])
 
   // Task cards are referenced through "#" (the "@" list is who hears). The hook
@@ -1012,6 +1014,35 @@ export function ChatWing({
   const [composerTo, setComposerTo] = useState<string[]>(["@iris"])
   useEffect(() => { setComposerRefs([]); setComposerTo(["@iris"]) }, [activeConversationId])
   const isTurnRunning = liveTurns.some((t) => t.status === "running")
+  // The board mirrors this conversation. Its cards use the very same answer
+  // handlers and pending maps, including optimistic first-answer removal.
+  const running = liveTurns.find(t=>t.status==='running')
+  const activeTurnId=running?.id
+  const projectRef=running?.refs[0]?.startsWith('project:') ? running.refs[0].slice(8) : undefined
+  const targetRef=running?.refs.find(id=>id.startsWith('obj:')||id.startsWith('thread:'))
+  useEffect(()=>{
+    if(!activeTurnId || !projectRef || !activeConversationId || !sendMessage)return
+    const board=useBoardStore.getState().boards[projectRef]
+    let objectId=targetRef && (board?.comments[targetRef]?.object_id ?? targetRef)
+    const prompts:React.ReactNode[]=[]
+    for(const perm of pendingPermissions.values()){
+      if(perm.conversationId!==activeConversationId)continue
+      const answer=(action:string)=>(id:string)=>{
+        sendMessage('notification_response',{notification_id:id,action})
+        removePendingPermission(id)
+      }
+      if(typeof perm.params?.object_id==='string') objectId=perm.params.object_id
+      prompts.push(<PermissionCard key={perm.requestId} {...perm} params={perm.params??{}}
+        onApprove={answer('grant')} onConfirm={answer('confirm')} onDeny={answer('deny')}/>)
+    }
+    for(const question of pendingQuestions.values()){
+      if(question.turnId===activeTurnId)prompts.push(questionCardFor(question))
+    }
+    useBoardStore.setState({liveBoardTurn:{projectId:projectRef,turnId:activeTurnId,objectId,prompts,
+      stop:()=>sendMessage('stop',{conversation_id:activeConversationId,message_id:'stop-'+Date.now()})}})
+    return ()=>{if(useBoardStore.getState().liveBoardTurn?.turnId===activeTurnId)
+      useBoardStore.setState({liveBoardTurn:undefined})}
+  },[activeConversationId,activeTurnId,projectRef,targetRef,pendingPermissions,pendingQuestions,sendMessage,removePendingPermission,removePendingQuestion])
   const refDocs = useMemo(
     () => (conversations.find((c) => c.id === activeConversationId)?.documents ?? []).map((d) => ({
       id: d.cardId || d.documentId || d.id,
@@ -1791,6 +1822,7 @@ export function ChatWing({
       }
 
       const perm: PendingPermission = {
+        conversationId: detail.conversation_id || activeConversationIdRef.current || undefined,
         requestId: detail.request_id,
         toolName: detail.tool_name,
         tier: detail.tier as PendingPermission["tier"],
@@ -2910,7 +2942,7 @@ ${message.text}`;
 
   // Render message text with clickable URL links
   const renderWithLinks = (text: string) => {
-    const urlRegex = /https?:\/\/[^\s<>"')\]]+/g;
+    const urlRegex = /\bobj:[a-f0-9]{12}\b|https?:\/\/[^\s<>"')\]]+/g;
     const parts: React.ReactNode[] = [];
     let lastIndex = 0;
     let match: RegExpExecArray | null;
@@ -2919,6 +2951,19 @@ ${message.text}`;
         parts.push(text.slice(lastIndex, match.index));
       }
       const url = match[0];
+      if (url.startsWith("obj:")) {
+        const board=useBoardStore.getState()
+        const project=Object.values(board.boards).find(b=>b.objects[url])
+        const plate=project?.objects[url]
+        if (project && plate) parts.push(<button type="button" key={match.index} className="underline"
+          onClick={()=>{
+            useBoardStore.setState({activeProjectId:project.projectId,revealPlate:url})
+            if (!isDashboardOpen) onDashboardClick()
+          }}>{plate.title}</button>)
+        else parts.push(url)
+        lastIndex=match.index+url.length
+        continue
+      }
       parts.push(
         <span
           key={match.index}
@@ -2935,7 +2980,7 @@ ${message.text}`;
     if (lastIndex < text.length) {
       parts.push(text.slice(lastIndex));
     }
-    return parts.length > 1 ? <>{parts}</> : text;
+    return parts.length ? <>{parts}</> : text;
   };
 
   // Permission response handlers

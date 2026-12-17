@@ -8,6 +8,7 @@
  * I get back to a view.
  */
 import React, { useEffect, useMemo, useState } from 'react'
+import { useBoardStore } from '@/stores/boardStore'
 import { boardApi, type BoardObject, type BoardProject, type CommentThread, type PortsReport } from '@/lib/workspace/boardApi'
 import type { FieldFilter } from './field/Field'
 import { GLYPH, plateTitle, taskStatus } from './field/Plate'
@@ -64,6 +65,9 @@ interface Props {
 export function Keel(p: Props) {
   const [open, setOpen] = useState<Record<SectionId, boolean>>({ waits: true, plan: true, dock: true, live: false, views: false, filter: false })
   const project = p.projects.find((x) => x.id === p.projectId)
+  const turn=useBoardStore(s=>s.liveBoardTurn?.projectId===p.projectId?s.liveBoardTurn:undefined)
+  const pending=turn?.prompts.length??0
+  const working=turn && p.objects.find(o=>o.id===turn.objectId || (!turn.objectId && o.source.turn_id===turn.turnId))
   const waits = useMemo(() => waitsFor(p.objects, p.comments), [p.objects, p.comments])
   const tasks = useMemo(() => p.objects.filter((o) => o.kind === 'task' && o.status !== 'superseded')
     .sort((a, b) => a.created_at - b.created_at), [p.objects])
@@ -83,7 +87,7 @@ export function Keel(p: Props) {
   }, [open.live, p.projectId, project?.path])
 
   const counts: Record<SectionId, number | string> = {
-    waits: waits.length, plan: tasks.length ? `${tasks.filter((t) => t.status === 'learned').length}/${tasks.length}` : '',
+    waits: waits.length+pending, plan: tasks.length ? `${tasks.filter((t) => t.status === 'learned').length}/${tasks.length}` : '',
     dock: parked.length, live: ports ? ports.map.ports.filter((x) => x.listening).length : '',
     views: p.snapshots.length, filter: '',
   }
@@ -106,7 +110,7 @@ export function Keel(p: Props) {
 
   const section = (id: SectionId, body: React.ReactNode, extra?: Record<string, unknown>) => {
     const meta = ORDER.find((s) => s.id === id)!
-    if (id === 'waits' && waits.length === 0) return null                     // hidden when empty (AC3)
+    if (id === 'waits' && waits.length+pending === 0) return null                     // hidden when empty (AC3)
     return (
       <div className="ifr-ksec" key={id} {...extra}>
         <button aria-expanded={open[id]} onClick={() => setOpen((o) => ({ ...o, [id]: !o[id] }))}>
@@ -127,12 +131,16 @@ export function Keel(p: Props) {
         </select>
         <button className="ifr-hicon" aria-label="Fold the Keel to icons" title="Fold the Keel" onClick={() => p.onStrip(true)}>«</button>
       </div>
+      {turn && <div className="ifr-kempty" role="status">
+        {pending?'Waiting for you':working?'Working on '+plateTitle(working):'Thinking'}
+        <button type="button" className="ifr-hbtn" onClick={turn.stop}>Stop IRIS</button>
+      </div>}
       {section('waits', (
-        <ul>{waits.map((w) => (
+        <>{turn?.prompts}<ul>{waits.map((w) => (
           <li key={w.id}><button className="ifr-kitem" onClick={() => p.onReveal(w.objectId)}>
             <span className="ifr-bead" data-s="review" aria-hidden /><span><b style={{ fontWeight: 500 }}>{w.text}</b><small>{w.why}</small></span>
           </button></li>
-        ))}</ul>
+        ))}</ul></>
       ))}
       {section('plan', tasks.length ? (
         <>
@@ -151,9 +159,9 @@ export function Keel(p: Props) {
       {section('dock', parked.length ? (
         <ul>{parked.map((o) => (
           <li key={o.id}><button className="ifr-kitem" onClick={() => (o.layout.window ? p.onFocusWindow(o) : p.onUnpark(o))}
-            title={o.layout.window ? 'In its own window: focus it' : 'Put it back on the field'}>
+            title={pending>0 && working?.id===o.id ? 'Waiting for you' : o.layout.window ? 'In its own window: focus it' : 'Put it back on the field'}>
             <span style={{ color: 'var(--b1)', fontFamily: 'var(--mono)' }}>{GLYPH[o.kind] ?? '▢'}</span>
-            <span><b style={{ fontWeight: 500 }}>{o.title}</b><small>{o.layout.window ? '↗ own window' : 'parked'}</small></span>
+            <span><b style={{ fontWeight: 500 }}>{o.title}</b><small>{pending>0 && working?.id===o.id ? 'Waiting for you' : o.layout.window ? '↗ own window' : 'parked'}</small></span>
           </button></li>
         ))}</ul>
       ) : <div className="ifr-kempty">Drag a plate here, or press P, to park it.</div>, { 'data-dock': true })}

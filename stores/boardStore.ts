@@ -42,6 +42,14 @@ export interface BoardEvent {
 }
 
 interface BoardStoreState {
+  revealPlate?: string
+  liveBoardTurn?: {
+    projectId: string
+    turnId: string
+    objectId?: string
+    stop: () => void
+    prompts: React.ReactNode[]
+  }
   activeProjectId: string | null
   projects: BoardProject[]
   boards: Record<string, BoardMirror>

@@ -907,6 +907,24 @@ class BoardService:
         with st.lock:
             st.view_report = clean
 
+    def voice_target(self, project_id: str):
+        """Resolve one live gesture under the board lock, without copying plate bodies."""
+        st = self._state(project_id)
+        with st.lock:
+            report = st.view_report or {}
+            held = [oid for oid in list(st.holds) if self._held_by(st, oid) == "user"]
+            if not held and _now() - report.get("at", 0) > 120:
+                return None
+            selected = held or report.get("selected") or [report.get("inside")]
+            if not isinstance(selected, list) or len(selected) != 1 or not isinstance(selected[0], str):
+                return {}
+            obj = st.data["objects"].get(selected[0])
+            if not obj or obj.get("removed_at") or obj.get("layout", {}).get("parked"):
+                return {}
+            anchor = report.get("cursor_part") if report.get("inside") == obj["id"] else None
+            return {"id": obj["id"], "title": obj["title"], "version": obj["head_version"],
+                    "anchor": str(anchor)[:160] if anchor else ""}
+
     def view_report(self, project_id: str, max_age_s: float = 120.0) -> Dict[str, Any]:
         """The last report, or {"hub": "closed"} when none is fresh."""
         st = self._state(project_id)

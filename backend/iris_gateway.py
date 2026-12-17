@@ -230,6 +230,28 @@ def _answer_board_comment(comment: Dict[str, Any], status: Optional[str], text: 
         logging.getLogger(__name__).warning("[Chat] board comment not answered thread=%s: %s", tid, exc)
 
 
+def _referenced_plates_block(project_id, refs):
+    """The picker carries IDs and versions only. Never resolve a different project's data."""
+    if not isinstance(refs, list) or not project_id:
+        return None
+    picks = [r for r in refs[:16] if isinstance(r, dict) and r.get("object_id")]
+    if not picks:
+        return None
+    from backend.workspace.board_service import get_board_service
+
+    board = get_board_service().read(project_id)
+    objects = {o["id"]: o for o in board["objects"]}
+    lines = []
+    for pick in picks:
+        oid, version = pick["object_id"], pick.get("version")
+        obj = objects.get(oid) if isinstance(oid, str) and pick.get("project_id") == project_id else None
+        if obj is None or type(version) is not int or not 1 <= version <= obj["head_version"]:
+            lines.append("A selected plate is unavailable in this project. Ask before choosing a substitute.")
+        else:
+            lines.append(f"{oid} v{version} (current v{obj['head_version']})")
+    return "[Referenced board plates. Use board_open before editing.]\n" + "\n".join(lines)
+
+
 def _referenced_files_block(refs: Any) -> Optional[str]:
     """The "[Referenced files]" system block for the `file:<path>` entries of `refs`, or None."""
     if not isinstance(refs, list):
@@ -3561,9 +3583,30 @@ class IRISGateway:
                 except Exception:  # noqa: BLE001 — buffer for the reconnect replay
                     self._ws_manager.buffer_message(session_id, msg)
 
+            voice_project = target = None
+            voice_intro = ""
+            if re.search(r"\b(this|that|here)\b", transcript, re.I):
+                from backend.workspace.projects import get_project_service
+                from backend.workspace.board_service import get_board_service
+                try:
+                    project_id = get_project_service().project_of_conversation(conversation_id or session_id)
+                    if project_id:
+                        target = await asyncio.to_thread(get_board_service().voice_target, project_id)
+                        if target:
+                            voice_project = await asyncio.to_thread(get_project_service().get, project_id)
+                            if not voice_project.get("online"):
+                                voice_project, target = None, {}
+                            else:
+                                label = re.sub(r"[\r\n]+", " ", target["title"]).strip()[:80]
+                                voice_intro = f"I am using {label}. "
+                except Exception as exc:
+                    self._logger.warning("[Voice] plate lookup failed session=%s: %s", session_id, exc)
+                    voice_project, target = None, {}
+
             _turn = TurnEmitter(
                 _turn_send,
                 turn_id=_turn_id,
+                refs=[f"project:{voice_project['id']}", target["id"]] if voice_project and target else [],
                 conversation_id=conversation_id or session_id,
                 mode="personal",
                 prompt=transcript,
@@ -3595,6 +3638,14 @@ class IRISGateway:
                 from .agent.tool_bridge import get_agent_tool_bridge
 
                 agent_kernel._tool_bridge = get_agent_tool_bridge()
+
+            if voice_project and target:
+                agent_kernel.active_project_id = voice_project["id"]
+                agent_kernel.active_project_name = voice_project.get("name")
+                agent_kernel._tool_bridge.set_session_project(session_id, voice_project.get("path"), voice_project["id"])
+                agent_kernel._tool_bridge.bind_project_workdir(session_id, voice_project.get("path"))
+                enriched += (f"\n[Board reference: {target['id']} v{target['version']}. "
+                             f"Selected part: {target['anchor']}. Open the plate before editing.]")
 
             # ── Orb: thinking while LLM runs ────────────────────────────────
             await self._broadcast_voice_state(
@@ -3773,6 +3824,14 @@ class IRISGateway:
                     _turn.reasoning(chunk)
 
                 try:
+                    if target == {}:
+                        question = "Which plate do you mean?"
+                        _turn.text(question)
+                        sentence_queue.put(question)
+                        return question, question
+                    if voice_intro:
+                        _turn.text(voice_intro)
+                        sentence_queue.put(_normalize_spoken_sentence(voice_intro))
                     resp = agent_kernel.process_text_message(
                         enriched,
                         session_id=session_id,
@@ -3854,7 +3913,7 @@ class IRISGateway:
                             "backstop",
                             len(resp or ""),
                         )
-                    return resp, spoken
+                    return (voice_intro + (resp or ""), voice_intro + (spoken or "")) if voice_intro else (resp, spoken)
                 finally:
                     # ALWAYS put sentinel — even if agent throws, the TTS thread
                     # must not block forever on sentence_queue.get().
@@ -6273,7 +6332,9 @@ class IRISGateway:
                 conversation_id=conversation_id,
                 strand_id=payload.get("strand_id") or conversation_id,
                 to=payload.get("to") or None,
-                refs=[
+                refs=([f"project:{_turn_project['id']}"] if _turn_project else [])
+                + ([payload["board_comment"]] if isinstance(payload.get("board_comment"), str) else [])
+                + [
                     str((_r or {}).get("card_id"))
                     for _r in (payload.get("referenced_cards") or [])
                     if isinstance(_r, dict) and (_r or {}).get("card_id")
@@ -6346,6 +6407,13 @@ class IRISGateway:
             # The composer's "#" file picks ("file:<path>" in `refs`): the agent
             # gets the addresses as a per-turn system line (same channel as the
             # task-card block), never the file content.
+            if isinstance(_refs, list) and any(isinstance(r, dict) and r.get("object_id") for r in _refs[:16]):
+                try:
+                    _plates = await asyncio.to_thread(_referenced_plates_block, (_turn_project or {}).get("id"), _refs)
+                    if _plates:
+                        card_context_block = f"{card_context_block}\n\n{_plates}" if card_context_block else _plates
+                except Exception as exc:
+                    self._logger.warning("[Chat] board reference failed conv=%s: %s", conversation_id, exc)
             _files_block = _referenced_files_block(payload.get("refs"))
             # "#claim:<id>" picks (the memory's "ask IRIS about it"): what the memory holds, as one line each
             try:

@@ -804,6 +804,8 @@ export function TurnView({
             </div>
           </div>
           )}
+          {message.text?.includes('obj:') && [...new Set(message.text.match(/\bobj:[a-f0-9]{12}\b/g) ?? [])].map(id =>
+            <span key={id} className="mr-2">{renderWithLinks(id)}</span>)}
         </motion.div>
       ) : message.sender === 'system' && message.id.startsWith('steer-note-') ? (
         // A steer sent while a turn runs: one line, "↳ you steered: … · noted".

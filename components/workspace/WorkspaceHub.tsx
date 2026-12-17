@@ -45,6 +45,17 @@ export function WorkspaceHub({ stageProject }: { stageProject?: string } = {}) {
     return () => window.removeEventListener('iris:board_queue', h)
   }, [])
   const field = useRef<FieldHandle | null>(null)
+  const requested = useBoardStore(s=>s.revealPlate)
+  useEffect(()=>{
+    if(stageProject || !requested || !board || !field.current)return
+    const target=board.objects[requested]
+    if(target?.layout.parked){
+      void boardApi.layout(projectId,{[requested]:{parked:false}}).catch(()=>useBoardStore.setState({revealPlate:undefined}))
+      return
+    }
+    if(target)field.current.reveal(requested)
+    useBoardStore.setState({revealPlate:undefined})
+  },[requested,board,projectId,stageProject])
   const errT = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const windows = useRef<Record<string, { close: () => void; focus: () => void }>>({})
   // chat's /help opens the command reference here (chat-view dispatches iris:toggle_help)

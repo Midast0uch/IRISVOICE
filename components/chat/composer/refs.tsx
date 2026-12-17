@@ -12,6 +12,7 @@
  */
 
 import React from "react"
+import { useBoardStore } from "@/stores/boardStore"
 import { fetchStrands } from "@/lib/strands/api"
 import { searchMemory } from "@/lib/memory/api"
 import type { TaskCard } from "@/hooks/useTaskProgress"
@@ -27,6 +28,7 @@ export interface ComposerRef {
   /** Project refs: the path the chip shows. */
   path?: string
   /** Task-card refs: the card to resolve in the gateway (referenced_cards). */
+  plate?: { object_id: string; project_id: string; version: number }
   card?: { cardId: string; conversationId: string }
 }
 
@@ -134,9 +136,14 @@ export function useRefCandidates(opts: {
     return out.filter((r) => (seen.has(r.address) ? false : (seen.add(r.address), true)))
   }, [cards, docs, strands, conversationId])
 
+  const board = useBoardStore(s => wanted && s.activeProjectId ? s.boards[s.activeProjectId] : undefined)
   const project = React.useMemo(() => {
     const seen = new Set<string>()
     const out: ComposerRef[] = []
+    if (board) for (const o of Object.values(board.objects)) {
+      out.push({address:o.id, label:o.title, path:o.title+' v'+o.head_version, kind:'project',
+        plate:{object_id:o.id,project_id:board.projectId,version:o.head_version}})
+    }
     for (const t of tabs) {
       if (!isProjectTab(t)) continue
       const address = `file:${t.path}`
@@ -150,7 +157,7 @@ export function useRefCandidates(opts: {
       })
     }
     return out
-  }, [tabs])
+  }, [tabs, board])
 
   return { iris, project }
 }

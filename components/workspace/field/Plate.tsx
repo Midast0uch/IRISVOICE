@@ -1089,6 +1089,10 @@ export interface PlateProps {
 
 export const Plate = memo(function Plate(p: PlateProps) {
   const { o } = p
+  const prompts=useBoardStore(s=>{
+    const turn=s.liveBoardTurn
+    return turn?.projectId===p.projectId && (turn.objectId ? turn.objectId===o.id : o.source.turn_id===turn.turnId) ? turn.prompts : undefined
+  })
   const title = plateTitle(o)
   const ctl = p.controls ?? DEFAULT_CONTROLS
   const st = statusOf(o)
@@ -1131,6 +1135,7 @@ export const Plate = memo(function Plate(p: PlateProps) {
       </div>
       {!folded && (
         <div className="ifr-pb" data-hit="plate-body">
+          {!!prompts?.length && <div data-hit="plate-control">{prompts}</div>}
           {p.level !== 'far' && <Body projectId={p.projectId} o={o} inside={p.inside}
             pageLive={p.inside || (!!p.livePages && (p.selected || p.level === 'near'))} />}
           {openThreads.map((t, i) => (
