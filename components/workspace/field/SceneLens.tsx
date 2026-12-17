@@ -9,13 +9,16 @@ import {Studio,Navigator} from './Studio'
 import type {Hit,View} from './SceneViewport'
 import ui from './Studio.module.css'
 import s from './SceneLens.module.css'
+import {sculptable} from '../../../lib/workspace/motion/sculpt'
 
 const Viewport=dynamic(()=>import('./SceneViewport'),{ssr:false})
 const fields=['position','rotation','scale'] as const
 const axes=['x','y','z'] as const
 type Property=typeof fields[number]
 type Keys=[number,number[]][]
+type Stroke={at:number[];normal:number[];mode:string;radius:number;strength:number;mirror:boolean}
 type Part={id:string;shape?:string;image?:string;ease?:string;keys?:Partial<Record<Property,Keys>>
+  strokes?:Stroke[];copies?:unknown[];cloth?:unknown
   spin?:{axis:typeof axes[number];turns:number};float?:{amp:number;period:number}
   material?:{color?:string;roughness?:number;metalness?:number}} & Partial<Record<Property,number[]>>
 export type Rule={source:string;target:string;when:'click'|'near'|'start';distance?:number
@@ -71,6 +74,8 @@ export function SceneLens({o,projectId,original,review}:{o:BoardObject;projectId
   const [ready,loaded]=useState(false)
   const [saving,busy]=useState(false)
   const [notice,say]=useState('')
+  const [brush,setBrush]=useState({mode:'pull',radius:.25,strength:.3,mirror:false})
+  const [brushError,reportBrush]=useState('')
   const [json,edit]=useState<string>()
   const view=useRef<View|null>(null)
   const part=p.objects.find(item=>item.id===hit.id)
@@ -110,6 +115,25 @@ export function SceneLens({o,projectId,original,review}:{o:BoardObject;projectId
   const inspector=<fieldset disabled={saving} className={s.panel+' '+ui.section}>
     {part&&(motion||design)&&<>
       <strong>{part.id}</strong>
+      {design&&sculptable.includes(part.shape??'')&&!part.copies&&!part.cloth&&<details>
+        <summary>Sculpt · {part.strokes?.length??0} strokes</summary>
+        <small>Pick a surface in the scene, then apply a stroke.</small>
+        <label>Brush<select value={brush.mode} onChange={e=>setBrush({...brush,mode:e.target.value})}>
+          {['push','pull','smooth','flatten','pinch'].map(name=><option key={name}>{name}</option>)}
+        </select></label>
+        <label>Radius<NumberField name="Brush radius" min={.001} max={1000} value={brush.radius}
+          change={radius=>setBrush({...brush,radius})}/></label>
+        <label>Strength {Math.round(brush.strength*100)}%
+          <input type="range" min={.01} max={1} step={.01} value={brush.strength}
+            onChange={e=>setBrush({...brush,strength:+e.target.value})}/></label>
+        <label><input type="checkbox" checked={brush.mirror}
+          onChange={e=>setBrush({...brush,mirror:e.target.checked})}/>Mirror X</label>
+        <div className={s.line}>
+          <button disabled={!hit.local||!hit.normal||playing||!!brushError||(part.strokes?.length??0)>=128}
+            onClick={()=>change({strokes:[...(part.strokes??[]),{...brush,at:hit.local!,normal:hit.normal!}]})}>Apply stroke</button>
+          <button disabled={!part.strokes?.length} onClick={()=>change({strokes:part.strokes?.slice(0,-1)})}>Undo stroke</button>
+        </div>
+      </details>}
       {hit.triangle!=null&&<section>
         <small>Mesh {hit.mesh} · material {hit.material} · triangle {hit.triangle}</small>
         <small>{hit.point?.map(v=>v.toFixed(3)).join('  /  ')}</small>
@@ -224,7 +248,7 @@ export function SceneLens({o,projectId,original,review}:{o:BoardObject;projectId
     tools={['Design','Scene','Motion','Interact','Camera'].map(v=><button key={v} data-inspect aria-pressed={tab===v}
       onClick={()=>{mode(v);run(false);lock(false)}}>{v}</button>)}
     actions={dirty?<><button disabled={saving} onClick={()=>{set(base);edit(undefined);run(false);say('')}}>Discard</button>
-      <button className={ui.primary} disabled={saving||json!==undefined||!ok} onClick={save}>Save</button></>:<button onClick={review}>Render review</button>}
+      <button className={ui.primary} disabled={saving||json!==undefined||!ok||!!brushError} onClick={save}>Save</button></>:<button onClick={review}>Render review</button>}
     timeline={<div className={s.transport}>
       <button aria-label={playing?'Pause':'Play'} onClick={()=>play(!playing)}>{playing?<Pause/>:<Play/>}</button>
       <span>{time.toFixed(2)} s</span>
@@ -233,7 +257,8 @@ export function SceneLens({o,projectId,original,review}:{o:BoardObject;projectId
     </div>}>
     <Viewport url={'/api/board/'+encodeURIComponent(projectId)+'/objects/'+encodeURIComponent(o.id)+'/scene_mesh'}
       version={o.head_version} program={p} selected={hit.id} pick={pick} time={time} wire={wire} test={test&&ok}
-      shot={shot} view={view} ready={loaded}/>
+      shot={shot} view={view} ready={loaded} brushError={reportBrush}/>
+    {brushError&&<div className={s.status} role="alert">{brushError}</div>}
     {shot&&<div className={s.matte}><div style={{aspectRatio:p.w/p.h,width:'min(100cqw, '+(100*p.w/p.h)+'cqh)'}}/></div>}
     <div className={s.readout}>{test?'TEST · '+rules.length+' LINKS':shot?'SHOT CAMERA':'ORBIT  /  STUDIO'}</div>
     {notice&&<div className={s.status} role="alert">{notice}</div>}

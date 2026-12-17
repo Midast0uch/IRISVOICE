@@ -7,14 +7,16 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
 import {sample,type Program,type Rule} from './SceneLens'
 import s from './SceneLens.module.css'
+import {sculpt} from '../../../lib/workspace/motion/sculpt'
 
-export type Hit={id:string;mesh?:string;triangle?:number;material?:number;point?:number[]}
+export type Hit={id:string;mesh?:string;triangle?:number;material?:number;point?:number[];local?:number[];normal?:number[]}
 export type View={
   frame:(id?:string,tour?:boolean)=>void
   camera:()=>{position:number[];target:number[];fov:number}
   reset:()=>void
 }
 type Props={url:string;version:number;program:Program;selected:string;pick:(hit:Hit)=>void
+  brushError:(error:string)=>void
   time:number;wire:boolean;test:boolean;shot:boolean;view:React.MutableRefObject<View|null>;ready:(ok:boolean)=>void}
 
 const rad=Math.PI/180
@@ -69,6 +71,8 @@ export default function SceneViewport(props:Props){
       invalidate()
     }
     let previous:Program|undefined
+    const bases=new WeakMap<T.Mesh,T.BufferAttribute>()
+    const errors=new Map<string,string>()
     function draw(now:number){
       raf=0
       const p=latest.current, {program,time:t}=p
@@ -82,6 +86,18 @@ export default function SceneViewport(props:Props){
       for(const o of program.objects){
         const n=roots.get(o.id)
         if(!n)continue
+        if(previous!==program && n instanceof T.Mesh && (o.strokes?.length||bases.has(n)) &&
+           previous?.objects.find(item=>item.id===o.id)?.strokes!==o.strokes){
+          const g=n.geometry
+          if(!bases.has(n))bases.set(n,g.attributes.position.clone())
+          g.attributes.position.copy(bases.get(n)!)
+          g.attributes.position.needsUpdate=true
+          g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere()
+          errors.delete(o.id)
+          try{sculpt(T,g,o.strokes??[])}
+          catch(e){errors.set(o.id,o.id+' · '+(e as Error).message)}
+          p.brushError([...errors.values()].join(' '))
+        }
         if(previous!==program&&n instanceof T.Mesh&&n.material instanceof T.MeshStandardMaterial&&!o.image){
           const m=n.material
           m.color.set(o.material?.color??'#6ee7b7')
@@ -185,7 +201,8 @@ export default function SceneViewport(props:Props){
         for(const r of latest.current.program.interactions??[])if(r.when==='click'&&r.source===id)fired.set(r,performance.now())
       }else{
         facet={id,mesh:hit.object,indices:[hit.face.a,hit.face.b,hit.face.c]}
-        latest.current.pick({id,mesh:path.join('.')||'root',triangle:hit.faceIndex??undefined,material:hit.face.materialIndex,point:hit.point.toArray()})
+        latest.current.pick({id,mesh:path.join('.')||'root',triangle:hit.faceIndex??undefined,material:hit.face.materialIndex,
+          point:hit.point.toArray(),local:hit.object.worldToLocal(hit.point.clone()).toArray(),normal:hit.face.normal.toArray()})
       }
       invalidate()
     }

@@ -238,6 +238,21 @@ def validate(prog: Dict[str, Any]) -> List[str]:
             errs.append(f"{path}.image: a picture (scene_edit resolves a media: name or a file path)")
     cloth_samples = 0
     for i, o in enumerate(objs):
+        if "strokes" in o:
+            strokes = o["strokes"]
+            path = f"objects[{i}].strokes"
+            if (not isinstance(strokes, list) or len(strokes) > 128 or o.get("copies")
+                    or o.get("shape") not in ("sphere", "blob", "lathe", "tube", "torus", "box", "extrude", "cone", "cylinder")):
+                errs.append(f"{path}: up to 128 strokes on one mesh primitive")
+            else:
+                for j, stroke in enumerate(strokes):
+                    if (not isinstance(stroke, dict) or not _vec(stroke.get("at")) or not _vec(stroke.get("normal"))
+                            or not any(stroke["normal"]) or not isinstance(stroke.get("mirror", False), bool)
+                            or stroke.get("mode") not in ("push", "pull", "smooth", "flatten", "pinch")
+                            or not all(type(stroke.get(k)) in (int, float) and 0 < stroke[k] <= limit
+                                       for k, limit in (("radius", 1000), ("strength", 1)))):
+                        errs.append(f"{path}[{j}]: local at, normal, radius, strength (0..1], mode and optional mirror")
+                        break
         if "cloth" not in o:
             continue
         c, n = o["cloth"], o.get("segments", 16)
@@ -1501,6 +1516,13 @@ async function cutBodies(objects) {
 }
 try { await cutBodies(P.objects || []); }
 catch (err) { window.__sceneError = 'Cut: ' + err.message; window.__sceneReady = true; throw err; }
+// The studio replays the editable strokes on the base GLB with this same module.
+if (!P.__plateInspection && P.objects?.some(o=>o.strokes?.length)) {
+  try {
+    const {sculpt} = await import('https://iris.local/sculpt.js');
+    for (const o of P.objects) if (o.strokes?.length) sculpt(THREE,nodes[o.id].geometry,o.strokes);
+  } catch(err) {window.__sceneError='Sculpt: '+err.message;window.__sceneReady=true;throw err;}
+}
 for (const o of P.objects || []) (o.parent ? nodes[o.parent] : scene).add(nodes[o.id]);
 if (P.ground) {
   const floor = new THREE.PlaneGeometry(60, 60);
@@ -2239,6 +2261,9 @@ async def route(r) -> None:
         if url.startswith(ORIGIN + "/three/"):
             f = (THREE_ROOT / unquote(url[len(ORIGIN) + 7:].split("?")[0])).resolve()
             ok = str(f).startswith(str(THREE_ROOT.resolve()))
+        elif url == ORIGIN + "/sculpt.js":
+            f = THREE_ROOT.parents[1] / "lib/workspace/motion/sculpt.js"
+            ok = True
         elif url in (ORIGIN + "/three-mesh-bvh.js", ORIGIN + "/three-gpu-pathtracer.js"):
             f = THREE_ROOT.parent / url.rsplit("/", 1)[1][:-3] / "build/index.umd.cjs"
             ok = True

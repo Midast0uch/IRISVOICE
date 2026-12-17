@@ -32,7 +32,7 @@ _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scal
                 "arms", "retarget", "surface", "face_scale", "height_map", "relief",
                 "normal_map", "roughness_map", "normal_strength", "detail_repeat", "wall", "fill", "liquid",
                 "profile", "outline", "holes", "path", "balls", "smooth", "bevel", "depth", "radius", "radius_end",
-                "closed", "blend", "detail", "sides", "copies", "stick", "taper", "bulge", "cut", "cloth")
+                "closed", "blend", "detail", "sides", "copies", "stick", "taper", "bulge", "cut", "cloth", "strokes")
 # a model file's format from its first bytes (a media: blob has no extension)
 _MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
 
@@ -330,6 +330,11 @@ def _update_item(ctx, prog: Dict[str, Any], data, target: str, changes: Dict[str
             if item.get("id") != target:
                 continue
             if coll == "objects":
+                if "stroke" in changes:
+                    changes = dict(changes)
+                    stroke = changes.pop("stroke")
+                    prior = item.get("strokes") or []
+                    changes["strokes"] = prior[:-1] if stroke == "undo" else [*prior, stroke]
                 if isinstance(changes.get("material"), str):
                     changes = {**changes, "material": {"preset": changes["material"]}}
                 if isinstance(changes.get("material"), dict):

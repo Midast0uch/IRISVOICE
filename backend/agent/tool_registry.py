@@ -789,6 +789,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             "stones, battlements, stars) and material.fade: ['#foot', ..., '#top'] (a painted colour change upwards). "
             "cut: [{by: cutter_id, op: subtract|join|intersect}] combines closed solids. Place a static cutter under the same parent, it is hidden. For arches subtract deep extrudes with bevel 0. "
             "cloth on a plane: {pins:['left'], wind:[12,0,4], stiffness:0.85} for a flag, pins:['top'] for a curtain or [] to drape over a box. Pins can be [u,v] from the top left. Use 4-32 segments. "
+            "Sculpt one mesh with strokes. On update use {id,stroke:{at:[x,y,z],normal:[x,y,z],radius:0.25,strength:0.3,mode:push|pull|smooth|flatten|pinch,mirror:true}} in local units to append without replacing earlier work. stroke:'undo' removes one. "
             "taper: width of the top against the foot; bulge: pushes the middle out (a sail full of wind, on a thin box with bevel). "
             "Never guess where a curved surface is: stick {to: body id, side: front|back|left|right|top|bottom, at: [x, y] seen "
             "from that side, out} puts an eye, a button, a lamp or a window ON it, facing outwards; side top without out STANDS it there upright (a cup on a table, a tree on a hill); a tube with stick follows "
