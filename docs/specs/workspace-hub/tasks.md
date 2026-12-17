@@ -46,8 +46,13 @@ Remaining, in this order:
     pairs to judge by eye, so keep the provider setting. The renderer now identifies the camera inside the quay
     and the upright paving. Blocked film sets lose their handoff reference. The sheet flags 30.4–39.4 s.
     Removed the instruction to recap all facts from both prompts. Repeat the live gate before closing.
+  - Repeat iris-593-flight-ds took 1,989 s. The globe set failed to load three times and the film
+    substituted a flat ring. The saved scene alone loaded in 5.59 s. Investigate the browser failure
+    under live load before calling the quality gate complete.
 - [ ] T18.7 The same request with the local model. iris-578 finished but was weak: an empty room, little motion,
   text against the right edge. Measure text against the safe edge of a program film as the poster check does.
+  - fcfe3fe6 measures safe text. 7dd14f65 gave three local plan replays in 51, 41 and 35 s.
+    Full local film quality is still open.
 - [x] T18.8 Curation, live: iris-591-curate-ds (77 s). The 7.3 s comment changed the Night desk
   title block on the linked code v1 to v2. The same video v2 to v3 retains the 10 s interval, image,
   mix and transition. Inspected both frames and verified the new export and answered comment.
@@ -61,12 +66,14 @@ Remaining, in this order:
   Start on three widths, touch and keyboard rounds to Finished (4 and 6), replay to Playing 0.
   1174 s under contention from a software lighting run. Do not infer a speed gain.
 - [ ] T18.11 Long films (over 60 s) and voice still take the long blueprint; no such film has finished live.
-- [ ] T18.12 21198050 allows an earlier render to be kept, with its source hash. Without a choice,
-  rank by available review sheet, safe text and motion, latest on ties. Live comparison outstanding.
+- [x] T18.12 21198050 allows an earlier render to be kept, with its source hash. Without a choice,
+  rank by available review sheet, safe text and motion, latest on ties. Live iris-593-flight-ds retained render 2 of 4, SHA prefix 930e0c060f56.
+  Confirmed the 45 s, 1080p file with music. The selected cut still has the visual issues in T18.6a.
 - [ ] T18.13 The gaps of our 3D engine: T19.1 to T19.7 below (REQ-37, D42). Blender stays out (REQ-25 AC4); files
   from it open and save already.
-- [ ] T18.14 Interface (for the interface agent): the region names overlap when plates span two regions
+- [x] T18.14 Interface (for the interface agent): the region names overlap when plates span two regions
   (top left of the board); the plate shows raw markdown.
+  27f54981 verified the headings with two spanning plates. Markdown retains source and line search.
 - [ ] T18.15 Older open items: T4.8 AC3-AC6, T4.6 project and preview tools, T4.9 CT-21, the still-poster reply
   that speaks a file path, T7.1 bundling.
 
@@ -86,6 +93,21 @@ Remaining, in this order:
   studio goes to the interface agent (an "Interface work:" pin) after the owner agrees to it.
 - [ ] T19.6 Water (AC5): waves and floating bodies, then ripples and drops.
 - [ ] T19.7 Smoke and fire (AC6): sprites lit by the scene, then the small volume.
+
+### Verification checkpoints, 2026-12-17
+
+- 5b53d458 final light, five warm 4K pairs on RTX 3070. Final took 5.49 to 10.5 s and fast
+  took 2.1 to 2.3 s. The software fallback stays bounded. Film integration remains open.
+- 96b83f6f fixed-step cloth, 2d1d0061 sculpting with a browser save and undo,
+  62cd7f90 water and 293ee439 smoke and fire passed the scene suite. Repeated frame checks
+  and GLB exports cover the individual effects. Both model gates remain open.
+- iris-594-castle-ds first part exhausted 80 calls. Revision 66 showed three cut arches and a red
+  flag. Changes 2a59898d and c7eec508 target ignored light fields and repeated still review.
+- 3e7f781c project tools passed a live temporary local server and preview walkthrough.
+  0bb8d1f3 and 5f94036a connect chat, board and voice. The registry reports 25 entries with map,
+  address and actions or reason. CT-21 and cross-surface live verification remain open.
+- 257431a6 removed export footers from speech on three real poster replies.
+  f32e6487 staged the share assets. The installer and clean-user checks remain open.
 
 ## Current work order — foundations across plates, 2026-12-13
 
