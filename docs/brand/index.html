@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IRIS Voice • XurOrb brand kit</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1480px;padding:4vw;background:#111216;color:#faf8f1;font:16px/1.45 "Segoe UI",sans-serif}
+h1,h2,p{margin:0}h1{font-size:clamp(34px,4vw,72px);letter-spacing:-.045em;font-weight:500}h2{font-size:25px;font-weight:500}
+header{border-bottom:1px solid #444;padding-bottom:24px}p{max-width:78ch;color:#c4c5cc}small{font:13px Consolas,monospace;letter-spacing:.1em}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:44px 28px;margin:32px 0}
+canvas{display:block;width:100%;height:auto;margin-bottom:14px}section{min-width:0}section p{margin:8px 0}
+button{font:inherit;font-size:14px;background:none;color:white;border:1px solid #5f626f;border-radius:5px;padding:7px 12px;margin:8px 7px 0 0;cursor:pointer}
+button:hover,button:focus-visible{background:#373c45}span{display:inline-block;font:13px Consolas,monospace;border-top:13px solid;padding-top:5px;margin-right:8px;min-width:20%}
+footer{border-top:1px solid #444;padding:24px 0}footer p{margin:10px 0}
+</style>
+<header><small>IRIS VOICE &nbsp; / &nbsp; MEMORY CORTEX &nbsp; / &nbsp; 01—06</small>
+<h1>One mark, six directions</h1><p>Start with Synapse for the launch. The cyan XurOrb and the threads converging behind it connect voice and recall in one image. Use the other directions to explore a different audience or mood.</p></header>
+<main></main>
+<footer><h2>Using the XurOrb</h2>
+<p>Keep the eight petals closed at rest. Leave at least a quarter of the visible mark’s diameter clear on all sides. Use the transparent mark on its matching dark field. For a light layout, keep the orb on the dark disc as in Archive. Keep the mark round and the center bright.</p>
+<p>In motion, use iris.xurorb with open set to zero and let the dots travel. For a still or reduced motion, freeze at zero seconds. End on IRIS Voice and the orb alone.</p>
+<p>Write in the first person when quoting a user. Show the actual note, past decision or draft that IRIS brings back. Avoid claims of perfect recall. Use one thought per frame. Try “What did we decide about the opening?” followed by the saved decision.</p>
+<p>Palette order is field, type, mark and supporting color. Use Segoe UI for body copy. PNG exports include the lettering. The editable artwork uses local system fonts.</p></footer>
+<script>window.iris={}</script>
+<script src="../../lib/workspace/motion/iris-film.js"></script>
+<script>
+const themes=[
+ ['Synapse','071321 F3FBFF 00D4FF 467DFF','600','Segoe UI',['Pick up','the thread.'],'A voice assistant with a memory cortex.','Launch film and homepage. Follow a single luminous thread back to a decision in a real project.'],
+ ['Archive','F2EADB 192523 FFD592 A4482C','400','Georgia',['Where did','we leave off?'],'Ask IRIS Voice about your last draft.','Editorial and print. Warm paper, fine index marks and a dark seal give personal work a sense of history.'],
+ ['Afterglow','1B0C29 FFEADF FFAC72 FF4A86','italic','Georgia',['An idea','returns.'],'Bring yesterday’s thought into today’s work.','Creative campaigns. Let a familiar idea rise again like a sun over layers of earlier work.'],
+ ['Fieldwork','041F1D E0FFEA 76FFBF BBEA61','400','Bahnschrift',['Trace it','back.'],'Find the notes behind a decision.','Research and developer stories. Contour lines show a route through connected notes. Use short, precise captions.'],
+ ['Resonance','190D48 F7F4FF CEBCFF 8150FF','300','Segoe UI',['Say it','again.'],'Ask by voice. Return to the conversation.','Audio spots and product demos. Let a spoken question travel across the field as a ribbon of sound.'],
+ ['Landmark','F7C536 171921 FFF6CC FF7044','900','Arial Black',['Back to','that idea.'],'IRIS Voice remembers where you left off.','Outdoor and social. Bold type and offset layers make a saved moment easy to spot at a distance.']
+]
+const formats={Banner:[1920,1080],Social:[1080,1080],Story:[1080,1920],Mark:[1024,1024]}
+function art(c,i,format){
+ const [name,colors,weight,font,headline,sub]=themes[i]
+ const [bg,ink,accent,alt]=colors.split(' ').map(x=>'#'+x)
+ const [w,h]=formats[format];c.width=w;c.height=h
+ const g=c.getContext('2d'), W=1080,H=h*W/w
+ g.scale(w/W,w/W)
+ if(format==='Mark'){iris.xurorb(g,540,540,1320,0,{color:accent});return}
+ const wide=H<900,story=H>1200,light=i===1||i===5
+ const X=wide?801:540,Y=wide?H*.5:story?679:360,R=wide?183:story?326:212
+ let seed=218
+ const rnd=()=>((seed=seed*16807%2147483647)/2147483647)
+ function circle(x,y,r,color,opacity=1,stroke=0){
+   g.globalAlpha=opacity;g.beginPath();g.arc(x,y,r,0,Math.PI*2)
+   if(stroke){g.strokeStyle=color;g.lineWidth=stroke;g.stroke()}else{g.fillStyle=color;g.fill()}
+   g.globalAlpha=1
+ }
+ function glow(x,y,r,color){
+   const b=g.createRadialGradient(x,y,0,x,y,r);b.addColorStop(0,color);b.addColorStop(1,color.slice(0,7)+'00')
+   g.fillStyle=b;g.fillRect(x-r,y-r,r*2,r*2)
+ }
+ function line(color,a,l=1){g.strokeStyle=color;g.globalAlpha=a;g.lineWidth=l;g.stroke();g.globalAlpha=1}
+ g.fillStyle=bg;g.fillRect(0,0,W,H)
+ g.save();g.translate(X,Y);g.scale(R/183,R/183)
+ if(i===0){
+   glow(45,-35,380,'#05396D')
+   for(let k=0;k<82;k++){
+     g.rotate(2.39996);const bend=26+rnd()*105
+     g.beginPath();g.moveTo(165,0);g.bezierCurveTo(250,bend,283,-bend,530,15)
+     line(k%4?alt:accent,.12+rnd()*.4,.45+rnd())
+     const u=rnd()*.65,v=1-u
+     const a=165*v**3+750*v*v*u+849*v*u*u+530*u**3,b=3*bend*u*v*(v-u)+15*u**3
+     circle(a,b,1+rnd()*2,accent,.8);glow(a,b,9,accent+'77')
+   }
+ }else if(i===1){
+   for(let a=0;a<180;a++){
+     g.rotate(Math.PI/90);g.beginPath();g.moveTo(201,0);g.lineTo(a%15?208:225,0);line(alt,.8,a%15?.6:2)
+   }
+   circle(0,0,190,ink);circle(0,0,180,accent,.5,1)
+   circle(0,0,240,ink,.25,.8)
+ }else if(i===2){
+   glow(0,80,425,alt);glow(0,70,255,'#FF762F')
+   circle(0,0,174,bg,.92);circle(0,0,174,accent,.9,1.6)
+   for(let j=0;j<7;j++){
+     g.beginPath();g.moveTo(-740,730)
+     for(let x=-740;x<=740;x+=4)g.lineTo(x,179+j*19+Math.sin(x/72+j)*17+Math.cos(x/48-j)*11)
+     g.lineTo(740,730);g.fillStyle=bg;g.fill();line(j%2?accent:alt,.88-j*.1,1.5)
+   }
+ }else if(i===3){
+   for(let j=0;j<47;j++){
+     g.beginPath()
+     for(let k=0;k<=320;k++){
+       const a=k*Math.PI/160,r=173+6*j+(9+j*.74)*Math.sin(4*a+j*.05)+6*Math.cos(9*a+j*.06)
+       g.lineTo(Math.cos(a)*r,Math.sin(a)*r)
+     }
+     line(j%7?accent:alt,.62*(1-j/48),j%7?.65:1.8)
+   }
+   for(const [a,b] of [[198,100],[-125,-170],[98,-205],[-193,85]]){circle(a,b,9,bg);circle(a,b,4,alt)}
+ }else if(i===4){
+   glow(0,0,360,'#6034BC')
+   for(let j=0;j<100;j++){
+     g.beginPath()
+     for(let x=-880;x<=880;x+=5)g.lineTo(x,(j-50)*2.8*Math.cos(x/82)+86*Math.sin(x/95+j/34)+28*Math.cos(x/37))
+     line(j%9?alt:ink,.42,.95)
+   }
+   circle(0,0,179,bg);glow(0,0,210,'#40278C')
+ }else{
+   for(let j=4;j>=0;j--)circle(j*22,-j*14,186,j===0?ink:j%2?alt:ink)
+ }
+ g.restore()
+ const fade=wide?g.createLinearGradient(335,0,628,0):g.createLinearGradient(0,Y+R,0,Y+R*1.6)
+ fade.addColorStop(0,wide?bg:bg+'00');fade.addColorStop(1,wide?bg+'00':bg)
+ g.fillStyle=fade;g.fillRect(0,0,W,H)
+ iris.xurorb(g,X,Y,R*2.14,0,{color:accent})
+ const x=wide?62:76
+ function type(t,y,s,f='Segoe UI',wt='400',max=wide?508:930){
+   g.fillStyle=ink;g.font=wt+' '+s+'px "'+f+'", sans-serif'
+   const len=g.measureText(t).width
+   if(len>max)g.font=wt+' '+s*max/len+'px "'+f+'", sans-serif'
+   g.fillText(t,x,y)
+ }
+ g.letterSpacing='4px';type('IRIS VOICE',wide?78:story?199:87,wide?21:34,'Segoe UI','700');g.letterSpacing='0px'
+ const fs=wide?82:story?146:120,y=wide?283:story?1300:765
+ g.letterSpacing= i===5?'-5px':'-2px'
+ headline.forEach((t,k)=>type(t,y+k*fs*1.03,fs,font,weight))
+ g.letterSpacing='0px';type(sub,wide?510:story?1610:988,wide?21:38)
+}
+const main=document.querySelector('main')
+themes.forEach(([name,colors,weight,font,headline,sub,desc],i)=>{
+ const section=document.createElement('section')
+ section.innerHTML='<canvas role="img" aria-label="'+name+' — '+headline.join(' ')+' '+sub+'"></canvas><h2>0'+(i+1)+' &nbsp; '+name+'</h2><p>'+desc+'</p><small>'+font+' · '+weight+'</small><p>'+colors.split(' ').map(k=>'<span style="border-color:#'+k+'">#'+k+'</span>').join('')+'</p>'
+ main.append(section);art(section.querySelector('canvas'),i,'Banner')
+ for(const format of Object.keys(formats)){
+   const b=document.createElement('button');b.textContent=format+' ↓'
+   b.title='PNG • '+formats[format].join(' × ');b.onclick=()=>{
+     const c=document.createElement('canvas');art(c,i,format)
+     c.toBlob(blob=>{const a=document.createElement('a');a.download='IRIS-'+name+'-'+format+'.png';a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)})
+   };section.append(b)
+ }
+})
+</script></html>
