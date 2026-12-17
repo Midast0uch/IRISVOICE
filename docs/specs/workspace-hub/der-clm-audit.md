@@ -837,3 +837,28 @@ by a child process, or prove which variation kept 959 alive.
 runs). 963 DeepSeek replied in 27.98 s (7 calls, 22196 input, 1505 output,
 one shell run). Both passed 10/10 hidden checks. The change removes a
 false progress signal. Neither short live trial demonstrated a speed gain.
+
+### Post-write review follow-up
+
+With the progress fix retained, narrowing the next tool choice after a
+successful edit (964 GLM 38.21 s, 965 DeepSeek 24.43 s) added tool_help
+before GLM repeated pytest. Extending the shortlist through review
+(966 GLM 33.20 s, 967 DeepSeek 31.22 s) encountered combined assignments.
+Neither exercised the separate-verifier branch. A further GLM run 968
+did exercise it. The writer requested help, read the file, tried a
+nonexistent command handle and returned to the full menu for recovery.
+It ran pytest and the downstream step did too. 29.85 s, 10 calls and
+33430 input tokens versus 7 calls and 20113 input in 962. All five
+projects passed independent checks. Neither shortlist is retained.
+
+The planner can assign an execution goal while an earlier worker can
+already perform it. Dependency evidence is advisory, and the writer's
+post-change review is a safety fence. Workbench scripts can also act
+beyond a read goal. Tool visibility, a successful process exit and
+whether a future assignment is already satisfied are separate concerns.
+Any future reuse must distinguish a requested fresh run from reviewing
+existing evidence, establish the checked inputs, command, environment
+and outcome, and invalidate on changes or uncertainty. No command cache,
+role restrictions, additional prompt instructions or provider branches
+were shipped. Historic outlier attribution and cross-node deduplication
+remain open.
