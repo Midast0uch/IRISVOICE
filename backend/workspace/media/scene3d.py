@@ -1488,6 +1488,9 @@ if (P.contact_shading) {
       if (path.length > 1) { me.geometry = taperTube({...o, path}); me.position.set(0, 0, 0); me.rotation.set(0, 0, 0); }
     } else {
       const h = land(body, side, ...s.at); if (!h) { (window.__unstuck ||= []).push(o.id); continue; }
+      if (side === 'top' && s.out === undefined) {       // it stands there, upright, on its own foot
+        const foot = new THREE.Box3().setFromObject(me).min.y - me.position.y; me.position.set(h.point.x, h.point.y - foot, h.point.z);
+        me.userData.stuck = true; me.updateMatrixWorld(true); const b = P.objects.find(q => q.id === s.to); if (b.keys || b.spin || b.float || b.parent) body.attach(me); continue; }
       const spin = me.quaternion.clone(); me.position.copy(h.point).addScaledVector(h.normal, out); me.quaternion.setFromUnitVectors(Z, h.normal).multiply(spin);
     }
     me.userData.stuck = true; me.updateMatrixWorld(true);
@@ -1672,6 +1675,24 @@ window.__framing = () => {
   const aim = P.camera?.target || [0, 0, 0], at = cam.position.toArray(), size = things ? Math.max(box[2] - box[0], box[3] - box[1]) : 0;
   return {walls: flat.size, empty: none / (COLS * ROWS), empty_sides: Object.keys(empty).filter(k => empty[k] > 1), things: size,
     closer: size && size < .5 ? at.map((p, k) => +(aim[k] + (p - aim[k]) * Math.max(.25, size / .72)).toFixed(3)) : null};
+};
+// What hangs in the air: boxes that touch no other box, nor the floor (iris-581: crates, balls and planks over a
+// harbour; nobody sees that in their own numbers). Things that fly, shine or move on purpose are left out.
+window.__floating = () => {
+  const SKY = /sun|moon|star|cloud|bird|balloon|lantern|lamp|light|snow|rain|spark|bubble|fish|fly|flies|leaf|leaves|petal|dust|halo|comet|planet|glow|orb|smoke|mist|flag|text|sky/i;
+  const all = [], m = new THREE.Matrix4(), v = new THREE.Vector3();
+  for (const o of P.objects || []) { const n = nodes[o.id]; if (!n || !n.visible) continue; n.updateWorldMatrix(true, true);
+    const free = SKY.test(o.id) || o.float || o.keys?.position || o.spin || (o.material?.emissive_intensity > 0 && o.material?.emissive) || ['text', 'image', 'plane'].includes(o.shape);
+    if (o.copies) { n.geometry.computeBoundingBox(); const k = Math.min(n.count, 150); for (let i = 0; i < k; i++) { n.getMatrixAt(i, m); all.push({id: o.id, n: n.count, free: free || n.count > 150, box: n.geometry.boundingBox.clone().applyMatrix4(m.premultiply(n.matrixWorld))}); } }
+    else all.push({id: o.id, n: 1, free, box: new THREE.Box3().setFromObject(n)}); }
+  if (all.length < 4) return [];
+  const whole = all.reduce((b, a) => b.union(a.box), new THREE.Box3()), eps = whole.getSize(v).length() * .004, up = all.map((_, i) => i);
+  const root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, grown = all.map(a => a.box.clone().expandByScalar(eps));
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (grown[i].intersectsBox(all[j].box)) up[root(i)] = root(j);
+  const size = new Map(); all.forEach((a, i) => { const s = a.box.getSize(v), r = root(i); size.set(r, (size.get(r) || 0) + s.x * s.y + s.y * s.z + s.x * s.z); });
+  const main = [...size].sort((a, b) => b[1] - a[1])[0][0], floor = P.ground ? all.map((a, i) => a.box.min.y < eps ? root(i) : -1) : [], held = new Set([main, ...floor]), out = new Map();
+  all.forEach((a, i) => { if (!held.has(root(i)) && !a.free) out.set(a.id, (out.get(a.id) || 0) + 1); });
+  return [...out].map(([id, k]) => { const a = all.find(x => x.id === id); return a.n > 1 ? `${id} (${k} of ${a.n} copies)` : id; });
 };
 window.__textView = (fit) => {
   const texts = (P.objects || []).filter(o => o.shape === 'text' && nodes[o.id]?.material);

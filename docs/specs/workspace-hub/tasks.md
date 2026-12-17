@@ -9,6 +9,46 @@
 > Handoff context: MCM pin pin_bf7430dd2fe8 (master, 2026-12-06) and pin_4c635cb84df8 (Wave 0, 2026-12-07).
 
 <a id="creative-work-order"></a>
+## START HERE — films, modelled worlds and the promo, 2026-12-16
+
+Owner's goal: the workspace itself is the selling point. Structure (the short blueprint) and creativity (free
+writing) work together; any model, the local one above all, makes work a viewer finds good. Judge by eye.
+Sources and evidence: `docs/audits/2026-09-29/PROGRESS.md` S205-S212; the handoff pin of 2026-12-16 in MCM.
+
+Built and committed:
+
+- [x] T18.1 Free writing: the model writes a film or picture program as plain text; the harness places, films,
+  shows, cuts and exports it (`backend/agent/free_writing.py`, `run_node`).
+- [x] T18.2 Short film blueprint: idea, look, facts, beats, materials first, then one film (`blueprint.write_film`).
+- [x] T18.3 Film tools in a program: `iris.picture`, `clip`, `keys`, `flight` (dives), `rush`, `xurorb`
+  (`lib/workspace/motion/iris-film.js`); programs of 60 s; music placed on its drop.
+- [x] T18.4 Modelled shapes: lathe, extrude, tube, blob, soft box, copies, fade, taper, bulge, stick; a render names
+  what floats.
+- [x] T18.5 Promo "One flight" v2 by the coding agent with the workspace's tools (project `promo-claude`).
+
+Remaining, in this order:
+
+- [ ] T18.6 The agent's own promo. Run iris-581 (DeepSeek) built five 3D places and was writing its film when the
+  session ended; read `D:/IRIS/scratch/repair-447/iris-581-flight-ds.out`. Then run it again with the fixes it led
+  to (S210-S212) and the owner's message: curation and taste, not one prompt and not a fixed workflow; everything in
+  one place. The prompt is the `flight` seed in `live.py`; add that message to it.
+- [ ] T18.7 The same request with the local model. iris-578 finished but was weak: an empty room, little motion,
+  text against the right edge. Measure text against the safe edge of a program film as the poster check does.
+- [ ] T18.8 Curation, live: a comment on a film changes that film and keeps the rest (comment, new version, new
+  cut). Only still plates and video layers are proven.
+- [ ] T18.9 `video_edit op=update` with a new clip keeps the old `out`: a longer film was cut at the old length
+  (39.4 s of 44.1). When the old clip ran in full, the new one must too.
+- [ ] T18.10 Pages and games through the same route (short blueprint, materials, free writing, look, correct). Not
+  built and not measured.
+- [ ] T18.11 Long films (over 60 s) and voice still take the long blueprint; no such film has finished live.
+- [ ] T18.12 Find which answer is the better version and keep it; today the last correction is delivered.
+- [ ] T18.13 Scenes can only exchange files with Blender (glb, fbx, obj, ...); it is not installed and, by REQ-25,
+  not needed. Still missing in our engine: cutting one body out of another, and cloth.
+- [ ] T18.14 Interface (for the interface agent): the region names overlap when plates span two regions
+  (top left of the board); the plate shows raw markdown.
+- [ ] T18.15 Older open items: T4.8 AC3-AC6, T4.6 project and preview tools, T4.9 CT-21, the still-poster reply
+  that speaks a file path, T7.1 bundling.
+
 ## Current work order — foundations across plates, 2026-12-13
 
 **Interface first, owner 2026-12-14.** Apply REQ-36 and [D39](design.md#plate-studios)

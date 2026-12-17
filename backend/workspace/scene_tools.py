@@ -468,6 +468,15 @@ def _framing_advice(f: Dict[str, Any]) -> List[str]:
     return out
 
 
+def _floating_advice(ids: List[str]) -> List[str]:
+    """What touches nothing, with the cure."""
+    if not ids:
+        return []
+    return [f"These things touch nothing and hang in the air: {', '.join(ids[:12])}{' ...' if len(ids) > 12 else ''}. Stand each "
+            "on what carries it with stick={to: that object's id, side: 'top', at: [x, z]} (the engine finds the surface), or "
+            "correct its position, then render again. Leave only what is meant to fly."]
+
+
 def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     """Film the scene (or one still at still_at seconds) -> a media clip or picture."""
     from backend.workspace import video_tools as vt
@@ -586,7 +595,7 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
             stored = vt._store(storage, out, "image/png", params.get("save_as"), "scene_render",
                                {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "stage": stage, "still_at": float(still_at)})
             attach(stored, still_at=float(still_at))
-            advice = _framing_advice(inspection.get("framing") or {})
+            advice = _framing_advice(inspection.get("framing") or {}) + _floating_advice(inspection.get("floating") or [])
             return {"ok": True, **stored, **({"framing": advice} if advice else {}), "image_path": str(keep),
                     "note": "one frame of the scene"}
         out = vt._tmp("scene", suffix)
@@ -726,6 +735,7 @@ async def _still(page_html: str, t: float, out: str, size, transparent: bool = F
                 view = dict(await page.evaluate("window.__textureView()"), time=t, frames_checked=1)
                 texts = await page.evaluate("window.__textView(true)")
                 view["framing"] = await page.evaluate("window.__framing()")
+                view["floating"] = await page.evaluate("window.__floating()")
                 return dict(view, texts=texts) if texts else view
             except Exception as exc:
                 return {"unavailable": str(exc)[:160], "time": t}

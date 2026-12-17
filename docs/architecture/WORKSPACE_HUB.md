@@ -187,6 +187,17 @@ for `plan_expand` and `tool_help`, `ORACLE_HINTS`). Dispatch: `backend/agent/too
 `_execute_board_tool` -> `board_tools.HANDLERS` (errors are built from `error`, `problems` or
 `fix`). Action envelope: `backend/agent/tool_envelope.py`.
 
+### 3a. A film of up to 60 s (2026-12-16)
+
+Structure and creativity are two steps. `der_seed_direction` sees `new_short_film(task)` and asks for the SHORT
+blueprint (`blueprint.film_direction`, `film_tool`): idea, look, facts, beats, materials. `write_film` turns it into
+steps: one per material (a 3D scene at 4K, or a picture; a plate the user has is used as it is) and one film step
+that waits for them softly. With music, `film_score` takes the track on the board and the part whose drop falls about
+a quarter of the way in. The film step sees its materials (`_material_notes`), answers with the whole program in a
+code block (`free_writing.program_in`), and the harness places, films and shows it, replaces it in the cut after a
+correction, adds the track and exports (`_own_call` in `run_node`). Without a blueprint the film is still made in one
+step. In a program: `iris.picture`, `iris.clip`, `iris.keys`, `iris.flight`, `iris.rush`, `iris.xurorb`.
+
 ## 4. The blueprint (plan with structure, any medium)
 
 `backend/workspace/blueprint.py`, tool `board_blueprint` (ops: `catalog`, `seed`, `write`, `read`, `diff`).

@@ -789,7 +789,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             "stones, battlements, stars) and material.fade: ['#foot', ..., '#top'] (a painted colour change upwards). "
             "taper: width of the top against the foot; bulge: pushes the middle out (a sail full of wind, on a thin box with bevel). "
             "Never guess where a curved surface is: stick {to: body id, side: front|back|left|right|top|bottom, at: [x, y] seen "
-            "from that side, out} puts an eye, a button, a lamp or a window ON it, facing outwards; a tube with stick follows "
+            "from that side, out} puts an eye, a button, a lamp or a window ON it, facing outwards; side top without out STANDS it there upright (a cup on a table, a tree on a hill); a tube with stick follows "
             "the surface point by point (a mouth, a vine, a seam). "
             " Check board_open textures. To refresh, export the updated "
             "design then scene_edit op=update set the same field to the new export plate. "

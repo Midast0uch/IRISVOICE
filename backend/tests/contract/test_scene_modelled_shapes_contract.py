@@ -107,3 +107,23 @@ def test_the_tool_text_names_every_shape_the_engine_has():
 
     text = json.dumps([t for t in to_function_schema(get_registry_tools()) if t["function"]["name"] == "scene_edit"])
     assert not [s for s in scene3d.SHAPES if s not in text], "a shape nobody is told about is never used"
+
+
+def test_what_hangs_in_the_air_is_named_and_standing_on_top_cures_it(ctx):
+    """iris-581 (DeepSeek): crates, balls and planks floated over its harbour; no model sees that in its numbers."""
+    table = [{"id": "top", "shape": "box", "size": [3, .1, 2], "position": [0, .75, 0]},
+             {"id": "legs", "shape": "box", "size": [.1, .7, .1], "copies": [[x, .35, z] for x in (-1.4, 1.4) for z in (-.9, .9)]}]
+    loose = [{"id": "cup", "shape": "cylinder", "size": [.1, .1, .2], "position": [.5, 1.4, 0]},
+             {"id": "moon", "shape": "sphere", "size": [.3], "position": [2, 4, -3]}]
+    scene = {"op": "create", "title": "Table", "size": "640x360", "seconds": 1, "ground": {"color": "#333333"},
+             "camera": {"fov": 40, "position": [0, 1.6, 5], "target": [0, .8, 0]}}
+
+    def advice(objects):
+        made = bt.run("scene_edit", {**scene, "objects": objects}, ctx)
+        assert made["ok"], made
+        return " ".join(bt.run("scene_render", {"object_id": made["address"], "still_at": .5}, ctx).get("framing") or [])
+
+    said = advice(table + loose)
+    assert "cup" in said and "stick" in said and "moon" not in said and "legs" not in said and "top" not in said.split("Stand")[0]
+    cup = {"id": "cup", "shape": "cylinder", "size": [.1, .1, .2], "stick": {"to": "top", "side": "top", "at": [.5, 0]}}
+    assert "hang in the air" not in advice(table + [cup, loose[1]])
