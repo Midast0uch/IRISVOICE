@@ -196,8 +196,18 @@ def _take_board_comment(project_id: Optional[str], thread_id: Any, conversation_
         return None
     said = "\n".join(f"{m['by']}: {m['text']}" for m in view["messages"][-6:-1])
     moved = view.get("head_version") not in (None, view["version"])
+    scope = "Change only that plate. "
+    if (view.get("anchor") or {}).get("type") == "timecode":
+        scope = ("For a requested film edit, work on this cut and its linked source only. "
+                 "Use video_edit op=source at the affected index. For a current code_plate, board_open it, "
+                 "board_update just the requested lines with base_version, then video_graphic object_id with "
+                 "the same seconds, size and transparent flag (source.alpha). Check the rendered frames and safe edges. "
+                 "Use video_edit op=update at the same index with the new clip and source_sha256. "
+                 "Preserve timing and other tracks. Export the same video plate if requested. "
+                 "Use board and video tools directly. A diagnosis alone does not finish an edit. "
+                 "Stop if the linked revision has diverged. ")
     return {"project_id": project_id, "thread_id": thread_id, "block": (
-        f"This message is the user's comment on one plate. Read it with board_open first and change only that plate. "
+        f"This message is the user's comment on one plate. Read it with board_open first. {scope}"
         f"Your final answer is put on the comment for you: do not call board_reply."
         + (f" The comment was made on v{view['version']}; the plate is now v{view['head_version']}." if moved else "")
         + (f"\nEarlier on this comment:\n{said}" if said else ""))}

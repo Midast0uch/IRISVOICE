@@ -48,8 +48,9 @@ Remaining, in this order:
     Removed the instruction to recap all facts from both prompts. Repeat the live gate before closing.
 - [ ] T18.7 The same request with the local model. iris-578 finished but was weak: an empty room, little motion,
   text against the right edge. Measure text against the safe edge of a program film as the poster check does.
-- [ ] T18.8 Curation, live: a comment on a film changes that film and keeps the rest (comment, new version, new
-  cut). Only still plates and video layers are proven.
+- [x] T18.8 Curation, live: iris-591-curate-ds (77 s). The 7.3 s comment changed the Night desk
+  title block on the linked code v1 to v2. The same video v2 to v3 retains the 10 s interval, image,
+  mix and transition. Inspected both frames and verified the new export and answered comment.
 - [x] T18.9 `video_edit op=update` follows the new clip when the old clip ran in full. Real board replay
   2026-12-17 with both One flight exports went from 39.37 to 44.07 s and kept a deliberate 12 s cut.
 - [ ] T18.10 Pages and games through the same route (short blueprint, materials, free writing, look, correct).

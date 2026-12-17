@@ -472,6 +472,14 @@ class TurnMixin:
         # SourceRegistry._extract_topics. None keeps the historical behaviour,
         # so no existing caller changes.
         _tools = self._get_openai_tools(text) if tools is not False else []
+        # The comment box gives the exact plate and time. Keep title fixes on its
+        # linked source: two live edits spent all eight rounds on unrelated lookups.
+        film_title = (_tools and re.search(r"\(obj:[\w-]+, version \d+, timecode [^)]+\):", text or "")
+                      and re.search(r"(?i)\b(title|subtitle|caption|lettering|text)\b", text))
+        if film_title:
+            media_tools = {"board_open", "board_update", "video_edit", "video_graphic",
+                           "video_text", "video_card", "video_export", "video_inspect"}
+            _tools = [t for t in _tools if t["function"]["name"] in media_tools]
         # CLM direct-path offload: a set-aside history slip is expanded with
         # recall_memory(expand=history:<id>) - the node menu's builder adds expand.
         if _tools and __import__("os").environ.get("IRIS_CLM_OFFLOAD") == "1":
@@ -505,7 +513,8 @@ class TurnMixin:
         # calls requested in round 4 were dropped without a word. The bound is
         # larger, and hitting it ends with one tool-less call (below) so the
         # model says what it has and what is unfinished.
-        _MAX_TOOL_ROUNDS = 8
+        # iris-590 finished the swap on round eight. Leave room to export and verify it.
+        _MAX_TOOL_ROUNDS = 10 if film_title else 8
         _round = 0
         # Tools run under the TURN's WebSocket session - the key the project
         # workdir, the session shell and permission routing are bound to (the
