@@ -2866,6 +2866,18 @@ class DerNodeMixin:
                 _held.append(_claim)
             self._der_before_call(name, _session)
             token = None
+            scope = None
+            dispatch_open = True
+
+            def live_write():
+                return dispatch_open and _turn_live()
+
+            if name in ("read_file", "write_file", "edit_file", "delete_file"):
+                from backend.mcp.builtin_servers import file_observations
+
+                if not hasattr(item, "_file_observations"):
+                    item._file_observations = {}
+                scope = file_observations.set((item._file_observations, live_write))
             part = (getattr(item, "_part_spec", None) or {}).get("part")
             if part and _turn_id and name in NODE_BOARD_TOOLS:
                 from backend.workspace.board_service import board_part
@@ -2878,6 +2890,9 @@ class DerNodeMixin:
                     turn_id=_turn_id, timeout_s=self._der_tool_deadline(name),
                 )
             finally:
+                dispatch_open = False
+                if scope is not None:
+                    file_observations.reset(scope)
                 if token is not None:
                     board_part.reset(token)
             # A node stores only web search/crawl results (sources for the

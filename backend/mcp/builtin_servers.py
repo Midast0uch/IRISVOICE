@@ -5,6 +5,8 @@ import asyncio
 import json
 import os
 import subprocess
+import threading
+from contextvars import ContextVar
 from typing import Any, Dict, List, Optional
 from pathlib import Path
 
@@ -329,6 +331,34 @@ class SystemServer(BuiltinServer):
         return {"error": f"Unknown tool: {name}"}
 
 
+# Only DER supplies observations. The lock covers the final check + rename,
+# never file encoding, model calls or the lifetime of a Workbench process.
+file_observations = ContextVar("file_observations", default=None)
+_publish_lock = threading.Lock()
+
+
+def _stamp(path):
+    try:
+        s = os.stat(path)
+    except FileNotFoundError:
+        return None
+    return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
+
+
+def _observe(path, *, refresh=False):
+    scope = file_observations.get()
+    if scope is None:
+        return
+    seen, live = scope
+    if not live():
+        raise OSError("Node stopped before file operation")
+    key = os.path.normcase(os.path.abspath(path))
+    current = _stamp(path)
+    if not refresh and key in seen and current != seen[key]:
+        raise OSError(f"{path} changed since observed. Read the current file before retrying.")
+    seen[key] = current
+
+
 def _atomic_write(path: str, text: str, newline: Optional[str] = None) -> None:
     """Write via a temp file + os.replace: a crash leaves the old file, never a half one."""
     import tempfile
@@ -341,7 +371,10 @@ def _atomic_write(path: str, text: str, newline: Optional[str] = None) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as f:
             f.write(text)
-        os.replace(tmp, path)
+        with _publish_lock:
+            _observe(path)
+            os.replace(tmp, path)
+            _observe(path, refresh=True)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -674,8 +707,20 @@ class FileManagerServer(BuiltinServer):
     # I/O never blocks the asyncio event loop (RC10). ──
     @staticmethod
     def _sync_read_file(path: str) -> str:
+        scope = file_observations.get()
+        if scope:
+            key = os.path.normcase(os.path.abspath(path))
+            before = _stamp(path)
+            if before is None:
+                scope[0][key] = None
+                raise FileNotFoundError(f"No such file or directory: {path}")
         with open(path, "r", encoding="utf-8") as f:
-            return f.read()
+            content = f.read()
+        if scope:
+            if before != _stamp(path):
+                raise OSError(f"{path} changed during read. Read again.")
+            scope[0][key] = before
+        return content
 
     @staticmethod
     def _sync_write_file(path: str, content: str) -> None:
@@ -685,6 +730,7 @@ class FileManagerServer(BuiltinServer):
         so each agent write rewrote an LF file's endings: its edit diff showed
         every line changed and a hunk undo could not apply (live 2026-10-06).
         Same rule as _sync_edit_file: the file's own endings win."""
+        _observe(path)
         try:
             with open(path, "rb") as f:
                 head = f.read(65536)
@@ -702,6 +748,7 @@ class FileManagerServer(BuiltinServer):
         LF-only `old` is retried as CRLF against a CRLF file, because a model
         quotes code with bare newlines.
         """
+        _observe(path)
         with open(path, "r", encoding="utf-8", newline="") as f:
             text = f.read()
         count = text.count(old)
@@ -759,9 +806,13 @@ class FileManagerServer(BuiltinServer):
         p = Path(path)
         if p.is_dir():
             import shutil
+            _observe(path)
             shutil.rmtree(p)
         else:
-            p.unlink()
+            with _publish_lock:
+                _observe(path)
+                p.unlink()
+                _observe(path, refresh=True)
 
 
 class GUIAutomationServer(BuiltinServer):
