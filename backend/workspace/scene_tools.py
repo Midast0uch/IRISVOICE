@@ -358,6 +358,22 @@ _CAMERA_KEYS = ("fov", "position", "target", "orbit", "keys")
 
 
 def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    # Some tool calls quote a JSON array. Iterating that string made one
+    # empty object per character before validation (598 candle).
+    for key in ("objects", "lights"):
+        batch = params.get(key)
+        if batch is None:
+            continue
+        if isinstance(batch, str):
+            try:
+                batch = json.loads(batch)
+            except (ValueError, RecursionError):
+                return _err(f"{key} needs a JSON array of objects")
+            params = {**params, key: batch}
+        if key == "objects" and isinstance(batch, list) and len(batch) > scene3d.OBJECTS_MAX:
+            return _err(f"objects: at most {scene3d.OBJECTS_MAX}")
+        if not isinstance(batch, list) or not all(isinstance(item, dict) for item in batch):
+            return _err(f"{key} needs a JSON array of objects")
     res = _scene_edit(params, ctx)
     return {**res, **_ignored(params)} if params.get("op") in ("create", "add", "update") else res
 
