@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IRIS / XurOrb finalists</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#090b16;color:#f1f4f7;font:16px/1.5 "Segoe UI",sans-serif;max-width:1700px;padding:3vw}
+h1,h2{letter-spacing:-.05em;line-height:1.04;margin:.35em 0}h1{font-size:clamp(42px,5vw,84px)}h2{font-size:clamp(28px,3vw,52px)}p{color:#bfc5d5;max-width:62ch}small{letter-spacing:.17em;color:#81efde}
+nav{position:sticky;top:0;background:#090b16;z-index:1;padding:12px 0}button{cursor:pointer;padding:10px 14px;color:inherit;background:transparent;border:1px solid #515669;font:inherit}button:focus-visible,button:hover,button[aria-pressed=true]{background:#f4f0e7;color:#090b16}
+section{margin:42px 0 72px}article{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+figure{margin:0;text-align:center}svg{display:block;width:100%;height:auto}.choose{border:0;display:block;background:#111420;width:100%;padding:5%}.choose:hover,.choose[aria-pressed=true]{outline:2px solid #89ffeb;background:#181f31;outline-offset:-2px}
+.ink .choose,.ink .preview{background:#f4f0e7}
+.sizes{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 0}.sizes div{width:var(--s)}
+.preview{display:grid;grid-template-columns:repeat(3,1fr);background:#111420;gap:12px;text-align:center}.preview svg{max-height:44vh}.ink .preview{color:#090b16}
+strong{display:block;margin-top:12px}.save{text-align:center;padding:12px 0}
+@media(max-width:1020px){article{grid-template-columns:repeat(3,1fr);row-gap:22px}}
+@media(max-width:560px){article{grid-template-columns:repeat(2,1fr)}.preview{gap:0}.save button,nav button{padding:7px;font-size:14px}}
+</style>
+<header><small>IRIS VOICE / XURORB • 03</small><h1>Three ways to remember.</h1>
+<p>Select one shape in each row to compare all three at the bottom. A is the original. B through D progressively lighten the same drawing. E and F change the spacing or turn as well.</p></header>
+<nav><button>Spectrum</button><button>Chalk</button><button>Ink</button><button id="compare">Compare ↓</button></nav>
+<main></main><h2 id="heading">Side by side</h2><p>Each download has a transparent background. Use the small cut at 48 pixels and below.</p><div class="preview"></div>
+<script>
+const families=[
+ ['06','Call and Return','The long curve is the call. Its smaller echo is the part IRIS remembers.'],
+ ['09','Kinship','The nodes turn toward one another while each keeps a separate path.'],
+ ['11','Common Thread','Three trails cross at different speeds. A strand can pass through the whole pattern without losing its shape.']
+]
+const weights=['Original','Book','Light','Fine','Open','Drift']
+const themes=['Spectrum','Chalk','Ink']
+const colors=[['#89ffeb','#4db5ff','#fffcf0'],['#faf6ed','#faf6ed','#faf6ed'],['#111126','#111126','#111126']]
+const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
+const group=(a,s,k=1)=>'<g transform="rotate('+a+') scale('+k+')">'+s+'</g>'
+const fill=(d,c)=>'<path d="'+d+'" fill="'+c+'"/>'
+const line=(d,w,c)=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w.toFixed(2)+'" stroke-linecap="round"/>'
+const dot=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r.toFixed(2)+'" fill="'+c+'"/>'
+const star=(k,c)=>group(0,fill('M0 -50 C4 -12 12 -4 50 0 C12 4 4 12 0 50 C-4 12 -12 4 -50 0 C-12 -4 -4 -12 0 -50Z',c),k)
+const {cos,sin}=Math
+function orbit(r,q,from,to,w,c,tiny){
+ function side(j,d){
+  const u=j/56,t=from+u*(to-from),dx=-7*sin(t)+27*q*sin(9*t),dy=7*cos(t)-27*q*cos(9*t)
+  const z=w*d*((tiny===2?.44:tiny?.28:.08)+(tiny===2?.56:tiny?.72:.92)*Math.pow(u,1.4))/Math.hypot(dx,dy)
+  return [(r*(7*cos(t)-3*q*cos(9*t))-z*dy).toFixed(2),(r*(7*sin(t)-3*q*sin(9*t))+z*dx).toFixed(2)].join(' ')+' '
+ }
+ return fill('M'+seq(57,j=>side(j,1))+seq(57,j=>side(56-j,-1))+'Z',c)
+}
+function draw(i,j,mode=0,tiny=false){
+ const [A,B,C]=colors[mode],open=j===4,drift=j===5
+ const w=(tiny?[1,.90,.80,.72,.81,.80]:[1,.82,.65,.49,.63,.65])[j]
+ let s,core=''
+ if(i===0){
+  const z=(1-w)*1.72
+  const blend=(a,b)=>+(a+(b-a)*z).toFixed(2)
+  const returnEdge=j===0?'C55 -195 99 -349 28 -350Q-26 -350 -113 -297Z':
+   'C'+[blend(55,51),blend(-195,-136),blend(99,105),blend(-349,-219),blend(28,104),blend(-350,-285)].join(' ')+' C'+[blend(5,116),blend(-350,-423),blend(-26,-36),blend(-350,-417),-113,-297].join(' ')+'Z'
+  const echoEdge=j===0?'Q-7 -240 -31 -253Q-46 -270 -97 -273Z':
+   'C'+[blend(-22,-12),blend(-221,-196),blend(-15,15),blend(-244,-243),blend(-31,12),blend(-253,-278)].join(' ')+' Q'+[blend(-46,7),blend(-270,-324),-97,-273].join(' ')+'Z'
+  s=fill('M-113 -297C-47 -437 131 -459 121 -287C116 -206 53 -124 -26 -110'+returnEdge,A)
+    +group(drift?-5:0,fill('M-97 -273Q19 -353 28 -280C36 -224 -12 -188 -51 -182'+echoEdge,B),open?.91:1)
+  core=star(open?1.08:1.55*(.58+.42*w),C)
+ }
+ if(i===1){
+  const end=open?'25 -151':'12 -120',k=tiny?44:29
+  s=line('M-138 -306C-73 -418 115 -415 107 -262Q105 -175 '+end,k*w,A)+dot(open?25:12,open?-151:-120,(tiny?32:24)*Math.sqrt(w),C)
+   +group(drift?-7:0,line('M-80 -280Q-4 -358 38 -298Q71 -237 -19 -192',(tiny?33:21)*w,B)+dot(-80,-280,(tiny?25:21)*Math.sqrt(w),B),open?.94:1)
+  core=star(open?.78:Math.sqrt(w),C)
+ }
+ if(i===2){
+  s=orbit(44,.95,open?.35:.27,.98,(tiny?31:21)*w,A,tiny&&j!==0?2:tiny)
+    +group(drift?13:22.5,orbit(open?29:31,.89,.32,open?.96:1.02,(tiny?30:22)*w,B,tiny&&j!==0?2:tiny))
+    +group(drift?-24:-12,fill('M0 -179Q'+(28+44*w)+' -124 4 -63Q28 -128 0 -179Z',C),open?.78:1)
+ }
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-512 -512 1024 1024" role="img" aria-label="'+label(i,j)+'">'+seq(8,k=>group(k*45,s))+core+'</svg>'
+}
+function label(i,j){return families[i][0]+String.fromCharCode(65+j)+' / '+weights[j]}
+let mode=0
+const selected=[2,2,1]
+function download(i,tiny){
+ const j=selected[i],url=URL.createObjectURL(new Blob([draw(i,j,mode,tiny)],{type:'image/svg+xml'}))
+ const a=document.createElement('a');a.href=url;a.download=label(i,j).split(' ')[0]+'-'+families[i][1]+'-'+themes[mode]+(tiny?'-small':'')+'.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+function compare(){
+ document.querySelector('.preview').innerHTML=seq(3,i=>'<div>'+draw(i,selected[i],mode)+'<strong>'+label(i,selected[i])+'</strong><div class="save"><button onclick="download('+i+',false)">SVG</button><button onclick="download('+i+',true)">Small</button></div></div>')
+ document.querySelectorAll('.choose').forEach((b,n)=>b.setAttribute('aria-pressed',selected[Math.floor(n/6)]===n%6))
+}
+function refresh(m){
+ mode=m;document.body.classList.toggle('ink',m===2)
+ document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===mode))
+ document.querySelector('main').innerHTML=seq(3,i=>'<section><small>'+families[i][0]+'</small><h2>'+families[i][1]+'</h2><p>'+families[i][2]+'</p><article>'+seq(6,j=>'<figure><button class="choose" aria-label="'+label(i,j)+'" onclick="selected['+i+']='+j+';compare()">'+draw(i,j,m)+'</button><strong>'+label(i,j)+'</strong><div class="sizes">'+[24,32,48].map(n=>'<div style="--s:'+n+'px">'+draw(i,j,1,true)+'</div>').join('')+'</div></figure>')+'</article></section>')
+ compare()
+}
+document.querySelectorAll('nav button').forEach((b,j)=>b.onclick=()=>j===3?document.getElementById('heading').scrollIntoView():refresh(j))
+refresh(0)
+</script></html>
