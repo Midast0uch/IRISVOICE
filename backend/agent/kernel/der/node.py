@@ -3818,11 +3818,16 @@ class DerNodeMixin:
                     # Compare the actual tool observations before script summaries
                     # and changed scratch variables obscure their identity.
                     before = len(_wb_seen)
+                    changed = False
                     for entry in _wb_cb_calls[start:]:
                         identity = entry.pop("_observation", None)
-                        if entry["ok"] and identity is not None:
+                        if entry["ok"] and identity is not None and identity not in _wb_seen:
                             _wb_seen.add(identity)
-                    raw = {**raw, "_wb_advanced": len(_wb_seen) > before}
+                            fact = entry.get("evidence") or {}
+                            if fact.get("kind") == "mutation" and fact.get("status") == "reported":
+                                changed = True
+                    delta = "write" if changed else "discovery" if len(_wb_seen) > before else "repeat"
+                    raw = {**raw, "_wb_advanced": delta}
                     if _wb_cb_calls[-1]["ok"]:
                         return raw
                     last = _wb_cb_calls[-1]

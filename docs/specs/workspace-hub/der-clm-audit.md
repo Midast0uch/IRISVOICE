@@ -1304,3 +1304,18 @@ scripts in unchecked s1. Both final v3 heads passed all widths and
 placement. GLM's fifth script made a new edit but a later callback
 failed. The failure correctly stayed visible, yet the script failed
 to credit the edit. Address this independently.
+
+### Progress stage 975
+
+Credit a distinct confirmed callback mutation even if the enclosing
+script then fails. The script, nested error and check statuses do not
+change. A read followed by failure gets no such exception. GLM s1 call
+5 again edited successfully then mis-specified the click check. Its
+trace now reads callback_delta=write renewed=True with the error
+preserved. No retry budget or check outcome changed.
+
+DeepSeek coding 27.86 s / 24135 tokens, GLM coding 32.06 s / 32071,
+both 10 hidden tests. DeepSeek page 71.41 s / 143758 tokens, four
+scripts. GLM page 100.63 s / 214818, eight scripts. GLM v3 still
+measured 1408 px at 390 and needed v4. This was slower than 974.
+Both final pages passed the three widths and below-heading check.

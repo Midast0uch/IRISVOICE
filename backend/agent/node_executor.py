@@ -3237,8 +3237,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     # For pure computation keep novel results and checked exploration.
                     novel = (not exploring and fingerprint not in seen_code
                              and _code_call_produced(content, last_code_content))
-                    advanced = bool(new_outputs or (novel if callback_delta is None else callback_delta))
-                    renewed = advanced and not ctx.repair and not failed and (not callbacks_failed or new_outputs)
+                    advanced = bool(new_outputs or (novel if callback_delta is None else callback_delta != "repeat"))
+                    # A later error does not undo a confirmed nested write.
+                    # Keep the failed call and its check outcome unchanged.
+                    renewed = not ctx.repair and (
+                        callback_delta == "write" or (advanced and not failed and (not callbacks_failed or new_outputs))
+                    )
                     if renewed:
                         progress["last"] = len(calls)
                         seen_code.add(fingerprint)
@@ -3246,7 +3250,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         if exploring:
                             checked_outputs.update(new_outputs)
                     if ctx.wb_node:
-                        logger.info("[progress] conv=%s step=%s call=%d checked=%s callbacks_new=%s "
+                        logger.info("[progress] conv=%s step=%s call=%d checked=%s callback_delta=%s "
                                     "new_outputs=%d renewed=%s idle=%d",
                                     ctx.conv_id, ctx.wb_step, len(calls), bool(ctx.check), callback_delta,
                                     len(new_outputs), bool(renewed), len(calls) - progress["last"])
