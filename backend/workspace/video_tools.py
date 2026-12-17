@@ -723,14 +723,18 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
                 "size": list(size), "fps": 30}
         if code_id:
             meta.update(code_plate=code_id, code_version=obj["head_version"])
+        motion_notes = []
         edge = _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size),
-                                                fps=meta["fps"], transparent=transparent, code_plate=bool(code_id)))
+                                                fps=meta["fps"], transparent=transparent, code_plate=bool(code_id),
+                                                motion_review=motion_notes))
         n, cols = (20, 4) if seconds > 20 else (9, 3)
         sheet = _contact_sheet(out, seconds, n=n, cols=cols)
         blank = _blank_sheet(sheet) if sheet and not transparent else None
         if blank:
             return _err(blank)
         motion = _still_stretch(sheet, seconds, n, cols) if sheet and code_id and not transparent and seconds > 4 else ""
+        if motion_notes:
+            motion = " ".join([*motion_notes, motion]).strip()
         stored = _store(ctx, out, mime, str(movie), "video_graphic", meta, exclusive=movie != requested)
     finally:
         try:

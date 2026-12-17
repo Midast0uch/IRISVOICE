@@ -259,7 +259,7 @@ async def _shot(page, **kw) -> bytes:
 
 
 async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: int, size, transparent: bool,
-                          code_plate: bool = False, inspection=None) -> Optional[str]:
+                          code_plate: bool = False, inspection=None, motion_review=None) -> Optional[str]:
     await _fresh(page, html_text)
     # a page that loads things first (the 3D scene: modules, models; a program: its pictures) says when it is ready
     await page.wait_for_function("() => window.__sceneReady !== false", timeout=120000)
@@ -337,11 +337,16 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
     if rc != 0 or not Path(out).is_file() or Path(out).stat().st_size == 0:
         raise ff.MediaError(f"graphic encode failed (rc={rc}, {n} frames): {err.decode('utf-8', 'replace')[-400:]}")
     if code_plate:
-        return await page.evaluate("typeof window.__filmEdge === 'string' ? window.__filmEdge.slice(0,240) : null")
+        edge, flight = await page.evaluate("""[window.__filmEdge, window.__flightReview].map(
+            value => typeof value === 'string' ? value.slice(0,240) : null)""")
+        if flight and motion_review is not None:
+            motion_review.append(flight)
+        return edge
 
 
 async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1080), fps: int = 30,
-                         transparent: bool = True, gl: bool = False, code_plate: bool = False, inspection=None) -> Optional[str]:
+                         transparent: bool = True, gl: bool = False, code_plate: bool = False, inspection=None,
+                         motion_review=None) -> Optional[str]:
     """Film an HTML page frame by frame. CSS animations and transitions are stepped
     exactly (Web Animations API); a page may also define window.render(t). With
     `transparent`, the page background is see-through and the clip keeps alpha
@@ -363,7 +368,7 @@ async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1
             else:
                 await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
             return await _render_graphic(page, html_text if gl or code_plate else with_motion_kit(html_text),
-                                         seconds, out, fps, size, transparent, code_plate, inspection)
+                                         seconds, out, fps, size, transparent, code_plate, inspection, motion_review)
         finally:
             await browser.close()
 
