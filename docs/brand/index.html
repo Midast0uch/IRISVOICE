@@ -12,23 +12,26 @@ button:hover,button:focus-visible{background:#373c45}span{display:inline-block;f
 footer{border-top:1px solid #444;padding:24px 0}footer p{margin:10px 0}
 </style>
 <header><small>IRIS VOICE &nbsp; / &nbsp; MEMORY CORTEX &nbsp; / &nbsp; 01—06</small>
-<h1>One mark, six directions</h1><p>Start with Synapse for the launch. The cyan XurOrb and the threads converging behind it connect voice and recall in one image. Use the other directions to explore a different audience or mood.</p></header>
+<h1>The living aperture</h1><p>Six transmissions from IRIS Voice. Start with Deep Orbit for the launch. The XurOrb is the fixed point. Everything around it moves from a question, through the Memory Cortex, back into the work.</p></header>
 <main></main>
-<footer><h2>Using the XurOrb</h2>
-<p>Keep the eight petals closed at rest. Leave at least a quarter of the visible mark’s diameter clear on all sides. Use the transparent mark on its matching dark field. For a light layout, keep the orb on the dark disc as in Archive. Keep the mark round and the center bright.</p>
-<p>In motion, use iris.xurorb with open set to zero and let the dots travel. For a still or reduced motion, freeze at zero seconds. End on IRIS Voice and the orb alone.</p>
-<p>Write in the first person when quoting a user. Show the actual note, past decision or draft that IRIS brings back. Avoid claims of perfect recall. Use one thought per frame. Try “What did we decide about the opening?” followed by the saved decision.</p>
-<p>Palette order is field, type, mark and supporting color. Use Segoe UI for body copy. PNG exports include the lettering. The editable artwork uses local system fonts.</p></footer>
+<footer><h2>Signal manual</h2>
+<p>Keep the XurOrb’s eight petals closed at rest. Preserve the central darkness. Leave a quarter of the visible diameter clear of text. Use the transparent mark over a dark field.</p>
+<p>For motion use iris.xurorb at open 0 and let the dots travel. Freeze at time zero for reduced motion. Follow the bright leading point with two neighboring hues as in the app.</p>
+<p>Speak in short requests people can actually try. Follow the poster with a real screen recording. Show the source, the requested change and its saved version. The stars here are illustrations, never a user’s memories.</p>
+<p>Palette order is field, type, mark and supporting color. The IRIS lettering is drawn here. Use Bahnschrift for titles and Consolas for coordinates. Export buttons produce full-resolution PNGs locally.</p>
+<h2>Research notes</h2>
+<p>IRIS’s Memory Cortex maps conversations as strands and claims as stars. The voice orb and the workspace give that galaxy two points of contact. Ask about earlier research, then point to a detail on a board and change it.</p>
+<p><a style="color:#8efaff" href="https://hermesagent.com/docs/user-guide/features/skins">Hermes Agent’s skins</a> carry one character from its banner into tiny working states. IRIS can do this with the aperture and its trails across listening, recall, and revision. The geometry comes from IRIS’s own film renderer.</p></footer>
 <script>window.iris={}</script>
 <script src="../../lib/workspace/motion/iris-film.js"></script>
 <script>
 const themes=[
- ['Synapse','071321 F3FBFF 00D4FF 467DFF','600','Segoe UI',['Pick up','the thread.'],'A voice assistant with a memory cortex.','Launch film and homepage. Follow a single luminous thread back to a decision in a real project.'],
- ['Archive','F2EADB 192523 FFD592 A4482C','400','Georgia',['Where did','we leave off?'],'Ask IRIS Voice about your last draft.','Editorial and print. Warm paper, fine index marks and a dark seal give personal work a sense of history.'],
- ['Afterglow','1B0C29 FFEADF FFAC72 FF4A86','italic','Georgia',['An idea','returns.'],'Bring yesterday’s thought into today’s work.','Creative campaigns. Let a familiar idea rise again like a sun over layers of earlier work.'],
- ['Fieldwork','041F1D E0FFEA 76FFBF BBEA61','400','Bahnschrift',['Trace it','back.'],'Find the notes behind a decision.','Research and developer stories. Contour lines show a route through connected notes. Use short, precise captions.'],
- ['Resonance','190D48 F7F4FF CEBCFF 8150FF','300','Segoe UI',['Say it','again.'],'Ask by voice. Return to the conversation.','Audio spots and product demos. Let a spoken question travel across the field as a ribbon of sound.'],
- ['Landmark','F7C536 171921 FFF6CC FF7044','900','Arial Black',['Back to','that idea.'],'IRIS Voice remembers where you left off.','Outdoor and social. Bold type and offset layers make a saved moment easy to spot at a distance.']
+ ['Deep Orbit','020612 EDFAFF 65EBFF 3567FF','500','Bahnschrift',['Where did we','leave off?'],'Ask IRIS to recall earlier research.','Launch film · The spiral of conversation beads brings an earlier question back into view. Cut to a real recalled source.'],
+ ['Exoshell','090603 FFF7DE FFC863 F45D19','600','Bahnschrift',['Give it','another form.'],'Shape a 3D scene in the studio.','Studio · Segmented armor opens around the mark. Follow with the real clay surface before and after a stroke.'],
+ ['Ghost Current','08031A FCF3FF FBA3FF 783AFF','400','Bahnschrift',['A voice in','the dark.'],'Wake IRIS. Ask your question.','Audio · The ridges are a voice passing through a field. Let the actual wake response lead the reveal.'],
+ ['Spore','010E0B EDFFF2 B8FF83 00D9B1','400','Bahnschrift',['Follow the','connections.'],'Explore related memories in the Cortex.','Memory · Branching filaments join distant points. Move into a real conversation and show its neighbors.'],
+ ['Event Horizon','0E0308 FFF1ED FF8874 FF163F','600','Bahnschrift',['Change this','moment.'],'Mark a time. Ask IRIS to edit the cut.','Film · A red accretion disk marks a single instant. Show a timecoded comment and the resulting edit.'],
+ ['Phase Ice','020A15 E6F7FF C3EFFF 518AFF','500','Bahnschrift',['Keep the','original.'],'Revisit earlier versions on your board.','Workspace · Layers of luminous crystal hold the previous states. Show two versions of the same plate.']
 ]
 const formats={Banner:[1920,1080],Social:[1080,1080],Story:[1080,1920],Mark:[1024,1024]}
 function art(c,i,format){
@@ -38,7 +41,7 @@ function art(c,i,format){
  const g=c.getContext('2d'), W=1080,H=h*W/w
  g.scale(w/W,w/W)
  if(format==='Mark'){iris.xurorb(g,540,540,1320,0,{color:accent});return}
- const wide=H<900,story=H>1200,light=i===1||i===5
+ const wide=H<900,story=H>1200
  const X=wide?801:540,Y=wide?H*.5:story?679:360,R=wide?183:story?326:212
  let seed=218
  const rnd=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -54,53 +57,79 @@ function art(c,i,format){
  function line(color,a,l=1){g.strokeStyle=color;g.globalAlpha=a;g.lineWidth=l;g.stroke();g.globalAlpha=1}
  g.fillStyle=bg;g.fillRect(0,0,W,H)
  g.save();g.translate(X,Y);g.scale(R/183,R/183)
- if(i===0){
-   glow(45,-35,380,'#05396D')
-   for(let k=0;k<82;k++){
-     g.rotate(2.39996);const bend=26+rnd()*105
-     g.beginPath();g.moveTo(165,0);g.bezierCurveTo(250,bend,283,-bend,530,15)
-     line(k%4?alt:accent,.12+rnd()*.4,.45+rnd())
-     const u=rnd()*.65,v=1-u
-     const a=165*v**3+750*v*v*u+849*v*u*u+530*u**3,b=3*bend*u*v*(v-u)+15*u**3
-     circle(a,b,1+rnd()*2,accent,.8);glow(a,b,9,accent+'77')
+ const {sin,cos,PI}=Math, tau=2*PI
+ g.globalCompositeOperation='lighter'
+ glow(0,0,456,alt+'39')
+ for(let j=0;j<4400;j++){
+   const a=rnd()*tau,r=155+620*rnd(),x=r*cos(a),y=r*sin(a)
+   circle(x,y,rnd()**5+.18,j%3?accent:ink,rnd()*.75)
+   if(j%149===0)glow(x,y,6,accent+'80')
+ }
+ if(i===0||i===4){
+   g.rotate(i===0?-.53:-.18)
+   for(let k=0;k<28000;k++){
+     const u=rnd(),r=161+u*u*610
+     const a=i===0?tau*(k%5)/5+u*3.6+(rnd()+rnd()-1)*(.23+u*.4):tau*rnd()
+     const x=cos(a)*r,y=sin(a)*r*(i===0?.69:.24)+(rnd()+rnd()-1)*(i===0?21:6)
+     const col=k%7?alt:accent
+     circle(x,y,.25+rnd()**7*1.4,col,.1+.55*rnd())
+     if(k%36===0)glow(x,y,3+rnd()*43,col+'13')
+     if(k%287===0){glow(x,y,10,accent+'aa');circle(x,y,1.6,ink)}
+   }
+   if(i===4)for(let k=0;k<250;k++){
+     g.beginPath();g.arc(0,0,170+rnd()**3*70,PI+rnd()*.5,tau-rnd()*.5)
+     line(k%6?alt:ink,.12,.6)
    }
  }else if(i===1){
-   for(let a=0;a<180;a++){
-     g.rotate(Math.PI/90);g.beginPath();g.moveTo(201,0);g.lineTo(a%15?208:225,0);line(alt,.8,a%15?.6:2)
+   for(let j=0;j<8;j++){
+     const n=[48,12,96,24,12,144,8,48][j],r=173+j*29
+     g.rotate(.23)
+     for(let k=0;k<n;k++){
+       g.rotate(tau/n)
+       const a=tau/n*.91,b=r+4+rnd()*21
+       g.beginPath();g.arc(0,0,r,0,a);g.arc(0,0,b,a,0,true);g.closePath()
+       const metal=g.createLinearGradient(r,0,b*cos(a),b*sin(a))
+       metal.addColorStop(0,alt+'08');metal.addColorStop(.6,accent+'60');metal.addColorStop(1,alt+'16')
+       g.fillStyle=metal;g.fill();line(accent,.57,.65)
+       if(k%4===0){glow(b,0,18,alt+'90');circle(b,0,1.6,ink)}
+     }
    }
-   circle(0,0,190,ink);circle(0,0,180,accent,.5,1)
-   circle(0,0,240,ink,.25,.8)
  }else if(i===2){
-   glow(0,80,425,alt);glow(0,70,255,'#FF762F')
-   circle(0,0,174,bg,.92);circle(0,0,174,accent,.9,1.6)
-   for(let j=0;j<7;j++){
-     g.beginPath();g.moveTo(-740,730)
-     for(let x=-740;x<=740;x+=4)g.lineTo(x,179+j*19+Math.sin(x/72+j)*17+Math.cos(x/48-j)*11)
-     g.lineTo(740,730);g.fillStyle=bg;g.fill();line(j%2?accent:alt,.88-j*.1,1.5)
+   for(let j=0;j<210;j++){
+     g.beginPath()
+     for(let x=-810;x<=810;x+=3){
+       const u=j/210,v=x/83
+       g.lineTo(x,(u-.5)*410*cos(v*.67)+109*sin(v+u*4)+39*cos(v*2.6-u*3))
+     }
+     line(j%17?alt:accent,.26,.8)
    }
  }else if(i===3){
-   for(let j=0;j<47;j++){
-     g.beginPath()
-     for(let k=0;k<=320;k++){
-       const a=k*Math.PI/160,r=173+6*j+(9+j*.74)*Math.sin(4*a+j*.05)+6*Math.cos(9*a+j*.06)
-       g.lineTo(Math.cos(a)*r,Math.sin(a)*r)
+   function sprout(x,y,a,n){
+     for(let j=0;j<11;j++){
+       a+=(rnd()-.5)*.84
+       g.beginPath();g.moveTo(x,y);x+=cos(a)*9;y+=sin(a)*9;g.lineTo(x,y)
+       line(n>2?accent:alt,.15+.12*n,.42+n*.31)
+       if(rnd()<.12){glow(x,y,11,accent+'5c');circle(x,y,rnd()*2,ink)}
      }
-     line(j%7?accent:alt,.62*(1-j/48),j%7?.65:1.8)
+     if(n)for(const s of [-1,1])sprout(x,y,a+s*rnd(),n-1)
    }
-   for(const [a,b] of [[198,100],[-125,-170],[98,-205],[-193,85]]){circle(a,b,9,bg);circle(a,b,4,alt)}
- }else if(i===4){
-   glow(0,0,360,'#6034BC')
-   for(let j=0;j<100;j++){
-     g.beginPath()
-     for(let x=-880;x<=880;x+=5)g.lineTo(x,(j-50)*2.8*Math.cos(x/82)+86*Math.sin(x/95+j/34)+28*Math.cos(x/37))
-     line(j%9?alt:ink,.42,.95)
-   }
-   circle(0,0,179,bg);glow(0,0,210,'#40278C')
+   for(let j=0;j<30;j++){const a=j*tau/30;sprout(145*cos(a),145*sin(a),a,4)}
  }else{
-   for(let j=4;j>=0;j--)circle(j*22,-j*14,186,j===0?ink:j%2?alt:ink)
+   for(let j=0;j<220;j++){
+     g.rotate(2.39996)
+     const r=165+rnd()**2*183,z=26+rnd()**3*192
+     for(const s of [1,-1]){
+       g.beginPath();g.moveTo(r,0);g.lineTo(r+z*.54,s*z*.14);g.lineTo(r+z,0);g.closePath()
+       g.fillStyle=s===1?alt+'29':accent+'0a';g.fill();line(s===1?ink:alt,rnd()*.65,.65)
+     }
+   }
  }
+ g.globalCompositeOperation='source-over'
+ circle(0,0,164,bg,.97)
+ for(let j=0;j<4;j++)circle(0,0,164+j**2,accent,.75/(j+1),.8)
+ glow(0,0,164,alt+'32')
  g.restore()
- const fade=wide?g.createLinearGradient(335,0,628,0):g.createLinearGradient(0,Y+R,0,Y+R*1.6)
+ const fade=wide?g.createLinearGradient(418,0,641,0):g.createLinearGradient(0,Y+R*.89,0,Y+R*1.25)
  fade.addColorStop(0,wide?bg:bg+'00');fade.addColorStop(1,wide?bg+'00':bg)
  g.fillStyle=fade;g.fillRect(0,0,W,H)
  iris.xurorb(g,X,Y,R*2.14,0,{color:accent})
@@ -111,9 +140,14 @@ function art(c,i,format){
    if(len>max)g.font=wt+' '+s*max/len+'px "'+f+'", sans-serif'
    g.fillText(t,x,y)
  }
- g.letterSpacing='4px';type('IRIS VOICE',wide?78:story?199:87,wide?21:34,'Segoe UI','700');g.letterSpacing='0px'
- const fs=wide?82:story?146:120,y=wide?283:story?1300:765
- g.letterSpacing= i===5?'-5px':'-2px'
+ if(!wide)glow(166,story?175:75,265,bg)
+ g.save();g.translate(x,wide?58:story?160:60);if(!wide)g.scale(1.5,1.5)
+ g.fillStyle=ink;g.fill(new Path2D('M0 0h5v24H0z M18 0h25l6 6v6l-6 5 7 7h-7L32 13h10l2-2V7l-2-2H18z M18 10h5v14h-5z M62 0h5v24h-5z M81 0h31l-4 5H85v4h22l5 5v6l-5 4H78l4-5h25v-5H84l-4-4V1z'))
+ g.letterSpacing='5px';g.font='17px Consolas';g.fillStyle=accent;g.fillText('VOICE',131,18)
+ g.restore()
+ const fs=wide?72:story?125:105,y=wide?270:story?1270:763
+ g.letterSpacing='2px';type('0'+(i+1)+'  /  '+name.toUpperCase(),y-fs*1.32,wide?17:28,'Consolas')
+ g.letterSpacing='-2px'
  headline.forEach((t,k)=>type(t,y+k*fs*1.03,fs,font,weight))
  g.letterSpacing='0px';type(sub,wide?510:story?1610:988,wide?21:38)
 }
