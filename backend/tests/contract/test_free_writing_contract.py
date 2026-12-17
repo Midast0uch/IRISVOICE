@@ -226,7 +226,8 @@ def test_the_short_blueprint_is_materials_first_then_one_film(board):
     assert material["output"] == "scene_still" and not material["critical"] and "oak desk" in material["goal"]
     assert film["output"] == "short_film" and film["after"] == ["set"] and film["soft"]
     assert "Opens at 8 pm" in film["goal"] and "- 3.8 to 10 s:" in film["goal"], "the beats fill the whole film"
-    assert film["spec"] == {"part": "film", "seconds": 10, "size": "landscape", "title": "Night desk"}
+    assert film["spec"].items() >= {"part": "film", "seconds": 10, "size": "landscape", "title": "Night desk"}.items()
+    assert film["spec"]["score"] == {}, "no music was asked for"
 
 
 def test_a_plate_the_user_has_is_used_as_it_is(board):
@@ -378,3 +379,54 @@ def test_a_dive_lands_on_the_next_world_and_a_clip_plays_inside(board, tmp_path)
     assert start.getpixel((5, 5))[1] > 200 and start.getpixel((128, 27))[2] > 150, "the next world waits behind its door"
     corners = [end.getpixel(p) for p in ((1, 1), (158, 1), (1, 88), (158, 88), (80, 45))]
     assert all(b > 150 and g < 90 for _, g, b in corners), corners
+
+
+def test_a_film_with_music_puts_its_drop_where_the_plan_can_use_it(board, monkeypatch):
+    import backend.workspace.board_service as bs
+    import backend.workspace.board_tools as bt
+    from backend.agent.free_writing import wants_music
+    from backend.workspace import blueprint
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import beats
+
+    assert wants_music("16:9, with music and no narration") and not wants_music("Landscape, no music.")
+    grid = {"duration": 200.0, "bpm": 120.0, "beat_seconds": 0.5, "bars": [i * 2.0 for i in range(100)], "drops": [60.0],
+            "sections": [{"start": 0, "end": 60, "energy": "quiet", "start_bar": 0.0},
+                         {"start": 60, "end": 200, "energy": "full", "start_bar": 60.0}]}
+    monkeypatch.setattr(beats, "analyze", lambda path: grid)
+    track = vt._mname(bs._service.put_blob("shop", b"ID3 a track", "audio/mpeg")["sha256"])
+    bs._service.upsert("shop", kind="audio", title="Song", blob=bs._service.put_blob("shop", b"ID3 a track", "audio/mpeg"), by="user")
+    blueprint.expect_film(board.turn_id, seconds=40, size="landscape", title="Flight", music=True)
+    six = [dict(BLUEPRINT["materials"][0], id=f"m{i}") for i in range(8)]
+    assert bt.run("board_blueprint", {"op": "write", "blueprint": {**BLUEPRINT, "materials": six}}, board)["ok"]
+    goals, _ = blueprint.pop_pending(board.turn_id)
+    score = goals[-1]["spec"]["score"]
+    assert score["src"] == track and score["drop_at"] == 10.0 and score["in"] == 50.0, "a quarter of the way in"
+    assert "drops at 10 s" in goals[-1]["goal"] and len(goals) == 7, "a long film visits up to six places"
+    assert "4k" in goals[0]["goal"] and "animated feature" in goals[0]["goal"]
+
+
+def test_the_music_is_in_the_cut_before_the_export(tmp_path):
+    from PIL import Image
+
+    sheet = tmp_path / "s.png"
+    Image.new("RGB", (640, 360), "#223344").save(sheet)
+    for broken in (False, True):
+        answers, made = [f"```js\n{PROGRAM}\n```", "STATUS: done"], []
+
+        def execute(name, p):
+            made.append((name, p))
+            if p.get("op") == "audio_add" and broken:
+                return {"success": False, "error": "no such track"}
+            return {"video_graphic": {"ok": True, "media": "media:1", "contact_sheet": str(sheet)},
+                    "video_export": {"ok": True, "path": "film.mp4"}}.get(name) or {
+                        "ok": True, "address": "obj:v" if name == "video_edit" else "obj:c", "version": 1}
+
+        names = ("board_add", "board_update", "video_graphic", "video_edit", "video_export")
+        r = run_node("Make the film", NodeContext(
+            generate=lambda *a, **k: (answers.pop(0), "", []), execute=execute, format_result=lambda n, raw: json.dumps(raw),
+            required_output="short_film", task=TASK, sees=lambda role: True,
+            tools=[{"type": "function", "function": {"name": n, "parameters": {}}} for n in names],
+            spec={"part": "film", "seconds": 40, "size": "landscape", "title": "F", "score": {"src": "media:s", "in": 50.0}}))
+        assert r.success and [p.get("op") or n for n, p in made][-4:] == ["create", "add", "audio_add", "video_export"]
+        assert made[-2][1]["out"] == 90.0

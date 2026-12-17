@@ -36,7 +36,9 @@ from backend.workspace.media import materials
 
 TEXTURE_FIELDS = ("image", "height_map", "normal_map", "roughness_map")
 SHAPES = ("box", "sphere", "cylinder", "cone", "torus", "torusknot", "plane", "capsule", "ring",
-          "icosahedron", "dodecahedron", "octahedron", "text", "image", "model", "character", "creature", "vessel")
+          "icosahedron", "dodecahedron", "octahedron", "text", "image", "model", "character", "creature", "vessel",
+          "lathe", "extrude", "tube", "blob")
+COPIES_MAX, POINTS_MAX, BALLS_MAX = 2000, 400, 80
 CHAR_CLIPS = ("idle", "walk", "run", "wave", "point", "talk", "cheer", "sit")
 RIGS = ("humanoid", "quadruped", "bird", "serpent", "tentacle", "custom")
 RIG_CLIPS = {"humanoid": CHAR_CLIPS, "quadruped": ("idle", "walk", "run", "sit", "wag"),
@@ -139,6 +141,7 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 errs.append(f"{path}.liquid: {{color: '#rrggbb', clear: true|false}}")
         if o.get("shape") not in SHAPES:
             errs.append(f"{path}.shape: one of {list(SHAPES)}")
+        errs += _modelled(o, path)
         for field in ("normal_map", "roughness_map"):
             if o.get(field) and (o.get("shape") in ("model", "character", "creature", "text", "image", "vessel") or
                                  not str(o[field]).startswith(("media:", "data:image/"))):
@@ -242,6 +245,47 @@ def validate(prog: Dict[str, Any]) -> List[str]:
             errs.append(f"rigs[{i}].angles: [[t, [one angle per bone in degrees]], ...]")
     if relief_vertices > 1_100_000:
         errs.append("Height maps exceed 1.1 million vertices. Reduce segments.")
+    return errs
+
+
+def _points(v: Any, n: int, least: int, most: int) -> bool:
+    return (isinstance(v, (list, tuple)) and least <= len(v) <= most and all(
+        isinstance(q, (list, tuple)) and len(q) >= n and all(
+            isinstance(x, (int, float)) and not isinstance(x, bool) and -1e4 < x < 1e4 for x in q) for q in v))
+
+
+def _modelled(o: Dict[str, Any], path: str) -> List[str]:
+    """Shapes that are modelled, not picked: what each one needs, with an example the model can copy."""
+    errs, shape = [], o.get("shape")
+    if shape == "lathe" and not (_points(o.get("profile"), 2, 2, POINTS_MAX) and all(q[0] >= 0 for q in o["profile"])):
+        errs.append(f"{path}.profile: the half outline that is turned, [[radius, y], ...] from bottom to top, radius >= 0, "
+                    "e.g. a roof [[0.6, 0], [0.5, 0.05], [0.2, 0.6], [0, 1.2]]")
+    if shape == "extrude":
+        if not _points(o.get("outline"), 2, 3, POINTS_MAX):
+            errs.append(f"{path}.outline: the closed outline, [[x, y], ...] with 3 or more points")
+        if o.get("holes") is not None and not (isinstance(o["holes"], list) and all(
+                _points(h, 2, 3, POINTS_MAX) for h in o["holes"])):
+            errs.append(f"{path}.holes: a list of outlines cut out of it, [[[x, y], ...], ...]")
+    if shape == "tube" and not _points(o.get("path"), 3, 2, POINTS_MAX):
+        errs.append(f"{path}.path: the line it follows, [[x, y, z], ...]; radius and radius_end give its thickness")
+    if shape == "blob" and not (_points(o.get("balls"), 4, 1, BALLS_MAX) and all(min(q[3:6]) > 0 for q in o["balls"])):
+        errs.append(f"{path}.balls: the forms that melt into one body, [[x, y, z, r] or [x, y, z, rx, ry, rz], ...] "
+                    "with radii above 0; blend 0..1 says how softly")
+    for key, lo, hi in (("bevel", 0, 10), ("depth", 1e-4, 1e3), ("radius", 1e-4, 1e3), ("radius_end", 0, 1e3),
+                        ("blend", 0, 1), ("detail", 16, 110)):
+        v = o.get(key)
+        if v is not None and shape in ("box", "lathe", "extrude", "tube", "blob") and (
+                isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi):
+            errs.append(f"{path}.{key}: a number {lo:g}..{hi:g}")
+    if o.get("copies") is not None:
+        if shape in ("model", "character", "creature", "text", "image", "vessel"):
+            errs.append(f"{path}.copies: on a primitive or a modelled shape")
+        elif not _points(o["copies"], 3, 1, COPIES_MAX):
+            errs.append(f"{path}.copies: where each copy stands, [[x, y, z, turn?, scale?], ...], at most {COPIES_MAX}")
+    fade = (o.get("material") or {}).get("fade") if isinstance(o.get("material"), dict) else None
+    if fade is not None and not (isinstance(fade, list) and 2 <= len(fade) <= 6 and all(
+            re.fullmatch(r"#[0-9a-fA-F]{6}", str(c)) for c in fade)):
+        errs.append(f"{path}.material.fade: 2 to 6 colours from bottom to top, ['#rrggbb', ...]")
     return errs
 
 
@@ -390,10 +434,83 @@ function vessel(o) {
   }
   return group;
 }
+// ── modelled shapes (2026-12-16) ── A castle roof, a sail and a whale cannot be picked from a box of primitives:
+// a promo built from flat drawings "looks more like svg clip art" (owner).
+const curve2 = (pts, closed, n) => { const c = new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(q[0], q[1], 0)), closed, 'centripetal');
+  return c.getPoints(n).map(q => new THREE.Vector2(q.x, q.y)); };
+const line2 = (pts, smooth, closed) => smooth ? curve2(pts, closed, Math.min(400, pts.length * 10)) : pts.map(q => new THREE.Vector2(q[0], q[1]));
+function softBox(w, h, d, r) {
+  r = Math.min(r, w / 2, h / 2, d / 2) * .9999;
+  const g = new THREE.BoxGeometry(w, h, d, 12, 12, 12), p = g.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3(), b = [w / 2 - r, h / 2 - r, d / 2 - r];
+  // Each grid line is pulled into the corner zone, so twelve steps make a round edge and a flat face.
+  const pull = (x, half, inner) => { const u = x / half, a = Math.abs(u) * 6; return Math.sign(u) * (a >= 5.99 ? half : a <= 1 ? inner * a : inner + (half - inner) * (a - 1) / 5); };
+  for (let i = 0; i < p.count; i++) {
+    v.set(pull(p.getX(i), w / 2, b[0]), pull(p.getY(i), h / 2, b[1]), pull(p.getZ(i), d / 2, b[2]));
+    c.set(Math.max(-b[0], Math.min(b[0], v.x)), Math.max(-b[1], Math.min(b[1], v.y)), Math.max(-b[2], Math.min(b[2], v.z)));
+    v.sub(c); if (v.lengthSq() > 1e-12) { v.normalize(); g.attributes.normal.setXYZ(i, v.x, v.y, v.z); v.multiplyScalar(r); }
+    p.setXYZ(i, c.x + v.x, c.y + v.y, c.z + v.z);
+  }
+  return g;
+}
+function taperTube(o) {
+  const c = new THREE.CatmullRomCurve3(o.path.map(q => new THREE.Vector3(...q.slice(0, 3))), !!o.closed, 'centripetal');
+  const n = Math.min(600, Math.max(24, o.path.length * 14)), m = 20, a = o.radius ?? .05, z = o.radius_end ?? a, f = c.computeFrenetFrames(n, !!o.closed);
+  const pos = [], nor = [], uv = [], ix = [], q = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) { const t = i / n, w = Math.max(1e-4, a + (z - a) * t), at = c.getPointAt(t);
+    for (let j = 0; j <= m; j++) { const k = j / m * Math.PI * 2; q.copy(f.normals[i]).multiplyScalar(Math.cos(k)).addScaledVector(f.binormals[i], Math.sin(k));
+      pos.push(at.x + q.x * w, at.y + q.y * w, at.z + q.z * w); nor.push(q.x, q.y, q.z); uv.push(t, j / m); } }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const e = i * (m + 1) + j, g = e + m + 1; ix.push(e, e + 1, g, g, e + 1, g + 1); }
+  if (!o.closed) for (const [i, dir] of [[0, -1], [n, 1]]) {       // round caps: a tail or a branch is never a cut pipe
+    const t = i / n, w = Math.max(1e-4, a + (z - a) * t), at = c.getPointAt(t), T = f.tangents[i].clone().multiplyScalar(dir); let prev = i * (m + 1);
+    for (let k = 1; k <= 6; k++) { const u = k / 6 * Math.PI / 2, here = pos.length / 3;
+      for (let j = 0; j <= m; j++) { const b = j / m * Math.PI * 2; q.copy(f.normals[i]).multiplyScalar(Math.cos(b)).addScaledVector(f.binormals[i], Math.sin(b)).multiplyScalar(Math.cos(u)).addScaledVector(T, Math.sin(u));
+        pos.push(at.x + q.x * w, at.y + q.y * w, at.z + q.z * w); nor.push(q.x, q.y, q.z); uv.push(t, j / m); }
+      for (let j = 0; j < m; j++) { const e = prev + j, g = here + j; dir > 0 ? ix.push(e, e + 1, g, g, e + 1, g + 1) : ix.push(e, g, e + 1, g, g + 1, e + 1); }
+      prev = here; } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g;
+}
+// Balls and eggs that melt into one skin: a smooth minimum of their distances, meshed with surface nets.
+function blob(o) {
+  const B = o.balls.map(q => [q[0], q[1], q[2], q[3], q[4] ?? q[3], q[5] ?? q[3]]), small = Math.min(...B.map(b => Math.min(b[3], b[4], b[5])));
+  const k = Math.max(1e-4, (o.blend ?? .35) * Math.max(...B.map(b => Math.max(b[3], b[4], b[5]))) * .8), lo = [0, 1, 2].map(i => Math.min(...B.map(b => b[i] - b[i + 3])) - k * .6), hi = [0, 1, 2].map(i => Math.max(...B.map(b => b[i] + b[i + 3])) + k * .6);
+  const span = Math.max(...hi.map((v, i) => v - lo[i])), N = Math.round(o.detail ?? Math.min(96, Math.max(44, span / small * 9))), h = span / N, n = hi.map((v, i) => Math.ceil((v - lo[i]) / h) + 3), at = i => [lo[0] - h, lo[1] - h, lo[2] - h][i];
+  const dist = (x, y, z) => { let d = 1e9; for (const b of B) { const X = (x - b[0]) / b[3], Y = (y - b[1]) / b[4], Z = (z - b[2]) / b[5], l = Math.hypot(X, Y, Z), g = Math.hypot(X / b[3], Y / b[4], Z / b[5]);
+    const e = g < 1e-9 ? -Math.min(b[3], b[4], b[5]) : l * (l - 1) / g, m = Math.max(k - Math.abs(d - e), 0) / k; d = Math.min(d, e) - m * m * m * k / 6; } return d; };
+  const id = (i, j, l) => i + n[0] * (j + n[1] * l), F = new Float32Array(n[0] * n[1] * n[2]);
+  for (let l = 0; l < n[2]; l++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) F[id(i, j, l)] = dist(at(0) + i * h, at(1) + j * h, at(2) + l * h);
+  const V = new Int32Array(F.length).fill(-1), pos = [], ix = [];
+  for (let l = 0; l < n[2] - 1; l++) for (let j = 0; j < n[1] - 1; j++) for (let i = 0; i < n[0] - 1; i++) {
+    let c = 0, x = 0, y = 0, z = 0;
+    for (let e = 0; e < 12; e++) { const ax = e >> 2, u = e & 1, v = (e >> 1) & 1, a = [0, 0, 0]; a[(ax + 1) % 3] = u; a[(ax + 2) % 3] = v; const b = a.slice(); b[ax] = 1;
+      const p = F[id(i + a[0], j + a[1], l + a[2])], q = F[id(i + b[0], j + b[1], l + b[2])]; if ((p < 0) === (q < 0)) continue; const t = p / (p - q); x += a[0] + (b[0] - a[0]) * t; y += a[1] + (b[1] - a[1]) * t; z += a[2] + (b[2] - a[2]) * t; c++; }
+    if (c) { V[id(i, j, l)] = pos.length / 3; pos.push(at(0) + (i + x / c) * h, at(1) + (j + y / c) * h, at(2) + (l + z / c) * h); } }
+  for (let l = 1; l < n[2] - 1; l++) for (let j = 1; j < n[1] - 1; j++) for (let i = 1; i < n[0] - 1; i++) { const p = F[id(i, j, l)] < 0;
+    for (let ax = 0; ax < 3; ax++) { const o2 = [i, j, l]; o2[ax]++; if (p === (F[id(...o2)] < 0)) continue; const u = [0, 0, 0], v = [0, 0, 0]; u[(ax + 1) % 3] = 1; v[(ax + 2) % 3] = 1;
+      const a = V[id(i, j, l)], b = V[id(i - u[0], j - u[1], l - u[2])], c = V[id(i - u[0] - v[0], j - u[1] - v[1], l - u[2] - v[2])], d = V[id(i - v[0], j - v[1], l - v[2])];
+      p ? ix.push(a, b, c, a, c, d) : ix.push(a, c, b, a, d, c); } }
+  const nor = new Float32Array(pos.length), uv = [], e = h * .5;
+  for (let i = 0; i < pos.length; i += 3) { const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]], g = new THREE.Vector3(dist(x + e, y, z) - dist(x - e, y, z), dist(x, y + e, z) - dist(x, y - e, z), dist(x, y, z + e) - dist(x, y, z - e)).normalize(), d = dist(x, y, z);
+    pos[i] -= g.x * d; pos[i + 1] -= g.y * d; pos[i + 2] -= g.z * d; nor.set([g.x, g.y, g.z], i); uv.push((x - lo[0]) / span, (y - lo[1]) / span); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g;
+}
+function fadeColours(geo, stops) {       // painted light: the colour runs from the foot to the top
+  geo.computeBoundingBox(); const b = geo.boundingBox, p = geo.attributes.position, c = new Float32Array(p.count * 3), S = stops.map(x => new THREE.Color(x)), q = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { const t = Math.max(0, Math.min(.9999, (p.getY(i) - b.min.y) / (b.max.y - b.min.y || 1))) * (S.length - 1), k = Math.floor(t); q.copy(S[k]).lerp(S[k + 1], t - k); c.set([q.r, q.g, q.b], i * 3); }
+  geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+}
 function geometry(o) {
   const s = o.size || [];
   switch (o.shape) {
-    case 'box': return new THREE.BoxGeometry(s[0] || 1, s[1] || s[0] || 1, s[2] || s[0] || 1);
+    case 'lathe': return new THREE.LatheGeometry(line2(o.profile, o.smooth, false).map(q => new THREE.Vector2(Math.max(0, q.x), q.y)), o.sides || 72);
+    case 'extrude': {
+      const shape = new THREE.Shape(line2(o.outline, o.smooth, true)), depth = o.depth ?? .1, b = Math.min(o.bevel ?? depth * .15, depth / 2);
+      for (const hole of o.holes || []) shape.holes.push(new THREE.Path(line2(hole, o.smooth, true)));
+      const g = new THREE.ExtrudeGeometry(shape, {depth: Math.max(1e-4, depth - 2 * b), bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 5, curveSegments: 24});
+      return g.translate(0, 0, -(depth - 2 * b) / 2);
+    }
+    case 'tube': return taperTube(o);
+    case 'blob': return blob(o);
+    case 'box': if (o.bevel) return softBox(s[0] || 1, s[1] || s[0] || 1, s[2] || s[0] || 1, o.bevel); return new THREE.BoxGeometry(s[0] || 1, s[1] || s[0] || 1, s[2] || s[0] || 1);
     case 'sphere': return new THREE.SphereGeometry(s[0] || 0.6, 48, 32);
     case 'cylinder': return new THREE.CylinderGeometry(s[0] || 0.5, s[1] ?? s[0] ?? 0.5, s[2] || 1, 48);
     case 'cone': return new THREE.ConeGeometry(s[0] || 0.5, s[1] || 1, 48);
@@ -1218,7 +1335,15 @@ for (const o of P.objects || []) {
     else mat.roughness = o.material?.roughness ?? 1;
   }
   if (o.detail_repeat) surfaceDetail(mat,o);
-  const mesh = new THREE.Mesh(geo, mat);
+  if (o.material?.fade) { fadeColours(geo, o.material.fade); mat.vertexColors = true; mat.color.set('#ffffff'); }
+  if (o.sides && o.sides <= 12) { mat.flatShading = true; }
+  let mesh;
+  if (o.copies) {
+    mesh = new THREE.InstancedMesh(geo, mat, o.copies.length);
+    const at = new THREE.Object3D();
+    o.copies.forEach(([x, y, z, turn = 0, k = 1], i) => { at.position.set(x, y, z); at.rotation.set(0, turn * D2R, 0); at.scale.setScalar(k); at.updateMatrix(); mesh.setMatrixAt(i, at.matrix); });
+    mesh.computeBoundingSphere();
+  } else mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true; mesh.receiveShadow = true;
   nodes[o.id] = mesh;
 }

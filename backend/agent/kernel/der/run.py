@@ -472,7 +472,7 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> bool:
     new = der_expand_graph(kernel, queue, goals, proposer=item.step_id, proposer_ok=False, inflight=inflight,
                            plan=plan, origin="blueprint", per_step=_DER_BLUEPRINT_PARTS,
                            per_turn=_DER_BLUEPRINT_PARTS, counter="_der_blueprint_count",
-                           desc_max=2000, exact_dedupe=True,
+                           desc_max=4000, exact_dedupe=True,
                            critical=True)   # the parts ARE the plan: a failed part gets recovery
     if not new:
         return False
@@ -532,12 +532,13 @@ def der_seed_direction(kernel, queue, plan) -> None:
         d._origin_kind = "direction"
         if film:
             # Structure only. If it cannot be written, the planned step still makes the film by itself.
-            from backend.agent.free_writing import film_seconds, frame_of, title_of
+            from backend.agent.free_writing import film_seconds, frame_of, title_of, wants_music
             from backend.workspace import blueprint
 
             blueprint.expect_film(getattr(kernel, "_current_turn_id", None), seconds=film_seconds(task),
-                                  size=frame_of(task), title=title_of(task, "Film"))
-            d.description, d._part_output = blueprint.FILM_DIRECTION, "film_plan"
+                                  size=frame_of(task), title=title_of(task, "Film"), music=wants_music(task))
+            d.description = blueprint.film_direction(film_seconds(task), wants_music(task))
+            d._part_output = "film_plan"
         try:   # the tools are known BEFORE planning (A14: steps discovered them while producing)
             from backend.workspace.blueprint import catalog_text
 

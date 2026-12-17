@@ -500,11 +500,14 @@ def test_a_short_film_made_from_the_request_alone_is_one_step():
 
     for goal in ("Make a 10 second teaser video for Night desk, a late-night reading room, on the Workspace board. It "
                  "opens at 8 pm and is open daily. Landscape, no music. Export it.",
-                 "Create a short 8s animation for my tea shop on the board, silent."):
+                 "Create a short 8s animation for my tea shop on the board, silent.",
+                 # CHANGED 2026-12-16 (owner's promo): one program films 60 s, and the harness adds the music.
+                 "Make a 45 second promo video for our app on the board.",
+                 "Make a 10 second teaser video on the board with music."):
         assert workspace_output("", (), goal) == "short_film", goal
-    for goal in ("Make a 45 second promo video for our app on the board.",
+    for goal in ("Make a 90 second promo video for our app on the board.",
                  "Make a promo video on the board.",
-                 "Make a 10 second teaser video on the board with music.",
+                 "Make a 10 second teaser video on the board with a voice-over.",
                  "Make a 10 second video on the board from the attached footage.",
                  "Create a 12 second video tour of the features on the board.",
                  "Add a 3 second clip to my video on the board."):

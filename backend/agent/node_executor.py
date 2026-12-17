@@ -1269,13 +1269,13 @@ def new_scene(goal) -> bool:
 
 _NEW_FILM_RE = re.compile(_MAKE_ONE + r"(?:video|film|teaser|trailer|animation|clip|intro|outro|ident|commercial|advert)\b")
 _FILM_SECONDS_RE = re.compile(r"(?i)\b(\d{1,3})[\s-]*(?:s|sec|secs|seconds?)\b")
-_SILENT_RE = re.compile(r"(?i)\b(?:no|without(?: any)?)\s+(?:music|sound|audio|voice(?:[- ]?over)?)(?:\s+(?:or|and)\s+\w+)?\b|\bsilent\b")
+_SILENT_RE = re.compile(r"(?i)\b(?:no|without(?: any)?)\s+(?:music|sound|audio|voice(?:[- ]?over)?|narration)(?:\s+(?:or|and)\s+\w+)?\b|\bsilent\b")
 # Material to film, sound to mix, or more than one thing to make: the full plan.
 _NOT_ONE_FILM_RE = re.compile(
     r"(?i)\b(?:import|footage|recording|screen|walkthrough|demo|tour|tutorial|explainer|"
-    r"features?|music|song|track|sound|audio|voice(?:[- ]?over)?|narrat\w+|subtitles?|videos|films|clips|"
+    r"features?|voice(?:[- ]?over)?|narrat\w+|subtitles?|videos|films|clips|"
     r"series of|set of|versions|variations|websites?)\b")
-SHORT_FILM_MAX_S = 20
+SHORT_FILM_MAX_S = 60      # one program films this much (20 until 2026-12-16)
 
 
 def new_short_film(goal) -> bool:
@@ -1902,7 +1902,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "one light source that sets the palette, one type system, and three or four beats with exact "
                   "seconds - something already moves in the first half second, one clear change in the middle, and "
                   "an end that holds every fact still for at least two seconds. In every second the camera, the "
-                  "light or the subject moves, with easing; nothing pops in. Draw ground, depth behind, light, then "
+                  "light or the subject moves, with easing; nothing pops in. With finished materials the program draws only light, "
+                  "air, small moving things and type over them: bodies, places and characters come from the materials. Without "
+                  "them, draw ground, depth behind, light, then "
                   "the subject from exact curves with its own recognisable parts, then type on one shared edge: "
                   "the name at least H/8 high, the facts at least H/18. Use only facts the request gives. You then see a "
                   "sheet of frames in time order: fix the weakest moment with board_update edits on the code plate, "
@@ -2201,6 +2203,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     # Free writing (free_writing.py): the model writes the program, IRIS makes the calls around it.
     writes = ctx.required_output in ("code_image", "short_film") and not pair
     hand = ""                    # what IRIS does next itself: "draw" the new program, "deliver" the film
+    scored = False               # its music is in the cut (or could not be added)
     in_cut = False               # the video plate already holds a version of this film
     approved = ""                # what the model said about the film it accepted
     nudged = False
@@ -2242,7 +2245,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 name, params = "image_edit", {"op": "from_code", "object_id": code_address,
                                               "title": title, "size": size}
         elif hand == "deliver" and film_clip:
-            if design_address:
+            score = ctx.spec.get("score") or {}
+            if design_address and score.get("src") and not scored:
+                name, params = "video_edit", {"op": "audio_add", "object_id": design_address, "src": score["src"], "at": 0,
+                                              "in": score["in"], "out": score["in"] + float(ctx.spec["seconds"]),
+                                              "fade_in": 0.05, "fade_out": 1.8, "gain_db": -3}
+            elif design_address:
                 name, params = "video_export", {"object_id": design_address}
             elif edit_address and in_cut:
                 # A film corrected after it was cut takes the old one's place (iris-576 held both, 19.5 s).
@@ -2749,6 +2757,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         hand = ""
                 elif missing and not failed and _workspace_proof(ctx.required_output, name, params or {}, raw):
                     missing = ""
+                if name == "video_edit" and (params or {}).get("op") == "audio_add":
+                    if failed and hand == "deliver":
+                        logger.warning("[run_node] conv=%s the film goes out without its music", ctx.conv_id)
+                        scored, failed = True, False
+                    scored = scored or not failed
                 if writes and failed and hand:
                     if "Output names changed" in str((raw or {}).get("error") if isinstance(raw, dict) else raw):
                         stale_design = None         # the new program has other layers: a new picture plate

@@ -606,6 +606,16 @@ def program_pictures(ctx: bt.BoardToolContext, source: str) -> Dict[str, str]:
                 else "image/svg+xml" if b"<svg" in data[:2000] else "")
         if not mime:
             raise BoardError(f"iris.picture: {ref} is not a picture")
+        if mime == "image/png" and len(data) > 1_500_000:      # a 4K set: a tenth of the page, no visible loss
+            import io
+
+            from PIL import Image
+
+            with Image.open(io.BytesIO(data)) as im:
+                if im.mode == "RGB" or im.convert("RGBA").getchannel("A").getextrema()[0] == 255:
+                    small = io.BytesIO()
+                    im.convert("RGB").save(small, "JPEG", quality=93, subsampling=0)
+                    data, mime = small.getvalue(), "image/jpeg"
         found[ref] = f"data:{mime};base64," + base64.b64encode(data).decode("ascii")
     return found
 
@@ -679,7 +689,7 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
             meta.update(code_plate=code_id, code_version=obj["head_version"])
         _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size),
                                          fps=meta["fps"], transparent=transparent, code_plate=bool(code_id)))
-        sheet = _contact_sheet(out, seconds, n=9, cols=3)      # what it looks like, before _store moves the file
+        sheet = _contact_sheet(out, seconds, **({"n": 20, "cols": 4} if seconds > 20 else {"n": 9, "cols": 3}))      # what it looks like, before _store moves the file
         blank = _blank_sheet(sheet) if sheet and not transparent else None
         if blank:
             return _err(blank)

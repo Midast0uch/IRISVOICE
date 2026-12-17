@@ -37,7 +37,7 @@ def _frame_stats(path: str, t: float):
 
 def test_an_invalid_scene_is_refused_with_its_path():
     prog = scene3d.new_program(640, 360, 2)
-    prog["objects"] = [{"id": "a", "shape": "blob"}, {"id": "a", "shape": "box", "keys": {"position": [[0, 1]]}},
+    prog["objects"] = [{"id": "a", "shape": "cloud"}, {"id": "a", "shape": "box", "keys": {"position": [[0, 1]]}},
                        {"id": "t", "shape": "text"}]
     prog["rigs"] = [{"bones": [], "ik": {"target": "there"}}]
     errs = " | ".join(scene3d.validate(prog))

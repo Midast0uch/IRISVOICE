@@ -59,6 +59,16 @@ def film_seconds(request: Optional[str], default: int = 10) -> int:
     return max([int(n) for n in _SECONDS_RE.findall(request or "")] or [default])
 
 
+_SILENT_RE = re.compile(r"(?i)\b(?:no|without(?: any)?)\s+(?:music|sound|audio|voice(?:[- ]?over)?|narration)"
+                        r"(?:\s+(?:or|and)\s+\w+)?\b|\bsilent\b")
+_MUSIC_RE = re.compile(r"(?i)\b(?:music|song|track|soundtrack|beats?|drop|score)\b")
+
+
+def wants_music(request: Optional[str]) -> bool:
+    """The request asks for music ("with music", "cut it to my track"), not only says there is none."""
+    return bool(_MUSIC_RE.search(_SILENT_RE.sub(" ", request or "")))
+
+
 def title_of(request: Optional[str], fallback: str) -> str:
     """The name the request gives the piece ("Call the plate X", "for X, a ...")."""
     m = (re.search(r"(?i)\bcall(?:ed)?\s+(?:the\s+\w+\s+|it\s+)?([A-Z][\w' -]{1,50}?)(?=\s+and\b|[.,;:]|$)", request or "")

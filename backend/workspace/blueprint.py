@@ -857,25 +857,88 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
 # is - look, facts, beats, materials - and never how to draw it. Each material becomes a finished plate, then ONE
 # step writes the whole film around them. iris-577: the local model draws a crude desk by hand and builds a good
 # one as a 3D scene, so the set is a material.
-FILM_MATERIALS_MAX = 3
-FILM_DIRECTION = (
-    "Write the short blueprint of this film with ONE call: board_blueprint op=write. It says what the film is, never "
-    "how to draw it. Decide one idea and one main subject. concept: the idea in a sentence. look: palette (hex "
-    "colours), the one light source, the type. facts: the exact words the viewer must read, only from the request. "
-    "beats: three or four, each with its seconds [start, end], what it shows and what moves; together they fill the "
-    "whole length, the first already moves, the last holds every fact. materials: what the film must have before it "
-    "can be made, whether the user gave it or not. Normally ONE: the set, as a 3D scene of the whole place with its "
-    "objects (kind scene). Add a picture (kind picture) only for a thing that moves by itself in front of the set or "
-    f"a mark the film needs; {FILM_MATERIALS_MAX} materials at most, none when the film is only type and shape. If "
-    "the user names or brings a plate, find it with board_read and give its address as use: it is then used as it is. "
-    "make: in one or two sentences what the material shows, its real surfaces and light, and the empty side left for "
-    "the words."
-)
+FILM_MATERIALS_MAX, FILM_MATERIALS_LONG, FILM_LONG_S = 3, 6, 20
 
 
-def expect_film(turn_id: Optional[str], *, seconds: float, size: str, title: str) -> None:
+def film_materials_max(seconds: float) -> int:
+    return FILM_MATERIALS_LONG if seconds > FILM_LONG_S else FILM_MATERIALS_MAX
+
+
+def film_direction(seconds: float, music: bool = False) -> str:
+    """What the direction step of a film is asked for."""
+    long = seconds > FILM_LONG_S
+    return (
+        "Write the short blueprint of this film with ONE call: board_blueprint op=write. It says what the film is, never "
+        "how to draw it. Decide one idea and one main subject. concept: the idea in a sentence. look: palette (hex "
+        "colours), the one light source, the type. facts: the exact words the viewer must read, only from the request. "
+        f"beats: {'six to ten' if long else 'three or four'}, each with its seconds [start, end], what it shows and what "
+        "moves; together they fill the whole length, the first already moves, the last holds every fact. "
+        + ("Something new happens at least every five seconds, and one moment is clearly the biggest"
+           + (": it falls on the drop of the music, about a quarter of the way in. " if music else ". ") if long else "")
+        + "materials: what the film must have before it can be made, whether the user gave it or not. "
+        + ("One for each place the film visits" if long else "Normally ONE: the set")
+        + ", as a 3D scene of the whole place with its objects and characters (kind scene). Choose a scene for anything "
+        "with a body: rendered surfaces, light and shadow give it the look of an animated feature, and the same thing "
+        "drawn from flat shapes looks like clip art. Add a picture (kind picture) only for a thing that moves by itself "
+        "in front of a set or a mark the film needs; "
+        f"{film_materials_max(seconds)} materials at most, none when the film is only type and shape. "
+        + ("When the camera travels from place to place, say in each scene's make where the next place is hidden in it (a "
+           "window, a screen, a globe, a picture on the wall). " if long else "")
+        + "If the user names or brings a plate, find it with board_read and give its address as use: it is then used as it "
+        "is. make: in two or three sentences what the material shows: each thing with the parts that make it "
+        "recognisable, its real surfaces, the main light and the rim light, what is near, in the middle and far, and the "
+        "empty side left for the words.")
+
+
+def expect_film(turn_id: Optional[str], *, seconds: float, size: str, title: str, music: bool = False) -> None:
     """This turn's blueprint is the short one of a film."""
-    _remember(turn_id, film={"seconds": seconds, "size": size, "title": title})
+    _remember(turn_id, film={"seconds": seconds, "size": size, "title": title, "music": bool(music)})
+
+
+def film_score(ctx, seconds: float, wanted: str = "") -> Dict[str, Any]:
+    """The music of a film: the track on the board (the one named, else the newest), or a made bed, and the part of it
+    whose drop falls about a quarter of the way in. {} when there is none to use."""
+    from backend.workspace import video_tools as vt
+    from backend.workspace.board_service import get_board_service
+    from backend.workspace.media import beats
+
+    try:
+        ref = wanted
+        if not ref:
+            board = get_board_service().read(ctx.project_id)
+            tracks = [o for o in board["objects"] if o["kind"] == "audio"]
+            blob = (board["heads"].get(tracks[-1]["id"]) or {}).get("blob") if tracks else None
+            ref = vt._mname(blob["sha256"]) if blob else ""
+        if not ref:
+            ref = vt.video_music({"seconds": seconds, "mood": "ambient"}, ctx).get("media") or ""
+        grid = beats.analyze(str(vt._media_path(ctx, ref)))
+    except Exception as exc:  # noqa: BLE001 - the film is made without music, and says so
+        logger.warning("[blueprint] no music for the film turn=%s: %r", ctx.turn_id, exc)
+        return {}
+    step, bars = float(grid.get("beat_seconds") or 0.5), grid.get("bars") or [0.0]
+    latest = max(0.0, float(grid["duration"]) - seconds)
+    best = None
+    for drop in grid.get("drops") or []:
+        for bar in bars:
+            if 0 <= bar <= latest and 0 < drop - bar < seconds * 0.6:
+                off = abs((drop - bar) / seconds - 0.27)
+                if best is None or off < best[0]:
+                    best = (off, bar, drop - bar)
+    start, drop_at = (best[1], round(best[2], 2)) if best else (min(bars[0], latest), None)
+    parts = [{"at": round(max(0.0, x["start_bar"] - start), 2), "energy": x["energy"]} for x in grid.get("sections") or []
+             if x["end"] > start and x["start"] < start + seconds]
+    return {"src": ref, "in": round(start, 3), "bpm": grid.get("bpm"), "beat": round(step, 4), "drop_at": drop_at,
+            "parts": parts}
+
+
+def score_text(score: Dict[str, Any]) -> str:
+    if not score:
+        return ""
+    return (f"Music: {score['bpm']:g} bpm from 0 s, so a beat every {score['beat']:g} s and a bar every "
+            f"{score['beat'] * 4:g} s. " + (f"It drops at {score['drop_at']:g} s: the biggest moment of the film lands "
+                                            "exactly there. " if score.get("drop_at") else "")
+            + "Parts: " + ", ".join(f"{x['energy']} from {x['at']:g} s" for x in score["parts"])
+            + ". Move the beats of the plan to the nearest bar. The track is added for you.")
 
 
 def film_tool(tool: Dict[str, Any]) -> Dict[str, Any]:
@@ -896,7 +959,7 @@ def film_tool(tool: Dict[str, Any]) -> Dict[str, Any]:
                 "facts": {"type": "array", "items": text},
                 "beats": {"type": "array", "items": obj({"seconds": pair, "shows": text, "moves": text},
                                                         ["seconds", "shows", "moves"])},
-                "materials": {"type": "array", "maxItems": FILM_MATERIALS_MAX, "items": obj(
+                "materials": {"type": "array", "maxItems": FILM_MATERIALS_LONG, "items": obj(
                     {"id": text, "kind": {"type": "string", "enum": ["scene", "picture"]}, "make": text,
                      "use": {"type": "string", "description": "the obj: address of a plate that is already there"}},
                     ["id", "kind", "make"])}},
@@ -969,7 +1032,7 @@ def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
                 made[mid] = {"ref": use, "path": str(vt._media_path(ctx, use)), "make": make}
             except BoardError as exc:
                 fix.append(f"material {mid}: use - {exc}")
-        elif len(make.split()) >= 4 and len(to_make) < FILM_MATERIALS_MAX:
+        elif len(make.split()) >= 4 and len(to_make) < film_materials_max(float(film["seconds"])):
             to_make.append({"id": mid, "make": make, "kind": "scene" if m.get("kind") == "scene" else "picture"})
     if fix:
         logger.info("[blueprint] film write refused turn=%s: %s", ctx.turn_id, " | ".join(fix)[:600])
@@ -990,24 +1053,30 @@ def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
            bt.board_add({"kind": "document", "title": f"Blueprint: {title}"[:80], "body": body}, ctx))
     if not res.get("ok"):
         return res
+    score = film_score(ctx, seconds) if film.get("music") else {}
     goals = []
     for m in to_make:
         scene = m["kind"] == "scene"
-        start = (f"Create the 3D scene that is the set of a film, size {film['size']}, and render its still. " if scene
+        size = "4k" if film["size"] == "landscape" else film["size"]      # the camera goes into it
+        start = (f"Create the 3D scene that is a place in a film, size {size}, and render its still. It must look like a "
+                 "frame of a modern animated feature: full, rounded forms, every object and character built from many "
+                 "parts, real materials, one warm main light, a cool rim light that cuts each thing from the dark behind "
+                 "it, small things near the camera and something far away. Nothing may look like a plain box or a bare "
+                 "wall. " if scene
                  else "Create one picture of a single thing for a film: the thing alone, whole and large in the frame, on "
                       "a transparent ground. ")
         goals.append({
             "id": m["id"], "after": [], "origin": "blueprint", "why": f"film material {m['id']}", "critical": False,
             "tools": ["scene_edit", "scene_render"] if scene else ["board_add", "image_edit", "image_export"],
             "output": "scene_still" if scene else "code_image",
-            "spec": {"part": m["id"], "title": f"{title} - {m['id']}", "size": film["size"] if scene else "1024x1024"},
+            "spec": {"part": m["id"], "title": f"{title} - {m['id']}", "size": size if scene else "1024x1024"},
             "goal": f"{start}{m['make']} Look: {look_text}. No words, letters or logos in it: the film adds them."})
     goals.append({
         "id": "film", "after": [m["id"] for m in to_make], "soft": True, "origin": "blueprint", "why": "the film",
         "tools": ["board_add", "video_graphic", "video_edit", "video_export"], "output": "short_film",
-        "spec": {"part": "film", **film},
+        "spec": {"part": "film", **film, "score": score},
         "goal": (f"Make the film {title}, {seconds:g} seconds.\nIdea: {bp['concept']}\nLook: {look_text}\n"
-                 f"Facts, word for word: {'; '.join(facts) or 'none'}\nBeats:\n{plan}")[:2000]})
+                 f"Facts, word for word: {'; '.join(facts) or 'none'}\nBeats:\n{plan}")[:3200 if seconds > FILM_LONG_S else 2000] + (f"\n{score_text(score)}" if score else "")})
     with _lock:
         cur = _turns.setdefault(ctx.turn_id or "-", {"compiled": set()})
         new = [g for g in goals if g["id"] not in cur["compiled"]]

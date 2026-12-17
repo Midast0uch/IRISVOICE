@@ -30,7 +30,9 @@ _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scal
                 "build", "head", "hair", "colors", "rig", "bones", "clips", "clips_def", "blend_keys",
                 "skin", "clothes", "expression", "face_keys", "face", "face_colors", "length", "segments",
                 "arms", "retarget", "surface", "face_scale", "height_map", "relief",
-                "normal_map", "roughness_map", "normal_strength", "detail_repeat", "wall", "fill", "liquid")
+                "normal_map", "roughness_map", "normal_strength", "detail_repeat", "wall", "fill", "liquid",
+                "profile", "outline", "holes", "path", "balls", "smooth", "bevel", "depth", "radius", "radius_end",
+                "closed", "blend", "detail", "sides", "copies")
 # a model file's format from its first bytes (a media: blob has no extension)
 _MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
 
@@ -258,6 +260,14 @@ def _recipe(ctx, recipe, data):
     return out
 
 
+def _ignored(params: Dict[str, Any]) -> Dict[str, Any]:
+    """{"ignored": ...} when objects carry fields no object has. They were dropped in silence, and the tool then
+    complained that what it had thrown away was missing (2026-12-16)."""
+    batch = [o for o in [*(params.get("objects") or []), params.get("object")] if isinstance(o, dict)]
+    found = sorted({k for o in batch for k in o if k not in _OBJECT_KEYS and k != "set"})
+    return {"ignored": f"fields no object has, so they did nothing: {', '.join(found[:12])}"} if found else {}
+
+
 def _object(ctx, raw: Dict[str, Any], prog: Dict[str, Any], data) -> Dict[str, Any]:
     o = {k: raw[k] for k in _OBJECT_KEYS if k in raw}
     if not o.get("id"):
@@ -343,6 +353,11 @@ _CAMERA_KEYS = ("fov", "position", "target", "orbit", "keys")
 
 
 def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    res = _scene_edit(params, ctx)
+    return {**res, **_ignored(params)} if params.get("op") in ("create", "add", "update") else res
+
+
+def _scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     from backend.workspace.video_tools import _size_of
 
     svc = get_board_service()
