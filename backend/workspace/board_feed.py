@@ -164,7 +164,7 @@ class BoardFeed:
             layout = place_new(board.read(project)["objects"], "task")
             board.upsert(project, kind="task", title=str(s.get("description") or "step")[:160], object_id=oid,
                          body=str(s.get("description") or ""), status="backlog", by="agent", group=turn_id,
-                         layout=layout, source={"plan_title": title, "card_id": key, "turn_id": turn_id,
+                         layout=layout, source={"conversation_id": conversation_id, "plan_title": title, "card_id": key, "turn_id": turn_id,
                                                 "tool": s.get("toolName"), "step": s.get("stepNumber")})
         logger.info("[board-feed] plan project=%s card=%s steps=%d", project, key, len(data.get("steps") or []))
 

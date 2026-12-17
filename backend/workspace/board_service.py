@@ -24,6 +24,8 @@ Rules this module keeps (docs/specs/workspace-hub/design.md):
 from __future__ import annotations
 
 import copy
+from collections import Counter, OrderedDict
+from contextvars import ContextVar
 import hashlib
 import json
 import logging
@@ -38,6 +40,7 @@ from typing import Any, Callable, Dict, List, Optional
 from backend.utils import durability_queue
 
 logger = logging.getLogger(__name__)
+board_scope = ContextVar("board_scope", default=("personal", None))
 
 SCHEMA = 1
 INLINE_BODY_MAX = 200_000          # chars; larger bodies go to a blob (lib/lens/dragPayload.ts cap)
@@ -131,6 +134,41 @@ class BoardService:
         self._boards: Dict[str, _BoardState] = {}
         self._boards_lock = threading.Lock()
         self._rehearsal = False
+        # Process-local measurements, never part of board history or memory.
+        self._counts = OrderedDict()
+        self._count_lock = threading.Lock()
+
+    def measure(self, project_id: str, strand=None, **values) -> None:
+        if self._rehearsal:
+            return
+        key = (project_id or "personal", str(strand or "board")[:100], int(time.time() // 60))
+        with self._count_lock:
+            if key not in self._counts:
+                if len(self._counts) >= 512:
+                    self._counts.popitem(last=False)
+                self._counts[key] = Counter()
+            self._counts[key].update(values)
+
+    def monitor_lines(self, project_id: str) -> list[str]:
+        """Aggregate the last hour on demand. No reads of board files or plate contents."""
+        minute = int(time.time() // 60)
+        totals = {}
+        with self._count_lock:
+            for (project, strand, at), counts in reversed(self._counts.items()):
+                if project == project_id and minute - at < 60:
+                    totals.setdefault((project, strand), Counter()).update(counts)
+        lines = []
+        for (project, strand), c in list(totals.items())[:20]:
+            fields = [f"{name.replace('_', ' ')} {value}" for name, value in c.items()
+                      if not name.endswith('_ms') and name != 'bytes']
+            if c['saves']:
+                fields.append(f"mean save {c['save_ms']/c['saves']:.1f} ms, {c['bytes']/c['saves']/1024:.1f} KiB")
+            if c['ffmpeg_runs']:
+                fields.append(f"mean FFmpeg {c['ffmpeg_ms']/c['ffmpeg_runs']:.1f} ms")
+            if c['loads']:
+                fields.append(f"mean viewer load {c['load_ms']/c['loads']:.1f} ms")
+            lines.append(f"Board (last hour) {project} / {strand} - " + ", ".join(fields))
+        return lines
 
     @classmethod
     def rehearsal(cls, snapshot: Dict[str, Any]) -> "BoardService":
@@ -254,8 +292,10 @@ class BoardService:
             st.save_error = None
             st.retry_s = 1.0
             dirty = st.data["rev"] > st.saved_rev
+        elapsed = (time.perf_counter() - t0) * 1000
+        self.measure(project_id, saves=1, save_ms=elapsed, bytes=size)
         logger.info("[board] saved project=%s rev=%s bytes=%d ms=%.1f",
-                    project_id, rev, size, (time.perf_counter() - t0) * 1000)
+                    project_id, rev, size, elapsed)
         self._emit("board:saved", {"project_id": project_id, "rev": rev})
         if dirty:
             with st.lock:
@@ -524,8 +564,12 @@ class BoardService:
                    "created": created, "branched": branched, "rev": rev}
         if kind == "cad":
             out["parts"] = meta["parts"]
-        logger.info("[board] upsert project=%s object=%s kind=%s by=%s v=%s created=%s branched=%s",
-                    project_id, oid, kind, by, out["version"], created, branched)
+        project, context_id = board_scope.get()
+        strand = (source or {}).get("conversation_id") or (context_id if project == project_id else None)
+        if created:
+            self.measure(project_id, strand, **{by: 1})
+        logger.info("[board] upsert project=%s strand=%s object=%s kind=%s by=%s v=%s created=%s branched=%s",
+                    project_id, strand or "board", oid, kind, by, out["version"], created, branched)
         self._emit("board:object_upserted", {"project_id": project_id, "object": out["object"],
                                              "version": out["version"], "rev": rev})
         return out
@@ -803,6 +847,8 @@ class BoardService:
                 thread["delivered"] = False
             rev = self._commit(project_id, st, None)
             snap = copy.deepcopy(thread)
+        if by == "agent":
+            self.measure(project_id, snap.get("conversation_id"), answered=1)
         event = "board:comment_answered" if by == "agent" else "board:comment_added"
         self._emit(event, {"project_id": project_id, "thread": snap, "rev": rev})
         return snap
@@ -862,6 +908,8 @@ class BoardService:
             for tid in thread_ids:
                 t = st.data["comments"].get(tid)
                 if t is not None:
+                    if delivered and not t.get("delivered"):
+                        self.measure(project_id, conversation_id or t.get("conversation_id"), delivered=1)
                     t["delivered"] = delivered
                     if conversation_id:
                         t["conversation_id"] = conversation_id

@@ -7949,6 +7949,15 @@ class IRISGateway:
                     f"Active kernels: {len(_agent_kernel_instances)}",
                     f"Session: {session_id}",
                 ]
+                try:
+                    from backend.workspace.projects import get_project_service
+                    from backend.workspace.board_service import get_board_service
+
+                    strand = self._active_conversation_id.get(session_id) or session_id
+                    project = get_project_service().project_of_conversation(strand) or "personal"
+                    debug_lines.extend(get_board_service().monitor_lines(project))
+                except Exception:
+                    self._logger.warning("[Session: %s] Board metrics unavailable", session_id, exc_info=True)
                 await self._ws_manager.send_to_client(
                     client_id,
                     {

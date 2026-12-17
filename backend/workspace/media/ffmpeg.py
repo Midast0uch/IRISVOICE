@@ -15,6 +15,7 @@ VIDEO_PIX converted the range, so every export goes through VIDEO_PIX.
 """
 from __future__ import annotations
 
+import time
 import functools
 import json
 import logging
@@ -98,10 +99,26 @@ def run(args: Sequence[str], *, timeout: float = 600, label: str = "ffmpeg",
         stdin: Optional[bytes] = None) -> subprocess.CompletedProcess:
     """Run FFmpeg; raise MediaError with the tail of its log on failure or timeout."""
     cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", *args]
+    from backend.workspace.board_service import board_scope
+    project, strand = board_scope.get()
+    started = time.perf_counter()
+    code = "spawn_error"
     try:
         cp = subprocess.run(cmd, capture_output=True, timeout=timeout, input=stdin)
+        code = cp.returncode
     except subprocess.TimeoutExpired as exc:
+        code = "timeout"
         raise MediaError(f"{label}: FFmpeg ran over {timeout:.0f} s") from exc
+    finally:
+        elapsed = (time.perf_counter() - started) * 1000
+        logger.info("[media] project=%s strand=%s ffmpeg_exit=%s ms=%.1f",
+                    project, strand or "board", code, elapsed)
+        try:
+            from backend.workspace.board_service import get_board_service
+            get_board_service().measure(project, strand, ffmpeg_runs=1,
+                                        ffmpeg_errors=int(code != 0), ffmpeg_ms=elapsed)
+        except Exception:
+            logger.warning("[media] project=%s FFmpeg metrics unavailable", project, exc_info=True)
     if cp.returncode != 0:
         tail = cp.stderr.decode("utf-8", "replace").strip().splitlines()[-6:]
         logger.warning("[media] %s failed rc=%s: %s", label, cp.returncode, " | ".join(tail))

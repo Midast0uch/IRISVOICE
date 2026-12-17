@@ -226,6 +226,9 @@ export const boardApi = {
   snapshot: (p: string, name = '') => call('POST', `${base(p)}/snapshots`, { name }),
   restoreSnapshot: (p: string, id: string) => call('POST', `${base(p)}/snapshots/${encodeURIComponent(id)}/restore`),
   setViews: (p: string, views: unknown[]) => call('PUT', `${base(p)}/views`, { views }),
+  viewerCounts: (p: string, counts: {loads: number; failures: number; load_ms: number}) =>
+    fetch(`${base(p)}/viewer_counts`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(counts), signal: AbortSignal.timeout(5000)}),
   viewReport: (p: string, report: Record<string, unknown>) => call('POST', `${base(p)}/view_report`, report),
   cadExport: (p: string, id: string, version: number, part: string, format: string) =>
     call<{media:string}>('POST', base(p)+'/objects/'+encodeURIComponent(id)+'/cad_export',

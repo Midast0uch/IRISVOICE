@@ -107,6 +107,25 @@ function loadSeen(p: string): Record<string, number> {
 
 export function Field(props: Props) {
   const { projectId, objects, comments, filter } = props
+  // One transient batch per mounted field, no requests from individual plates.
+  const viewers = React.useMemo(() => {
+    let loads = 0, failures = 0, ms = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    function flush() {
+      clearTimeout(timer)
+      timer = undefined
+      if (!loads && !failures) return
+      void boardApi.viewerCounts(projectId, {loads, failures, load_ms: Math.round(ms)})
+        .catch(() => { /* offline diagnostics are disposable */ })
+      loads = failures = ms = 0
+    }
+    return {flush, sample(elapsed: number | null) {
+      if (elapsed === null) failures++
+      else { loads++; ms += elapsed }
+      timer ??= setTimeout(flush, 60_000)
+    }}
+  }, [projectId])
+  useEffect(() => viewers.flush, [viewers])
   const fieldRef = useRef<HTMLDivElement>(null)
   const worldRef = useRef<HTMLDivElement>(null)
   const bgRef = useRef<HTMLCanvasElement>(null)
@@ -1048,7 +1067,7 @@ export function Field(props: Props) {
             </div>
           ))}
           {onField.filter((o) => visible.has(o.id) || dragIds.has(o.id)).map((o) => (
-            <Plate key={o.id} projectId={projectId} o={effective(o)} level={level}
+            <Plate onViewer={viewers.sample} key={o.id} projectId={projectId} o={effective(o)} level={level}
               selected={selected.has(o.id)} inside={insideId === o.id} dragging={dragIds.has(o.id)} held={false}
               dim={filtering && dimmed(o)} unseen={o.source?.by === 'agent' && (seen[o.id] ?? 0) < o.head_version}
               working={!RM && o.status === 'in_progress'} threads={threadsBy[o.id] ?? []} glide={glideIds.has(o.id)} livePages={props.stage}
@@ -1150,7 +1169,7 @@ export function Field(props: Props) {
             </span>
           </div>
           <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-            <Plate projectId={projectId} o={{ ...fillObj, layout: { ...fillObj.layout, x: 0, y: 0, w: size.current.w, h: size.current.h - 44, folded: false, window: null } }}
+            <Plate onViewer={viewers.sample} projectId={projectId} o={{ ...fillObj, layout: { ...fillObj.layout, x: 0, y: 0, w: size.current.w, h: size.current.h - 44, folded: false, window: null } }}
               level="near" selected inside dragging={false} held={false} dim={false} unseen={false} working={false}
               threads={threadsBy[fillObj.id] ?? []} glide={false} controls={['window']} onAction={(id, a, e) => (a === 'fill' ? stepOut() : doAction(id, a, e))}
               onOpenThread={(tid) => setLens({ threadId: tid })} />

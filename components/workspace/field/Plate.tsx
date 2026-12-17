@@ -971,8 +971,9 @@ function Picture({o,projectId,src}:{o:BoardObject;projectId:string;src:string}){
 }
 
 // Keep viewer failures local to the body. The header and comments remain usable.
-class PlateBoundary extends React.Component<{ o: BoardObject; children: React.ReactNode }> {
+class PlateBoundary extends React.Component<{ o: BoardObject; onViewer?: PlateProps['onViewer']; children: React.ReactNode }> {
   state = { failed: false }
+  componentDidCatch() { this.props.onViewer?.(null) }
   static getDerivedStateFromError() { return { failed: true } }
   componentDidUpdate(previous: Readonly<{ o: BoardObject }>) {
     if (this.state.failed && previous.o.head_version !== this.props.o.head_version) {
@@ -991,8 +992,16 @@ class PlateBoundary extends React.Component<{ o: BoardObject; children: React.Re
   }
 }
 
-function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardObject; inside: boolean; pageLive: boolean }) {
+function Body({ projectId, o, inside, pageLive, onViewer }: { onViewer?: PlateProps['onViewer']; projectId: string; o: BoardObject; inside: boolean; pageLive: boolean }) {
   const { head, error, retry } = useHead(projectId, o)
+  const started = React.useRef<number | undefined>(undefined)
+  if (started.current === undefined) started.current = performance.now()
+  const ready = head !== undefined || o.head_version < 1
+  useEffect(() => {
+    if ((!ready && !error) || started.current === undefined || started.current < 0) return
+    onViewer?.(error ? null : performance.now() - started.current)
+    started.current = -1
+  }, [ready, error, onViewer])
   if (error) {
     return <div className="ifr-err">Could not read this object: {error}<button data-hit="plate-control" onClick={retry}>Retry</button></div>
   }
@@ -1095,6 +1104,7 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
 }
 
 export interface PlateProps {
+  onViewer?: (elapsed: number | null) => void
   projectId: string
   o: BoardObject
   level: ZoomLevel
@@ -1165,8 +1175,8 @@ export const Plate = memo(function Plate(p: PlateProps) {
         <div className="ifr-pb" data-hit="plate-body">
           {!!prompts?.length && <div data-hit="plate-control">{prompts}</div>}
           {p.level !== 'far' && (
-            <PlateBoundary o={o}>
-              <Body projectId={p.projectId} o={o} inside={p.inside}
+            <PlateBoundary o={o} onViewer={p.onViewer}>
+              <Body onViewer={p.onViewer} projectId={p.projectId} o={o} inside={p.inside}
                 pageLive={p.inside || (!!p.livePages && (p.selected || p.level === 'near'))} />
             </PlateBoundary>
           )}

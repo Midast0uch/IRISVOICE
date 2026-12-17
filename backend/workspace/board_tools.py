@@ -1071,7 +1071,9 @@ def run(name: str, params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, A
               or scene_tools.HANDLERS.get(name))
     if fn is None:
         return _err(f"unknown board tool {name}")
+    from backend.workspace.board_service import board_scope
     params = _as_params(name, params)
+    token = board_scope.set((ctx.project_id, getattr(ctx, "session_id", None)))
     try:
         out = fn(params, ctx)
     except BoardError as exc:
@@ -1079,5 +1081,7 @@ def run(name: str, params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, A
     except Exception as exc:  # noqa: BLE001 - a tool error must reach the model, not crash the turn
         logger.exception("[board_tools] %s failed project=%s turn=%s", name, ctx.project_id, ctx.turn_id)
         out = _err(f"{type(exc).__name__}: {exc}")
+    finally:
+        board_scope.reset(token)
     logger.info("[board_tools] %s project=%s turn=%s ok=%s", name, ctx.project_id, ctx.turn_id, out.get("ok"))
     return out

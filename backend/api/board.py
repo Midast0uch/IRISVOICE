@@ -405,6 +405,21 @@ async def set_views(project_id: str, request: Request):
     return await _call(lambda: {"rev": get_board_service().set_views(project_id, b.get("views"))})
 
 
+@router.post("/{project_id}/viewer_counts")
+async def viewer_counts(project_id: str, request: Request):
+    """Transient aggregate only. Never replay it as an offline board action."""
+    b = await _json(request)
+
+    def _do() -> Dict[str, Any]:
+        values = {k: b.get(k) for k in ("loads", "load_ms", "failures")}
+        if not all(type(v) is int and 0 <= v <= 100_000_000 for v in values.values()):
+            raise BoardError("Invalid viewer measurements")
+        get_board_service().measure(project_id, **values)
+        return {"ok": True}
+
+    return await _call(_do)
+
+
 @router.post("/{project_id}/view_report")
 async def view_report(project_id: str, request: Request):
     """REQ-22 AC3: the hub's user context (selection, inside plate, visible region)."""
