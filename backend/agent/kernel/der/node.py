@@ -1309,6 +1309,41 @@ def _node_live(self, item, _turn_id) -> bool:
     return _turn_id is None or live_id is None or live_id == _turn_id
 
 
+def _reconcile_inputs(item, queue, dependencies):
+    """Compare settled hard parents only. A matching request still runs."""
+    pending = set(dependencies)
+    seen = {}
+    outcomes = set()
+    check = str(getattr(item, "check", "") or "").strip()
+    same_check = False
+    for parent in queue.items:
+        sid = parent.step_id
+        if sid not in dependencies or parent is item:
+            continue
+        if (sid not in queue.completed_ids or sid in queue.failed_ids or sid in queue.vetoed_ids
+                or getattr(parent, "_race_lost", "") or getattr(parent, "_node_cancelled", "")
+                or str(parent.result or "").startswith("[SUPERSEDED:")):
+            continue
+        direct = getattr(parent, "_direct_observation", None)
+        for call in ([direct] if direct else getattr(parent, "node_call_log", ()) or ()):
+            fact = call.get("evidence")
+            if not fact:
+                continue
+            outcomes.add((fact["kind"], fact["status"]))
+            if fact["kind"] == "local_check" and check:
+                same_check |= check == str(getattr(parent, "check", "") or "").strip()
+            key = fact.get("request")
+            if not key:
+                continue
+            pending.discard(sid)
+            seen.setdefault(key, set()).add((fact["status"], str(call.get("measured_plate") or ""),
+                                             str(call.get("measured_version") or ""), bool(call.get("defects"))))
+    item._parent_checks = seen
+    logger.info("[reconcile] step=%s required=%d without_request=%d checks=%d conflicting=%d same_local_check=%s outcomes=%s",
+                item.step_id, len(dependencies), len(pending), len(seen),
+                sum(len(rows) > 1 for rows in seen.values()), same_check, sorted(outcomes))
+
+
 def _log_evidence(item, calls):
     for call in calls:
         fact = call.get("evidence")
@@ -1327,6 +1362,16 @@ def _dispatch_observed(self, item, box, decision, _session, _turn_id, timeout, a
     name, params = decision.tool, decision.params
     if not _node_live(self, item, _turn_id):
         return DispatchResult(success=False, error="Node stopped before dispatch", error_type="aborted")
+    prior = getattr(item, "_parent_checks", None)
+    if prior:
+        from backend.agent.node_executor import observation_key
+        from backend.workspace.defects import is_measurement
+
+        if name in ("run_command", "read_command_output") or is_measurement(name, params):
+            rows = prior.get(observation_key(name, params), ())
+            comparison = "different" if not rows else "conflict" if len(rows) > 1 else "same_request"
+            logger.info("[reconcile] step=%s tool=%s comparison=%s action=execute",
+                        item.step_id, name, comparison)
     producing = producing_call(name, params) or name in ("board_remove", "board_snapshot", "board_verdict")
     effect = producing or name in ("run_python", "run_python_pair") or (
         classify_tool(name, params) != PermissionTier.READ_ONLY)
@@ -3888,6 +3933,8 @@ class DerNodeMixin:
             # â”€â”€ Session 245: prior completed step results for the decision
             # evidence (Seam A of the synthesis starvation fix). Bounded per
             # result by tool-aware caps; steps without results are skipped.
+            item._parent_checks = {}
+            item._direct_observation = None
             _prior_results: list = []
             if queue is not None:
                 try:
@@ -3920,6 +3967,8 @@ class DerNodeMixin:
                         )
                     if inherit:
                         item._inputs_inherited = True
+                    if dependencies:
+                        _reconcile_inputs(item, queue, dependencies)
                 except Exception as _prio_err:
                     logger.debug("[DER] prior-result gather failed: %s", _prio_err)
 

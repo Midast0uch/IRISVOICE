@@ -1130,3 +1130,31 @@ text but measured 1424 pixels wide at 390. GLM already had C=1.
 This is a concrete reason to keep content progress separate from
 geometry and version-specific inspection. 228 tests passed, one existing
 skip. No scheduling change.
+
+### EA2 on 353c3195 plus observation at dispatch
+
+At step entry after steering, consider only completed hard parents. Exclude
+failed, vetoed, superseded, cancelled and losing nodes. Soft ordering,
+concurrent hints and unrelated prose cannot supply a check. Rebuild the
+comparison on each attempt, independently of inherited edit guards. Compare
+local predicates only as assignment metadata. At the concrete call compare
+the digest of tool and full JSON arguments, retaining conflicts and missing
+records. A difference can be as small as a timeout. A match can still have
+different inputs. Both paths execute. No command, source, output, digest
+or user text enters the new diagnostic lines.
+
+Stage 971. DeepSeek coding 25.05 s / 7337 tokens, GLM coding 28.39 s /
+26800 tokens. Both passed 10 hidden tests. GLM s3 repeated the exact s2
+command request after exit zero. DeepSeek completed two scripts with
+local checks. Its reported pytest result inside a script has no separate
+native process observation. GLM page 63.25 s / 188576 tokens. Both
+later page checks differed from their required parent's requests.
+The two v3 reports recorded three and zero findings. Treating reports
+as equivalent by tool name and version alone would lose this distinction.
+
+DeepSeek page 80.52 s / 167289 tokens. Both final v3 heads passed
+the three widths and below-heading check. The DeepSeek s2 automatic
+inspection found one defect. The observer saw only the edit because
+automatic inspections bypass the dispatcher. Include these in EA3
+when attaching revision validity. Existing revision handling did see
+that defect and triggered x3.

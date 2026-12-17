@@ -1210,7 +1210,7 @@ data-manifest contracts. Never use C or a model summary as a receipt.
 - [x] EA1 Capture scoped evidence from actual calls on the existing
   node log. Separate local checks, mutation, completed command outcomes,
   versioned measurements and delivery. Preserve failures and uncertainty.
-- [ ] EA2 Observe reconciliation at live dispatch. Compare required
+- [x] EA2 Observe reconciliation at live dispatch. Compare required
   parents to the pending assignment. Log missing, conflicting and
   potentially relevant evidence without executing less work. A request
   to run independently must still run.
