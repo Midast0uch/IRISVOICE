@@ -905,8 +905,7 @@ def film_direction(seconds: float, music: bool = False) -> str:
         "If the user names or brings a plate, find it with board_read and give its address as use: it is then used as it "
         "is. make: in two or three sentences what the material shows: each thing with the parts that make it "
         "recognisable, its real surfaces, the main light and the rim light, what is near, in the middle and far, and the "
-        "empty side left for the words. Keep lettering in facts and beats only. Describe a blank sign or "
-        "panel in make, large enough to read, facing the camera. The film adds both versions of its text.")
+        "empty side left for the words. Keep editable lettering in facts and beats, separate from scenery.")
 
 
 def expect_film(turn_id: Optional[str], *, seconds: float, size: str, title: str, music: bool = False) -> None:
@@ -1159,7 +1158,7 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
                  "frame of a modern animated feature: full, rounded forms, every object and character built from many "
                  "parts, real materials, one warm main light, a cool rim light that cuts each thing from the dark behind "
                  "it, small things near the camera and something far away. Nothing may look like a plain box or a bare "
-                 "wall. Check placement with fast lighting before spending time on final lighting. " if scene
+                 "wall. " if scene
                  else "Create one picture of a single thing for a film: the thing alone, whole and large in the frame, on "
                       "a transparent ground. ")
         if page:
@@ -1169,9 +1168,7 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
             "tools": ["scene_edit", "scene_render"] if scene else ["board_add", "image_edit", "image_export"],
             "output": "scene_still" if scene else "code_image",
             "spec": {"part": m["id"], "title": f"{title} - {m['id']}", "size": size if scene else "1024x1024"},
-            "goal": (f"{start}{m['make']} Look: {look_text}. No words, letters or logos in it: the {final} adds them."
-                     + (" Even if the description quotes a sign, leave its face blank for that overlay."
-                        if scene and not page else ""))})
+            "goal": f"{start}{m['make']} Look: {look_text}. No words, letters or logos in it: the {final} adds them."})
     if page:
         goals.append({"id": "page", "after": [m["id"] for m in to_make], "soft": True, "origin": "blueprint",
                       "why": "the interactive page", "tools": ["board_add", "board_update", "page_check"],
