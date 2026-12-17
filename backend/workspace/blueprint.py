@@ -788,11 +788,11 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
                 bp["parts"] = src
                 break
     rec = turn_record(ctx.turn_id)
-    if rec.get("film"):
-        sent = {**{k: params[k] for k in ("look", "facts", "beats", "materials") if params.get(k)}, **bp}
+    if rec.get("film") or rec.get("page"):
+        sent = {**{k: params[k] for k in ("look", "facts", "beats", "interaction", "materials") if params.get(k)}, **bp}
         bp = {**(rec.get("attempt") or {}), **{k: v for k, v in sent.items() if v}}     # only what was named is resent
         _remember(ctx.turn_id, attempt=json.loads(json.dumps(bp, default=str)))
-        return write_film(bp, rec["film"], ctx)
+        return _write_short(bp, rec.get("film") or rec["page"], ctx)
     bp = _merge_attempt(bp, rec.get("attempt"))
     if not bp.get("taste") and rec.get("taste"):
         bp["taste"] = rec["taste"]
@@ -901,6 +901,15 @@ def expect_film(turn_id: Optional[str], *, seconds: float, size: str, title: str
     _remember(turn_id, film={"seconds": seconds, "size": size, "title": title, "music": bool(music)})
 
 
+def page_direction(turn_id: Optional[str], title: str) -> str:
+    _remember(turn_id, page={"title": title})
+    return ("Save a short board_blueprint op=write for the requested page or browser game. Give its concept, "
+            "look, exact facts and materials (up to two pictures or scenes to make, [] if drawn in HTML). "
+            "For an interaction, plan one meaningful click: click and observe are CSS selectors, expected_text "
+            "is the exact visible result. A game needs a playable loop and a start or restart action. "
+            "Use an empty interaction object for a static page. The next step writes the whole page.")
+
+
 def film_score(ctx, seconds: float, wanted: str = "") -> Dict[str, Any]:
     """The music of a film: the track on the board (the one named, else the newest), or a made bed, and the part of it
     whose drop falls about a quarter of the way in. {} when there is none to use."""
@@ -947,14 +956,14 @@ def score_text(score: Dict[str, Any]) -> str:
             + ". Move the beats of the plan to the nearest bar. The track is added for you.")
 
 
-def film_tool(tool: Dict[str, Any]) -> Dict[str, Any]:
+def film_tool(tool: Dict[str, Any], *, page: bool = False) -> Dict[str, Any]:
     """board_blueprint as the film's direction step sees it: only the fields of the short form."""
     def obj(props, required):
         return {"type": "object", "properties": props, "required": required}
 
     text = {"type": "string"}
     pair = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
-    return {"type": "function", "function": {
+    schema = {"type": "function", "function": {
         "name": tool["function"]["name"], "description": "Save the film's short blueprint (op=write).",
         "parameters": obj({
             "op": {"type": "string", "enum": ["write"]},
@@ -970,6 +979,15 @@ def film_tool(tool: Dict[str, Any]) -> Dict[str, Any]:
                      "use": {"type": "string", "description": "the obj: address of a plate that is already there"}},
                     ["id", "kind", "make"])}},
                 ["concept", "look", "facts", "beats", "materials"])}, ["op", "blueprint"])}}
+    if page:
+        schema["function"]["description"] = "Save the short blueprint for the page or game."
+        bp = schema["function"]["parameters"]["properties"]["blueprint"]
+        del bp["properties"]["beats"]
+        bp["properties"]["interaction"] = obj({"click": text, "observe": text, "expected_text": text}, [])
+        bp["properties"]["materials"]["maxItems"] = 2
+        bp["required"].remove("beats")
+        bp["required"].append("interaction")
+    return schema
 
 
 def _list(value: Any) -> List[Any]:
@@ -1010,19 +1028,30 @@ def _film_beats(raw: Any, seconds: float) -> List[Dict[str, Any]]:
     return beats
 
 
-def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
-    """Save the short blueprint and turn it into steps: one for each material to make, one for the film."""
+def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any]:
+    """Compile the short blueprint into materials followed by one complete program."""
     from backend.workspace import board_tools as bt
     from backend.workspace import video_tools as vt
     from backend.workspace.board_service import BoardError
 
-    beats = _film_beats(bp.get("beats"), float(film["seconds"]))
+    page = "seconds" not in spec
+    final = "page" if page else "film"
+    seconds, title = float(spec.get("seconds", 0)), spec["title"]
+    beats = [] if page else _film_beats(bp.get("beats"), seconds)
+    interaction = bp.get("interaction") or {}
     facts = [str(f).strip()[:160] for f in _list(bp.get("facts")) if str(f).strip()][:8]
     look = bp.get("look") or bp.get("design") or {}
     fix = []
     if len(str(bp.get("concept") or "").split()) < 4:
-        fix.append("concept: the one idea of the film in a sentence")
-    if len(beats) < 2:
+        fix.append(f"concept: the one idea of the {final} in a sentence")
+    if page and interaction:
+        keys = ("click", "observe", "expected_text")
+        if not isinstance(interaction, dict) or not all(isinstance(interaction.get(k), str)
+                and 0 < len(interaction[k].strip()) <= 300 for k in keys):
+            fix.append("interaction: click and observe selectors and expected_text")
+        else:
+            interaction = {k: interaction[k].strip() for k in keys}
+    if not page and len(beats) < 2:
         fix.append("beats: at least two, each {seconds: [start, end], shows, moves}")
     made: Dict[str, Dict[str, str]] = {}
     to_make: List[Dict[str, str]] = []
@@ -1030,12 +1059,12 @@ def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
         if not isinstance(m, dict):
             continue
         mid = re.sub(r"[^A-Za-z0-9_-]+", "-", str(m.get("id") or "")).strip("-")[:32] or f"m{i + 1}"
-        if mid == "film" or mid in made or any(t["id"] == mid for t in to_make):
+        if mid == final or mid in made or any(t["id"] == mid for t in to_make):
             mid = f"{mid}-{i + 1}"
         make, use = str(m.get("make") or "").strip()[:700], str(m.get("use") or "").strip()
         if make and re.fullmatch(r"(?i)(?:obj:|media:)?(?:new|none|null|n/?a|todo|tbd|make|create|-+)?", use):
             use = ""        # "obj:new", "none", "-": not an address, so it is to be made (iris-581)
-        if not use and _OWN_LOGO_RE.search(mid):
+        if not page and not use and _OWN_LOGO_RE.search(mid):
             logger.info("[blueprint] the IRIS logo is ready, not made turn=%s", ctx.turn_id)
             continue        # the film draws the living orb with iris.xurorb; iris-581 invented another one
         if use:
@@ -1043,32 +1072,32 @@ def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
                 made[mid] = {"ref": use, "path": str(vt._media_path(ctx, use)), "make": make}
             except BoardError as exc:
                 fix.append(f"material {mid}: use - {exc}")
-        elif len(make.split()) >= 4 and len(to_make) < film_materials_max(float(film["seconds"])):
+        elif len(make.split()) >= 4 and len(to_make) < (2 if page else film_materials_max(seconds)):
             to_make.append({"id": mid, "make": make, "kind": "scene" if m.get("kind") == "scene" else "picture"})
     if fix:
-        logger.info("[blueprint] film write refused turn=%s: %s", ctx.turn_id, " | ".join(fix)[:600])
-        return {"ok": False, "error": "no film can be made from this yet. Write again and send ONLY the fields named "
+        logger.info("[blueprint] %s write refused turn=%s: %s", final, ctx.turn_id, " | ".join(fix)[:600])
+        return {"ok": False, "error": f"no {final} can be made from this yet. Write again and send ONLY the fields named "
                                       "here; the rest is kept", "fix": fix}
     look_text = ("; ".join(f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}" for k, v in look.items())
                  if isinstance(look, dict) else str(look))[:600]
-    seconds, title = float(film["seconds"]), film["title"]
     plan = "\n".join(f"- {b['start']:g} to {b['end']:g} s: {b['shows']}" + (f" Moves: {b['moves']}" if b["moves"] else "")
                      for b in beats)
     listed = ([f"- **{m['id']}** ({m['kind']}): {m['make']}" for m in to_make]
               + [f"- **{k}**: {v['ref']} (already there)" for k, v in made.items()]) or ["- none"]
     body = "\n".join([f"# Blueprint: {title}", "", f"**Idea:** {bp['concept']}", "", f"**Look:** {look_text}", "",
-                      "## Facts", *([f"- {f}" for f in facts] or ["- none"]), "", f"## Beats ({seconds:g} s)", plan, "",
+                      "## Facts", *([f"- {f}" for f in facts] or ["- none"]), "",
+                      "## Interaction" if page else f"## Beats ({seconds:g} s)", str(interaction) if page else plan, "",
                       "## Materials", *listed])
     rec = turn_record(ctx.turn_id)
     res = (bt.board_update({"object_id": rec["plate"], "body": body}, ctx) if rec.get("plate") else
            bt.board_add({"kind": "document", "title": f"Blueprint: {title}"[:80], "body": body}, ctx))
     if not res.get("ok"):
         return res
-    score = film_score(ctx, seconds) if film.get("music") else {}
+    score = film_score(ctx, seconds) if spec.get("music") else {}
     goals = []
     for m in to_make:
         scene = m["kind"] == "scene"
-        size = "4k" if film["size"] == "landscape" else film["size"]      # the camera goes into it
+        size = "landscape" if page else "4k" if spec["size"] == "landscape" else spec["size"]
         start = (f"Create the 3D scene that is a place in a film, size {size}, and render its still. It must look like a "
                  "frame of a modern animated feature: full, rounded forms, every object and character built from many "
                  "parts, real materials, one warm main light, a cool rim light that cuts each thing from the dark behind "
@@ -1076,18 +1105,27 @@ def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
                  "wall. " if scene
                  else "Create one picture of a single thing for a film: the thing alone, whole and large in the frame, on "
                       "a transparent ground. ")
+        if page:
+            start = "Make one finished illustration for a web page. " + ("Render a scene still. " if scene else "")
         goals.append({
-            "id": m["id"], "after": [], "origin": "blueprint", "why": f"film material {m['id']}", "critical": False,
+            "id": m["id"], "after": [], "origin": "blueprint", "why": f"{final} material {m['id']}", "critical": False,
             "tools": ["scene_edit", "scene_render"] if scene else ["board_add", "image_edit", "image_export"],
             "output": "scene_still" if scene else "code_image",
             "spec": {"part": m["id"], "title": f"{title} - {m['id']}", "size": size if scene else "1024x1024"},
-            "goal": f"{start}{m['make']} Look: {look_text}. No words, letters or logos in it: the film adds them."})
-    goals.append({
-        "id": "film", "after": [m["id"] for m in to_make], "soft": True, "origin": "blueprint", "why": "the film",
-        "tools": ["board_add", "video_graphic", "video_edit", "video_export"], "output": "short_film",
-        "spec": {"part": "film", **film, "score": score},
-        "goal": (f"Make the film {title}, {seconds:g} seconds.\nIdea: {bp['concept']}\nLook: {look_text}\n"
-                 f"Facts, word for word: {'; '.join(facts) or 'none'}\nBeats:\n{plan}") + (f"\n{score_text(score)}" if score else "")})
+            "goal": f"{start}{m['make']} Look: {look_text}. No words, letters or logos in it: the {final} adds them."})
+    if page:
+        goals.append({"id": "page", "after": [m["id"] for m in to_make], "soft": True, "origin": "blueprint",
+                      "why": "the interactive page", "tools": ["board_add", "board_update", "page_check"],
+                      "output": "web_page", "spec": {"title": title, "interaction": interaction},
+                      "goal": f"Make {title}. {bp['concept']} Look: {look_text}. Facts: {'; '.join(facts)}. "
+                              f"Implement this interaction: {interaction}."})
+    else:
+        goals.append({
+            "id": "film", "after": [m["id"] for m in to_make], "soft": True, "origin": "blueprint", "why": "the film",
+            "tools": ["board_add", "video_graphic", "video_edit", "video_export"], "output": "short_film",
+            "spec": {"part": "film", **spec, "score": score},
+            "goal": (f"Make the film {title}, {seconds:g} seconds.\nIdea: {bp['concept']}\nLook: {look_text}\n"
+                     f"Facts, word for word: {'; '.join(facts) or 'none'}\nBeats:\n{plan}") + (f"\n{score_text(score)}" if score else "")})
     with _lock:
         cur = _turns.setdefault(ctx.turn_id or "-", {"compiled": set()})
         new = [g for g in goals if g["id"] not in cur["compiled"]]
@@ -1098,10 +1136,10 @@ def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
             while len(_pending) > _TURNS_MAX:
                 _pending.popitem(last=False)
     _remember(ctx.turn_id, plate=res["address"], brief="", project=ctx.project_id, made=made)
-    logger.info("[blueprint] film saved turn=%s beats=%d to_make=%s ready=%s", ctx.turn_id, len(beats),
+    logger.info("[blueprint] %s saved turn=%s beats=%d to_make=%s ready=%s", final, ctx.turn_id, len(beats),
                 [(m["id"], m["kind"]) for m in to_make], list(made))
     return {"ok": True, "address": res["address"], "version": res.get("version"), "order": [g["id"] for g in goals],
-            "note": "Saved. The materials and then the film are made next, as their own steps. Finish this step."}
+            "note": f"Saved. The materials and then the {final} are made next, as their own steps. Finish this step."}
 
 
 def note_made(turn_id: Optional[str], part: str, ref: str, path: str = "", make: str = "") -> None:

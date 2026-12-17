@@ -397,6 +397,8 @@ def _made_picture(name: str, raw: Any) -> str:
     check = data.get("check") if isinstance(data.get("check"), dict) else {}
     sheet = data.get("contact_sheet") or check.get("contact_sheet") or data.get("storyboard")
     path = sheet or data.get("image_path")
+    if not path and name == "page_check":
+        path = next((v["image_path"] for v in data.get("views") or [] if v.get("image_path")), None)
     if not path:
         return ""
     side = _SHEET_SIDE if sheet else _PICTURE_SIDE
@@ -1293,8 +1295,16 @@ def new_short_film(goal) -> bool:
                 and re.search(r"(?i)\b(?:workspace|whiteboard|board|plate)\b", goal) and not _NOT_ONE_FILM_RE.search(rest))
 
 
+_NEW_PAGE_RE = re.compile(_MAKE_ONE + r"(?:page|webpage|website|game)\b")
+
+
+def new_web_page(goal: str) -> bool:
+    return bool(_NEW_PAGE_RE.search(goal or "") and re.search(r"(?i)\b(?:workspace|whiteboard|board|plate)\b", goal)
+                and not re.search(r"(?i)\b(?:board game|game design document|existing|repository|deploy|publish)\b", goal))
+
+
 # One whole piece made in one step: no direction, no parts.
-ONE_STEP_OUTPUTS = frozenset({"code_image", "scene_still", "short_film"})
+ONE_STEP_OUTPUTS = frozenset({"code_image", "scene_still", "short_film", "web_page"})
 
 _HELPERS_RE = re.compile(
     r"(?i)\b(?:use|open|start|spawn|launch|run|send|with|as|split (?:it|this|the work) (?:between|across|among))\s+"
@@ -1317,6 +1327,8 @@ def workspace_output(origin, part_tools, goal):
         return "code_image"
     if not origin and new_scene(goal):
         return "scene_still"
+    if not origin and new_web_page(goal):
+        return "web_page"
     if not origin and new_short_film(goal):
         return "short_film"
     if (re.match(r"(?i)^\s*(?:create|make|draw|design|generate|produce)\b", goal or "")
@@ -1789,6 +1801,8 @@ def _workspace_proof(required, name, params, raw):
 
 
 _OUTPUT_HINT = {
+    "web_page": "Write one complete offline document in a single ```html block including <html> and </html>. "
+                "IRIS saves it on the board and checks it on phone, tablet and desktop.",
     "code_image": "Write the complete program in one ```js code block. IRIS places, draws and exports it and shows you the picture. (With tools: board_add kind=code, image_edit op=from_code, image_export PNG.) A lookup alone leaves the image missing.",
     "scene_still": "Build the scene with scene_edit, then scene_render its address with still_at for the picture. A scene that changed after its last render needs a new render.",
     "helpers": "The user asked for helpers. Read what you need to divide the work, then call helper_strands once with every independent piece. Give each helper a complete instruction: what to make or find, the exact plate addresses or files, what it must not touch, and what to report. Two helpers never change the same plate or file. When the reports are back, check them and finish.",
@@ -1886,7 +1900,8 @@ def _material_notes(ctx: "NodeContext") -> tuple:
 
     lines, shots = [], []
     for m in ctx.materials:
-        line = f"- {m['id']}: iris.picture('{m['ref']}')"
+        line = (f"- {m['id']}: iris-material:{m['id']}" if ctx.required_output == "web_page"
+                else f"- {m['id']}: iris.picture('{m['ref']}')")
         try:
             with Image.open(m.get("path") or "") as im:
                 line += f", {im.width} x {im.height}"
@@ -1900,6 +1915,8 @@ def _material_notes(ctx: "NodeContext") -> tuple:
         elif shot and ctx.look is not None:
             seen = _safe_look(ctx, shot, _MATERIAL_QUESTION, page=False)
         lines.append(line + ". " + (seen or f"It was made from: {m.get('make') or 'a plate of the user'}"))
+    if ctx.required_output == "web_page":
+        return "\n\nReady images. Put each iris-material: identifier directly in an img src or CSS url.\n" + "\n".join(lines), shots
     return ("\n\nMATERIALS, finished and ready. Build the film FROM them. A set covers the whole frame in every second "
             "(scale = max(W / width, H / height) times at least 1.04; the camera never shows its edge) and is the world "
             "the film happens in: never draw again what it already shows. Over it move the camera, the light, the air "
@@ -1961,6 +1978,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "before drawing. Extend rear surfaces under silhouettes. Clip details to the same path. "
                   "Use integer coordinates for pixel art. For requested overlaps, anchor both elements "
                   "in the same units and check image_export overlap=[layer1,layer2] at output size.")
+    elif ctx.required_output == "web_page":
+        repair = (_OUTPUT_HINT["web_page"] + " Include a viewport meta tag, inline styles and scripts, keyboard "
+                  "and touch controls. No network, storage, external libraries or navigation. Make the requested "
+                  "interactions work. For games include scoring or progress, a clear end and replay. Review the "
+                  "screenshots and check results. Correct problems by writing the whole HTML again. When the "
+                  "checked page works, answer STATUS: done and one line about it.")
     elif ctx.required_output == "helpers":
         repair = _OUTPUT_HINT["helpers"]
     elif ctx.required_output == "short_film":
@@ -2277,7 +2300,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         missing = repair
     png_call = film_clip = edit_address = None
     # Free writing (free_writing.py): the model writes the program, IRIS makes the calls around it.
-    writes = ctx.required_output in ("code_image", "short_film") and not pair
+    web_page = ctx.required_output == "web_page"
+    writes = ctx.required_output in ("code_image", "short_film", "web_page") and not pair
     hand = ""                    # what IRIS does next itself: "draw" the new program, "deliver" the film
     closed = False               # the last picture of a material was asked for
     started = time.monotonic()
@@ -2314,7 +2338,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         if hand == "close" and design_address and png_call is None:
             name, params = "scene_render", {"object_id": design_address, "still_at": 0.5}
         elif hand == "draw" and code_address:
-            if film:
+            if web_page:
+                name, params = "page_check", {"object_id": code_address, **(ctx.spec.get("interaction") or {})}
+            elif film:
                 name, params = "video_graphic", {"object_id": code_address, "size": size, "transparent": False,
                                                  "seconds": ctx.spec.get("seconds") or film_seconds(ctx.task or goal)}
             elif design_address:
@@ -2431,7 +2457,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                       last_command_failed=bool(last_command_failed), helped=helped)
             own = _own_call() if hand else None
             opening = (writes and code_address is None and not nudged
-                       and (bool(ctx.spec) or not NAMES_MATERIAL_RE.search(ctx.task or "")))
+                       and (web_page or bool(ctx.spec) or not NAMES_MATERIAL_RE.search(ctx.task or "")))
             if opening:
                 # Nothing to look up: the whole answer is the program, with no form around it.
                 gen_tools, gen_extra = None, {}
@@ -2484,23 +2510,25 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 continue
             malformed = 0
             if writes and not own:
-                program, _around, cut = program_in(text)
+                program, _around, cut = program_in(text, page=web_page)
                 if program and cut:
                     malformed += 1
                     if malformed <= _MAX_MALFORMED:
                         _add(HARNESS_NOTE, {"role": "user", "content": (
                             f"The program stopped in the middle, after {len(program)} characters. Write the whole "
-                            "program again in one ```js code block, with less code for each thing.")})
+                            + ("document again in one ```html block ending in </html>." if web_page else
+                               "program again in one ```js code block, with less code for each thing."))})
                         continue
                 elif program:
                     logger.info("[run_node] conv=%s program written as text: %d chars", ctx.conv_id, len(program))
                     text = _STATUS.sub("", _around).strip()
                     tool_calls = [{"id": f"iris_{len(calls)}", "type": "function", "function": (
-                        {"name": "board_update", "arguments": json.dumps({"object_id": code_address, "body": program})}
+                        {"name": "board_update", "arguments": json.dumps({"object_id": code_address, "body": program,
+                            **({"base_version": code_version} if web_page else {})})}
                         if code_address else
                         {"name": "board_add", "arguments": json.dumps(
-                            {"kind": "code", "body": program,
-                             "title": (ctx.spec.get("title") or title_of(ctx.task, "Piece")) + " code"})})}]
+                            {"kind": "page" if web_page else "code", "body": program,
+                             "title": (ctx.spec.get("title") or title_of(ctx.task, "Piece")) + ("" if web_page else " code")})})}]
             if not tool_calls and film_clip and png_call is None and hand != "deliver" and _status(text or "")[0]:
                 # The model looked at the film and accepts it. Cutting it into a video plate and exporting it
                 # needs no more decisions (iris-563 and 566 never got that far).
@@ -2820,6 +2848,26 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                             # minute 10, still polishing at minute 17). The user can ask for the next change.
                             batch_done = True
                             batch_summaries.append(f"The scene {design_address} is finished and its still is saved.")
+                elif web_page and not failed and isinstance(raw, dict):
+                    data = raw["result"] if isinstance(raw.get("result"), dict) else raw
+                    if name in ("board_add", "board_update") and data.get("address"):
+                        if data.get("branched"):
+                            return NodeResult(False, "The page changed during editing. Review the branch.", calls,
+                                              "Concurrent page edit", helped=helped)
+                        code_address, code_version = data["address"], data.get("version")
+                        missing, hand = "Check the new page on phone, tablet and desktop.", "draw"
+                    elif name == "page_check" and hand == "draw":
+                        hand = ""
+                        stills += 1
+                        if data.get("version") != code_version or not data.get("views"):
+                            missing = "The current page version has not been checked."
+                        else:
+                            missing = " ".join(data.get("problems") or [])
+                        if stills > _CORRECTIONS_MAX:
+                            if missing:
+                                return NodeResult(False, missing, calls, missing, helped=helped)
+                            batch_done = True
+                            batch_summaries.append(f"Page {code_address} checked on phone, tablet and desktop.")
                 elif ctx.required_output == "short_film" and not failed and isinstance(raw, dict):
                     data = raw["result"] if isinstance(raw.get("result"), dict) else raw
                     args = params or {}

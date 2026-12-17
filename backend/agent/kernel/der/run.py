@@ -493,7 +493,7 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> bool:
                     prev = ""
                 it.approach = brief + (f"\n{prev}" if prev else "")
     kernel._der_film = any(g.get("output") == "short_film" for g in goals)
-    if len(new) >= 3 or kernel._der_film:
+    if len(new) >= 3 or kernel._der_film or any(g.get("output") == "web_page" for g in goals):
         sketch = [it for it in queue.items
                   if it.step_id not in started and it is not item
                   and not getattr(it, "_origin_kind", "") and it.step_id not in new]
@@ -530,11 +530,12 @@ def der_seed_direction(kernel, queue, plan) -> None:
         kernel._der_blueprint_brief = ""
         kernel._der_film = False
         task = getattr(plan, "original_task", "") or ""
-        from backend.agent.node_executor import new_short_film
+        from backend.agent.node_executor import new_short_film, new_web_page
 
         film = new_short_film(task)
-        if (os.environ.get("IRIS_DER_DIRECTION", "1") == "0" or not (film or creative_turn(task))
-                or len(queue.items) < (1 if film else 2) or any(it.step_id == "direction" for it in queue.items)):
+        page = new_web_page(task) and not film
+        if (os.environ.get("IRIS_DER_DIRECTION", "1") == "0" or not (film or page or creative_turn(task))
+                or len(queue.items) < (1 if film or page else 2) or any(it.step_id == "direction" for it in queue.items)):
             return
         d = QueueItem(step_id="direction", step_number=0, description=DIRECTION_GOAL, tool=None, params={},
                       critical=False, depends_on=[], objective_anchor=task)
@@ -548,10 +549,16 @@ def der_seed_direction(kernel, queue, plan) -> None:
                                   size=frame_of(task), title=title_of(task, "Film"), music=wants_music(task))
             d.description = blueprint.film_direction(film_seconds(task), wants_music(task))
             d._part_output = "film_plan"
+        elif page:
+            from backend.agent.free_writing import title_of
+            from backend.workspace import blueprint
+
+            d.description = blueprint.page_direction(getattr(kernel, "_current_turn_id", None), title_of(task, "Page"))
+            d._part_output = "page_plan"
         try:   # the tools are known BEFORE planning (A14: steps discovered them while producing)
             from backend.workspace.blueprint import catalog_text
 
-            if not film:
+            if not film and not page:
                 d.approach = "THE MEDIA TOOLS (name: purpose | needs | also):\n" + catalog_text()
         except Exception as exc:  # noqa: BLE001 - board_blueprint op=catalog still answers
             logger.debug("[DER] catalog not attached: %r", exc)

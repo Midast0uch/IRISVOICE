@@ -163,7 +163,7 @@ _MENU_SHARE = 0.15
 # other step keeps the menu budget: "export" skipped it with them (382d8820), so one export call
 # carried all 60 tools - a 29,677-token prompt, 242 s of reading on a local model, with the next
 # step waiting behind it (live iris-494 and iris-511, 2026-12-15).
-_OWN_MENU_OUTPUTS = frozenset({"repair", "code_image", "scene_still", "short_film", "helpers", "blueprint"})
+_OWN_MENU_OUTPUTS = frozenset({"repair", "code_image", "scene_still", "short_film", "web_page", "helpers", "blueprint"})
 # What proves the other kinds (node_executor._workspace_proof): these never leave the menu.
 _OUTPUT_TOOLS = {"export": frozenset({"video_export", "image_export"}),
                  "timeline": frozenset({"video_edit", "video_import"}),
@@ -1354,7 +1354,7 @@ def _der_step_brief(item, turn_id) -> str:
 
 def _film_materials(item, turn_id) -> list:
     """What the film step has to work with: the materials its blueprint asked for that are ready."""
-    if getattr(item, "_part_output", "") != "short_film":
+    if getattr(item, "_part_output", "") not in ("short_film", "web_page"):
         return []
     from backend.workspace.blueprint import turn_record
 
@@ -2671,7 +2671,7 @@ class DerNodeMixin:
             # W0: node model calls read "node" in the baseline rows; a code node's
             # generate (below) passes "code_node" ahead of this default.
             # iris-536: the turn was stopped at 600 s with the poster's program still being written.
-            _drawing = _required in ("code_image", "scene_still", "short_film")
+            _drawing = _required in ("code_image", "scene_still", "short_film", "web_page")
             if _drawing:
                 self._der_drawing = getattr(self, "_der_drawing", 0) + 1
             try:
@@ -2863,8 +2863,8 @@ class DerNodeMixin:
         _required = "repair" if _repair else workspace_output(_origin, _part_tools, goal)
         _part_output = getattr(item, "_part_output", "")
         if not _repair and _part_output:
-            _required = "blueprint" if _part_output == "film_plan" else _part_output
-        elif not _repair and workspace_output("", (), task) in ("code_image", "scene_still", "short_film", "helpers"):
+            _required = "blueprint" if _part_output in ("film_plan", "page_plan") else _part_output
+        elif not _repair and workspace_output("", (), task) in ("code_image", "scene_still", "short_film", "web_page", "helpers"):
             _required = workspace_output("", (), task)
         if _repair:
             if _repair.current():
@@ -2920,13 +2920,15 @@ class DerNodeMixin:
             # The catalog is already in the brief. Keep room for the actual plan.
             _menu &= {"board_blueprint", "board_read", "board_open", "board_find", "board_view", "tool_help",
                       "craft_guide", "board_library", "list_directory", "read_file", "glob_files"}
-        if _part_output == "film_plan":
+        if _required == "web_page":
+            _menu &= {"board_add", "board_update", "page_check"}
+        if _part_output in ("film_plan", "page_plan"):
             _menu &= {"board_blueprint", "board_read", "board_open"}
         tools = [t for t in self._get_openai_tools() if t.get("function", {}).get("name") in _menu]
-        if _part_output == "film_plan":
+        if _part_output in ("film_plan", "page_plan"):
             from backend.workspace.blueprint import film_tool
 
-            tools = [film_tool(t) if t["function"]["name"] == "board_blueprint" else t for t in tools]
+            tools = [film_tool(t, page=_part_output == "page_plan") if t["function"]["name"] == "board_blueprint" else t for t in tools]
         # Advisory narrowing (2026-11-06): core coding tools + the Oracle's top
         # picks, so a call does not carry the whole 17-tool menu. Full menu on
         # any failure; IRIS_NODE_TOOL_MENU_K=0 disables it.

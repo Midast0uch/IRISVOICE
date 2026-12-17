@@ -24,19 +24,21 @@ NAMES_MATERIAL_RE = re.compile(
     r"use (?:the|my|this|these)|based on)")
 
 
-def program_in(text: Optional[str]) -> Tuple[str, str, bool]:
+def program_in(text: Optional[str], *, page: bool = False) -> Tuple[str, str, bool]:
     """(the program, the text around it, whether the answer ended before the program did)."""
     best = None
     for m in _FENCE_RE.finditer(text or ""):
-        if m.group(1).lower() in _LANGS and "iris." in m.group(2) and (
-                best is None or len(m.group(2)) > len(best.group(2))):
+        lang, body = m.group(1).lower(), m.group(2)
+        matches = (lang in ("html", "") and "<html" in body.lower() if page
+                   else lang in _LANGS and "iris." in body)
+        if matches and (best is None or len(body) > len(best.group(2))):
             best = m
     if best is None or len(best.group(2)) < PROGRAM_MIN_CHARS:
         return "", text or "", False
     body = best.group(2).strip()
     closed = best.group(0).rstrip().endswith("```")
     # Some models forget the closing fence; a program whose braces all close is whole.
-    cut = not closed and body.count("{") != body.count("}")
+    cut = "</html>" not in body.lower() if page else not closed and body.count("{") != body.count("}")
     return body, (text[:best.start()] + text[best.end():]).strip(), cut
 
 

@@ -479,6 +479,38 @@ def _read_file_body(path: str, root: Optional[str]) -> Dict[str, Any]:
     return {"blob_bytes": data, "mime": mime, "meta": {"path": p, "name": os.path.basename(p)}}
 
 
+def _page_materials(ctx: BoardToolContext, body: str) -> str:
+    """Embed only this turn's pictures. The sandbox cannot fetch media or local paths."""
+    if not isinstance(body, str) or "iris-material:" not in body:
+        return body
+    import base64
+    import io
+    import re
+    from PIL import Image
+    from backend.workspace.blueprint import turn_record
+
+    record = turn_record(ctx.turn_id)
+    if not record.get("page") or record.get("project") != ctx.project_id:
+        raise BoardError("page material references need the current page blueprint")
+    refs = re.findall(r"iris-material:([A-Za-z0-9_-]+)", body)
+    if len(refs) > 8:
+        raise BoardError("use at most eight embedded pictures")
+    images = {}
+    for key in set(refs):
+        path = record.get("made", {}).get(key, {}).get("path")
+        if not path:
+            raise BoardError(f"no page material {key}")
+        with Image.open(path) as picture, io.BytesIO() as data:
+            if picture.width * picture.height > 16_777_216:
+                raise BoardError(f"page picture {key} exceeds 16 megapixels")
+            picture.thumbnail((1600, 1200))
+            picture.save(data, "WEBP", quality=88)
+            images[key] = "data:image/webp;base64," + base64.b64encode(data.getvalue()).decode("ascii")
+    if sum(len(images[k]) for k in refs) > 4_000_000:
+        raise BoardError("embedded page pictures exceed 4 MB")
+    return re.sub(r"iris-material:([A-Za-z0-9_-]+)", lambda m: images[m[1]], body)
+
+
 def board_add(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     svc = get_board_service()
     kind = str(params.get("kind") or "document")
@@ -488,6 +520,8 @@ def board_add(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     if not title:
         return _err("title is required")
     body = params.get("body")
+    if kind == "page":
+        body = _page_materials(ctx, body)
     meta: Dict[str, Any] = {}
     provenance = {"turn_id": ctx.turn_id}
     blob = None
@@ -545,6 +579,8 @@ def board_update(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any
     if obj is None:
         return _err(f"no plate {_addr(oid)} on this board")
     body = params.get("body")
+    if obj["kind"] == "page":
+        body = _page_materials(ctx, body)
     edits = params.get("edits")
     if body is None and edits:
         head = _text_head(ctx, data["heads"].get(oid) or {})
