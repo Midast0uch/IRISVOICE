@@ -2043,14 +2043,15 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     elif ctx.required_output == "scene_still":
         repair = (_OUTPUT_HINT["scene_still"] +
                   " Make the WHOLE scene in this step: never a part, a placeholder or a plan. Work in metres. First "
-                  "list the parts each object has in life (a table: top and four legs; a book: cover and pages; a "
+                  "plan the parts each object has in life (a table: top and four legs; a book: cover and pages; a "
                   "chair: seat, back, four legs) and give each part its own shape; a glass or cup with its drink is "
                   "one vessel. An object that stands on "
                   "another has position y = the height of that surface + half its own height: work it out, do not guess. "
                   "Planes stand upright. For water, floors and paving use rotation=[-90,0,0]. Keep the camera above "
                   "the ground and outside solids. For a film still use seconds=4 regardless of the film length. "
-                  "Use real materials (board_library op=list kind=material) and give them the colour the request names with "
-                  "tint (keeps the surface) or color (flat paint). Then op=create once with title, size, objects, lights, camera, ground and "
+                  "Start with scene_edit op=create using the presets in its description. Look up only missing materials. "
+                  "Keep the subject visible through a shell with preset glass. Use tint to preserve surface detail, "
+                  "color for flat paint. Create once with title, size, objects, lights, camera, ground and "
                   "environment: the subject fills about two thirds of the frame and the background reaches every "
                   "edge. One main light with shadow sets the mood, one soft fill keeps the dark side readable. Render "
                   "the still the request names and look at what the result says about it. Fix the weakest thing, at "
