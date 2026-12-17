@@ -2343,6 +2343,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     writes = ctx.required_output in ("code_image", "short_film", "web_page") and not pair
     hand = ""                    # what IRIS does next itself: "draw" the new program, "deliver" the film
     closed = False               # the last picture of a material was asked for
+    first_view_pending = False
     started = time.monotonic()
     scored = False               # its music is in the cut (or could not be added)
     in_cut = False               # the video plate already holds a version of this film
@@ -2501,7 +2502,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     and design_address and ctx.required_output in ("scene_still", "code_image")):
                 if png_call is None and ctx.required_output == "scene_still" and not closed:
                     hand, closed = "close", True         # it changed after its last picture: one more, then go on
-                elif png_call is not None:
+                elif png_call is not None and not first_view_pending:
                     if "image_png" not in png_call:
                         return NodeResult(False, missing, calls, missing, helped=helped)
                     logger.info("[run_node] conv=%s material %s taken as it is after %.0f s", ctx.conv_id,
@@ -2540,6 +2541,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     WRITING_TOKENS, (ctx.window - prompt_tokens - 256) if ctx.window else WRITING_TOKENS))
             try:
                 _t_gen = time.monotonic()
+                if not own:
+                    first_view_pending = False
                 text, _think, tool_calls = ("", "", own) if own else ctx.generate(
                     role, _msgs, tools=gen_tools, max_tokens=answer_tokens,
                     temperature=0.6 if opening else 0.2,
@@ -3119,7 +3122,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 picture = (_made_picture(name, raw) if not failed and not shot and not delivered
                            and content != _UNCHANGED_HINT else "")
                 if picture:
+                    # iris-608: all four first pictures arrived after MATERIAL_S. Give the
+                    # maker one look before accepting a late still, never a second extension.
+                    first_material = (stills == 1 and png_call is calls[-1] and
+                                      ctx.required_output in ("scene_still", "code_image"))
                     if ctx.sees is not None and _safe_bool(ctx.sees, role):
+                        first_view_pending |= first_material
                         pending_shot, shot_note = picture, _PICTURE_NOTE + (_SHEET_TEXT if name.startswith("video_") else "")
                         batch_needs_read = batch_needs_read or stills <= _CORRECTIONS_MAX
                     elif looks < _LOOKS_MAX:
@@ -3128,6 +3136,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                               + _PICTURE_QUESTION + (ctx.task or goal)[:600], page=False)
                                    if ctx.look is not None else "")
                         if reading:
+                            first_view_pending |= first_material
                             content += "\n\nWhat a vision model sees in this picture:\n" + reading
                             batch_needs_read = batch_needs_read or stills <= _CORRECTIONS_MAX
                         else:
