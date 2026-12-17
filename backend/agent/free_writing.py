@@ -73,6 +73,7 @@ def wants_music(request: Optional[str]) -> bool:
 
 def title_of(request: Optional[str], fallback: str) -> str:
     """The name the request gives the piece ("Call the plate X", "for X, a ...")."""
-    m = (re.search(r"(?i)\bcall(?:ed)?\s+(?:the\s+\w+\s+|it\s+)?([A-Z][\w' -]{1,50}?)(?=\s+and\b|[.,;:]|$)", request or "")
+    m = (re.search(r'(?i)\bcall(?:ed)?\s+(?:the\s+\w+\s+|it\s+)?["“]?'
+                   r"""([A-Z][\w' -]{1,50}?)["”]?(?=\s+and\b|[.,;:]|$)""", request or "")
          or re.search(r"\bfor\s+([A-Z][\w' -]{1,50}?)(?=[.,;:]|\s+on\s+the\b|$)", request or ""))
     return m.group(1).strip() if m else fallback
