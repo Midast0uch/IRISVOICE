@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IRIS / The shape of a memory</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#080914;color:#f6f3ed;font:16px/1.5 "Segoe UI",sans-serif;max-width:1560px;padding:4vw}
+header{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center;margin-bottom:60px}
+h1{font-size:clamp(47px,6vw,105px);letter-spacing:-.064em;line-height:.96;margin:.25em 0}
+h2{font-size:26px;letter-spacing:-.03em;margin:0}p{max-width:52ch;color:#c5c4d4}small{letter-spacing:.16em;color:#86edec}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:38px 20px}
+figure{margin:0;min-width:0}svg{display:block;width:100%;height:auto}button{font:inherit;color:inherit;background:none;cursor:pointer;border:1px solid #505361;padding:7px 12px;margin:0 3px 5px 0}
+button:hover,button:focus-visible,button[aria-pressed=true]{background:#e8f7f0;color:#0d0b18}nav{position:sticky;top:0;z-index:1;padding:10px 0;background:#080914}
+.plate{background:#111423;display:block;width:100%;border:none;padding:8%}.plate:hover{background:#191a2c}
+.light .plate{background:#f6f1e5}.sizes{display:flex;align-items:center;gap:14px;height:68px}.sizes svg{width:var(--w)}
+#hero{padding:8%}#hero svg{max-height:53vh}footer{margin-top:5em;border-top:1px solid #333546}
+@media(max-width:900px){main{grid-template-columns:1fr 1fr}}@media(max-width:580px){header,main{display:block}figure{margin-bottom:46px}button{font-size:14px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+<header><div><small>IRIS VOICE / XURORB • 02</small><h1>The shape<br>of a memory.</h1>
+<p>You speak. IRIS picks up the thread. Your history stays yours, and you choose which parts to carry into someone else’s work.</p>
+<p>Eight turns around one point. Select any study for a closer look. Try it in a single ink and at the size of a tray icon.</p>
+<h2 id="name"></h2></div><div id="hero"></div></header>
+<nav aria-label="Color treatment"></nav><main></main>
+<footer><h2>A person at the center.</h2><p>The center is the person. The curved traces are work, conversations and ideas they can return to. A gap between traces is deliberate. A memory belongs to someone before it becomes part of a collective.</p>
+<p>01–04 explore the three orbits. 05–08 translate a voice into a path. 09–12 explore how separate paths can meet. These are proposed silhouettes. The live mark still follows the app’s curve.</p></footer>
+<script>
+const seq=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
+const group=(a,s,k=1)=>'<g transform="rotate('+a+') scale('+k+')">'+s+'</g>'
+const fill=(d,c)=>'<path fill-rule="evenodd" d="'+d+'" fill="'+c+'"/>'
+const line=(d,w,c)=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" stroke-linecap="round"/>'
+const dot=(x,y,r,c)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+c+'"/>'
+const star=(k,c)=>group(0,fill('M0 -50 C4 -12 12 -4 50 0 C12 4 4 12 0 50 C-4 12 -12 4 -50 0 C-12 -4 -4 -12 0 -50Z',c),k)
+const studies=[
+ ['Orbital','The film curve, with the fastest part of each orbit stretched to a point.'],
+ ['Undertow','Three currents turn at different depths. A pin of light holds the eye.'],
+ ['Seed vault','The outer sweep shelters a seed. Each inner turn has its own clear space.'],
+ ['Eventide','A slow shell of points and a fast shell of ink. The center stays open.'],
+ ['Phoneme','A voice drawn as eight rising pulses. Look for the pause between them.'],
+ ['Call and return','A call bends back into itself. Its answer begins where the voice falls silent.'],
+ ['Doppler','A bright tip pulls a tail of shorter signals behind it.'],
+ ['Resonance','An unbroken folded wave around a silent eight-point opening.'],
+ ['Kinship','Separate filaments lean into pairs, each carrying a small luminous node.'],
+ ['Passage','Eight folded doorways, with a choice of which way to go.'],
+ ['Common thread','Two strands turn past each other. Follow either one back to its source.'],
+ ['Relay','A bright seed leaves one tip. A second arrives at the next.']
+]
+const inks=[['#89ffeb','#4db5ff','#fffcf0'],['#faf6ed','#faf6ed','#faf6ed'],['#111126','#111126','#111126']]
+const {cos,sin,PI}=Math
+function draw(i,mode=0,tiny=false){
+ const [A,B,C]=inks[mode]
+ const spin=(s,n=8)=>seq(n,j=>group(j*360/n,s))
+ const orbit=(r,q,from,to,w,c)=>{
+  function side(j,d){
+   const u=j/56,t=from+u*(to-from),dx=-7*sin(t)+27*q*sin(9*t),dy=7*cos(t)-27*q*cos(9*t)
+   const z=w*d*((tiny?.28:.08)+(tiny?.72:.92)*Math.pow(u,1.4))/Math.hypot(dx,dy)
+   return [(r*(7*cos(t)-3*q*cos(9*t))-z*dy).toFixed(2),(r*(7*sin(t)-3*q*sin(9*t))+z*dx).toFixed(2)].join(' ')+' '
+  }
+  return fill('M'+seq(57,j=>side(j,1))+seq(57,j=>side(56-j,-1))+'Z',c).replace('evenodd','nonzero')
+ }
+ let f
+ switch(i){
+ case 0:
+  f=spin(orbit(48,.65,.33,1.055,tiny?38:27,A)+group(-14,orbit(30,.58,.34,1.055,tiny?29:20,B))+(tiny?'':group(-26,orbit(18,.58,.34,1.055,13,C))+dot(407,99,10,A)))+star(tiny?1.6:1.1,C)
+  break
+ case 1:
+  f=spin(fill('M-33 -456C102 -430 163 -281 104 -183C71 -129 6 -121 -18 -174C-43 -230 21 -285 65 -246C26 -253 6 -223 24 -199C48 -168 91 -206 92 -254C94 -325 36 -414 -33 -456Z',A)+
+   group(-13,fill('M-23 -164Q77 -148 52 -79Q35 -51 13 -64C-14 -83 -3 -107 19 -117Q5 -89 25 -88Q47 -123 -23 -164Z',B)))+dot(0,0,27,C)
+  break
+ case 2:
+  f=spin(fill('M0 -448C-174 -326 -102 -174 7 -151C118 -212 130 -360 0 -448Z M0 -391C-59 -334 -47 -266 4 -213C64 -276 54 -342 0 -391Z',A)+dot(0,-300,23,B)+group(-22.5,fill('M0 -251C-2 -154 57 -134 0 -74C-66 -136 -8 -161 0 -251Z',B)))+star(.98,C)
+  break
+ case 3:
+  f=spin(orbit(34,.94,.36,1.078,tiny?31:23,A)+group(-16,orbit(19,.8,.38,1.05,tiny?21:14,B))+seq(tiny?2:5,j=>group(j*(tiny?21:8),dot(0,-(410-j*10),27-j*4.7,C))))
+  break
+ case 4:
+  f=spin(seq(tiny?3:5,j=>group(j*(tiny?13:8),line('M0 '+(-158-j*13)+'Q'+(-25+j*4)+' -290 0 '+(-[281,364,444,343,275][tiny?[0,2,3][j]:j]),tiny?39:24,j===2?C:A)))+group(-12,fill('M-20 -171Q27 -147 14 -83Q-28 -90 -20 -171Z',B)))+dot(0,0,27,C)
+  break
+ case 5:
+  f=spin(fill('M-113 -297C-47 -437 131 -459 121 -287C116 -206 53 -124 -26 -110C55 -195 99 -349 28 -350Q-26 -350 -113 -297Z',A)+fill('M-97 -273Q19 -353 28 -280C36 -224 -12 -188 -51 -182Q-7 -240 -31 -253Q-46 -270 -97 -273Z',B))+star(1.55,C)
+  break
+ case 6:
+  f=spin(fill('M-86 -419C8 -487 164 -343 92 -200C60 -136 6 -99 -43 -80C69 -189 83 -364 -86 -419Z',A)+
+    group(-9,dot(0,-356,33,C)+dot(22,-283,22,B)+(tiny?'':dot(21,-224,12,B))))
+  break
+ case 7:{
+  const loop=(r,d,off)=>'M'+seq(400,j=>{let t=PI*j/200,q=r+d*cos(t*8),u=t+off+.0008*(q-r);return (q*cos(u)).toFixed(1)+' '+(q*sin(u)).toFixed(1)+' '})+'Z'
+  f=fill(loop(313,123,0)+' '+loop(226,90,.056),A)+fill(loop(111,48,.19)+' '+loop(62,24,.23),B)
+  break}
+ case 8:
+  f=spin(line('M-138 -306C-73 -418 115 -415 107 -262Q105 -175 12 -120',tiny?44:29,A)+dot(12,-120,tiny?32:24,C)+line('M-80 -280Q-4 -358 38 -298Q71 -237 -19 -192',tiny?33:21,B)+dot(-80,-280,21,B))+star(1,C)
+  break
+ case 9:
+  f=spin(fill('M-115 -295L-13 -453L92 -359L0 -371L-68 -278L-8 -130Z',A)+fill('M17 -346L111 -317L61 -166L-15 -84L46 -273Z',B))+star(1.05,C)
+  break
+ case 10:
+  f=spin(orbit(44,.95,.27,.98,tiny?31:21,A)+group(22.5,orbit(31,.89,.32,1.02,tiny?30:22,B))+group(-12,fill('M0 -179Q72 -124 4 -63Q28 -128 0 -179Z',C)))
+  break
+ case 11:
+  f=spin(fill('M-125 -381Q13 -432 81 -303C155 -170 12 -77 -58 -160C-88 -200 -55 -273 4 -247Q-44 -235 -18 -196Q48 -173 28 -274Q6 -341 -125 -381Z',A)+dot(124,-364,36,B)+dot(70,-419,16,C))+star(1.36,C)
+ }
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-512 -512 1024 1024" role="img" aria-label="'+studies[i][0]+'">'+f+'</svg>'
+}
+let selected=0,mode=0
+const label=i=>String(i+1).padStart(2,'0')+' / '+studies[i][0]
+function select(i){
+ selected=i
+ document.getElementById('name').textContent=label(i)
+ const h=document.getElementById('hero');h.innerHTML=draw(i,mode);h.style.background=mode===2?'#f6f1e5':''
+}
+function refresh(m){
+ mode=m;document.body.classList.toggle('light',mode===2)
+ document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===mode))
+ document.querySelectorAll('.plate').forEach((b,j)=>b.innerHTML=draw(j,mode));select(selected)
+}
+function button(el,text,fn){
+ const b=document.createElement('button');b.textContent=text;b.onclick=fn;el.append(b);return b
+}
+;['Spectrum','Chalk','Ink'].forEach((title,j)=>button(document.querySelector('nav'),title,()=>refresh(j)))
+studies.forEach(([title,note],i)=>{
+ let el=document.createElement('figure')
+ let b=button(el,'',()=>{select(i);window.scrollTo(0,0)})
+ b.className='plate';b.setAttribute('aria-label','Enlarge '+title)
+ el.insertAdjacentHTML('beforeend','<div class="sizes">'+[24,32,48].map(n=>'<div style="--w:'+n+'px">'+draw(i,1,true)+'</div>').join('')+'</div><h2>'+label(i)+'</h2><p>'+note+'</p>')
+ for(const small of [false,true])button(el,small?'Small SVG':'Master SVG',()=>{
+  const url=URL.createObjectURL(new Blob([draw(i,mode,small)],{type:'image/svg+xml'}))
+  const a=document.createElement('a');a.href=url;a.download=title+'-'+['Spectrum','Chalk','Ink'][mode]+(small?'-small':'')+'.svg';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+ })
+ document.querySelector('main').append(el)
+})
+refresh(0)
+</script></html>
