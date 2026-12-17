@@ -108,6 +108,13 @@ Remaining, in this order:
   model calls taking 1745 s. The 598 candle completed in 454 s. After d7c904be and 875fd6f3
   the 604 candle used the native flame on the first render and completed in 778 s. Model times
   rose from 258 to 592 s. No speedup claim. Both-model gate remains open.
+- T19 follow-up. DeepSeek 603 traversed the castle in 492 s but duplicated a plate and
+  entered a dark tunnel. With the preview limit in ebaf6938, port 607 used 9 calls and
+  2 stills in 198.68 s versus 90 calls and 31 stills in 1757.48 s for 605. Same request,
+  different scenes. The flat hull still misses the visual target. See pin_81ecd7db484a.
+- Local 599 produced no candle clip despite exit 0. Five encoder trials timed out while
+  NSIS ran on the same 16 GB host. Run separately and check the actual file. A missing
+  scene operation and ambiguous water feedback also cost three calls before rendering.
 - ca14e955 restored the 4K globe render from iris-593-flight-ds (S215). The opaque plaster
   still hides the interior. T18.6a needs a new visually successful film.
 - 211aca68 T16.3 resolved page captures, scene renders and code graphics in three walkthroughs.
@@ -1003,14 +1010,18 @@ Evidence baseline and scope decisions are in MCM pins pin_bd6b63a78905, pin_86d0
   build_share.py to every bundled resource (llama.cpp-upstream junction included: binaries only, no
   logs, no models); bundle the LGPL FFmpeg + its notice and source link, and the Manifold notice; fail
   the build if `ffmpeg -version` shows --enable-gpl (C8).
-- [ ] T7.2 (REQ-12 AC1): `python scripts/build/build_share.py` -> one NSIS installer; report path, size,
+- [x] T7.2 (REQ-12 AC1): `python scripts/build/build_share.py` -> one NSIS installer; report path, size,
   SHA-256.
+  - 2026-12-17 build 7fe44372. Local copy verified at
+    `D:/IRIS/Beta-7fe44372/IRIS Widget_0.1.0_x64-setup.exe` (1,442,143,382 bytes).
+    SHA-256 `7d5a67e36b75f95c3fd83accf071ce9f35b6bca0bc2546ffcbdf8703f7f611a3`.
+    BETA-TESTING.txt matched the tracked note. No existing clean profile or VM available.
 - [ ] T7.3 (REQ-12 AC2): clean-profile test on a new Windows user account (or clean VM): install without
   admin, first run onboarding, defaults, empty store, no keyring entries, no conversations, no owner
   paths in UI/logs; try the board, a project connect, a CAD part, a video trim.
-- [ ] T7.4 (REQ-12 AC5): tester note (what to try, how to report, where logs are:
+- [x] T7.4 (REQ-12 AC5): tester note (what to try, how to report, where logs are:
   %LOCALAPPDATA%\IRIS\data and logs/), placed next to the installer.
-- [ ] T7.5: give the owner the installer path, hash and the tester note. Do not upload it anywhere
+- [x] T7.5: give the owner the installer path, hash and the tester note. Do not upload it anywhere
   unless the owner asks.
 
 ## Dependency / parallelization notes
