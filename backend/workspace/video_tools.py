@@ -751,7 +751,7 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
                                                 fps=meta["fps"], transparent=transparent, code_plate=bool(code_id),
                                                 motion_review=motion_notes))
         n, cols = (20, 4) if seconds > 20 else (9, 3)
-        sheet = _contact_sheet(out, seconds, n=n, cols=cols)
+        sheet, _ = _contact_sheet(out, seconds, n=n, cols=cols)
         blank = _blank_sheet(sheet) if sheet and not transparent else None
         if blank:
             return _err(blank)
@@ -1741,20 +1741,23 @@ def _export_dir() -> Path:
     return d
 
 
-def _contact_sheet(path: Path, dur: float, n: int = 24, cols: int = 4) -> Optional[str]:
+def _contact_sheet(path: Path, dur: float, n: int = 24, cols: int = 4, *,
+                   scan_black: bool = False) -> tuple[Optional[str], List[List[float]]]:
     """Many frames in ONE picture (a 4x6 grid): one call shows the whole cut's look and
     pacing. 2026-12-08 (B19 study): 10 single frames per call was too few to read a cut, and
     each call re-decoded the file."""
     rows = max(1, (n + cols - 1) // cols)
-    out = _work_dir() / f"sheet_{path.stem}_{int(time.time())}.png"
+    out = _tmp("sheet", ".png")
+    args = ["-vf", f"fps={n / max(dur, 0.1):.4f},scale={1280 // cols}:-2,tile={cols}x{rows}",
+            "-frames:v", "1", str(out)]
     try:
-        ff.run(["-i", str(path), "-vf",
-                f"fps={n / max(dur, 0.1):.4f},scale={1280 // cols}:-2,tile={cols}x{rows}",
-                "-frames:v", "1", str(out)], timeout=120, label="contact sheet")
+        if scan_black:
+            return str(out), ff.black_spans(str(path), sheet=args)
+        ff.run(["-i", str(path), *args], timeout=120, label="contact sheet")
     except ff.MediaError as exc:
         logger.warning("[video] contact sheet failed path=%s: %s", path, exc)
-        return None
-    return str(out)
+        return None, ff.black_spans(str(path)) if scan_black else []
+    return str(out), []
 
 
 def _frame_times(frames: Any, dur: float) -> List[float]:
@@ -1791,10 +1794,10 @@ def _inspect_file(path: Path, frames: Optional[List[float]] = None) -> Dict[str,
             shots.append({"t": t, "image_path": ff.frame_png(str(path), float(t), str(png))})
         except ff.MediaError as exc:
             shots.append({"t": t, "error": str(exc)[:160]})
-    sheet = _contact_sheet(path, dur)
+    sheet, spans = _contact_sheet(path, dur, scan_black=True)
     return {"duration": round(dur, 2), "video": p["video"], "audio": p["audio"], "bytes": p["bytes"],
             "loudness_lufs": ff.loudness(str(path)) if p["audio"] else None,
-            "black_spans": ff.black_spans(str(path)),
+            "black_spans": spans,
             **({"contact_sheet": sheet} if sheet else {}),
             "frames": shots, "note": "contact_sheet: 24 frames in one picture; frames: up to 10 single stills"}
 

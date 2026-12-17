@@ -221,14 +221,21 @@ def loudness(path: str) -> Optional[float]:
     return val
 
 
-def black_spans(path: str, min_s: float = 0.6) -> List[List[float]]:
+def black_spans(path: str, min_s: float = 0.6, *, sheet: Optional[Sequence[str]] = None) -> List[List[float]]:
     """Spans of an (almost) empty black picture - a recording that never painted shows
     here. pic_th 0.997: a dark design with a line of text (2-5 % lit pixels) is not black."""
-    cp = subprocess.run([ffmpeg_bin(), "-hide_banner", "-nostats", "-i", path, "-vf",
-                         f"blackdetect=d={min_s}:pix_th=0.06:pic_th=0.997", "-an", "-f", "null", "-"],
-                        capture_output=True, text=True, timeout=300)
+    args = ["-nostats", "-i", path, "-vf", f"blackdetect=d={min_s}:pix_th=0.06:pic_th=0.997",
+            "-an", "-f", "null", "-"]
+    if sheet:
+        # Both outputs use the same decoder. The null output runs to EOF
+        # even when the sheet's separate filter chain has its one frame.
+        cp = run(["-loglevel", "info", *args, *sheet], timeout=300, label="contact sheet")
+        log = cp.stderr.decode("utf-8", "replace")
+    else:
+        log = subprocess.run([ffmpeg_bin(), "-hide_banner", *args], capture_output=True,
+                             text=True, timeout=300).stderr
     spans = []
-    for ln in cp.stderr.splitlines():
+    for ln in log.splitlines():
         if "black_start:" in ln:
             try:
                 parts = dict(p.split(":") for p in ln.split("]")[-1].split() if ":" in p)
