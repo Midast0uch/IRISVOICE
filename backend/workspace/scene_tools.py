@@ -32,7 +32,7 @@ _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scal
                 "arms", "retarget", "surface", "face_scale", "height_map", "relief",
                 "normal_map", "roughness_map", "normal_strength", "detail_repeat", "wall", "fill", "liquid",
                 "profile", "outline", "holes", "path", "balls", "smooth", "bevel", "depth", "radius", "radius_end",
-                "closed", "blend", "detail", "sides", "copies", "stick", "taper", "bulge", "cut", "cloth", "strokes")
+                "closed", "blend", "detail", "sides", "copies", "stick", "taper", "bulge", "cut", "cloth", "strokes", "water", "floats")
 # a model file's format from its first bytes (a media: blob has no extension)
 _MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
 

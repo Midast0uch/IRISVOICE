@@ -788,6 +788,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             "round edges; any of them takes copies: [[x, y, z, turn?, scale?], ...] (one object, up to 2000 places: trees, "
             "stones, battlements, stars) and material.fade: ['#foot', ..., '#top'] (a painted colour change upwards). "
             "cut: [{by: cutter_id, op: subtract|join|intersect}] combines closed solids. Place a static cutter under the same parent, it is hidden. For arches subtract deep extrudes with bevel 0. "
+            "Water plane water:{size:[12,8],waves:0.1,level:0,edge:1} faces up automatically. Optional edge is rim height. No breaking waves. On a vessel use fill:0.7 and water:{waves:0} for a glass. floats:true on a boat (y offset), key a falling sphere through level for ripples and spray. "
             "cloth on a plane: {pins:['left'], wind:[12,0,4], stiffness:0.85} for a flag, pins:['top'] for a curtain or [] to drape over a box. Pins can be [u,v] from the top left. Use 4-32 segments. "
             "Sculpt one mesh with strokes. On update use {id,stroke:{at:[x,y,z],normal:[x,y,z],radius:0.25,strength:0.3,mode:push|pull|smooth|flatten|pinch,mirror:true}} in local units to append without replacing earlier work. stroke:'undo' removes one. "
             "taper: width of the top against the foot; bulge: pushes the middle out (a sail full of wind, on a thin box with bevel). "

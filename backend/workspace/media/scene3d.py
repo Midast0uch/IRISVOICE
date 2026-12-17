@@ -236,6 +236,34 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 errs.append(f"{path}.src: the model file (a media: name or a path)")
         if (o.get("shape") == "image" or o.get("image")) and not str(o.get("image") or "").startswith(("data:image/", "media:", "obj:")):
             errs.append(f"{path}.image: a picture (scene_edit resolves a media: name or a file path)")
+    waters = [o for o in objs if "water" in o]
+    if len(waters) > 1:
+        errs.append("Use one water plane per scene.")
+    for o in waters:
+        cfg, n = o["water"], o.get("segments", 32)
+        if (not isinstance(cfg, dict) or o.get("shape") not in ("plane", "vessel") or type(n) is not int or not 8 <= n <= 80
+                or any(k in o for k in ("cloth", "parent", "height_map", "copies", "stick", "keys", "spin", "float"))
+                or o.get("rotation", [-90 if o.get("shape") == "plane" else 0, 0, 0]) != [-90 if o.get("shape") == "plane" else 0, 0, 0]
+                or o.get("scale", [1, 1, 1]) != [1, 1, 1]):
+            errs.append("Water needs one stationary unscaled plane facing up (-90,0,0), 8-80 segments.")
+            continue
+        vessel = o.get("shape") == "vessel"
+        if vessel and (not o.get("fill") or any(k in cfg for k in ("size", "level", "edge"))):
+            errs.append("Water in a vessel needs fill above zero. Size, level and edge come from the vessel.")
+        size = [2, 2] if vessel else cfg.get("size", o.get("size", [2, 1.2]))
+        if not _vec(size, 2) or not all(0 < x <= 10000 for x in size):
+            errs.append("water.size needs two positive dimensions up to 10000.")
+        for k in ("waves", "level", "edge"):
+            if k in cfg and (type(cfg[k]) not in (int, float) or not math.isfinite(cfg[k])):
+                errs.append(f"water.{k} must be a finite number.")
+        if isinstance(cfg.get("waves"), (float, int)) and not 0 <= cfg["waves"] <= 10:
+            errs.append("water.waves is a height from 0 to 10.")
+        if sum(bool(a.get("keys", {}).get("position")) for a in objs if isinstance(a.get("keys", {}), dict)) * float(prog.get("seconds") or 0) * 60 > 100000:
+            errs.append("Water contact bake exceeds 100000 samples. Shorten duration or use fewer moving bodies.")
+    for o in objs:
+        if "floats" in o and (type(o["floats"]) is not bool or o["floats"] and (
+                not waters or waters[0].get("shape") != "plane" or "water" in o or any(o.get(k) for k in ("stick", "parent", "cloth", "float")))):
+            errs.append("floats:true needs a water plane and a separate unparented body without float.")
     cloth_samples = 0
     for i, o in enumerate(objs):
         if "strokes" in o:
@@ -371,7 +399,9 @@ def _modelled(o: Dict[str, Any], path: str) -> List[str]:
 _RUNTIME = r"""
 const P = window.__PROG;
 const W = P.w, H = P.h;
-const renderer = new THREE.WebGLRenderer({canvas: document.getElementById('c'), antialias: true,
+// GPU multisample resolve varies at overlapping transparent glass edges on repeat seeks.
+const antialias = !(P.objects||[]).some(o=>o.water && o.shape==='vessel');
+const renderer = new THREE.WebGLRenderer({canvas: document.getElementById('c'), antialias,
   alpha: P.background === 'transparent', preserveDrawingBuffer: true});
 renderer.setSize(W, H, false);
 renderer.shadowMap.enabled = true;
@@ -512,7 +542,16 @@ function vessel(o) {
   const fill = Math.max(0, Math.min(1, o.fill ?? 0));
   if (fill) {
     const a = foot / h, b = a + (1 - a - wall / h) * fill, drink = o.liquid || {};
-    const geo = new THREE.CylinderGeometry(inner(b) * .995, inner(a) * .995, (b - a) * h, 96);
+    let geo = new THREE.CylinderGeometry(inner(b) * .995, inner(a) * .995, (b - a) * h, 96);
+    if(o.water){
+      // Replace the cylinder cap with concentric rings for the ripple.
+      const r=inner(b)*.995, rings=o.segments??32;
+      const profile=[[0,0],[inner(a)*.995,0]];
+      for(let i=rings;i>=0;i--)profile.push([r*i/rings,(b-a)*h]);
+      geo.dispose();
+      geo=new THREE.LatheGeometry(profile.map(p=>new THREE.Vector2(...p)),64);
+      geo.translate(0,-(b-a)*h/2,0);
+    }
     const liquid = new THREE.Mesh(geo, drink.color && !drink.clear
       ? new THREE.MeshPhysicalMaterial({color: drink.color, roughness: .08, clearcoat: 1, clearcoatRoughness: .05})
       : new THREE.MeshPhysicalMaterial({color: '#ffffff', transmission: 1, roughness: .02, ior: 1.33,
@@ -598,7 +637,7 @@ function fadeColours(geo, stops) {       // painted light: the colour runs from 
   geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
 }
 function geometry(o) {
-  const s = o.size || [];
+  const s = o.water?.size || o.size || [];
   switch (o.shape) {
     case 'lathe': return new THREE.LatheGeometry(line2(o.profile, o.smooth, false).map(q => new THREE.Vector2(Math.max(0, q.x), q.y)), o.sides || 72);
     case 'extrude': {
@@ -616,7 +655,7 @@ function geometry(o) {
     case 'torus': return new THREE.TorusGeometry(s[0] || 0.6, s[1] || 0.2, 32, 96);
     case 'torusknot': return new THREE.TorusKnotGeometry(s[0] || 0.5, s[1] || 0.16, 200, 24);
     case 'plane': case 'image': case 'text': {
-      const n = o.cloth ? (o.segments ?? 16) : o.height_map ? (o.segments ?? 128) : o.material?.maps?.height ? (o.segments ?? 256) : 1;
+      const n = o.water ? (o.segments ?? 32) : o.cloth ? (o.segments ?? 16) : o.height_map ? (o.segments ?? 128) : o.material?.maps?.height ? (o.segments ?? 256) : 1;
       const geo = new THREE.PlaneGeometry(s[0] || 2, s[1] || 1.2, n, n);
       if (!o.height_map) return geo;
       // PlaneGeometry and Canvas both start at the top left. Displace actual
@@ -1593,10 +1632,12 @@ function transformAt(o, n, t) {
     const rot = sample(k.rotation, t, o.ease) || o.rotation || [0, 0, 0];
     const sc = sample(k.scale, t, o.ease) || o.scale || [1, 1, 1];
     n.position.set(...pos);
+    if(o.water && o.shape==="plane"){n.rotation.x=-Math.PI/2;n.position.y=o.water.level??n.position.y;return;}
     if (o.float) n.position.y += (o.float.amp || 0.1) * Math.sin(2 * Math.PI * t / (o.float.period || 2));
     n.rotation.set(rot[0] * D2R, rot[1] * D2R, rot[2] * D2R);
     if (o.spin) { const ax = o.spin.axis || 'y'; n.rotation[ax] += 2 * Math.PI * (o.spin.turns || 1) * t / P.seconds; }
     n.scale.set(...sc);
+    if(o.floats && sea)sea.floatAt(n,t);
 }
 let contactPass = null;
 if (P.contact_shading) {
@@ -1662,6 +1703,81 @@ if (P.contact_shading) {
 // Each renderer page owns exactly one immutable scene revision. Bake once per
 // simulated object. Sampling never advances the solver or changes stored frames.
 const bakes = new Map();
+var sea;
+function bakeWater(o) {
+  const vessel=o.shape==='vessel',start=performance.now(),mesh=vessel?nodes[o.id].children[1]:nodes[o.id];
+  const geometry=mesh.geometry,cfg={...o.water};
+  if(vessel){
+    geometry.computeBoundingBox();
+    const top=geometry.boundingBox.max;
+    cfg.size=[2*top.x,2*top.x];cfg.level=(o.position?.[1]??0)+mesh.position.y+top.y;
+    cfg.edge=(o.position?.[1]??0)+(o.size?.[2]??.12)/2;cfg.waves??=0;
+  }
+  const rest=geometry.attributes.position.array.slice(), [w,h]=cfg.size||o.size||[2,1.2];
+  const [cx,,cz]=o.position||[0,0,0], level=cfg.level??o.position?.[1]??0, amp=cfg.waves??.08;
+  const span=Math.min(w,h), k=12/span, hits=[], problems=[], tmp=new THREE.Object3D();
+  function height(x,z,t){
+    let y=amp*(.62*Math.sin(x*k+1.7*t)+.38*Math.sin((x*.5+z)*k*1.6-2.2*t));
+    for(const hit of hits){
+      const age=t-hit.t;
+      if(age<0||age>2)continue;
+      const d=Math.hypot(x-hit.x,z-hit.z)/span-age*.47;
+      y+=span*.06*Math.cos(54*d)*Math.exp(-170*d*d-1.9*age);
+    }
+    return y;
+  }
+  const steps=Math.ceil(P.seconds*60);
+  for(const b of P.objects){
+    if(!b.keys?.position||b.floats||b.parent||b.stick)continue;
+    let last;
+    for(let i=0;i<=steps;i++){
+      const t=P.seconds*i/steps;
+      transformAt(b,tmp,t);
+      const x=tmp.position.x-cx,z=tmp.position.z-cz;
+      const y=tmp.position.y-level-(b.shape==='sphere'?(b.size?.[0]??.5)*tmp.scale.y:0);
+      if(last>0&&y<=0&&(vessel?Math.hypot(x,z)<=w/2:Math.abs(x)<=w/2&&Math.abs(z)<=h/2)){
+        if(hits.length===16)throw Error('More than 16 water impacts. Shorten the shot.');
+        hits.push({t,x,z});
+      }
+      last=y;
+    }
+  }
+  const drops=hits.map(hit=>{
+    const spray=new THREE.InstancedMesh(new THREE.SphereGeometry(span*.012,8,6),mesh.material,12);
+    spray.frustumCulled=false;scene.add(spray);return spray;
+  });
+  function sprayAt(t){
+    hits.forEach(({x,z,t:at},i)=>{
+      const age=t-at,m=drops[i];
+      m.visible=age>=0&&age<.6;
+      if(!m.visible)return;
+      for(let j=0;j<12;j++){
+        const a=j*2.4,r=span*age*(.34+.08*Math.sin(j));
+        tmp.position.set(cx+x+r*Math.cos(a),level+span*age*(.6-age)*(1.1+.5*Math.sin(3*j)),cz+z+r*Math.sin(a));
+        tmp.rotation.set(0,0,0);tmp.scale.setScalar(1-age/.6);tmp.updateMatrix();m.setMatrixAt(j,tmp.matrix);
+      }
+      m.instanceMatrix.needsUpdate=true;
+    });
+  }
+  if(cfg.edge!=null&&level+amp>cfg.edge)problems.push(o.id+' water above its edge. Lower level or reduce waves.');
+  function read(t,dst){
+    dst.set(rest);
+    for(let i=0;i<rest.length;i+=3){
+      if(!vessel)dst[i+2]=height(rest[i],-rest[i+1],t);
+      else if(rest[i+1]>0)dst[i+1]+=height(rest[i],rest[i+2],t);
+    }
+  }
+  function floatAt(n,t){
+    const x=n.position.x-cx,z=n.position.z-cz;
+    if(Math.abs(x)>w/2||Math.abs(z)>h/2)return;
+    const y=height(x,z,t),e=span*.01;
+    n.position.y+=level+y;
+    n.rotation.z+=Math.atan2(height(x+e,z,t)-y,e);
+    n.rotation.x-=Math.atan2(height(x,z+e,t)-y,e);
+  }
+  return {read,geometry,mesh,floatAt,sprayAt,stats:{id:o.id,steps,points:rest.length/3,impacts:hits.length,
+    bytes:rest.byteLength+hits.length*(24+12*64),ms:Math.round(performance.now()-start),problems}};
+}
 function bakeCloth(o) {
   const started = performance.now(), mesh = nodes[o.id], geometry = mesh.geometry;
   const cfg = o.cloth, n = o.segments ?? 16, stride = n+1, count = stride*stride;
@@ -1777,9 +1893,11 @@ function bakeCloth(o) {
 }
 try {
   for (const o of P.objects || []) if(o.cloth)bakes.set(o.id,bakeCloth(o));
-} catch(err) {window.__sceneError='Cloth: '+err.message;window.__sceneReady=true;throw err;}
+  for(const o of P.objects||[])if(o.water)bakes.set(o.id,sea=bakeWater(o));
+} catch(err) {window.__sceneError='Simulation: '+err.message;window.__sceneReady=true;throw err;}
 window.__bakes = ()=>[...bakes.values()].map(b=>b.stats);
 window.render = (t) => {
+  sea?.sprayAt(t);
   for (const {geometry:g,read} of bakes.values()) {
     read(t,g.attributes.position.array);
     g.attributes.position.needsUpdate=true;
@@ -2061,7 +2179,7 @@ window.__floating = () => {
   const SKY = /sun|moon|star|cloud|bird|balloon|lantern|lamp|light|snow|rain|spark|bubble|fish|fly|flies|leaf|leaves|petal|dust|halo|comet|planet|glow|orb|smoke|mist|flag|text|sky/i;
   const all = [], m = new THREE.Matrix4(), v = new THREE.Vector3();
   for (const o of P.objects || []) { const n = nodes[o.id]; if (!n || !n.visible) continue; n.updateWorldMatrix(true, true);
-    const free = SKY.test(o.id) || o.float || o.keys?.position || o.spin || (o.material?.emissive_intensity > 0 && o.material?.emissive) || ['text', 'image', 'plane'].includes(o.shape);
+    const free = o.floats || SKY.test(o.id) || o.float || o.keys?.position || o.spin || (o.material?.emissive_intensity > 0 && o.material?.emissive) || ['text', 'image', 'plane'].includes(o.shape);
     if (o.copies) { n.geometry.computeBoundingBox(); const k = Math.min(n.count, 150); for (let i = 0; i < k; i++) { n.getMatrixAt(i, m); all.push({id: o.id, n: n.count, free: free || n.count > 150, box: n.geometry.boundingBox.clone().applyMatrix4(m.premultiply(n.matrixWorld))}); } }
     else all.push({id: o.id, n: 1, free, box: new THREE.Box3().setFromObject(n)}); }
   if (all.length < 4) return [];
@@ -2174,15 +2292,15 @@ window.__exportScene = async (fmt) => {
           read(t,a.array); keys.push(t); weights[i*count+i]=1;
           g.morphAttributes.position.push(a);
         }
-        nodes[o.id].updateMorphTargets();
-        tracks.push(new THREE.NumberKeyframeTrack(id+'.morphTargetInfluences',keys,weights));
+        const target=bakes.get(o.id).mesh||nodes[o.id];target.updateMorphTargets();
+        tracks.push(new THREE.NumberKeyframeTrack(target.uuid+'.morphTargetInfluences',keys,weights));
       }
-      if (!(k.position || k.rotation || k.scale || o.spin || o.float)) continue;
+      if (!(k.position || k.rotation || k.scale || o.spin || o.float || o.floats)) continue;
       const pos = [], rot = [], sc = [];
       for (const t of times) {
         transformAt(o, tmp, t);
-        if (k.position || o.float) pos.push(...tmp.position.toArray());
-        if (k.rotation || o.spin) rot.push(...tmp.quaternion.toArray());
+        if (k.position || o.float || o.floats) pos.push(...tmp.position.toArray());
+        if (k.rotation || o.spin || o.floats) rot.push(...tmp.quaternion.toArray());
         if (k.scale) sc.push(...tmp.scale.toArray());
       }
       if (pos.length) tracks.push(new THREE.VectorKeyframeTrack(id+'.position', times, pos));
