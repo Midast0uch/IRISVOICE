@@ -82,7 +82,7 @@ hidden_imports = [
 
     # Board tools loaded dynamically by the agent
     'backend.workspace.scene_tools', 'backend.workspace.video_tools', 'playwright.sync_api',
-    'manifold3d', 'OCP.OCP',
+    'manifold3d', 'OCP.OCP', 'backend.workspace.forge', 'trimesh', 'fontTools.pens.basePen',
 
     # Memory / DB
     'sqlite3', 'sqlcipher3',
@@ -125,6 +125,9 @@ except Exception:
 # Collect pydantic JSON schema data and Pocket-TTS model configuration.
 datas += collect_data_files('pydantic')
 datas += collect_data_files('pocket_tts')
+# Patchright registers hooks with Playwright's module names. In that environment
+# PyInstaller picked up patchright/driver only, so Playwright had no node.exe.
+datas += collect_data_files('playwright', subdir='driver', include_py_files=True)
 
 # ── Analysis ───────────────────────────────────────────────────────────────────
 a = Analysis(

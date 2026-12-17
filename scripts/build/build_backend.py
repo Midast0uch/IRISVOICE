@@ -162,7 +162,7 @@ def _copy_release_files(bundle_root: Path) -> None:
     if reference_audio.exists():
         shutil.copy2(reference_audio, seed / reference_audio.name)
     tracked = subprocess.run(
-        ["git", "ls-files", "-z", "integrations", "models", "lib/workspace/elements.json",
+        ["git", "ls-files", "-z", "integrations", "models", "lib/workspace/elements.json", "lib/workspace/modules/builtin.json",
         "lib/workspace/craft", "lib/workspace/library", "lib/workspace/motion", "resources/notices"], cwd=PROJECT_ROOT,
         capture_output=True, text=True, check=True,
     ).stdout.split("\0")
@@ -202,7 +202,7 @@ def _copy_release_files(bundle_root: Path) -> None:
         copy_asset("resources/materials/" + light["file"])
     for name in ("manifold-3d/manifold.js", "manifold-3d/manifold.wasm",
                  "three-gpu-pathtracer/build/index.umd.cjs", "three-mesh-bvh/build/index.umd.cjs",
-                 "three/build/three.min.js", "three/build/three.module.js"):
+                 "three/build/three.min.js", "three/build/three.module.min.js"):
         copy_asset("node_modules/" + name)
     for path in (PROJECT_ROOT / "node_modules/three/examples/jsm").rglob("*.js"):
         copy_asset(path.relative_to(PROJECT_ROOT).as_posix())
@@ -317,6 +317,12 @@ def main() -> None:
         sys.exit(1)
 
     if args.release:
+        driver = built / "_internal/playwright/driver"
+        for required in ("node.exe", "package/cli.js", "package/browsers.json", "package/LICENSE"):
+            if not (driver / required).is_file():
+                raise FileNotFoundError(driver / required)
+        subprocess.run([str(driver / "node.exe"), str(driver / "package/cli.js"), "--version"],
+                       check=True, cwd=driver, timeout=30)
         _copy_release_files(built)
         problems = scan_share_bundle(built)
         if problems:
