@@ -878,11 +878,12 @@ def film_direction(seconds: float, music: bool = False) -> str:
     return (
         "Write the short blueprint of this film with ONE call: board_blueprint op=write. It says what the film is, never "
         "how to draw it. Decide one idea and one main subject. concept: the idea in a sentence. look: palette (hex "
-        "colours), the one light source, the type. facts: the exact words the viewer must read, only from the request, with every sentence that is typed or said in it. "
+        "colours), the one light source, the type. facts: copy requested dialogue and typed comments verbatim, "
+        "even when the user allows original marketing copy elsewhere. Show the comment only when entered. "
         f"beats: {'six to ten' if long else 'three or four'}, each with its seconds [start, end], what it shows and what "
         "moves; together they fill the whole length, the first already moves. Give each sentence one beat only. "
         "Reserve a requested logo ending for the logo and name alone. For a change on screen, design the set "
-        "in its BEFORE state so the change is visible (daylight before a turn to night). "
+        "in its BEFORE state. Show the same framing before and after the edit so the viewer sees its effect. "
         + ("Something new happens at least every five seconds, and one moment is clearly the biggest"
            + (": it falls on the drop of the music, about a quarter of the way in. " if music else ". ") if long else "")
         + "materials: what the film must have before it can be made, whether the user gave it or not. "
@@ -893,7 +894,9 @@ def film_direction(seconds: float, music: bool = False) -> str:
         "in front of a set or a mark the film needs; "
         f"{film_materials_max(seconds)} materials at most, none when the film is only type and shape. "
         + ("When the camera travels from place to place, say in each scene's make where the next place is hidden in it (a "
-           "window, a screen, a globe, a picture on the wall). " if long else "")
+           "window, a screen, a globe, a picture on the wall). Keep controls and captions clear of that opening. "
+           "For a pullback to the work, arrange the actual earlier images as plates in the film instead of "
+           "building a new scene with imitations. " if long else "")
         + "The IRIS logo (the XurOrb) is ready and alive in every film: never make it or list it. "
         "If the user names or brings a plate, find it with board_read and give its address as use: it is then used as it "
         "is. make: in two or three sentences what the material shows: each thing with the parts that make it "
@@ -1168,7 +1171,9 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
             "tools": ["board_add", "video_graphic", "video_edit", "video_export"], "output": "short_film",
             "spec": {"part": "film", **spec, "score": score},
             "goal": (f"Make the film {title}, {seconds:g} seconds.\nIdea: {bp['concept']}\nLook: {look_text}\n"
-                     f"Facts, word for word: {'; '.join(facts) or 'none'}\nBeats:\n{plan}") + (f"\n{score_text(score)}" if score else "")})
+                     f"Facts, word for word: {'; '.join(facts) or 'none'}\nBeats:\n{plan}\n"
+                     "Use the user's exact wording for typed or spoken lines if this plan paraphrases them. "
+                     "Keep supplied controls separate from scenery and show each message once.") + (f"\n{score_text(score)}" if score else "")})
     with _lock:
         cur = _turns.setdefault(ctx.turn_id or "-", {"compiled": set()})
         new = [g for g in goals if g["id"] not in cur["compiled"]]
