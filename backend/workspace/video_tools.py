@@ -717,8 +717,8 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
                 "size": list(size), "fps": 30}
         if code_id:
             meta.update(code_plate=code_id, code_version=obj["head_version"])
-        _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size),
-                                         fps=meta["fps"], transparent=transparent, code_plate=bool(code_id)))
+        edge = _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size),
+                                                fps=meta["fps"], transparent=transparent, code_plate=bool(code_id)))
         n, cols = (20, 4) if seconds > 20 else (9, 3)
         sheet = _contact_sheet(out, seconds, n=n, cols=cols)
         blank = _blank_sheet(sheet) if sheet and not transparent else None
@@ -746,7 +746,7 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
         except (OSError, BoardError) as exc:
             stored["source_save_error"] = str(exc)
     return {"ok": True, **stored, **meta, **({"contact_sheet": sheet} if sheet else {}),
-            **({"motion_review": motion} if motion else {}),
+            **({"motion_review": motion} if motion else {}), **({"text_review": edge} if edge else {}),
             "use": "video_edit op=overlay_add (alpha) or op=add (full frame)"}
 
 

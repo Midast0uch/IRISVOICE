@@ -177,7 +177,41 @@ def brand_color() -> str:
 # ── motion graphics: any HTML/CSS/JS animation, filmed frame by frame ──────
 GRAPHIC_MAX_S = 30.0
 PROGRAM_MAX_S = 60.0      # a code plate: one continuous film (2026-12-16)
+# Measure the drawn glyphs in screen space during the existing render. A moving
+# entrance can cross the safe edge briefly, so report only sustained overruns.
+_FILM_TEXT = """() => {
+  const runs = new Map(), proto = CanvasRenderingContext2D.prototype
+  for (const method of ['fillText', 'strokeText']) {
+    const draw = proto[method]
+    proto[method] = function(text, x, y, maxWidth) {
+      const result = draw.apply(this, arguments)
+      if (!this.canvas.isConnected || this.canvas.hidden || this.globalAlpha < .5 ||
+          typeof text !== 'string' || !text.trim() || !(window.__filmTime >= 0)) return result
+      const m = this.measureText(text), t = this.getTransform(), W = innerWidth, H = innerHeight
+      const scale = maxWidth > 0 && m.width > maxWidth ? maxWidth / m.width : 1
+      const pts = []
+      for (const dx of [-m.actualBoundingBoxLeft, m.actualBoundingBoxRight])
+        for (const dy of [-m.actualBoundingBoxAscent, m.actualBoundingBoxDescent])
+          pts.push(t.transformPoint({x:+x+dx*scale, y:+y+dy}))
+      for (const [side, gap] of [['left', p=>p.x/W], ['right', p=>1-p.x/W],
+                                 ['top', p=>p.y/H], ['bottom', p=>1-p.y/H]]) {
+        const over = .04 - Math.min(...pts.map(gap))
+        if (!(over > 0 && over < 1)) continue
+        const key = side + ':' + text.slice(0,60), time = window.__filmTime
+        if (!runs.has(key) && runs.size >= 64) continue
+        let run = runs.get(key)
+        if (!run || time-run.last > .1) runs.set(key, run={start:time,side,text:text.slice(0,60)})
+        run.last = time
+        if (time-run.start >= .5 && !window.__filmEdge)
+          window.__filmEdge = JSON.stringify(run.text)+' at '+time.toFixed(1)+' s crosses the '+side+
+            ' safe edge. Move inward by '+Math.ceil(over*(side==='left'||side==='right'?W:H))+' px or reduce type.'
+      }
+      return result
+    }
+  }
+}"""
 _STEP_JS = """(t) => {
+  window.__filmTime = t
   for (const a of document.getAnimations()) { a.pause(); a.currentTime = t * 1000 }
   if (typeof window.render === 'function') return Promise.resolve(window.render(t)).then(() => undefined)
 }"""
@@ -225,7 +259,7 @@ async def _shot(page, **kw) -> bytes:
 
 
 async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: int, size, transparent: bool,
-                          code_plate: bool = False, inspection=None) -> None:
+                          code_plate: bool = False, inspection=None) -> Optional[str]:
     await _fresh(page, html_text)
     # a page that loads things first (the 3D scene: modules, models; a program: its pictures) says when it is ready
     await page.wait_for_function("() => window.__sceneReady !== false", timeout=120000)
@@ -238,6 +272,8 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
     except Exception:  # noqa: BLE001 - fonts are a nicety
         pass
     n = int(round(seconds * fps))
+    if code_plate:
+        await page.evaluate(_FILM_TEXT)
     lossless_input = transparent or inspection is not None
     checks = {round(i*(n-1)/12) for i in range(13)} if inspection is not None else set()
     if transparent:
@@ -300,10 +336,12 @@ async def _render_graphic(page, html_text: str, seconds: float, out: str, fps: i
         raise
     if rc != 0 or not Path(out).is_file() or Path(out).stat().st_size == 0:
         raise ff.MediaError(f"graphic encode failed (rc={rc}, {n} frames): {err.decode('utf-8', 'replace')[-400:]}")
+    if code_plate:
+        return await page.evaluate("typeof window.__filmEdge === 'string' ? window.__filmEdge.slice(0,240) : null")
 
 
 async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1080), fps: int = 30,
-                         transparent: bool = True, gl: bool = False, code_plate: bool = False, inspection=None) -> None:
+                         transparent: bool = True, gl: bool = False, code_plate: bool = False, inspection=None) -> Optional[str]:
     """Film an HTML page frame by frame. CSS animations and transitions are stepped
     exactly (Web Animations API); a page may also define window.render(t). With
     `transparent`, the page background is see-through and the clip keeps alpha
@@ -324,8 +362,8 @@ async def render_graphic(html_text: str, seconds: float, out: str, size=(1920, 1
                 await page.route("**/*", _scene_route)
             else:
                 await page.route("**/*", lambda r: r.abort() if not r.request.url.startswith(("data:", "about:")) else r.continue_())
-            await _render_graphic(page, html_text if gl or code_plate else with_motion_kit(html_text),
-                                  seconds, out, fps, size, transparent, code_plate, inspection)
+            return await _render_graphic(page, html_text if gl or code_plate else with_motion_kit(html_text),
+                                         seconds, out, fps, size, transparent, code_plate, inspection)
         finally:
             await browser.close()
 

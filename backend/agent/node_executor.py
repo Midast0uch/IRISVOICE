@@ -2837,8 +2837,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         missing = (("That was the last correction. " if stills > _CORRECTIONS_MAX else "")
                                    + "When the film is right, answer STATUS: done and one line about it. It is then "
                                    "edited and exported.")
-                        if data.get("motion_review") and not hand:
-                            look_note = data["motion_review"]
+                        if not hand:
+                            look_note = " ".join(data[k] for k in ("text_review", "motion_review") if data.get(k))
                     elif name == "video_edit" and args.get("op") == "create" and data.get("address"):
                         edit_address = data["address"]
                     elif name == "video_edit" and film_clip and film_clip in json.dumps(args, default=str):
