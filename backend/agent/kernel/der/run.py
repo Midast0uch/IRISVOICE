@@ -136,6 +136,12 @@ _DER_TURN_BUDGET_S = float(os.environ.get("IRIS_DER_TURN_BUDGET_S", "600"))
 _DER_TURN_BACKSTOP_S = float(os.environ.get("IRIS_DER_TURN_BACKSTOP_S", "3600"))
 
 
+def der_backstop(kernel) -> float:
+    """The wall time of a whole turn. A film through several places gets twice the time: iris-582 was ended in the same
+    minute its film began, with every place finished. The progress window still stops a stuck turn."""
+    return _DER_TURN_BACKSTOP_S * (2 if getattr(kernel, "_der_film", False) else 1)
+
+
 def der_note_progress(kernel) -> None:
     """A plan step completed: the stagnation window starts again."""
     kernel._der_last_progress = time.perf_counter()
@@ -145,7 +151,7 @@ def der_turn_elapsed(kernel, start: float) -> float:
     """Seconds counted against the turn budget: the time since the last completed step
     (or the turn start) - or the whole budget once the backstop is passed."""
     now = time.perf_counter()
-    if now - start >= _DER_TURN_BACKSTOP_S:
+    if now - start >= der_backstop(kernel):
         return max(_DER_TURN_BUDGET_S, now - start)
     if getattr(kernel, "_der_drawing", 0):
         return 0.0      # a whole picture is being written in one call, which has its own limit
@@ -486,7 +492,8 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> bool:
                 if "CREATIVE BRIEF" in prev or "BLUEPRINT " in prev:
                     prev = ""
                 it.approach = brief + (f"\n{prev}" if prev else "")
-    if len(new) >= 3 or any(g.get("output") == "short_film" for g in goals):
+    kernel._der_film = any(g.get("output") == "short_film" for g in goals)
+    if len(new) >= 3 or kernel._der_film:
         sketch = [it for it in queue.items
                   if it.step_id not in started and it is not item
                   and not getattr(it, "_origin_kind", "") and it.step_id not in new]
@@ -521,6 +528,7 @@ def der_seed_direction(kernel, queue, plan) -> None:
         kernel._der_expansion_count = 0
         kernel._der_blueprint_count = 0
         kernel._der_blueprint_brief = ""
+        kernel._der_film = False
         task = getattr(plan, "original_task", "") or ""
         from backend.agent.node_executor import new_short_film
 
@@ -792,8 +800,8 @@ class DerRunMixin:
             # true, but the old message always printed the progress window (600 s), so
             # a backstop stop looked like the progress rule failing (B18, 2026-12-08).
             _age = time.perf_counter() - start
-            _limit = (f"turn backstop ({_DER_TURN_BACKSTOP_S:.0f}s of wall time)"
-                      if _age >= _DER_TURN_BACKSTOP_S
+            _limit = (f"turn backstop ({der_backstop(self):.0f}s of wall time)"
+                      if _age >= der_backstop(self)
                       else f"no plan step completed in {_DER_TURN_BUDGET_S:.0f}s")
             raise RuntimeError(
                 f"[DER] {_limit} - aborting to synthesis over completed steps"

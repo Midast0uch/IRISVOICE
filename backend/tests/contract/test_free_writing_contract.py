@@ -473,6 +473,12 @@ def test_the_whole_plan_of_a_long_film_reaches_its_step(board):
     assert _der_graft_blueprint(kernel, queue, item, (), SimpleNamespace(original_task="x"))
     assert all(f"beat {i} " in queue.items[-1].description for i in range(10))
 
+    # iris-582 was ended after one hour, in the minute its film began
+    from backend.agent.kernel.der import run as der_run
+
+    assert der_run.der_backstop(kernel) == 2 * der_run._DER_TURN_BACKSTOP_S
+    assert der_run.der_backstop(SimpleNamespace()) == der_run._DER_TURN_BACKSTOP_S
+
 
 def test_a_long_empty_answer_is_not_asked_for_again_as_it_is(monkeypatch):
     """The same request went out three times, 8 minutes each, and ended the same way three times."""
