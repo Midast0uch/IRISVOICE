@@ -752,6 +752,127 @@ def board_comment(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, An
 
 # ── snapshots and history ──────────────────────────────────────────────────
 
+def _connected(ctx):
+    from backend.workspace.projects import get_project_service
+
+    project = get_project_service().get(ctx.project_id)
+    if not project.get("online") or not project.get("path"):
+        raise BoardError("Connect a reachable project folder first.")
+    return project
+
+
+def project_ports(params, ctx):
+    from backend.workspace.ports import get_port_service
+
+    project = _connected(ctx)
+    svc = get_port_service()
+    root = project["path"]
+    listeners = svc.listeners(root)
+    return {"ok": True, "run_commands": [c["name"] for c in svc.run_commands(root, project.get("run_commands"))],
+            "jobs": [{k: j[k] for k in ("id", "name", "running", "exit_code")} for j in svc.jobs(ctx.project_id)], "ports": [svc.probe(p) for p in sorted({l["port"] for l in listeners})[:16]]}
+
+
+def project_run(params, ctx):
+    from backend.workspace.ports import get_port_service
+
+    project = _connected(ctx)
+    job = get_port_service().start(ctx.project_id, project["path"], str(params.get("command_name") or ""),
+                                   project.get("run_commands"))
+    job.pop("cmd", None)
+    return {"ok": job["running"], "job": job, "next": "Verify the server with project_ports before claiming it is up."}
+
+
+def project_stop(params, ctx):
+    from backend.workspace.ports import get_port_service
+
+    svc = get_port_service()
+    job = params.get("job_id")
+    if not any(j["id"] == job for j in svc.jobs(ctx.project_id)):
+        return _err("Choose a job of this project from project_ports.")
+    stopped = svc.stop(job)
+    return {"ok": not stopped["running"], "job_id": job}
+
+
+def _preview_source(params, ctx):
+    from pathlib import Path
+    from backend.workspace.ports import get_port_service
+
+    root = Path(_connected(ctx)["path"]).resolve()
+    port, path = params.get("port"), params.get("html_path")
+    if port is not None and not path and type(port) is int and get_port_service().preview_allowed(ctx.project_id, str(root), port):
+        return f"http://127.0.0.1:{port}/", None
+    if path and port is None:
+        target = (root / str(path)).resolve()
+        if (target.is_relative_to(root) and target.suffix.lower() in (".html", ".htm")
+                and target.is_file() and target.stat().st_size <= FILE_BODY_MAX):
+            return target.name, target.read_text("utf-8", errors="replace")
+    raise BoardError("Use one listening port of this project or a small HTML file inside its folder.")
+
+
+def preview_open(params, ctx):
+    title, html = _preview_source(params, ctx)
+    if html is not None:
+        return board_add(dict(kind="page", title=title, body=html), ctx)
+    svc = get_board_service()
+    result = svc.upsert(ctx.project_id, kind="page", title=title, body=title,
+                        meta={"preview_port": params["port"]}, source={"turn_id": ctx.turn_id},
+                        by="agent", group=ctx.turn_id, layout=placement.place_new(svc.read(ctx.project_id)["objects"], "page"))
+    return {"ok": True, "address": result["object"]["id"], "version": result["version"], "url": title}
+
+
+async def _capture_preview(url, html):
+    from playwright.async_api import Error as PlaywrightError, async_playwright
+    from backend.workspace.media import chromium
+
+    async with async_playwright() as pw:
+        browser = await chromium.launch_renderer(pw, False)
+        try:
+            page = await browser.new_page(viewport={"width": 1280, "height": 800}, service_workers="block",
+                                          accept_downloads=False)
+            errors = []
+            page.on("pageerror", lambda e: len(errors) < 4 and errors.append(str(e)[:300]))
+
+            async def guard(route):
+                request = route.request
+                if html is not None or request.method != "GET" or not request.url.startswith(url):
+                    return await route.abort()
+                try:
+                    response = await route.fetch(max_redirects=0, timeout=10000)
+                except PlaywrightError:
+                    return await route.abort()
+                if 300 <= response.status < 400:
+                    return await route.abort()
+                await route.fulfill(response=response)
+
+            await page.route("**/*", guard)
+            await page.route_web_socket("**/*", lambda ws: ws.close())
+            if html is not None:
+                await page.set_content(html, timeout=15000)
+            else:
+                response = await page.goto(url, timeout=15000)
+                if not response or not response.ok:
+                    raise BoardError("The project server did not return a successful page.")
+            if await page.locator("vite-error-overlay, nextjs-portal [data-nextjs-dialog-overlay]").count():
+                errors.append("Development server error overlay")
+            return await page.screenshot(timeout=10000), errors
+        finally:
+            await browser.close()
+
+
+def preview_screenshot(params, ctx):
+    from backend.workspace.video_tools import _run_async
+
+    title, html = _preview_source(params, ctx)
+    png, errors = _run_async(_capture_preview(title, html))
+    svc = get_board_service()
+    blob = svc.put_blob(ctx.project_id, png, "image/png")
+    result = svc.upsert(ctx.project_id, kind="image", title="Preview of " + title, blob=blob,
+                        by="agent", group=ctx.turn_id, source={"turn_id": ctx.turn_id},
+                        layout=placement.place_new(svc.read(ctx.project_id)["objects"], "image"))
+    return {"ok": not errors, "address": result["object"]["id"], "version": result["version"], "problems": errors,
+            "image_path": str(svc.blob_path(ctx.project_id, blob["sha256"]))}
+
+
 def board_snapshot(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     svc = get_board_service()
     action = str(params.get("action") or "save")
@@ -857,6 +978,11 @@ HANDLERS: Dict[str, Callable[[Dict[str, Any], BoardToolContext], Dict[str, Any]]
     "board_reply": board_reply,
     "board_comment": board_comment,
     "board_snapshot": board_snapshot,
+    "project_run": project_run,
+    "project_stop": project_stop,
+    "project_ports": project_ports,
+    "preview_open": preview_open,
+    "preview_screenshot": preview_screenshot,
 }
 
 

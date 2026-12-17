@@ -108,6 +108,7 @@ NODE_SCREEN_TOOLS = (
 # whiteboard workspace" had only file tools and searched the disk with run_python
 # for "whiteboard data" nine times; the board tools existed but no step could call them.
 NODE_BOARD_TOOLS = (
+    "project_run", "project_stop", "project_ports", "preview_open", "preview_screenshot",
     "board_read", "board_find", "board_open", "board_add", "board_update", "board_remove",
     "board_layout", "board_task", "board_comments", "board_reply", "board_comment", "board_snapshot",
     "board_view", "board_film", "board_record",
@@ -128,6 +129,7 @@ NODE_PRODUCING_TOOLS = frozenset({
     "board_library",   # op=save adds a studio item (list/get only read - the stall window counts calls)
 })
 _BOARD_PREFIXES = (
+    "project_run", "project_stop", "project_ports", "preview_", "localhost",
     "board", "whiteboard", "workspace", "plate", "video", "promo", "film", "footage", "clip", "storyboard",
     "music", "soundtrack", "audio", "voiceover", "voice-over", "narrat", "trailer", "montage",
     "animat", "scene", "keyframe", "subtitle", "caption", "b-roll", "reel", "teaser", "motion",
@@ -156,6 +158,9 @@ def board_relevant(goal: str) -> bool:
     """A step about the whiteboard or a video (token prefixes, never substrings
     inside other words: 'keyboard' and 'clipboard' do not fire)."""
     toks = [t.strip(",.?!:;()[]\"'").lower() for t in (goal or "").split()]
+    if ("server" in toks and {"dev", "project", "start", "stop", "run"}.intersection(toks)
+            or "preview" in toks and {"project", "app", "port", "server", "html"}.intersection(toks)):
+        return True
     return any(t.startswith(_BOARD_PREFIXES) and not t.startswith(_NOT_BOARD) for t in toks if t)
 
 
@@ -207,6 +212,8 @@ def board_repair_brief(task: str) -> str:
 # tool, so the code never learned tools.video_beats existed - it wrote its own beat
 # tracker, needed librosa, hit the 512 MB worker cap and spent ~5 min of the turn.
 _BOARD_NEED = (
+    (("server", "localhost", "ports", "project_run", "project_stop"), ("project_ports", "project_run", "project_stop", "preview_open", "preview_screenshot")),
+    (("preview",), ("preview_open", "preview_screenshot", "project_ports")),
     (("3d", "mesh", "terrain", "heightmap", "displacement", "relief", "turntable"),
      ("scene_edit", "scene_render", "board_library")),
     (("glb", "gltf", "usdz", "stl"), ("scene_export",)),

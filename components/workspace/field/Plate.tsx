@@ -295,6 +295,19 @@ function diffText(head: BoardVersion): string {
 }
 
 /** A sandboxed page (REQ-3 AC5, C6): no same-origin, no network, scripts only. */
+function ProjectPreview({projectId,port}:{projectId:string;port:number}){
+  const [url,setUrl]=useState<string>()
+  useEffect(()=>{
+    let active=true
+    boardApi.preview(projectId,port).then(p=>{if(active)setUrl(p.url)}).catch(()=>{if(active)setUrl('')})
+    return ()=>{active=false}
+  },[projectId,port])
+  if(!url)return <div className="ifr-text">{url===undefined?'Checking project port...':'This project port is offline.'}</div>
+  if(!('credentialless' in HTMLIFrameElement.prototype))return <div className="ifr-text">Private preview unavailable. Use a preview screenshot.</div>
+  return <iframe sandbox="allow-scripts" referrerPolicy="no-referrer" {...{credentialless:''}}
+    title={`Project preview on port ${port}`} style={{width:'100%',height:'100%',border:0}} src={url}/>
+}
+
 function PageFrame({ html, live, inside,projectId,o }: {projectId:string;o:BoardObject; html: string; live: boolean; inside:boolean }) {
   const [spatial,setSpatial]=useState(false)
   const [width, setWidth] = useState(0)
@@ -1018,6 +1031,9 @@ function Body({ projectId, o, inside, pageLive }: { projectId: string; o: BoardO
     case 'model3d':
       return <SceneProgram key={`${projectId}:${o.id}:${o.head_version}:${inside}`} projectId={projectId} o={o} body={body} inside={inside && head?.n===o.head_version}/>
     case 'page':
+      if(typeof head?.meta?.preview_port==='number')return pageLive
+        ? <ProjectPreview key={projectId+':'+head.meta.preview_port} projectId={projectId} port={head.meta.preview_port}/>
+        : <div className="ifr-text">Project preview on port {head.meta.preview_port} - Step inside to run it</div>
       // On the stage (a film) a page also runs when the camera is close to it or it is selected:
       // B22 filmed "Open it - and it runs" over an empty page plate. Bounded: never at the far level.
       return <PageFrame projectId={projectId} o={o} html={body} live={pageLive} inside={inside} />

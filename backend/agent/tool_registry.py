@@ -620,7 +620,22 @@ def _board_tool_specs() -> List[ToolSpec]:
     kinds = ["note", "document", "code", "data", "diagram", "page", "image", "video", "audio",
              "animation", "model3d", "cad", "pdf", "file", "task", "frame", "terminal"]
     ro = dict(category="board", executor="internal", requires_internet=False, permission_tier="read_only")
+    side = dict(ro, permission_tier="side_effect")
+    preview_args = {"port": {"type": "integer", "description": "A listening project port", **o},
+                    "html_path": {"type": "string", "description": "Instead, one project HTML file", **o}}
     specs = [
+        ToolSpec(name="project_ports", description="Find the connected project's run commands, running jobs and answering ports before previewing.",
+                 parameters={}, required=[], **ro),
+        ToolSpec(name="project_run", description="Start a configured server by name. Check project_ports for readiness.",
+                 parameters={"command_name": {"type": "string", "description": "Name listed by project_ports"}},
+                 required=["command_name"], **side),
+        ToolSpec(name="project_stop", description="Stop one job IRIS started in this project.",
+                 parameters={"job_id": {"type": "string", "description": "Job id from project_ports"}},
+                 required=["job_id"], **side),
+        ToolSpec(name="preview_open", description="Open a sandboxed page plate from a project port or HTML file.",
+                 parameters=preview_args, required=[], **ro),
+        ToolSpec(name="preview_screenshot", description="Check a project port or HTML file, saving its screenshot on the board. Inspect problems before reporting success.",
+                 parameters=preview_args, required=[], **ro),
         ToolSpec(name="board_read", description=(
             "Read the project's whiteboard as a map: regions with their plates (address, title, kind, "
             "status, version, made by), links, open comments, the Keel (what waits for the user, the "

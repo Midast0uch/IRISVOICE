@@ -3304,7 +3304,8 @@ class AgentToolBridge:
                 return {"success": False, "error": f"{tool_name} works only inside a planned step"}
 
             # Workspace hub board tools (T4.4/T4.6): the turn's project board.
-            if tool_name.startswith(("board_", "video_", "image_", "page_", "craft_", "scene_")):
+            if (tool_name.startswith(("board_", "video_", "image_", "page_", "craft_", "scene_"))
+                    or tool_name in ("project_run", "project_stop", "project_ports", "preview_open", "preview_screenshot")):
                 return await self._execute_board_tool(tool_name, params, session_id)
 
             if tool_name in vision_tools:
