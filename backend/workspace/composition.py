@@ -182,13 +182,33 @@ def code_source(binding: Dict[str, Any], objects: Dict[str, Dict[str, Any]]) -> 
     return {"code_plate": oid, "code_version": used, "current_version": current, "status": status}
 
 
-def graphic_inputs(project_id, data, bindings, catalog=None):
-    """Recover the literal inputs the graphic loader resolves, without executing the program."""
+def resolve_inputs(project_id, data, bindings, catalog=None, media=()):
+    """Trace native clips and literal program inputs without executing a program."""
     from backend.workspace import board_tools as bt, plateref, video_tools as vt
     from backend.workspace.media import imagecomp
 
     ctx = bt.BoardToolContext(project_id)
     objects = {o["id"]: o for o in data["objects"]}
+
+    def resolve(ref):
+        nonlocal catalog
+        parsed = plateref.parse(ref)
+        if parsed:
+            source, used, _ = parsed
+            if not used:
+                return {"ref": ref, "status": "unpinned"}
+        else:
+            if catalog is None:
+                catalog = vt.media_index(ctx)
+            matches = catalog.get(ref, {}).get("plate_origins", [])
+            if len(matches) != 1:
+                return {"ref": ref, "status": "ambiguous" if matches else "unresolved"}
+            source, used = matches[0]
+        obj = objects.get(source, {})
+        current = None if obj.get("removed_at") else obj.get("head_version")
+        return {"ref": ref, "id": source, "version": used, "current_version": current,
+                "status": "unavailable" if current is None else "current" if current == used else "changed"}
+
     seen = {}
     for use in bindings:
         oid, version = use.get("code_plate"), use.get("code_version")
@@ -210,33 +230,12 @@ def graphic_inputs(project_id, data, bindings, catalog=None):
         if not code:
             detail["inputs_unavailable"] = True
         else:
-            inputs = []
-            refs = dict.fromkeys(imagecomp.program_pictures(code) + imagecomp.program_clips(code))
-            for ref in refs:
-                row = {"ref": ref}
-                inputs.append(row)
-                parsed = plateref.parse(ref)
-                if parsed:
-                    source, used, _ = parsed
-                    if not used:
-                        row["status"] = "unpinned"
-                        continue
-                else:
-                    if catalog is None:
-                        catalog = vt.media_index(ctx)
-                    matches = catalog.get(ref, {}).get("scene_origins", [])
-                    if len(matches) != 1:
-                        row["status"] = "ambiguous" if matches else "unresolved"
-                        continue
-                    source, used = matches[0]
-                obj = objects.get(source, {})
-                current = None if obj.get("removed_at") else obj.get("head_version")
-                row.update(id=source, version=used, current_version=current,
-                           status="unavailable" if current is None else "current" if current == used else "changed")
-            detail["inputs"] = inputs[:MEDIA_MAX]
-            if len(inputs) > MEDIA_MAX:
-                detail["inputs_omitted"] = len(inputs) - MEDIA_MAX
+            refs = list(dict.fromkeys(imagecomp.program_pictures(code) + imagecomp.program_clips(code)))
+            detail["inputs"] = [resolve(ref) for ref in refs[:MEDIA_MAX]]
+            if len(refs) > MEDIA_MAX:
+                detail["inputs_omitted"] = len(refs) - MEDIA_MAX
         use.update(detail)
+    return [row for row in map(resolve, media) if row["status"] != "unresolved"]
 
 
 def snapshot(project_id: str, *, turn_id: Optional[str] = None,
@@ -292,9 +291,11 @@ def snapshot(project_id: str, *, turn_id: Optional[str] = None,
         references = plateref.statuses(project_id, prog, data)
         if references:
             out["references"] = references     # D40: pinned plate references and their staleness
+        native = resolve_inputs(project_id, data, bindings[:SOURCES_MAX], catalog, out["media"])
+        if native:
+            out["media_sources"] = native
         if bindings:
             out["graphic_sources"] = bindings[:SOURCES_MAX]
-            graphic_inputs(project_id, data, out["graphic_sources"], catalog)
             omitted["inputs"] = sum(b.get("inputs_omitted", 0) for b in out["graphic_sources"])
             omitted["graphic_sources"] = max(0, len(bindings) - SOURCES_MAX)
         omitted["media"] = max(0, len(refs) - MEDIA_MAX)
@@ -303,7 +304,7 @@ def snapshot(project_id: str, *, turn_id: Optional[str] = None,
 
     sources, omitted["sources"], source_ids = _sources(data, root_id)
     removed = {o["id"] for o in data["objects"] if o.get("removed_at")}
-    for use in out.get("graphic_sources", []):
+    for use in [*out.get("graphic_sources", []), {"inputs": out.get("media_sources", [])}]:
         for oid in [use.get("code_plate"), *(r.get("id") for r in use.get("inputs", []))]:
             if oid and oid not in source_ids:
                 source_ids.append(oid)

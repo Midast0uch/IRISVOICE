@@ -1231,12 +1231,9 @@ def _composition_summary(turn_id: Optional[str], project: str, catalog=None) -> 
     elif roots:
         lines.append("- choose a root explicitly: " + ", ".join(
             f"{r['id']}@v{r.get('head_version')}" for r in roots))
+    for comment in (state.get("user_intent") or {}).get("open_comments") or []:
+        lines.append(f"- comment {comment.get('object_id')}@v{comment.get('version')}: {comment.get('text')}")
     for use in state.get("graphic_sources", []):
-        for row in use.get("inputs", []):
-            if row.get("id"):
-                lines.append(f"- {use['code_plate']} uses {row['id']}@v{row['version']} ({row['status']})")
-            else:
-                lines.append(f"- {row['ref']}: {row['status']} origin")
         if use.get("status") in {"changed", "unavailable", "unknown"}:
             current = use.get("current_version")
             lines.append(f"- {use['group']}[{use['index']}] uses {use['code_plate']} "
@@ -1247,8 +1244,6 @@ def _composition_summary(turn_id: Optional[str], project: str, catalog=None) -> 
             lines.append(f"- uses {ref['ref']}: source {ref['status']}"
                          + (f" (now v{ref['current_version']})" if ref.get("current_version") else "")
                          + ". Re-pin only if the newer version is intended.")
-    for comment in (state.get("user_intent") or {}).get("open_comments") or []:
-        lines.append(f"- comment {comment.get('object_id')}@v{comment.get('version')}: {comment.get('text')}")
     for export in state.get("exports") or []:
         if export.get("stale"):
             lines.append(f"- STALE export {export.get('id')}: from v{export.get('from_version')}, "
@@ -1258,7 +1253,17 @@ def _composition_summary(turn_id: Optional[str], project: str, catalog=None) -> 
             lines.append(f"- unavailable source: {source.get('id')}")
     if state.get("truncated"):
         lines.append(f"- state truncated; omitted: {state.get('omitted')}")
-    return "\n".join(lines)[:COMPOSITION_SUMMARY_MAX]
+    for use in [*state.get("graphic_sources", []), {"inputs": state.get("media_sources", [])}]:
+        for row in use.get("inputs", []):
+            if row.get("id"):
+                lines.append(f"- {use.get('code_plate', 'Reel')} uses {row['id']}@v{row['version']} ({row['status']})")
+            else:
+                lines.append(f"- {row['ref']}: {row['status']} origin")
+    summary = "\n".join(lines)
+    if len(summary) > COMPOSITION_SUMMARY_MAX:
+        suffix = "\n[truncated]"
+        return summary[:COMPOSITION_SUMMARY_MAX - len(suffix)] + suffix
+    return summary
 
 
 def inventory(turn_id: Optional[str]) -> str:

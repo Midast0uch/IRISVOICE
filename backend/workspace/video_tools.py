@@ -212,14 +212,15 @@ def media_index(ctx) -> Dict[str, Dict[str, Any]]:
                     if not isinstance(key, str):
                         continue
                     prior = out.get(key, {})
-                    origins = prior.get("scene_origins", [])
-                    if (rec.get("tool") == "scene_render" and isinstance(rec.get("scene"), str)
-                            and type(rec.get("scene_version")) is int and rec["scene_version"] > 0):
-                        origin = (rec["scene"], rec["scene_version"])
+                    origins = prior.get("plate_origins", [])
+                    source = rec.get("scene") or rec.get("design") or rec.get("page")
+                    version = rec.get("scene_version") or rec.get("from_version") or rec.get("page_version")
+                    if isinstance(source, str) and type(version) is int and version > 0:
+                        origin = (source, version)
                         if origin not in origins and len(origins) < 2:
                             origins.append(origin)  # two distinct origins suffice to establish ambiguity
                     if origins:
-                        rec["scene_origins"] = origins
+                        rec["plate_origins"] = origins
                     variants = prior.get("source_revisions", {})
                     src = rec.get("source")
                     if isinstance(src, dict) and isinstance(src.get("sha256"), str):
@@ -1188,7 +1189,16 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             return _err(f"no {group} entry at {pos}")
         entry = prog[group][pos]
         source = entry.get("graphic_source")
+        from backend.workspace.composition import code_source, resolve_inputs
         if not source:
+            clip = entry.get("clip")
+            if isinstance(clip, str) and "offset" not in params:
+                inputs = resolve_inputs(ctx.project_id, snapshot, [], media=[clip])
+                if inputs and inputs[0].get("id"):
+                    return {"ok": True, "inputs": inputs,
+                            "next": "Inspect the recorded version before changing this use."}
+                if inputs and inputs[0]["status"] == "ambiguous":
+                    return _err("Several plate revisions produced these bytes. Choose an exact output_ref.")
             return _err("No source revision bound to this use. It may be flattened.")
         catalog = media_index(ctx)
         revisions = catalog.get(entry.get("clip"), {}).get("source_revisions", {})
@@ -1196,9 +1206,8 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             return _err("No verified source link for this rendered clip.")
         revision = revisions[source["sha256"]]
         if revision.get("code_plate") and "offset" not in params:
-            from backend.workspace.composition import code_source, graphic_inputs
             binding = code_source(revision, {o["id"]: o for o in snapshot["objects"]})
-            graphic_inputs(ctx.project_id, snapshot, [binding], catalog)
+            resolve_inputs(ctx.project_id, snapshot, [binding], catalog)
             return {"ok": True, "source": source, **binding,
                     "next": ("Source unavailable. Use offset=0 for the archived HTML."
                              if binding.get("status") == "unavailable" else
