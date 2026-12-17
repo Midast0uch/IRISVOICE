@@ -238,6 +238,35 @@ flowchart LR
 - Deadlines (`_der_tool_deadline`): run_command / run_python 630 s, browser and gather their
   own, a **long_running** tool (film, render, export, review) at least 900 s, else 90 s.
 
+### Evidence at dispatch (EA1-EA3, 2026-12-17)
+
+A node can advance coverage without establishing the final condition.
+Keep three decisions separate.
+
+* **Progress.** Goal coverage C, local predicates, script observations
+  and output excerpts support planning and continuation. CLM may
+  compress these views. A successful local check has local scope.
+* **Comparison.** `node_executor.call_evidence` records structured
+  outcomes beside calls. `kernel/der/node.py` compares settled hard
+  parents at entry and exact requests at dispatch. A digest groups
+  observations within the attempt. It conveys no permission. A running
+  process, a missing exit code and an observed zero are distinct.
+  An opaque command has unknown input dependencies even after exit zero.
+  Script internals need their own observable calls for comparison.
+* **Verification and delivery.** Board checks bind to the measured
+  object and revision, including automatic inspections. A matching
+  revision can still have defects. Settlement refreshes head content
+  facts, dropping obsolete positives. Revision, film and final delivery
+  gates remain responsible for their respective decisions.
+
+The observer has no skip path. It excludes invalid parents and stale
+turn/session/project/directory/contract bindings. Reconciliation reruns
+on entry after a split or retry. Loss of observations on resume means
+unknown. Required checks still execute. Any future reuse decision must
+revalidate live ownership, inputs and the requested scope at that
+decision, including edits after comparison. Preserve independent runs.
+See the [audit and dual-model measurements](../specs/workspace-hub/der-clm-audit.md#scoped-evidence-rollout-ea1-through-ea3).
+
 ## 5. Finalize — check, record, decide (`_der_finalize_step`)
 
 Before settlement, `_der_auto_inspect` checks the last published revision.

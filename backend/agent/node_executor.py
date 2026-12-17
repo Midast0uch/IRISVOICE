@@ -1138,6 +1138,9 @@ def call_evidence(name, params, raw, failed):
         kind = "command"
         if data.get("running") is True or data.get("status") == "running":
             status = "pending"
+        elif (data.get("status") in ("failed", "timed_out", "stopped", "aborted")
+              or data.get("timed_out") or data.get("aborted")):
+            status = "failed"
         elif type(data.get("returncode")) is int and not failed:
             status = "exit_zero"
     elif name in ("run_python", "run_python_pair"):

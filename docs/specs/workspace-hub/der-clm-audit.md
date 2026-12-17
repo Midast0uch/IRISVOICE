@@ -1158,3 +1158,54 @@ inspection found one defect. The observer saw only the edit because
 automatic inspections bypass the dispatcher. Include these in EA3
 when attaching revision validity. Existing revision handling did see
 that defect and triggered x3.
+
+### EA3 on db6dd210 plus invalidation
+
+Snapshot the session, turn, project binding (including working directory)
+and goal version at entry. A missing or changed binding excludes the
+parent. An exact match is compared again at dispatch. Ambiguous inherited
+stamps or conflicting reports remain unresolved. Shell and interpreter
+inputs can include environment, imports, network and unobserved files.
+A matching zero exit therefore has unknown input validity. Preserve
+missing exit codes through the tool bridge. A handle marked failed,
+stopped or timed out cannot attest success.
+
+For an exact board match, compare the measured plate to the live head.
+A missing, unreadable or changed version cannot establish currency.
+Automatic checks have request identity now too. A missing version is
+unknown to the observer. The existing local auto-inspection deduplication
+rule remains intact (test_revision_loop_contract). Rebuild goal board facts at
+each settlement so a removed or rolled back head cannot leave positive
+presence facts behind when the next read is empty. Historical evidence
+and advisory C can still mention earlier progress.
+
+Ripple boundaries. No new model message, renderer, tool menu, scheduler
+state, CLM payload requirement, UI event or durable authority. Split
+children and resumed steps reconstruct comparisons from available
+settled parents. A lost snapshot is unknown. Effect receipts and actual
+write guards remain independent. The observer cannot grant permission,
+skip work, silence an explicit check or promote a delivery. An edit
+after comparison can still invalidate a snapshot. Any future skip
+would require atomic validation at use, declared inputs and a separate
+decision on whether independent execution was requested.
+
+Stage 972. DeepSeek coding 33.69 s / 24618 tokens. The first step
+passed a local check on a read and C reached 1.0. An agent amendment
+advanced the goal version and s2 excluded that parent. It then wrote
+and ran a command. GLM coding 45.38 s / 20402 tokens. A script import
+failed on sh. Recovery and a later native command remain in the cost.
+
+Both coding runs passed 10 hidden tests. GLM page 72.01 s / 78453
+tokens. DeepSeek page timed out at 240 s, 536759 tokens across the
+full log including shutdown, 38 run_python calls, no settled step.
+Both final v2 pages included the copy but measured 1424 px at every
+tested width. GLM's last report left only a probe warning in the
+revision decision. The single (plate, page_check, empty scope) slot
+can erase a different viewport's actionable report. DeepSeek's loop
+occurred before cross-node reconciliation. These are separate failures.
+The temporary stricter auto-inspection dedup condition was withdrawn
+before commit to preserve the existing checked-page contract. All
+successful page reports in 972 had versions. 263 passed, one skip
+including four additional command modules. Some regression checks
+overlapped live runs (970 startup and late 972 timeout). Do not use
+these single-run timings as a controlled latency comparison.

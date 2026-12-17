@@ -1309,9 +1309,51 @@ def _node_live(self, item, _turn_id) -> bool:
     return _turn_id is None or live_id is None or live_id == _turn_id
 
 
+def _evidence_scope(kernel, session, turn):
+    state = getattr(kernel, "_goal_contract_state", None) or {}
+    contract = state.get("contract")
+    if not turn or state.get("turn_id") != turn or getattr(contract, "version", None) is None:
+        return None
+    return turn, session, _project_binding(kernel, session), getattr(contract, "version", None)
+
+
+def _compare_evidence(kernel, item, session, turn, rows):
+    """Request equality never establishes a command's input closure or permission."""
+    if not rows:
+        return "different"
+    if len(rows) != 1:
+        return "conflict"
+    status, plate, version, findings = next(iter(rows))
+    scope = getattr(item, "_evidence_scope", None)
+    if not scope or scope != _evidence_scope(kernel, session, turn):
+        return "scope_changed"
+    if any(() in (getattr(item, field, None) or {}).values()
+           for field in ("_file_observations", "_board_observations")):
+        return "ambiguous_inputs"
+    if status not in ("reported", "exit_zero"):
+        return status
+    if status == "exit_zero":
+        return "command_inputs_unknown"
+    if not plate.startswith("obj:") or type(version) is not int:
+        return "unversioned"
+    from backend.workspace import board_tools as bt
+
+    project = scope[2][0] or "personal"
+    try:
+        current = bt.get_board_service().read(project)
+        oid = next((o["id"] for o in current["objects"] if bt._addr(o["id"]) == plate), None)
+        if oid is None or current["heads"].get(oid, {}).get("n") != version:
+            return "revision_changed"
+    except Exception as exc:  # observational only, never block the real call
+        logger.debug("[reconcile] step=%s unreadable head: %r", item.step_id, exc)
+        return "unknown_head"
+    return "same_version_findings" if findings else "same_version"
+
+
 def _reconcile_inputs(item, queue, dependencies):
     """Compare settled hard parents only. A matching request still runs."""
     pending = set(dependencies)
+    invalid = set()
     seen = {}
     outcomes = set()
     check = str(getattr(item, "check", "") or "").strip()
@@ -1323,6 +1365,9 @@ def _reconcile_inputs(item, queue, dependencies):
         if (sid not in queue.completed_ids or sid in queue.failed_ids or sid in queue.vetoed_ids
                 or getattr(parent, "_race_lost", "") or getattr(parent, "_node_cancelled", "")
                 or str(parent.result or "").startswith("[SUPERSEDED:")):
+            continue
+        if not item._evidence_scope or getattr(parent, "_evidence_scope", None) != item._evidence_scope:
+            invalid.add(sid)
             continue
         direct = getattr(parent, "_direct_observation", None)
         for call in ([direct] if direct else getattr(parent, "node_call_log", ()) or ()):
@@ -1336,11 +1381,12 @@ def _reconcile_inputs(item, queue, dependencies):
             if not key:
                 continue
             pending.discard(sid)
+            version = call.get("measured_version")
             seen.setdefault(key, set()).add((fact["status"], str(call.get("measured_plate") or ""),
-                                             str(call.get("measured_version") or ""), bool(call.get("defects"))))
+                                             version if type(version) is int else None, bool(call.get("defects"))))
     item._parent_checks = seen
-    logger.info("[reconcile] step=%s required=%d without_request=%d checks=%d conflicting=%d same_local_check=%s outcomes=%s",
-                item.step_id, len(dependencies), len(pending), len(seen),
+    logger.info("[reconcile] step=%s required=%d without_request=%d invalid_scope=%d checks=%d conflicting=%d same_local_check=%s outcomes=%s",
+                item.step_id, len(dependencies), len(pending), len(invalid), len(seen),
                 sum(len(rows) > 1 for rows in seen.values()), same_check, sorted(outcomes))
 
 
@@ -1369,7 +1415,7 @@ def _dispatch_observed(self, item, box, decision, _session, _turn_id, timeout, a
 
         if name in ("run_command", "read_command_output") or is_measurement(name, params):
             rows = prior.get(observation_key(name, params), ())
-            comparison = "different" if not rows else "conflict" if len(rows) > 1 else "same_request"
+            comparison = _compare_evidence(self, item, _session, _turn_id, rows)
             logger.info("[reconcile] step=%s tool=%s comparison=%s action=execute",
                         item.step_id, name, comparison)
     producing = producing_call(name, params) or name in ("board_remove", "board_snapshot", "board_verdict")
@@ -1668,6 +1714,7 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
     added = []
     try:
         from backend.workspace import board_tools as bt
+        from backend.agent.node_executor import call_evidence
         from backend.workspace.defects import from_tool
 
         project = (getattr(bridge, "_session_project_ids", None) or {}).get(session_id) or "personal"
@@ -1704,6 +1751,7 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
                           else "no script errors and no sideways scrolling on phone or desktop")
                        + "; interactions not tested by the engine") if out.get("ok") else f"engine check failed: {out.get('error')}"
             added.append({"tool": "page_check", "target": f"{plate} (auto)", "ok": bool(out.get("ok")),
+                          "measured_plate": plate, **call_evidence("page_check", params, out, not out.get("ok")),
                           "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary,
                           "measured_version": out.get("version")})
             logger.info("[DER] auto inspect step=%s plate=%s ok=%s defects=%d",
@@ -1754,6 +1802,7 @@ def _der_auto_inspect(bridge, session_id, item, repair, turn_id, result=None) ->
                            + f"; pixels {(out.get('export_pixels') or {}).get('status')}"
                            ) if out.get("ok") else f"engine image_export failed: {out.get('error')}"
                 added.append({"tool": "image_export", "target": f"{plate} (auto)", "ok": bool(out.get("ok")),
+                              "measured_plate": plate, **call_evidence("image_export", params, out, not out.get("ok")),
                               "args": {"object_id": plate}, "defects": defects, "auto": True, "out": summary,
                               "measured_version": (out.get("export_pixels") or {}).get("to_design"),
                               "measure_scope": "overlap:" + "|".join(sorted(named)) if len(named) == 2 else ""})
@@ -3934,6 +3983,7 @@ class DerNodeMixin:
             # evidence (Seam A of the synthesis starvation fix). Bounded per
             # result by tool-aware caps; steps without results are skipped.
             item._parent_checks = {}
+            item._evidence_scope = _evidence_scope(self, _session, _turn_id)
             item._direct_observation = None
             _prior_results: list = []
             if queue is not None:

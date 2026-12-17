@@ -4737,7 +4737,7 @@ class AgentToolBridge:
                     "success": True,
                     "stdout": "\n".join(out_lines).strip(),
                     "stderr": "",
-                    "returncode": res.get("exit_code") or 0,
+                    "returncode": res.get("exit_code"),  # an unknown exit cannot attest a pass
                 }
             if res.get("aborted"):
                 # REQ-19: aborted is not a tool defect.
