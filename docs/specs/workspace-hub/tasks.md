@@ -53,13 +53,16 @@ Remaining, in this order:
   mix and transition. Inspected both frames and verified the new export and answered comment.
 - [x] T18.9 `video_edit op=update` follows the new clip when the old clip ran in full. Real board replay
   2026-12-17 with both One flight exports went from 39.37 to 44.07 s and kept a deliberate 12 s cut.
-- [ ] T18.10 Pages and games through the same route (short blueprint, materials, free writing, look, correct).
+- [x] T18.10 Pages and games through the same route (short blueprint, materials, free writing, look, correct).
   DeepSeek iris-586 v3 reserved a seat on three widths (166 s). iris-587 v4 Lantern Catch (919 s)
   included its illustrated forest, passed Start on three widths and completed a 20 s round and restart
   on touch and desktop. The illustration retry lost 490 s to malformed JSON before recovery.
-  Only the page used free writing. Repeat the game after keeping the text route on reminders.
+  After ba4e3b48, iris-592 wrote both illustration and game as text. Verified embedded WebP,
+  Start on three widths, touch and keyboard rounds to Finished (4 and 6), replay to Playing 0.
+  1174 s under contention from a software lighting run. Do not infer a speed gain.
 - [ ] T18.11 Long films (over 60 s) and voice still take the long blueprint; no such film has finished live.
-- [ ] T18.12 Find which answer is the better version and keep it; today the last correction is delivered.
+- [ ] T18.12 21198050 allows an earlier render to be kept, with its source hash. Without a choice,
+  rank by available review sheet, safe text and motion, latest on ties. Live comparison outstanding.
 - [ ] T18.13 The gaps of our 3D engine: T19.1 to T19.7 below (REQ-37, D42). Blender stays out (REQ-25 AC4); files
   from it open and save already.
 - [ ] T18.14 Interface (for the interface agent): the region names overlap when plates span two regions
