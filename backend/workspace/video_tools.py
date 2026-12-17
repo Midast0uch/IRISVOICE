@@ -1166,7 +1166,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         prog = _new_program(list(size), int(params.get("fps") or 30))
         lay = placement.place_new(svc.read(ctx.project_id)["objects"], "video")
         res = svc.upsert(ctx.project_id, kind="video", title=title, body=json.dumps(prog, indent=1),
-                         by="agent", source={"turn_id": ctx.turn_id}, layout=lay, group=ctx.turn_id)
+                         by="agent", source=bt.creation_source(ctx), layout=lay, group=ctx.turn_id)
         return {"ok": True, "address": bt._addr(res["object"]["id"]), "version": res["version"],
                 "program": _summary(ctx, prog)}
     oid = bt._oid(params.get("object_id"), ctx)

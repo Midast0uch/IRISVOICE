@@ -846,7 +846,7 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
             _pending.move_to_end(ctx.turn_id or "-")
             while len(_pending) > _TURNS_MAX:
                 _pending.popitem(last=False)
-    _remember(ctx.turn_id, plate=address, brief=brief, project=ctx.project_id)
+    _remember(ctx.turn_id, plate=address, plate_version=res.get("version"), brief=brief, project=ctx.project_id)
     return {"ok": True, "address": address, "version": res.get("version"),
             "order": [p["id"] for p in order], "new_steps": [g["id"] for g in goals], "advice": advice,
             **({"open": open_points} if open_points else {}),
@@ -1151,6 +1151,11 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
                       "## Facts", *([f"- {f}" for f in facts] or ["- none"]), "",
                       "## Interaction" if page else f"## Beats ({seconds:g} s)", str(interaction) if page else plan, "",
                       "## Materials", *listed])
+    # Keep the submitted direction (including unabridged material descriptions) and
+    # the normalized step ids. Only the compiled brief needs prompt-size limits.
+    structured = {**bp, "deliver": final, "request": spec, "timeline": beats,
+                  "parts": [*to_make, {"id": final, "after": [m["id"] for m in to_make]}]}
+    body += "\n\n```json\n" + json.dumps(structured, ensure_ascii=False) + "\n```"
     rec = turn_record(ctx.turn_id)
     res = (bt.board_update({"object_id": rec["plate"], "body": body}, ctx) if rec.get("plate") else
            bt.board_add({"kind": "document", "title": f"Blueprint: {title}"[:80], "body": body}, ctx))
@@ -1200,7 +1205,8 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
             _pending.move_to_end(ctx.turn_id or "-")
             while len(_pending) > _TURNS_MAX:
                 _pending.popitem(last=False)
-    _remember(ctx.turn_id, plate=res["address"], brief="", project=ctx.project_id, made=made)
+    _remember(ctx.turn_id, plate=res["address"], plate_version=res.get("version"),
+              brief="", project=ctx.project_id, made=made)
     logger.info("[blueprint] %s saved turn=%s beats=%d to_make=%s ready=%s", final, ctx.turn_id, len(beats),
                 [(m["id"], m["kind"]) for m in to_make], list(made))
     return {"ok": True, "address": res["address"], "version": res.get("version"), "order": [g["id"] for g in goals],
@@ -1330,8 +1336,16 @@ def read(params: Dict[str, Any], ctx) -> Dict[str, Any]:
 
     target = params.get("object_id") or turn_record(ctx.turn_id).get("plate")
     if not target:
+        docs = [o["id"] for o in bt.get_board_service().read(ctx.project_id)["objects"]
+                if o["kind"] == "document" and o["title"].startswith("Blueprint: ")]
+        if len(docs) > 1:
+            return bt._err("Choose a blueprint by object_id.", candidates=docs[:12])
+        target = docs[0] if docs else None
+    if not target:
         return bt._err("no blueprint for this turn yet: op=write first (op=catalog and op=seed help)")
     got = bt.board_open({"object_id": target}, ctx)
+    if not got.get("ok"):
+        return got
     body = str(((got.get("plate") or {}).get("body")) or got.get("body") or got.get("content") or "")
     m = re.search(r"```json\n(.*?)\n```", body, re.S)
     if m:
@@ -1339,7 +1353,8 @@ def read(params: Dict[str, Any], ctx) -> Dict[str, Any]:
             return {"ok": True, "address": bt._addr(bt._oid(target, ctx)), "blueprint": json.loads(m.group(1))}
         except ValueError:
             pass
-    return {"ok": True, "address": str(target), "text": body[:6000]}
+    return {"ok": True, "address": str(target), "text": body[:6000],
+            **({"truncated": True, "next": "board_open object_id for the full text"} if len(body) > 6000 else {})}
 
 
 def _hexes(value) -> set:
@@ -1395,7 +1410,7 @@ def _diff_video(bp: Dict[str, Any], obj: Dict[str, Any], prog: Dict[str, Any],
     parts = {str(p.get("id")): p for p in _parts_list(bp.get("parts"))}
     deliver = str(bp.get("deliver") or "")
     row("deliver part", "a part in the plan", deliver or "none",
-        "aligned" if deliver in parts else "missing")
+        "unverifiable" if not bp else "aligned" if deliver in parts else "missing")
     for f in bp.get("features") or []:
         if not isinstance(f, dict):
             continue

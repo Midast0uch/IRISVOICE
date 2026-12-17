@@ -2894,6 +2894,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                           and data.get("plate") and data.get("bytes")):
                         png_call = calls[-1]
                         png_call["image_png"] = {"path": data["path"], "design": design_address,
+                                                 "media": data.get("media"),
                                                  "code": code_address, "size": data.get("size")}
                         missing = hand = ""
                         stills += 1
@@ -2955,7 +2956,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         blocked = ctx.spec.get("part") and data.get("camera_blocked")
                         if not blocked:
                             png_call["image_png"] = {"path": data.get("file") or data.get("media"), "design": design_address,
-                                                     **({"media": data["media"]} if data.get("media") else {})}
+                                                     **({"media": data.get("output_ref") or data["media"]} if data.get("media") else {})}
                             bounds = ((data.get("inspection") or {}).get("framing") or {}).get("visible_bounds")
                             if bounds and ctx.spec.get("part"):
                                 png_call["image_png"]["visible_bounds"] = bounds

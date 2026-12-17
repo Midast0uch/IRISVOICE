@@ -312,6 +312,8 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
         return _err(f"no plate {_addr(oid)} on this board")
     head = data["heads"].get(oid) or {}
     out = {"ok": True, **_plate(obj, head, excerpt=False), "meta": head.get("meta") or {}}
+    if (obj.get("source") or {}).get("blueprint"):
+        out["creation"] = obj["source"]["blueprint"]
     if obj["kind"] == "model3d":
         preview = (obj.get("view_state") or {}).get("scene_preview")
         if isinstance(preview, dict) and preview.get("inspection"):
@@ -339,7 +341,7 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
                             **{k: meta[k] for k in ("layer", "export_pixels", "loudness_lufs", "duration", "preset") if k in meta}})
         if renders:
             out["renders"] = renders
-    body = _text_head(ctx, head) if obj["kind"] in ("image", "model3d", "code", "page") else head.get("body")
+    body = _text_head(ctx, head) if obj["kind"] in ("image", "model3d", "code", "page", "document") else head.get("body")
     if head.get("by") == "user" and head.get("parent"):
         base = svc.agent_ancestor(ctx.project_id, oid, head)
         if base:
@@ -553,6 +555,19 @@ def _page_materials(ctx: BoardToolContext, body: str) -> str:
     return re.sub(r"iris-material:([A-Za-z0-9_-]+)", lambda m: images[m[1]], body)
 
 
+def creation_source(ctx: BoardToolContext) -> Dict[str, Any]:
+    """Materials ready at creation, distinct from what a program actually draws."""
+    from backend.workspace.blueprint import turn_record
+
+    source = {"turn_id": ctx.turn_id}
+    rec = turn_record(ctx.turn_id)
+    if ctx.turn_id and rec.get("project") == ctx.project_id and rec.get("plate"):
+        source["blueprint"] = {"plate": rec["plate"], "version": rec.get("plate_version"),
+                               "materials": {k: m["ref"] for k, m in (rec.get("made") or {}).items()
+                                             if str(m.get("ref", "")).startswith(("obj:", "media:"))}}
+    return source
+
+
 def board_add(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     svc = get_board_service()
     kind = str(params.get("kind") or "document")
@@ -565,7 +580,7 @@ def board_add(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     if kind == "page":
         body = _page_materials(ctx, body)
     meta: Dict[str, Any] = {}
-    provenance = {"turn_id": ctx.turn_id}
+    provenance = creation_source(ctx) if kind in ("code", "page") else {"turn_id": ctx.turn_id}
     blob = None
     if params.get("library_id"):
         if kind != "code" or body is not None or params.get("file_path"):
