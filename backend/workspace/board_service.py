@@ -42,6 +42,7 @@ from backend.workspace.modules import by_kind
 
 logger = logging.getLogger(__name__)
 board_scope = ContextVar("board_scope", default=("personal", None))
+board_part = ContextVar("board_part", default=None)
 
 SCHEMA = 1
 INLINE_BODY_MAX = 200_000          # chars; larger bodies go to a blob (lib/lens/dragPayload.ts cap)
@@ -556,6 +557,9 @@ class BoardService:
                            "meta": dict(meta or {}), "created_at": _now(),
                            "branch_of": obj["head_version"] if branched else None}
                 version.update(content)
+                part = board_part.get()
+                if by == "agent" and part and group == part[0]:
+                    version["production"] = {"turn": part[0], "step": part[1], "part": part[2]}
                 vers.append(version)
                 obj["head_version"] = n
             obj["updated_at"] = _now()

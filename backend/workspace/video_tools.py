@@ -247,6 +247,10 @@ def _index(ctx, media: str, origin: Optional[str], extra: Optional[Dict[str, Any
         f = get_board_service().blob_path(ctx.project_id, "0" * 64).parent / "media_index.jsonl"
         f.parent.mkdir(parents=True, exist_ok=True)
         rec = {"media": media, "tool": origin, "turn_id": ctx.turn_id, "at": time.time(), **(extra or {})}
+        from backend.workspace.board_service import board_part
+        part = board_part.get()
+        if part and ctx.turn_id == part[0]:
+            rec.update(step=part[1], part=part[2])
         with _INDEX_LOCK, open(f, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec) + "\n")
         return True

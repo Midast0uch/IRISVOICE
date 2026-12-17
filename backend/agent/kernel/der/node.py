@@ -2797,11 +2797,21 @@ class DerNodeMixin:
                     return {"success": False, "error": _ended, "error_type": "aborted"}
                 _held.append(_claim)
             self._der_before_call(name, _session)
-            dr = box.dispatch(
-                Decision(kind=DecisionKind.TOOL, tool=name, params=params, source="run_node"),
-                session_id=_session, conversation_id=self.conversation_id,
-                turn_id=_turn_id, timeout_s=self._der_tool_deadline(name),
-            )
+            token = None
+            part = (getattr(item, "_part_spec", None) or {}).get("part")
+            if part and _turn_id and name in NODE_BOARD_TOOLS:
+                from backend.workspace.board_service import board_part
+
+                token = board_part.set((_turn_id, item.step_id, part))
+            try:
+                dr = box.dispatch(
+                    Decision(kind=DecisionKind.TOOL, tool=name, params=params, source="run_node"),
+                    session_id=_session, conversation_id=self.conversation_id,
+                    turn_id=_turn_id, timeout_s=self._der_tool_deadline(name),
+                )
+            finally:
+                if token is not None:
+                    board_part.reset(token)
             # A node stores only web search/crawl results (sources for the
             # reply): every page list from a click became a 34k-char document
             # + ~39 memory chunks (live 2026-10-03), DB writers for nothing.
@@ -2864,7 +2874,7 @@ class DerNodeMixin:
         _part_output = getattr(item, "_part_output", "")
         if not _repair and _part_output:
             _required = "blueprint" if _part_output in ("film_plan", "page_plan") else _part_output
-        elif not _repair and workspace_output("", (), task) in ("code_image", "scene_still", "scene_clip", "short_film", "web_page", "helpers"):
+        elif not _repair and not _origin and workspace_output("", (), task) in ("code_image", "scene_still", "scene_clip", "short_film", "web_page", "helpers"):
             _required = workspace_output("", (), task)
         if _repair:
             if _repair.current():

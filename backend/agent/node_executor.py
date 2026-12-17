@@ -1379,7 +1379,7 @@ def workspace_output(origin, part_tools, goal):
             return "review"
         if "video_edit" in part_tools:
             return "timeline"
-        if set(part_tools).intersection({"video_graphic", "video_sound", "video_voice", "scene_render",
+        if set(part_tools).intersection({"video_graphic", "video_sound", "video_voice", "video_music", "scene_render",
                                          "board_add", "board_film", "image_edit", "page_edit"}):
             return "asset"
         return ""
@@ -2883,7 +2883,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                           and data.get("plate") and data.get("bytes")):
                         png_call = calls[-1]
                         png_call["image_png"] = {"path": data["path"], "design": design_address,
-                                                 "media": data.get("media"),
+                                                 **({"media": data["media"]} if data.get("media") else {}),
                                                  "code": code_address, "size": data.get("size")}
                         missing = hand = ""
                         stills += 1

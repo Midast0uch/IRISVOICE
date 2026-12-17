@@ -833,7 +833,7 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         goals = [{"id": p["id"], "goal": _goal_text(p, address, p["id"] == bp.get("deliver"), bp.get("features"),
                                                    open_parts.get(p["id"], ())),
                   "after": [a for a in p["after"]], "why": f"blueprint part {p['id']}", "origin": "blueprint",
-                  "tools": list(p["tools"]), "check": p["check"]}
+                  "tools": list(p["tools"]), "check": p["check"], "spec": {"part": p["id"]}}
                  for p in new]
         done.update(p["id"] for p in new)
         if goals:
@@ -1015,7 +1015,7 @@ def film_tool(tool: Dict[str, Any], *, page: bool = False) -> Dict[str, Any]:
         "parts": {"type": "array", "maxItems": PARTS_MAX,
                   "description": "Optional native plan. Use 2 or more parts instead of automatic assembly. "
                                  "Choose tools such as scene_edit, scene_render, image_edit, page_edit, "
-                                 "board_add, video_graphic, video_edit, video_review or video_export.",
+                                 "board_add, video_music, video_sound, video_graphic, video_edit, video_review or video_export.",
                   "items": obj({"id": text, "make": text, "media": text, "tools": strings, "after": strings,
                                 "relationships": strings, "details": strings, "check": text},
                                ["id", "make", "tools", "after", "details", "check"])},
@@ -1280,7 +1280,9 @@ def inventory(turn_id: Optional[str]) -> str:
                 continue                                   # plan cards are the plan, not content
             if (o.get("layout") or {}).get("parked"):
                 continue
-            lines.append(f"- {bt._addr(o['id'])} {o.get('kind')}: {str(o.get('title') or '')[:70]}")
+            production = (data["heads"].get(o["id"]) or {}).get("production") or {}
+            part = f" [{production['part']}]" if production.get("turn") == turn_id and production.get("part") else ""
+            lines.append(f"- {bt._addr(o['id'])}{part} {o.get('kind')}: {str(o.get('title') or '')[:70]}")
         media: List[str] = []
         catalog = {}
         try:
@@ -1292,6 +1294,8 @@ def inventory(turn_id: Optional[str]) -> str:
             for name, info in list(catalog.items())[-14:]:
                 info = info or {}
                 label = info.get("save_as") or (f"from {info['design']}" if info.get("design") else "")
+                if info.get("turn_id") == turn_id and info.get("part"):
+                    label = f"[{info['part']}] {label}"
                 media.append(f"- {name} ({info.get('tool', '?')}{': ' + str(label)[:50] if label else ''})")
         except Exception:  # noqa: BLE001 - the plates alone still help
             media = []

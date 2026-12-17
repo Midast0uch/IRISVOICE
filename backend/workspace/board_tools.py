@@ -314,6 +314,8 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
     out = {"ok": True, **_plate(obj, head, excerpt=False), "meta": head.get("meta") or {}}
     if (obj.get("source") or {}).get("blueprint"):
         out["creation"] = obj["source"]["blueprint"]
+    if head.get("production"):
+        out["production"] = head["production"]
     if obj["kind"] == "model3d":
         preview = (obj.get("view_state") or {}).get("scene_preview")
         if isinstance(preview, dict) and preview.get("inspection"):
