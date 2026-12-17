@@ -624,3 +624,33 @@ Every coding result passed 10 hidden checks. Edge independently confirmed
 the requested line below the heading, existing text and no overflow at 390,
 820 and 1280 on all four final pages. Plans varied. These fixtures measure
 coding and DOM repair, not general creative quality or model equivalence.
+
+### Isolation probes
+
+- In the Workbench manager fixture (seven fresh workers), the median
+  time to acquire and execute the assignment was 154 ms. Reacquiring
+  the live interpreter and reading the variable took 0.84 ms. Closing
+  it took 151 ms. Keep per-conversation reuse and existing cleanup.
+- Replaying the parallel contract fixture with its original 1.5 s
+  independent steps and dependent join, serial times were 5.329, 4.987
+  and 4.751 s. With existing parallel scheduling they were 3.230, 3.261
+  and 3.251 s. Every join followed both completions. This isolates the
+  scheduler with simulated work. Keep real dependencies and claims.
+- In a trace replay using step IDs and tool outcomes as abbreviated
+  labels, DirectorQueue.session_view took 1.3, 2.4 and 4.9 microseconds
+  per read (medians over the 933 coding, 934 page and 929 film calls).
+  Sending only changes would remove 0, 1012 and 4663 characters in
+  those replays. A fresh model call might then lack the last observation.
+  Keep the snapshot until a consumer can prove it still holds that state.
+- Both models reused prompt prefixes. The four page runs reported
+  518464 cached tokens out of 812767. Provider cache accounting is
+  observational. The API does not expose an equivalent cold request
+  without changing the payload. Do not remove tools to force a hit.
+- 935 suppressed identical Python calls twice. The two model proposals
+  still took 4.77 s and 4070 input tokens. The script was never dispatched
+  again for those calls. Preserve the unknown-outcome guard on side effects.
+- The baseline's seven speculative sends preceded a response. No logged
+  transport error retry occurred. Seven rejected page operations were
+  separate parameter errors. As of 0432cb79 the winning request, status,
+  threshold and elapsed time are visible for new races. Losing work and
+  provider billing remain unknown.
