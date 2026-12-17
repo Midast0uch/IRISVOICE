@@ -595,7 +595,14 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
             stored = vt._store(storage, out, "image/png", params.get("save_as"), "scene_render",
                                {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "stage": stage, "still_at": float(still_at)})
             attach(stored, still_at=float(still_at))
-            advice = _framing_advice(inspection.get("framing") or {}) + _floating_advice(inspection.get("floating") or [])
+            framing = inspection.get("framing") or {}
+            advice = _framing_advice(framing) + _floating_advice(inspection.get("floating") or [])
+            if framing.get("blocked") or framing.get("near_share", 0) > .5:
+                cause = (f"inside the solid {framing['blocked']}" if framing.get("blocked") else
+                         f"too close to one surface covering {framing['near_share']:.0%} of the picture")
+                advice = [f"Camera {cause}. Move it outside and above the obstruction with scene_edit op=camera "
+                          "position and target, then render again."]
+                stored["camera_blocked"] = True
             return {"ok": True, **stored, **({"framing": advice} if advice else {}), "image_path": str(keep),
                     "note": "one frame of the scene"}
         out = vt._tmp("scene", suffix)

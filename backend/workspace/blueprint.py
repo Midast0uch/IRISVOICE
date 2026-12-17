@@ -875,7 +875,9 @@ def film_direction(seconds: float, music: bool = False) -> str:
         "how to draw it. Decide one idea and one main subject. concept: the idea in a sentence. look: palette (hex "
         "colours), the one light source, the type. facts: the exact words the viewer must read, only from the request, with every sentence that is typed or said in it. "
         f"beats: {'six to ten' if long else 'three or four'}, each with its seconds [start, end], what it shows and what "
-        "moves; together they fill the whole length, the first already moves, the last holds every fact. "
+        "moves; together they fill the whole length, the first already moves. Give each sentence one beat only. "
+        "Reserve a requested logo ending for the logo and name alone. For a change on screen, design the set "
+        "in its BEFORE state so the change is visible (daylight before a turn to night). "
         + ("Something new happens at least every five seconds, and one moment is clearly the biggest"
            + (": it falls on the drop of the music, about a quarter of the way in. " if music else ". ") if long else "")
         + "materials: what the film must have before it can be made, whether the user gave it or not. "

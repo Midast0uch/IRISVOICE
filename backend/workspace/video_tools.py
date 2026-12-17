@@ -590,6 +590,36 @@ def _blank_sheet(sheet: str) -> Optional[str]:
     return None
 
 
+def _still_stretch(sheet: str, seconds: float, n: int, cols: int) -> str:
+    """Find a sustained hold in the existing sheet. A changing caption can hide a static set."""
+    from PIL import Image, ImageChops, ImageStat
+
+    try:
+        with Image.open(sheet) as im:
+            tiles = im.convert("L").resize((80 * cols, 45 * (n // cols)))
+    except OSError as exc:
+        logger.warning("[video] motion check failed sheet=%s: %s", sheet, exc)
+        return ""
+    start = 0
+    longest = (0, 0)
+    for i in range(n):
+        x, y = i % cols * 80, i // cols * 45
+        frame = tiles.crop((x, y, x + 80, y + 45))
+        if i:
+            # iris-583: median luma change 0-1/255 for four intervals, even as type appeared.
+            diff = ImageChops.difference(previous, frame)
+            if ImageStat.Stat(diff).median[0] > 1 or sum(diff.histogram()[12:]) > 80 * 45 / 4:
+                start = i
+            if i - start > longest[1] - longest[0]:
+                longest = start, i
+        previous = frame
+    a, b = ((i + .5) * seconds / n for i in longest)
+    if b - a > 4:
+        return (f"Almost no movement from {a:.1f} to {b:.1f} s. Move the subject or camera through that "
+                "stretch while keeping words readable.")
+    return ""
+
+
 def program_pictures(ctx: bt.BoardToolContext, source: str) -> Dict[str, str]:
     """{reference: data URL} for every picture plate a drawing program names with iris.picture."""
     import base64
@@ -689,10 +719,12 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
             meta.update(code_plate=code_id, code_version=obj["head_version"])
         _run_async(scenes.render_graphic(htm, seconds, str(out), size=tuple(size),
                                          fps=meta["fps"], transparent=transparent, code_plate=bool(code_id)))
-        sheet = _contact_sheet(out, seconds, **({"n": 20, "cols": 4} if seconds > 20 else {"n": 9, "cols": 3}))      # what it looks like, before _store moves the file
+        n, cols = (20, 4) if seconds > 20 else (9, 3)
+        sheet = _contact_sheet(out, seconds, n=n, cols=cols)
         blank = _blank_sheet(sheet) if sheet and not transparent else None
         if blank:
             return _err(blank)
+        motion = _still_stretch(sheet, seconds, n, cols) if sheet and code_id and not transparent and seconds > 4 else ""
         stored = _store(ctx, out, mime, str(movie), "video_graphic", meta, exclusive=movie != requested)
     finally:
         try:
@@ -714,6 +746,7 @@ def video_graphic(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str,
         except (OSError, BoardError) as exc:
             stored["source_save_error"] = str(exc)
     return {"ok": True, **stored, **meta, **({"contact_sheet": sheet} if sheet else {}),
+            **({"motion_review": motion} if motion else {}),
             "use": "video_edit op=overlay_add (alpha) or op=add (full frame)"}
 
 

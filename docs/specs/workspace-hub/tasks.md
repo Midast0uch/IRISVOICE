@@ -42,6 +42,10 @@ Remaining, in this order:
      time is up, leave it out.
   3. A film that stands still: compare frames of the sheet; name a stretch over 4 s with almost no change as work.
   4. The end holds the logo and the name; each sentence of the message is shown once.
+  - 2026-12-17: Both arms failed all three first scene creates (one empty answer with thinking). No usable
+    pairs to judge by eye, so keep the provider setting. The renderer now identifies the camera inside the quay
+    and the upright paving. Blocked film sets lose their handoff reference. The sheet flags 30.4–39.4 s.
+    Removed the instruction to recap all facts from both prompts. Repeat the live gate before closing.
 - [ ] T18.7 The same request with the local model. iris-578 finished but was weak: an empty room, little motion,
   text against the right edge. Measure text against the safe edge of a program film as the poster check does.
 - [ ] T18.8 Curation, live: a comment on a film changes that film and keeps the rest (comment, new version, new

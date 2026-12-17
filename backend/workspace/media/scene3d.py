@@ -1658,12 +1658,28 @@ window.__textureView = () => {
 // wall ends inside it. Numbers with the camera position that cures them, for a model with no eyes.
 window.__framing = () => {
   const COLS = 40, ROWS = 24, ray = new THREE.Raycaster(), box = [1, 1, 0, 0], empty = {left: 0, right: 0, top: 0, bottom: 0};
+  const aim = P.camera?.target || [0, 0, 0], at = cam.position.toArray();
+  // A surface less than halfway to the subject can hide it (iris-583 paving at 14.8 of 36 m).
+  const near = cam.position.distanceTo(new THREE.Vector3(...aim)) * .5, hits = new Map();
+  let blocked = null;
+  // Front faces are invisible from inside a solid. A ray alone missed the quay in iris-583.
+  for (const o of P.objects || []) {
+    const node = nodes[o.id];
+    if (o.shape !== 'box' || o.copies || o.bevel || o.bulge || o.taper != null ||
+        !node?.visible || node.material?.transparent || node.material?.wireframe) continue;
+    const local = node.worldToLocal(cam.position.clone());
+    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+    if (node.geometry.boundingBox.containsPoint(local)) { blocked = o.id; break; }
+  }
   const flat = new Set((P.objects || []).filter(o => o.shape === 'plane').map(o => nodes[o.id]));
   let none = 0, things = 0;
   for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
     const u = (i + .5) / COLS, v = (j + .5) / ROWS;
     ray.setFromCamera(new THREE.Vector2(2 * u - 1, 1 - 2 * v), cam);
-    let hit = (ray.intersectObjects(scene.children, true)[0] || {}).object;
+    const first = ray.intersectObjects(scene.children, true)[0];
+    let hit = first?.object;
+    if (first && first.distance < near && !hit.material?.transparent)
+      hits.set(hit, (hits.get(hit) || 0) + 1);
     if (!hit) { none++;
       if (i === 0) empty.left++; if (i === COLS - 1) empty.right++; if (j === 0) empty.top++; if (j === ROWS - 1) empty.bottom++;
       continue; }
@@ -1672,8 +1688,9 @@ window.__framing = () => {
     things++; box[0] = Math.min(box[0], i / COLS); box[1] = Math.min(box[1], j / ROWS);
     box[2] = Math.max(box[2], (i + 1) / COLS); box[3] = Math.max(box[3], (j + 1) / ROWS);
   }
-  const aim = P.camera?.target || [0, 0, 0], at = cam.position.toArray(), size = things ? Math.max(box[2] - box[0], box[3] - box[1]) : 0;
-  return {walls: flat.size, empty: none / (COLS * ROWS), empty_sides: Object.keys(empty).filter(k => empty[k] > 1), things: size,
+  const size = things ? Math.max(box[2] - box[0], box[3] - box[1]) : 0;
+  const near_share = Math.max(0, ...hits.values()) / (COLS * ROWS);
+  return {blocked, near_share, walls: flat.size, empty: none / (COLS * ROWS), empty_sides: Object.keys(empty).filter(k => empty[k] > 1), things: size,
     closer: size && size < .5 ? at.map((p, k) => +(aim[k] + (p - aim[k]) * Math.max(.25, size / .72)).toFixed(3)) : null};
 };
 // What hangs in the air: boxes that touch no other box, nor the floor (iris-581: crates, balls and planks over a

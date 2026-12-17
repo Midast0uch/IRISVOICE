@@ -1973,7 +1973,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "is a share of W and H, and the picture reaches all four edges. Decide first: one idea, one main subject, "
                   "one light source that sets the palette, one type system, and three or four beats with exact "
                   "seconds - something already moves in the first half second, one clear change in the middle, and "
-                  "an end that holds every fact still for at least two seconds. In every second the camera, the "
+                  "a clean ending. Show each sentence once, readable for at least two seconds during its beat. "
+                  "When ending on a logo and name, leave just those two. Never recap the title, comment or facts. "
+                  "Show the visible result of a requested change. In every second the camera, the "
                   "light or the subject moves, with easing; nothing pops in. With finished materials the program draws only light, "
                   "air, small moving things and type over them: bodies, places and characters come from the materials. Without "
                   "them, draw ground, depth behind, light, then "
@@ -1990,6 +1992,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "chair: seat, back, four legs) and give each part its own shape; a glass or cup with its drink is "
                   "one vessel. An object that stands on "
                   "another has position y = the height of that surface + half its own height: work it out, do not guess. "
+                  "Planes stand upright. For water, floors and paving use rotation=[-90,0,0]. Keep the camera above "
+                  "the ground and outside solids. For a film still use seconds=4 regardless of the film length. "
                   "Use real materials (board_library op=list kind=material) and give them the colour the request names with "
                   "tint (keeps the surface) or color (flat paint). Then op=create once with title, size, objects, lights, camera, ground and "
                   "environment: the subject fills about two thirds of the frame and the background reaches every "
@@ -2419,6 +2423,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if png_call is None and ctx.required_output == "scene_still" and not closed:
                     hand, closed = "close", True         # it changed after its last picture: one more, then go on
                 elif png_call is not None:
+                    if "image_png" not in png_call:
+                        return NodeResult(False, missing, calls, missing, helped=helped)
                     logger.info("[run_node] conv=%s material %s taken as it is after %.0f s", ctx.conv_id,
                                 ctx.spec.get("part"), time.monotonic() - started)
                     return NodeResult(True, f"{design_address} is ready; its time was up and the film goes on.", calls,
@@ -2796,13 +2802,19 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         missing = f"Now scene_render object_id={design_address} with still_at."
                     elif (name == "scene_render" and design_address and (params or {}).get("still_at") is not None
                           and (params or {}).get("object_id") == design_address and data.get("preview_current")):
+                        if png_call is not None:
+                            png_call.pop("image_png", None)
                         png_call = calls[-1]
-                        png_call["image_png"] = {"path": data.get("file") or data.get("media"), "design": design_address,
-                                                 **({"media": data["media"]} if data.get("media") else {})}
+                        blocked = ctx.spec.get("part") and data.get("camera_blocked")
+                        if not blocked:
+                            png_call["image_png"] = {"path": data.get("file") or data.get("media"), "design": design_address,
+                                                     **({"media": data["media"]} if data.get("media") else {})}
                         # What the render measured as wrong is work, not a remark: iris-575 closed beside it. One
                         # reminder; the step's own limit on corrections still ends it.
-                        missing = " ".join(data.get("framing") or []) if stills < _CORRECTIONS_MAX - 1 else ""
+                        missing = " ".join(data.get("framing") or []) if blocked or stills < _CORRECTIONS_MAX - 1 else ""
                         stills += 1
+                        if blocked and stills > _CORRECTIONS_MAX:
+                            return NodeResult(False, missing, calls, missing, helped=helped)
                         if stills > _CORRECTIONS_MAX:
                             # A model that sees its picture always finds one more thing (iris-548: good at
                             # minute 10, still polishing at minute 17). The user can ask for the next change.
@@ -2825,6 +2837,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         missing = (("That was the last correction. " if stills > _CORRECTIONS_MAX else "")
                                    + "When the film is right, answer STATUS: done and one line about it. It is then "
                                    "edited and exported.")
+                        if data.get("motion_review") and not hand:
+                            look_note = data["motion_review"]
                     elif name == "video_edit" and args.get("op") == "create" and data.get("address"):
                         edit_address = data["address"]
                     elif name == "video_edit" and film_clip and film_clip in json.dumps(args, default=str):
