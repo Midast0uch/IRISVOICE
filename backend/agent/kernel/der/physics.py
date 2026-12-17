@@ -876,6 +876,14 @@ class DerPhysicsMixin:
             )
             if _continuation:
                 child.continuation_n = int(getattr(item, "continuation_n", 0) or 0) + 1
+            if getattr(item, "_part_output", ""):
+                # A blueprint part tried again is the SAME part: its whole goal, its materials, its output. Without
+                # them the second try of iris-581 was a step that browsed the library (2026-12-16).
+                child.description = item.description
+                child.approach = getattr(item, "approach", "") or ""
+                for _k in ("_origin_kind", "_part_tools", "_part_output", "_part_spec", "_part_check"):
+                    if hasattr(item, _k):
+                        setattr(child, _k, getattr(item, _k))
             children.append(child)
         logger.info(
             "[DER] _split_step trigger=%s u=%.2f width=%d depth=%d",

@@ -873,7 +873,7 @@ def film_direction(seconds: float, music: bool = False) -> str:
     return (
         "Write the short blueprint of this film with ONE call: board_blueprint op=write. It says what the film is, never "
         "how to draw it. Decide one idea and one main subject. concept: the idea in a sentence. look: palette (hex "
-        "colours), the one light source, the type. facts: the exact words the viewer must read, only from the request. "
+        "colours), the one light source, the type. facts: the exact words the viewer must read, only from the request, with every sentence that is typed or said in it. "
         f"beats: {'six to ten' if long else 'three or four'}, each with its seconds [start, end], what it shows and what "
         "moves; together they fill the whole length, the first already moves, the last holds every fact. "
         + ("Something new happens at least every five seconds, and one moment is clearly the biggest"
@@ -1085,7 +1085,7 @@ def write_film(bp: Dict[str, Any], film: Dict[str, Any], ctx) -> Dict[str, Any]:
         "tools": ["board_add", "video_graphic", "video_edit", "video_export"], "output": "short_film",
         "spec": {"part": "film", **film, "score": score},
         "goal": (f"Make the film {title}, {seconds:g} seconds.\nIdea: {bp['concept']}\nLook: {look_text}\n"
-                 f"Facts, word for word: {'; '.join(facts) or 'none'}\nBeats:\n{plan}")[:3200 if seconds > FILM_LONG_S else 2000] + (f"\n{score_text(score)}" if score else "")})
+                 f"Facts, word for word: {'; '.join(facts) or 'none'}\nBeats:\n{plan}") + (f"\n{score_text(score)}" if score else "")})
     with _lock:
         cur = _turns.setdefault(ctx.turn_id or "-", {"compiled": set()})
         new = [g for g in goals if g["id"] not in cur["compiled"]]

@@ -333,7 +333,7 @@ def test_a_material_is_not_yet_the_film():
 
 
 def test_only_a_long_program_without_tools_thinks_less(monkeypatch):
-    """DeepSeek, the film prompt, 3 tries each: default effort 0 programs, low 2. On coding turns low cost correctness."""
+    """DeepSeek, films, 3 tries each: thinking 0 programs, low effort 2 (and 0 of 4 for a long film), off 3 of 3."""
     import httpx
 
     from backend.agent.inference import transport as tmod
@@ -344,7 +344,7 @@ def test_only_a_long_program_without_tools_thinks_less(monkeypatch):
 
     def handler(request):
         body = json.loads(request.content)
-        sent.append(body.get("reasoning_effort"))
+        sent.append((body.get("thinking") or {}).get("type"))
         if body.get("stream"):
             return httpx.Response(200, text='data: {"choices": [{"delta": {"content": "ok"}, "finish_reason": "stop"}]}\n\n')
         return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
@@ -355,7 +355,7 @@ def test_only_a_long_program_without_tools_thinks_less(monkeypatch):
         t = tmod.ApiHttpxTransport("https://api.effort.test/v1", "k")
         t._provider_id = provider
         t.generate("m", [{"role": "user", "content": "x"}], tools, max_tokens=100, timeout_s=timeout)
-    assert sent == ["low", None, None, None]
+    assert sent == ["disabled", None, None, None]
 
 
 def test_the_film_orb_is_the_orb_of_the_app():
@@ -452,3 +452,86 @@ def test_the_music_is_in_the_cut_before_the_export(tmp_path):
             spec={"part": "film", "seconds": 40, "size": "landscape", "title": "F", "score": {"src": "media:s", "in": 50.0}}))
         assert r.success and [p.get("op") or n for n, p in made][-4:] == ["create", "add", "audio_add", "video_export"]
         assert made[-2][1]["out"] == 90.0
+
+
+# ── iris-581: DeepSeek's own promo, 5 good places, an excellent plan and no film (2026-12-16) ─────────────────
+def test_the_whole_plan_of_a_long_film_reaches_its_step(board):
+    """The goal was cut at 3,200 characters: no plan after second 26 of 45, and the logo stood still for 20 s."""
+    from types import SimpleNamespace
+
+    import backend.workspace.board_tools as bt
+    from backend.agent.der_loop import DirectorQueue, QueueItem
+    from backend.agent.kernel.der.run import _der_graft_blueprint
+    from backend.workspace import blueprint
+
+    blueprint.expect_film(board.turn_id, seconds=45, size="landscape", title="Flight")
+    beats = [{"seconds": [i * 4.5, i * 4.5 + 4.5], "shows": f"beat {i} " + "x" * 280, "moves": "y" * 290} for i in range(10)]
+    assert bt.run("board_blueprint", {"op": "write", "blueprint": {**BLUEPRINT, "beats": beats}}, board)["ok"]
+    item = QueueItem(step_id="direction", step_number=0, description="plan", tool=None, params={})
+    queue = DirectorQueue(objective="x", items=[item])
+    kernel = SimpleNamespace(_current_turn_id=board.turn_id, conversation_id="c", _der_card_terminal_emitted=None)
+    assert _der_graft_blueprint(kernel, queue, item, (), SimpleNamespace(original_task="x"))
+    assert all(f"beat {i} " in queue.items[-1].description for i in range(10))
+
+
+def test_a_long_empty_answer_is_not_asked_for_again_as_it_is(monkeypatch):
+    """The same request went out three times, 8 minutes each, and ended the same way three times."""
+    import httpx
+
+    from backend.agent.inference import transport as tmod
+
+    monkeypatch.setattr(tmod, "_record_attempt", lambda *a, **kw: None)
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, text='data: {"choices": [{"delta": {"reasoning_content": "hm"}, "finish_reason": "length"}]}\n\n')
+
+    monkeypatch.setattr(tmod, "_api_transport", lambda base: httpx.MockTransport(handler))
+    t = tmod.ApiHttpxTransport("https://api.empty.test/v1", "k")
+    with pytest.raises(tmod.EmptyModelResponseError):
+        t.generate("m", [{"role": "user", "content": "x"}], None, max_tokens=100, timeout_s=900)
+    assert len(sent) == 1
+
+
+def test_a_film_part_tried_again_is_the_same_part():
+    """The second try of iris-581 had neither the plan nor the materials; it browsed the library."""
+    from backend.agent.agent_kernel import AgentKernel
+    from backend.agent.der_loop import QueueItem
+
+    k = object.__new__(AgentKernel)
+    k.session_id, k.conversation_id, k._memory_interface = "s", "c", None
+    item = QueueItem(step_id="x8", step_number=8, description="Make the film, beat by beat", tool=None, params={}, critical=True)
+    item._origin_kind, item._part_output, item._part_spec = "blueprint", "short_film", {"part": "film", "seconds": 45}
+    child = k._split_step(item, "verify_failed", {"x": 0, "y": 0, "xi": 0, "u": 0}, 50, "failed")[0]
+    assert child.description == item.description and child._part_output == "short_film" and child._part_spec == item._part_spec
+
+
+def test_the_camera_frame_runs_as_it_is_and_lands_on_each_place(board, tmp_path):
+    """Asked to work out doors and zooms itself, DeepSeek thought 98,000 characters and wrote nothing."""
+    import io
+
+    from PIL import Image
+
+    import backend.workspace.board_service as bs
+    from backend.agent.node_executor import _flight_frame
+    from backend.workspace import video_tools as vt
+    from backend.workspace.media import imagecomp
+
+    materials = []
+    for name, size, color in (("red", (640, 360), "#ff0000"), ("blue", (640, 360), "#0000ff"), ("note", (600, 200), "#ffffff")):
+        path = tmp_path / f"{name}.png"
+        Image.new("RGB", size, color).save(path)
+        materials.append({"id": name, "path": str(path), "ref": vt._mname(bs._service.put_blob("shop", path.read_bytes(), "image/png")["sha256"])})
+    ctx = NodeContext(generate=None, execute=None, format_result=None, tools=[], task="a film for IRIS", materials=materials,
+                      spec={"seconds": 30, "score": {"beat": .5, "drop_at": 8.0}})
+    text = _flight_frame(ctx)
+    program, _, cut = program_in(text[text.index("```js"):])
+    assert program and not cut and "name: 'note'" not in program and "card(g" in program and "iris.xurorb(" in program
+    frame = lambda t: Image.open(io.BytesIO(vt._run_async(imagecomp.code_layers(
+        program, 320, 180, t, vt.program_pictures(board, program)))["Film"][0])).convert("RGB")
+    start, end = frame(0), frame(20)
+    assert start.getpixel((10, 10))[0] > 200 and start.getpixel((160, 90))[2] > 150, "the next place waits in its door"
+    assert all(end.getpixel(p)[2] > 200 and end.getpixel(p)[0] < 60 for p in ((1, 1), (318, 1), (1, 178), (318, 178), (160, 90)))
+    assert _flight_frame(NodeContext(generate=None, execute=None, format_result=None, tools=[], materials=materials[:1],
+                                     spec={"seconds": 10})) == "", "a film in one place needs no flight"

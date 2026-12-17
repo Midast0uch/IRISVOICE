@@ -1806,6 +1806,64 @@ _MATERIAL_QUESTION = (
     "and which area is empty enough for words.")
 
 
+def _flight_frame(ctx: "NodeContext") -> str:
+    """A film that travels through several sets gets its camera as code that already runs. iris-581 spent 98,000
+    characters of thinking on how a door, a zoom and a moon fit together, and wrote nothing; asked again without it,
+    three films showed the sets as slides with captions. The frame carries the geometry, the model the worlds."""
+    from PIL import Image
+
+    sets, cards = [], []
+    for m in ctx.materials:
+        try:
+            with Image.open(m.get("path") or "") as im:
+                wide = im.width / max(1, im.height)
+        except (OSError, ValueError):
+            wide = 0
+        (sets if 1.6 <= wide <= 1.95 or 0.5 <= wide <= 0.62 or wide == 1 and not cards else cards).append(m)
+    seconds = float(ctx.spec.get("seconds") or 0)
+    if len(sets) < 2 or not seconds:
+        return ""
+    score = ctx.spec.get("score") or {}
+    bar = float(score.get("beat") or 0.5) * 4
+    worlds = "\n".join(
+        f"  {{ name: '{m['id']}', set: iris.picture('{m['ref']}'), door: {{ x: .5, y: .5, w: .1 }}, shape: opening,   // TODO the centre and "
+        "width of the thing in this picture that hides the next world\n"
+        "    life(g, t) { /* TODO everything that moves here: light, air, water, small things */ } }," for m in sets)
+    step = seconds * .72 / len(sets)
+    stops = ", ".join(f"[{round(round((i + 1) * step / bar) * bar - bar, 2)}, {i}.04, 'linear'], "
+                      f"[{round(round((i + 1) * step / bar) * bar, 2)}, {i + 1}, 'dive']" for i in range(len(sets) - 1))
+    return (
+        "\n\nTHE CAMERA IS READY. If the plan travels from place to place, start from this frame: it runs as it is, dives "
+        "through each door and lands exactly on the next world. Put the worlds in the order of the plan, set each door on "
+        "what the picture shows, set the stops to the times of the plan (a dive takes one to two bars), fill in every life, "
+        "and write the words and the special moments in over(). Add worlds that are only drawn (a letter, a board) with set: "
+        "null and your own drawing in life. To fly back out, let the depth go down again. Change anything that makes the "
+        "film better.\n```js\n"
+        "const W = iris.width, H = iris.height, film = iris.layer('Film'), g = film.getContext('2d')\n"
+        f"const END = {seconds:g}, BAR = {bar:.4f}" + (f", DROP = {score['drop_at']:g}" if score.get("drop_at") else "") + "\n"
+        "const cover = (g, p, k = 1.04) => { const s = Math.max(W / p.width, H / p.height) * k; "
+        "g.drawImage(p, (W - p.width * s) / 2, (H - p.height * s) / 2, p.width * s, p.height * s) }\n"
+        "const card = (g, p, x, y, w) => g.drawImage(p, x * W - w * W / 2, y * H - w * W * p.height / p.width / 2, w * W, w * W * "
+        "p.height / p.width)      // a small plate, whole, centre x and y and width in shares\n"
+        "const opening = (g, W, H, p) => g.ellipse(W / 2, H / 2, W * (.42 + .5 * p ** 4), H * (.46 + .42 * p ** 4), 0, 0, 7)"
+        "      // a door opens round\n"
+        + "".join(f"// '{m['id']}' is a small plate, not a place: show it in over() with card(g, iris.picture('{m['ref']}'), "
+                  ".5, .5, .6)\n" for m in cards)
+        + "let now = 0\nconst worlds = [\n" + worlds + "\n].map(w => ({ ...w, draw: g => { if (w.set) cover(g, w.set); w.life(g, now) } }))\n"
+        f"const DEPTH = [[0, 0], {stops}]      // [second, how deep, how it arrives]\n"
+        "function over(g, t) {\n  /* TODO words, the comment, the turn to night, the board, the end */\n"
+        + ("  // the IRIS logo is ready and alive. Draw no other star, orb or sun for it:\n"
+           "  if (t > END * .8) iris.xurorb(g, W / 2, H * .4, H * .95, t, { gather: Math.min(1, (t - END * .8) / 2.5), speed: 2.5 })\n"
+           if re.search(r"(?i)xur|\biris\b", ctx.task or "") else "") + "}\n"
+        "window.render = t => {\n  now = t; const depth = iris.keys(t, DEPTH), fall = Math.abs(iris.keys(t + .02, DEPTH) - "
+        "iris.keys(t - .02, DEPTH)) * 25\n"
+        "  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#05070f'; g.fillRect(0, 0, W, H)\n"
+        "  iris.flight(g, worlds, depth, { from: 2 }); iris.rush(film, Math.min(1, fall / 4)); over(g, t)\n}\n```\n"
+        "Something new happens in every bar until the last second: the film fills all "
+        f"{seconds:g} seconds and the last picture arrives at about {round(seconds * .84)} s, never earlier. No captions that "
+        "name a place, unless the facts ask for them.")
+
+
 def _material_notes(ctx: "NodeContext") -> tuple:
     """(what the film step is told about its materials, their pictures for a model that sees)."""
     if not ctx.materials:
@@ -1832,7 +1890,7 @@ def _material_notes(ctx: "NodeContext") -> tuple:
             "(scale = max(W / width, H / height) times at least 1.04; the camera never shows its edge) and is the world "
             "the film happens in: never draw again what it already shows. Over it move the camera, the light, the air "
             "(dust, glow, reflection, shadow) and the type, placed on what the picture shows. For a light that is still "
-            "off, darken the whole picture.\n" + "\n".join(lines)), shots
+            "off, darken the whole picture.\n" + "\n".join(lines) + _flight_frame(ctx)), shots
 
 
 _WRITE_FREELY = (
@@ -2339,7 +2397,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if room < ctx.window // 2:
                     answer_tokens = min(answer_tokens, max(256, room))
             own = _own_call() if hand else None
-            opening = (writes and code_address is None and not nudged and not malformed
+            opening = (writes and code_address is None and not nudged
                        and (bool(ctx.spec) or not NAMES_MATERIAL_RE.search(ctx.task or "")))
             if opening:
                 # Nothing to look up: the whole answer is the program, with no form around it.

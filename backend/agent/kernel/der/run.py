@@ -472,7 +472,8 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> bool:
     new = der_expand_graph(kernel, queue, goals, proposer=item.step_id, proposer_ok=False, inflight=inflight,
                            plan=plan, origin="blueprint", per_step=_DER_BLUEPRINT_PARTS,
                            per_turn=_DER_BLUEPRINT_PARTS, counter="_der_blueprint_count",
-                           desc_max=4000, exact_dedupe=True,
+                           # a film's whole plan; cut at 3,200 characters, iris-581 had none after 26 of 45 s
+                           desc_max=12000, exact_dedupe=True,
                            critical=True)   # the parts ARE the plan: a failed part gets recovery
     if not new:
         return False

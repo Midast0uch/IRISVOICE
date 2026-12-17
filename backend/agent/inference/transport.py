@@ -563,11 +563,12 @@ _REASONING_RESEND_FLOOR = 1024
 # 2026-10-05, mercury-2.5 planner prompt: low = ~250 hidden reasoning tokens
 # vs ~1,300-1,650 (default), 2.5-3.2 s vs ~4 s, 6/6 valid plans.
 _REASONING_EFFORT_PROVIDERS = frozenset({"inceptionlabs"})
-# One long program written with no tools (a whole film or picture) thinks less here. MEASURED 2026-12-16, opencodego
-# deepseek-v4.1-flash, the app's own film prompt, 3 tries each: default effort 0 of 3 programs (every answer spent its
-# whole cap on hidden reasoning, 922-986 s); low 2 of 3 (200 and 590 s), the third cut at its cap. Only this call:
-# on coding turns with tools low effort cost correctness (S168, withdrawn below).
-_WRITING_EFFORT = {"opencodego": "low"}
+# One long program written with no tools (a whole film or picture) is written without hidden thinking here: the model
+# plans in the open, in the lines before its code. MEASURED 2026-12-16, opencodego deepseek-v4.1-flash, 3 tries each.
+# A 10 s film: default effort 0 of 3 programs (922-986 s), low 2 of 3 (200 and 590 s). A 45 s film with five pictures
+# (iris-581): low 0 of 4 (about 480 s each, 97,980 characters of thinking and none of film); thinking off 3 of 3, whole
+# programs in 37 to 70 s. Only this call: on coding turns it cost correctness (S168, withdrawn below).
+_WRITING_WITHOUT_THINKING = {"opencodego": {"thinking": {"type": "disabled"}}}
 # Providers that accept ONE temperature only. SubQ (docs.subq.ai, 2026-12-06): any value other than 1 is a 400
 # ("temperature is fixed at 1"), so every call to it carries 1 whatever the caller asked for.
 _FIXED_TEMPERATURE = {"subq": 1.0}
@@ -963,8 +964,8 @@ class ApiHttpxTransport:
             body["tool_choice"] = _tool_choice_field(tool_choice)
         if reasoning_effort and getattr(self, "_provider_id", "") in _REASONING_EFFORT_PROVIDERS:
             body["reasoning_effort"] = reasoning_effort
-        elif not tools and _writes_long(timeout_s) and getattr(self, "_provider_id", "") in _WRITING_EFFORT:
-            body["reasoning_effort"] = _WRITING_EFFORT[self._provider_id]
+        elif not tools and _writes_long(timeout_s):
+            body.update(_WRITING_WITHOUT_THINKING.get(getattr(self, "_provider_id", "") or "", {}))
         _fixed_t = _FIXED_TEMPERATURE.get(getattr(self, "_provider_id", "") or "")
         if _fixed_t is None and "api.subq.ai" in self._api_base_url:
             _fixed_t = _FIXED_TEMPERATURE["subq"]
@@ -1335,6 +1336,14 @@ class ApiHttpxTransport:
                     _msg = result.get("choices", [{}])[0].get("message", {})
                     _reply = _msg.get("content") or ""
                     _tool_calls = _msg.get("tool_calls") or []
+                    if not _reply and not _tool_calls and _long:
+                        # Minutes of hidden thinking and no answer: the same request ends the same way. iris-581 sent
+                        # it three times, 24 minutes; the caller changes something instead.
+                        logger.warning("[ApiHttpx] a long answer came back empty model=%s finish=%s thinking_chars=%d "
+                                       "-- not sent again as it is", model,
+                                       result.get("choices", [{}])[0].get("finish_reason"),
+                                       len(_msg.get("reasoning_content") or ""))
+                        break
                     if not _reply and not _tool_calls and attempt < 2:
                         logger.warning(
                             "[ApiHttpx] empty response (attempt %d/3) "
