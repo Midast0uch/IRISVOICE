@@ -2035,7 +2035,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                   "objects, lights and camera. Model the entire subject and motion before checking the framing. "
                   "For a moving camera use camera.keys.position and target as [[time,[x,y,z]],...] from 0 to "
                   "the end. Use grounded geometry, material presets, and the scene physics the request needs. "
-                  "Check a still if useful. Batch corrections, then deliver the clip directly. No music or timeline.")
+                  "Use arrays for objects and lights. For fire, attach flame:{from:[0,0,0],size:0.3} to the "
+                  "source at its local tip. Water uses water:{waves:0.02} on a vessel or plane, floats:true on "
+                  "a boat, and keys.position moving a drop through the surface. Key only position, rotation, "
+                  "scale or opacity on objects. Check a still if useful. Batch up to three corrections, then "
+                  "deliver the clip directly. No music or timeline.")
     elif ctx.required_output == "scene_still":
         repair = (_OUTPUT_HINT["scene_still"] +
                   " Make the WHOLE scene in this step: never a part, a placeholder or a plan. Work in metres. First "
@@ -2904,6 +2908,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                             png_call["image_png"] = {"path": data.get("file") or data["media"],
                                                        "design": design_address, "media": data["media"]}
                             missing = ""
+                            # A clip also supplies a review frame. Count it against the same
+                            # correction budget as stills or every render asks for another look.
+                            stills += 1
                             batch_done = True
                             batch_summaries.append(f"Rendered {design_address} as a checked clip.")
                 elif ctx.required_output == "scene_still" and not failed and isinstance(raw, dict):
