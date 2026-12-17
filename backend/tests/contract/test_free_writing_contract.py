@@ -535,3 +535,31 @@ def test_the_camera_frame_runs_as_it_is_and_lands_on_each_place(board, tmp_path)
     assert all(end.getpixel(p)[2] > 200 and end.getpixel(p)[0] < 60 for p in ((1, 1), (318, 1), (1, 178), (318, 178), (160, 90)))
     assert _flight_frame(NodeContext(generate=None, execute=None, format_result=None, tools=[], materials=materials[:1],
                                      spec={"seconds": 10})) == "", "a film in one place needs no flight"
+
+
+def test_a_film_does_not_wait_for_endless_polishing(monkeypatch):
+    """iris-582: one of five places was edited for 56 minutes while the film stood still."""
+    from backend.agent import node_executor as ne
+
+    for limit, ends in ((600.0, False), (0.0, True)):
+        monkeypatch.setattr(ne, "MATERIAL_S", limit)
+        made = []
+
+        def gen(role, messages, **k):
+            if len(made) > 11:
+                raise RuntimeError("it never stopped")
+            call = ("scene_edit", {"op": "update", "object_id": "obj:s", "n": len(made)})
+            return "", "", [{"id": f"c{len(made)}", "type": "function", "function": {"name": call[0], "arguments": json.dumps(call[1])}}]
+
+        def execute(name, p):
+            made.append(name)
+            return ({"ok": True, "address": "obj:s", "version": len(made)} if name == "scene_edit" else
+                    {"ok": True, "media": "media:a", "file": "s.png", "preview_current": True})
+
+        r = run_node("Build the place", NodeContext(
+            generate=gen, execute=execute, format_result=lambda n, raw: json.dumps(raw), required_output="scene_still",
+            tools=[{"type": "function", "function": {"name": n, "parameters": {}}} for n in ("scene_edit", "scene_render")],
+            spec={"part": "harbour", "size": "4k"}))
+        assert r.success is ends
+        if ends:
+            assert made == ["scene_edit", "scene_render"] and r.calls[-1]["image_png"]["media"] == "media:a"

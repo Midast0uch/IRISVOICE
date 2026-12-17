@@ -369,6 +369,9 @@ _NO_EYES = ("No model in this setup can look at this picture. Judge it from the 
             "sizes and positions you chose. Do not write scripts that read pixels.")
 _RENDER_TOOLS = frozenset({"image_export", "scene_render", "page_check", "board_view",
                            "video_graphic", "video_inspect", "video_export", "video_review"})
+# A place or thing that a film waits for is taken as it is after this long. iris-582: DeepSeek polished one of five
+# places for 56 minutes (10 to 18 minutes for the others) while the film stood still; nobody was there to say "enough".
+MATERIAL_S = 600.0
 _CORRECTIONS_MAX = 3    # corrected renders of a one-step picture or scene after its first
 _LOOKS_MAX = 6          # looks by a second model in one step; each is a model call
 _PICTURE_SIDE = 768     # the longest side sent to a model
@@ -2261,6 +2264,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     # Free writing (free_writing.py): the model writes the program, IRIS makes the calls around it.
     writes = ctx.required_output in ("code_image", "short_film") and not pair
     hand = ""                    # what IRIS does next itself: "draw" the new program, "deliver" the film
+    closed = False               # the last picture of a material was asked for
+    started = time.monotonic()
     scored = False               # its music is in the cut (or could not be added)
     in_cut = False               # the video plate already holds a version of this film
     approved = ""                # what the model said about the film it accepted
@@ -2291,7 +2296,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         title = ctx.spec.get("title") or title_of(ctx.task, "Film" if film else "Picture")
         size = ctx.spec.get("size") or frame_of(ctx.task, "landscape" if film else "square")
         name, params = "", {}
-        if hand == "draw" and code_address:
+        if hand == "close" and design_address and png_call is None:
+            name, params = "scene_render", {"object_id": design_address, "still_at": 0.5}
+        elif hand == "draw" and code_address:
             if film:
                 name, params = "video_graphic", {"object_id": code_address, "size": size, "transparent": False,
                                                  "seconds": ctx.spec.get("seconds") or film_seconds(ctx.task or goal)}
@@ -2396,6 +2403,15 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     break
                 if room < ctx.window // 2:
                     answer_tokens = min(answer_tokens, max(256, room))
+            if (ctx.spec.get("part") not in (None, "film") and not hand and time.monotonic() - started > MATERIAL_S
+                    and design_address and ctx.required_output in ("scene_still", "code_image")):
+                if png_call is None and ctx.required_output == "scene_still" and not closed:
+                    hand, closed = "close", True         # it changed after its last picture: one more, then go on
+                elif png_call is not None:
+                    logger.info("[run_node] conv=%s material %s taken as it is after %.0f s", ctx.conv_id,
+                                ctx.spec.get("part"), time.monotonic() - started)
+                    return NodeResult(True, f"{design_address} is ready; its time was up and the film goes on.", calls,
+                                      last_command_failed=bool(last_command_failed), helped=helped)
             own = _own_call() if hand else None
             opening = (writes and code_address is None and not nudged
                        and (bool(ctx.spec) or not NAMES_MATERIAL_RE.search(ctx.task or "")))
@@ -2815,6 +2831,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         hand = ""
                 elif missing and not failed and _workspace_proof(ctx.required_output, name, params or {}, raw):
                     missing = ""
+                if hand == "close" and name == "scene_render":
+                    hand = ""
                 if name == "video_edit" and (params or {}).get("op") == "audio_add":
                     if failed and hand == "deliver":
                         logger.warning("[run_node] conv=%s the film goes out without its music", ctx.conv_id)
