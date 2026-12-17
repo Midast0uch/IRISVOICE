@@ -146,7 +146,11 @@ def _stage_release_source() -> Path:
             continue  # tracked but deleted in the working tree
         dst = RELEASE_SRC / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+        if rel == "backend/agent/skills/config.yaml":
+            # The app persists the owner's switches in this tracked file.
+            dst.write_bytes(subprocess.check_output(["git", "show", f"HEAD:{rel}"], cwd=PROJECT_ROOT))
+        else:
+            shutil.copy2(src, dst)
         count += 1
     print(f"   Staged {count} backend files (git-tracked only) in {RELEASE_SRC}")
     return RELEASE_SRC / "backend"
