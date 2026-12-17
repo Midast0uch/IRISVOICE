@@ -16,8 +16,9 @@ WRITING_TOKENS = 12_000         # what the same models used when asked with no t
 _FENCE_RE = re.compile(r"```[ \t]*([\w+-]*)[ \t]*\r?\n(.*?)(?:\r?\n[ \t]*```|\Z)", re.S)
 _LANGS = {"", "js", "javascript", "mjs", "jsx", "ts"}
 _SIZE_RE = re.compile(r"\b(\d{3,4})\s*(?:x|×|by)\s*(\d{3,4})\b", re.I)
-_VERTICAL_RE = re.compile(r"\b(?:vertical|portrait|9:16|tiktok|story|shorts?)\b", re.I)
-_SQUARE_RE = re.compile(r"\b(?:square|1:1)\b", re.I)
+_ASPECT_RE = re.compile(r"\b(?:16:9|9:16|1:1)\b")
+_VERTICAL_RE = re.compile(r"\b(?:vertical|portrait|tiktok|shorts|youtube short|(?:instagram|ig) story)\b", re.I)
+_SQUARE_RE = re.compile(r"\bsquare\b", re.I)
 # The request points at something that is already there: the step looks at it before it writes.
 NAMES_MATERIAL_RE = re.compile(
     r"(?i)\b(?:obj:|media:|references?|logo|attached|uploaded|existing|from my|like my|using my|with my|"
@@ -48,6 +49,10 @@ def frame_of(request: Optional[str], default: str = "landscape") -> str:
     m = _SIZE_RE.search(request)
     if m:
         return f"{m.group(1)}x{m.group(2)}"
+    # A stated ratio takes precedence over the subject or platform (iris-610).
+    ratio = _ASPECT_RE.search(request)
+    if ratio:
+        return {"16:9": "landscape", "9:16": "vertical", "1:1": "square"}[ratio[0]]
     if _VERTICAL_RE.search(request):
         return "vertical"
     return "square" if _SQUARE_RE.search(request) else default
