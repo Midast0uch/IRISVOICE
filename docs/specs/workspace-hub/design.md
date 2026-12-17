@@ -643,6 +643,20 @@ using project-scoped IDs and revisions. Do not treat a scheduled predecessor, ma
 or current head as evidence of a binding. Preserve alternatives when several origins fit.
 Keep automation optional across lenses. The same request may yield different valid plans.
 
+**Shared state across parallel nodes (proposed next check).** Use the project board as a
+blackboard. Each model call has its own messages. Today the board increments its revision
+on commit and broadcasts changes to clients. A running node gets no automatic update to
+those messages. At the next tool or model boundary, compare the project revision with the
+node's last observation. Coalesce changes and read the latest state when needed. Let every
+node discover that the project changed. Include shared decisions and affected inputs in
+context, leaving the rest available on demand. Keep unrelated edits from restarting work.
+
+Before publishing a result, check the specific inputs used, including changes during
+generation. Retain intentional pins. If a live input changed, preserve the draft and
+surface the difference for reconciliation. An event can be missed, so use the board for
+recovery. DER edges still express readiness. No additional model call per event, fixed
+creative sequence or copy of another node's conversation is required.
+
 **One projection, no second truth.** `backend/workspace/composition.py` derives a bounded snapshot
 from `board_service.read(project)` at call time. The board remains the only store and its existing
 lane the only writer. `backend/workspace/media/reel.py` resolves the video timeline; the composition

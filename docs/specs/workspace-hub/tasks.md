@@ -106,6 +106,30 @@ Keep these gates open until the behavior survives a fresh turn.
 
 ### Verification checkpoints, 2026-12-17
 
+- REQ-26 AC9–12, [lifecycle audit](lifecycle-audit.md) dca373bb and scope 7679220f.
+  The board owns shared production state. DER dependencies say when work can run.
+  Keep the agent free to choose its decomposition, medium and treatment.
+  - AC9. 040046fc and 6c875ef8 recovered all five recorded scene inputs across
+    611 and 612 on reopen. The shed remained at v4 with head v12. Two sets of 20
+    warm composition reads had medians of 0.98 and 0.64 ms. These measure reads only.
+  - AC10. 68b79f30 retains structured short direction and material references.
+    84264b08 records the producing turn, node and part. In 614 the score Reel
+    identifies x4 / score. A music preview alone cannot prove delivery of a film.
+  - AC11. 8dc41bcf exposes native plans and free writing. Same plain request,
+    four parts in 613 and five in 614. Stopped 613 after the kernel assigned the
+    parent film to individual parts. 84264b08 corrected that fallback. 867b98c5
+    reduced seven warnings to one on replay of 614's first plan by respecting
+    shared direction and recognizing scene creation. 4823d005 replayed versions
+    1 and 4 of the same plan. Only pending nodes with the prior brief refreshed.
+    No duplicate scheduling. The final targeted run passed 86 tests and both
+    kernel checks. The 614 process started at 84264b08.
+  - AC12. bf062f75 surfaced a buried wheel and hub in 612. In an isolated copy,
+    changing only those groups cleared the warnings. Undo and reopen restored
+    all heads. This was an assisted repair. Autonomous correction remains open.
+  - Open across lenses. Verify exact inputs at node start and detect changes to
+    relevant sources before publishing. A branch on a stale target protects edits
+    to that target alone. Preserve deliberate pins. Measure independent creative
+    review and both models on fresh work, including reuse after a restart.
 - T18.6a, REQ-26. See the [composition assessment](foundations.md#can-the-work-survive-a-change-of-agent--2026-12-17).
   Iris-610 had four portrait previews because "short" in ordinary prose overrode 16:9.
   170122b1 prioritizes numeric ratios. 29dd42b9 preserves quoted titles. Iris-611 made an
