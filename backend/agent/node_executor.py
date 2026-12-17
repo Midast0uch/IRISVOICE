@@ -1170,10 +1170,23 @@ def _user_message(goal: str, task: str, prior: List[Dict[str, Any]], limit: int,
     if review_note.strip():
         parts.append(f"A REVIEWER STOPPED THIS STEP BEFORE, BECAUSE: {review_note.strip()}")
     if prior:
-        done = "\n\n".join(
+        blocks = [
             f"[step {r.get('step')}] {r.get('description', '')}\n{r.get('result', '')}" for r in prior
-        )
-        parts.append("RESULTS OF EARLIER STEPS:\n" + _clip(done, prior_limit or limit * 3))
+        ]
+        budget = prior_limit or limit * 3
+        done = "\n\n".join(blocks)
+        if len(done) > budget:
+            # A cut through the middle of the queue can hide the direct input.
+            # Share the budget across required inputs before other observations.
+            needed = [b for r, b in zip(prior, blocks) if r.get("dependency")]
+            if needed:
+                share = max(1, budget // len(needed) - 48)
+                done = "\n\n".join(_clip(b, share) for b in needed)
+                extra = budget - len(done) - 48
+                if len(needed) < len(blocks):
+                    rest = "\n\n".join(b for r, b in zip(prior, blocks) if not r.get("dependency"))
+                    done += "\n\n" + (_clip(rest, extra) if extra > 0 else "[other steps omitted]")
+        parts.append("RESULTS OF EARLIER STEPS:\n" + _clip(done, budget))
     return "\n\n".join(parts)
 
 

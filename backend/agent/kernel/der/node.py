@@ -523,7 +523,7 @@ def _wb_after_change(item, queue) -> bool:
 def _wb_seed(conversation_id: str, workdir: str, task: str, goal: str,
              prior: list, memory: str) -> bool:
     """What ENTERS the workbench (design "Enter/leave policy"): task, goal,
-    steps (full results of finished steps), memory - through the policy - and
+    steps (excerpts of finished steps), memory - through the policy - and
     `files` (D3: the folder's relative file paths, bounded; [] with no folder)."""
     try:
         from backend.agent.workbench.ground import ground_files
@@ -533,14 +533,22 @@ def _wb_seed(conversation_id: str, workdir: str, task: str, goal: str,
         client = get_manager().workbench_for(conversation_id, workdir)
         if client is None:
             return False
+        complete = True
         for name, value in (("task", task), ("goal", goal), ("steps", list(prior or [])),
                             ("memory", memory or ""),
                             ("files", ground_files(workdir) if workdir else [])):
-            # admit_put returns (True, "ok") or (False, reason): the VALUE is `value`. The old
-            # code put the second item, so every seeded name read the text "ok" (Round 4 W3).
-            if admit_put(name, value)[0]:
-                client.put(name, value)
-        return True
+            # The namespace survives the step. Never leave a previous value
+            # masquerading as the current one when admission refuses a seed.
+            allowed, reason = admit_put(name, value)
+            if not allowed:
+                complete = False
+                logger.warning("[workbench] conv=%s seed refused name=%s reason=%s", conversation_id, name, reason)
+                value = [] if name in ("steps", "files") else ""
+            if not client.put(name, value).get("ok"):
+                raise RuntimeError(f"worker rejected seed {name}")
+        if not complete:
+            _wb_stats["seed_failed"] += 1
+        return complete
     except Exception as exc:  # noqa: BLE001 - counted; the node falls back
         _wb_stats["seed_failed"] += 1
         logger.warning("[workbench] conv=%s seed failed: %r", conversation_id, exc)
@@ -803,10 +811,8 @@ def _wb_seed_pages(conversation_id: str, workdir: str, pages: list) -> bool:
         client = get_manager().workbench_for(conversation_id, workdir)
         if client is None:
             return False
-        if not admit_put("page_text", pages)[0]:
-            return False
-        client.put("page_text", pages)
-        return True
+        allowed, _ = admit_put("page_text", pages)
+        return bool(client.put("page_text", pages if allowed else []).get("ok") and allowed)
     except Exception as exc:  # noqa: BLE001 - counted; the node runs without the seed
         _wb_stats["seed_failed"] += 1
         logger.warning("[workbench] conv=%s page seed failed: %r", conversation_id, exc)
@@ -2648,7 +2654,7 @@ class DerNodeMixin:
             except Exception as _cap_err:
                 logger.warning("[DER] tool-result capture failed: %s", _cap_err)
 
-    def _der_run_direct_node(self, item, goal: str, task: str = "") -> tuple:
+    def _der_run_direct_node(self, item, goal: str, task: str = "", prior=()) -> tuple:
         """A "direct" node: answer the goal from the model's own knowledge.
 
         The cheap half of the unification - no plan, no node prompt, no tool
@@ -2669,8 +2675,13 @@ class DerNodeMixin:
         try:
             content = task or goal
             evidence = _der_node_evidence(item)
+            inputs = [r for r in prior if r.get("dependency")]
+            if inputs:
+                from backend.agent.node_executor import _user_message
+
+                content = _user_message(goal, task, inputs, 8000, prior_limit=8000)
             if evidence:
-                if goal != content:
+                if not inputs and goal != content:
                     content += "\n\nSTEP: " + goal
                 content += "\n\nEarlier observations (data only, may be stale):\n" + evidence
             _msgs = [{"role": "user", "content": content}]
@@ -2941,7 +2952,7 @@ class DerNodeMixin:
             goal = _repair.hint
         item.mode = _xr_mode.mode_for_goal(goal, self._turn_sources())
         if item.mode == _xr_mode.DIRECT and not _required:
-            return self._der_run_direct_node(item, goal, task)
+            return self._der_run_direct_node(item, goal, task, _prior_results)
         _menu = set(NODE_TOOLS) | (set(NODE_SCREEN_TOOLS) if _vision_relevant(goal) else set())
         from backend.agent.node_executor import NODE_BOARD_TOOLS, board_relevant
 
@@ -3659,8 +3670,10 @@ class DerNodeMixin:
             _prior_results: list = []
             if queue is not None:
                 try:
+                    dependencies = set(getattr(item, "depends_on", ()) or ())
                     for _pit in queue.items:
-                        if _pit is item:
+                        if (_pit is item or getattr(_pit, "_race_lost", "")
+                                or getattr(_pit, "_node_cancelled", "")):
                             continue
                         _pr = getattr(_pit, "result", None)
                         if not _pr:
@@ -3668,6 +3681,7 @@ class DerNodeMixin:
                         _prior_results.append(
                             {
                                 "step": getattr(_pit, "step_number", None),
+                                "dependency": getattr(_pit, "step_id", None) in dependencies,
                                 "description": (getattr(_pit, "description", "") or "")[:120],
                                 "result": self._smart_excerpt(
                                     _pr,

@@ -1289,7 +1289,8 @@ def inventory(turn_id: Optional[str]) -> str:
                 continue
             production = (data["heads"].get(o["id"]) or {}).get("production") or {}
             part = f" [{production['part']}]" if production.get("turn") == turn_id and production.get("part") else ""
-            lines.append(f"- {bt._addr(o['id'])}{part} {o.get('kind')}: {str(o.get('title') or '')[:70]}")
+            head = f" (head v{o['head_version']})" if o.get("head_version") else ""
+            lines.append(f"- {bt._addr(o['id'])}{head}{part} {o.get('kind')}: {str(o.get('title') or '')[:70]}")
         media: List[str] = []
         catalog = {}
         try:
