@@ -108,19 +108,51 @@ Keep these gates open until the behavior survives a fresh turn.
 
 Start from the [audit and recorded baselines](der-clm-audit.md). In order:
 
-- [ ] Deliver the existing parent record to both model paths. Make bounded evidence
+- [x] Deliver the existing parent record to both model paths. Make bounded evidence
   explicit, protect the original goal and surface missing or ambiguous inputs.
-- [ ] Retain the relevant state of the same work across retries, fallback and productive
+- [x] Retain the relevant state of the same work across retries, fallback and productive
   continuation. Reconcile prior effects before repeating a write. Preserve part identity.
-- [ ] Refresh changed inputs at safe boundaries. Check stale dependencies before publishing,
+- [x] Refresh changed inputs at safe boundaries. Check stale dependencies before publishing,
   including deletion, user edits, intentional pins, process loss and restart.
-- [ ] Compare equivalent dependent and independent tasks. Hold the graph fixed while
+- [x] Compare equivalent dependent and independent tasks. Hold the graph fixed while
   varying context reuse, then vary overlap separately. Measure critical path, tokens,
   repeated work and verified outcomes in both domains.
-- [ ] Reassess scheduling only after the preceding comparisons. Preserve join versus
+- [x] Reassess scheduling only after the preceding comparisons. Preserve join versus
   race semantics, resource ownership, steering, permissions, cancellation, side lanes,
   learning, progress and speech. Check the [ripple map](der-clm-audit.md#ripple-map-and-failure-cases)
   before rollout. A full replacement requires a reproduced limitation and rollback path.
+
+#### Execution changes, 2026-12-17
+
+See [measurements and remaining limits](der-clm-audit.md#execution-boundaries-2026-12-17).
+The comparison separates fixed-input context projections, fixed-graph scheduler
+replays and live outcomes. It does not establish a model-level speedup. Retain
+the scheduler. Revert dependent commits first if rolling back.
+
+- 137d5c0c and d35b9696 guard file and board publication. 6a5be732 checks
+  uncertain effects at dispatch. 9be9ad67 carries stamps across required
+  edges, splits and settlement, and checks the file cache before reuse.
+- 2788a518 corrects a project path that appeared to name its parent. Three
+  live c15 repairs passed ten hidden tests each. The second avoided three
+  extra calls compared with the first.
+- 0b338e65 binds a run to its project and working folder. The three-process
+  restart check observed the user's new file and board revision, with no
+  inherited interpreter steps. A restart creates a new queue. Exact retry
+  suppression applies to the lifetime of the existing queue. A new process
+  cannot infer whether an unacknowledged external command is safe to repeat.
+- 7f09baab stages steering revisions before replacing the pending plan.
+  Preserves hard and order-only dependencies, placeholders, planner checks
+  and tools. Canceled nodes cannot expand the graph. Version and coverage
+  of the last check now matter for page and image inspection.
+  The final live page revision reached v4. The browser measured no horizontal
+  overflow at either 390 or 1,280 px. The prior serial run retained overflow
+  at both widths despite a successful tool check on an earlier version.
+- 528 targeted tests plus 17 pause and steering checks passed. The follow-up
+  run passed 233 tests including graph, revision and Workbench contracts.
+  These groups overlap. Kernel globals and all 400 manifest entries matched.
+  One Workbench test initially returned three of six file previews within
+  its time budget. All 19 ground checks passed on the baseline and the
+  unchanged 97-test group passed on rerun. No test inputs changed.
 
 #### First implementation checks, 2026-12-17
 

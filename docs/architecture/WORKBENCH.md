@@ -5,6 +5,30 @@ applies across code execution, ordinary tool use and fallback. The Python namesp
 expires independently of the conversation. Use current file and check evidence when
 reconciling an earlier attempt.
 
+### Changes during execution (2026-12-17)
+
+Tool callbacks and ordinary calls share the DER item's observations. FileManager
+records the resolved target's path, device, file identity, size and timestamps.
+The writer checks the observed stamp before preparing a change and again under
+a process-local lock just before replacement. A cached write must still match
+its published stamp. A stale result tells the agent to read the file again.
+The lock excludes model time and temporary-file preparation. A closed dispatch,
+lost race or stopped turn prevents a pending guarded write at its next check.
+
+This protects observed targets. An editor outside IRIS can still race the final
+stat and rename, and changes preserving every recorded field can escape detection.
+Raw Python I/O, directory trees, subprocesses and remote effects have different
+boundaries. After a timeout, inspect current output and rerun the relevant check.
+The namespace can disappear independently of a successful write. An acknowledged
+script execution alone provides no evidence that its check passed.
+
+The plan binds the session's project ID, project root and working folder before
+fan-out. A node rechecks these after waiting for the interpreter and on its tool
+path. Only the private scratch folder it bound for a folderless browser task is
+exempt for that node's lifetime. A detected mismatch cancels the old attempt.
+When rendering a project path as a relative path, quote a root followed by a
+sentence-ending period. Two consecutive dots mean the parent directory.
+
 The **Workbench** gives a DER node a persistent Python process as its work surface, so a
 step that reads ten files and parses them costs one model call and one digest, not a
 growing tool-result history. It builds on the context machinery described in

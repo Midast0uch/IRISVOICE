@@ -316,3 +316,141 @@ Existing, unmodified suites at the audit baseline, run with Python pytest:
 These tests establish existing behavior. They do not demonstrate an improvement from
 a proposed architecture. No runtime, test inputs, production boards or model settings
 were changed. No new paid model trial or release assessment was performed.
+
+## Execution boundaries, 2026-12-17
+
+The preceding section describes the original audit. The following results came
+after implementation. Keep the existing scheduler. An independent reader can
+overlap another reader. A mutation that depends on a read must observe its
+revision even if the reader ran in a different context. A model can pick its own
+decomposition, media, layout and order within those dependencies.
+
+### One change at a time
+
+1. **Evidence.** Project the same two inputs into an empty continuation, the
+   existing `_gathered_by` → `_der_node_evidence` path, or a retained ContextView.
+   Use `context_gauge.estimate_tokens` on the rendered messages without a tool
+   catalog. Counts below are estimates for the boundary alone. A fresh view
+   contained neither input. Both other approaches retained both short inputs
+   when comparing text after trimming surrounding whitespace. The record trims
+   a trailing newline, so use the original file for byte comparisons.
+
+   | Inputs | Fresh | Record | Retained view |
+   |---|---:|---:|---:|
+   | c15 original roman.py and test_roman.py | 11 | 253 | 253 |
+   | Night desk v2 and measured 390px viewport width report | 11 | 155 | 154 |
+   | c12 ledger.py | 29 | 753 | 2,167 |
+   | 614 scene obj:59ebd4c5ce89@v1 | 29 | 753 | 3,804 |
+
+   For the two larger sources only the retained view carried the last 60
+   characters. The record retained both the address and the first 60 characters.
+   A retained view helps when the next step needs detail from the same source.
+   Recheck the revision first. A bounded excerpt cannot prove a missing detail.
+   These are controlled projections, not live model comparisons.
+
+2. **Overlap.** Run the existing parallel-node fixture with the same three
+   300 ms actions, using off/on/on/off order. Keep its phase admission and
+   queue, vary only parallel starts. The interval from first work start to last
+   finish was 1.299–1.301 s for a chain in both modes. Two independent steps
+   followed by their join took 1.300–1.301 s serialized and 0.800–0.801 s
+   parallel. No join started before its last input. With an exclusive browser,
+   parallel mode took 0.903–0.904 s and still serialized browser operations.
+   The fixture uses timed bodies and stub settlement. These timings include
+   admission between starts and exclude planning and synthesis.
+
+3. **Real turns.** The default backend reached health 200 but its restored
+   local route refused connections. The d1 check on port 8082 failed. Use the
+   previous fieldwork harness with a private configuration and OpenCode Go
+   DeepSeek v4.1 Flash in both roles. This exercises the WebSocket, kernel,
+   Workbench and tools with lifespan off. It does not exercise packaged startup,
+   the local Oracle or all durable learning lanes. Turn time ends at turn.end.
+   Sums of logged model durations and usage are per turn, distinct from the
+   context estimates above.
+
+   | Fieldwork run | Turn s | Model s | Prompt / completion tokens | Independent outcome |
+   |---|---:|---:|---:|---|
+   | der-917-c15-ds | 107.93 | 29.81 | 40,089 / 2,445 | 10 hidden passes |
+   | der-918-c15-ds | 47.57 | 33.37 | 23,753 / 2,349 | 10 hidden passes |
+   | der-919-c15-ds, serial | 53.43 | 35.29 | 26,834 / 2,997 | 10 hidden passes |
+   | der-917-pagefix-ds | 110.52 | 61.73 | 194,147 / 4,823 | v3 fits both viewports |
+   | der-919-pagefix-ds, serial | 49.82 | 22.43 | 132,476 / 1,324 | text present, overflow missed |
+   | der-920-pagefix-ds, serial after inspection fix | 78.36 | 38.47 | 281,462 / 3,607 | v4 fits both viewports |
+
+   The first two coding runs used the original c15 task and files, one Workbench script,
+   one file write and one pytest command. The first request rendered the project
+   root plus a full stop as `..`. Two parent reads failed, then a directory
+   probe and two current reads succeeded. Quoting the root before punctuation
+   removed the ambiguity. The second run read both files directly. The write
+   completed about 42 s and 35 s into the respective turns. The pytest command
+   alone took 54.623 vs 3.454 s and its verbosity differed. Do not attribute the
+   whole improvement to the path fix. Workbench reported zero claim wait.
+   With parallel starts disabled, the third run used two scripts and edit_file.
+   It passed the same checks. The model chose its own actions in every run.
+
+   On the board, s1 ran six scripts, s2 edited the page and a dynamically
+   added x3 repaired overflow. Writes landed after about 45 s and 81 s. Independent Edge rendering of saved HTML found
+   1,424 px document width at v2. At v3 it matched both 390 and 1,280 px.
+   The mobile image showed the requested line immediately below the heading,
+   with the original hours and seating text still visible. This verifies an
+   editable page revision. It establishes no film-quality or aesthetic verdict.
+
+   The serial page run chose one node. Its successful page_check was on v2.
+   It then changed the body with board_update. Both saved revisions measured
+   1,424 px wide at both viewports. The engine previously skipped inspection
+   if the address appeared anywhere in the check log. Replaying those exact
+   revisions now measures v3 and proposes a v3 repair. Apply the same ordering
+   and version rule to image exports, retaining their overlap scope. A check
+   of a single size cannot cover both phone and desktop. Graph shape changed
+   between the live runs, so the times do not isolate the scheduler.
+
+   The final serial trial used three Workbench scripts, then a page edit. The
+   automatic v2 inspection found one defect and x3 repaired it in two edits.
+   The final page_check ran against v4. Independent Edge renders measured 390
+   and 1,280 px respectively, with the original content intact. The mobile
+   screenshot was also reviewed directly. This differs from the v2-check/v3-edit
+   ordering verified by replay. The live trial confirms the end result.
+
+   Prompt traffic remains expensive. In the last run ten consecutive tool
+   requests carried 25,384 to 27,595 input tokens apiece. These totals include
+   repeated context. They are neither unique data nor simultaneous occupancy.
+   The existing menu budget is 15% of the route window. The million-token route
+   leaves room for every schema even when the next decision needs few. Keep
+   discovery and creative choice intact when comparing menu changes. These
+   timings do not justify dropping tools across lenses.
+
+### Ripple checks and limits
+
+- Two readers of one temporary file raced to replace it. One succeeded, the
+  other was refused. Reopening allowed correction. Deletion stayed deleted.
+  A second external edit originally returned cached success. With the stored
+  publication stamp, the real bridge returned `stale_input` and preserved it.
+- A board edit during a derived write prevented the output upsert. A separate
+  plate edit left work usable. Reopening advanced a subsequent edit to v3.
+  An old read on one required edge, or conflicting stamps on two edges, stopped
+  fixed-tool writers on both surfaces. A switch to another project canceled
+  the attempt and switching back did not revive it.
+- Dropped the reply after actual temporary board_add and write_file calls.
+  Both exact retries returned partial_success without a second dispatch.
+  Reopening the store showed one new plate and the intended file. This proves
+  persistence of the artifacts. Receipts expire with the queue. A restarted
+  process must inspect the output before continuing.
+- Cold restart used three processes with one temporary project. The first
+  saved v1 and seeded one Workbench step. The second wrote v2 and changed the
+  file. A third process read v2 and the edited bytes. Its new interpreter
+  received zero prior steps. The in-process pause/resume latch is separate.
+  DirectorQueue is constructed from the plan at entry. No persisted queue
+  restores a pending command on boot.
+- Replacing a two-step plan originally dropped the second step's dependency
+  and check. A second replacement reused steer-1 and steer-2. After remapping,
+  the second pair was steer-3 and steer-4, with the edge, placeholder and check
+  intact. A cycle and an unknown predecessor both left the valid queue intact.
+- The 614 split carried the same part and an independent copy of its stamps
+  and pending receipt. Keep ordinary joins separate from split winner selection.
+  A canceled attempt cannot undo an already completed side effect. Different
+  arguments, raw process writes and independent external systems remain outside
+  exact replay suppression.
+- No routing, mandatory review, lens sequence, new memory store or extra graph.
+  The live cases do not isolate model quality by overlap or view strategy.
+  Repeat under matched warm and cold conditions before changing the scheduler.
+  Roll back in reverse commit order. The existing IRIS_DER_PARALLEL=0 switch
+  serializes node starts only.

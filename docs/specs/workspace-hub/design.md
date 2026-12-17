@@ -643,6 +643,17 @@ scoped. A join may use any required result without inheriting sibling instructio
 permission grants or a losing attempt's conclusions. Preserve ordering, cancellation,
 independent verification and creative choice. See the [impact map](der-clm-audit.md#ripple-map-and-failure-cases).
 
+DER observes the revisions returned by board reads and its own committed changes.
+Targeted operations bind the addressed plates. Resolving an unversioned media
+reference adds that live input for the duration of the operation. Explicit version
+pins keep their chosen version. The board service checks those inputs under its
+existing project lock, including immediately before an upsert. A conflicting join,
+removal or intervening edit requires fresh inspection. A change elsewhere on the
+board can invalidate a cached inspection without invalidating this write. Manual
+branching, isolated rehearsals, comments and undo retain their existing semantics.
+Separate writes are separate commits. Refusing a later one cannot undo earlier
+effects. No lens receives a required sequence of creative actions.
+
 The [lifecycle audit](lifecycle-audit.md) traces the difference between scheduling, source
 lineage and spatial attachment. DER orders work. Actual writes and media records identify
 outputs. Native scene parents and tracks describe spatial relationships. Join these on read

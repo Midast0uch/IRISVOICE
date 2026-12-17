@@ -3,6 +3,42 @@
 The [DER continuity specification](../specs/workspace-hub/tasks.md#der-continuity-across-workspace-and-workbench-req-26-ac13)
 tracks what must survive a change of execution attempt across both domains.
 
+### DER execution boundaries (2026-12-17)
+
+The queue identifies work, the context view controls model input, and the project
+owns the artifact. Calls inside a node can reuse a view. A retry, split or fallback
+can rebuild it. The new view gets the original goal, bounded parent evidence and
+recent observed effects. A record can contain excerpts. When a detail matters,
+expand the reference or read the current source. An unavailable reference cannot
+stand in for an observation.
+
+At a hard edge, `inherit_observations` copies the predecessor's file and board
+revision stamps. Different stamps for one target require a fresh read. Order-only
+edges and unrelated siblings do not contribute stamps. Split children get private
+copies including outstanding receipts. The selected child supplies the parent's
+state on settlement. The queue's existing all-settled fallback still distinguishes
+completion from independent verification.
+
+Both fixed tools and model-picked calls enter `_dispatch_observed` in
+`kernel/der/node.py`. A pending receipt precedes dispatch. A transport exception
+leaves the outcome unknown. The same key cannot be blindly repeated. A confirmed
+producing call is also protected on re-entry. Checks can run again. A refusal is
+an observation for the next decision and supplies no positive verification label.
+Do not recover a permission grant from a receipt.
+
+User steering is consumed at step boundaries. A replacement plan gets fresh
+queue IDs, including when the planner sends the same local IDs twice. Recovery
+maps dependency edges and result placeholders together, preserves the Workbench
+brief and checks for missing inputs and cycles before retiring pending items.
+A retired branch cannot submit new proposals. A stop or switch detected during
+a guarded call prevents publication at the next check. This does not rewind work
+already committed before the new direction was accepted.
+
+The maps live on the in-memory queue item. After process loss, recover from the
+project and durable references. There is no durable exactly-once guarantee for
+an external command or a lost acknowledgement. See the
+[comparison and limits](../specs/workspace-hub/der-clm-audit.md#execution-boundaries-2026-12-17).
+
 **CLM** controls what a model sees in its window: a block leaves the window only through
 a gate, keeps an address in the record, and returns byte for byte. It is the context half
 of the app's memory design; its execution surface, the Workbench (CLM-11), has its own
