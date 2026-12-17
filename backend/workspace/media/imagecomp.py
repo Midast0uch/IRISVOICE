@@ -250,15 +250,20 @@ def program_clips(source: str) -> List[str]:
 
 # The program starts when its pictures are decoded, so it can draw and measure them at once.
 _PICTURES_JS = """window.__sceneReady=false
-const load=async(ref,url)=>{
-  const image=new Image(); image.src=url
-  try { await image.decode() } catch(e) { throw Error(ref+' is not a picture this page can draw') }
-  return image
-}
-window.__pictures=Promise.all([
-  ...Object.entries(PICS).map(async([ref,url])=>[ref,await load(ref,url)]),
-  ...Object.entries(CLIPS).map(async([ref,c])=>[ref,{fps:c.fps,frames:await Promise.all(c.frames.map(u=>load(ref,u)))}])
-]).then(list=>{
+// One after another: twelve 4K plates decoded at once made the browser refuse a sound one (2026-12-16), and the
+// error named a picture that was fine. Only a picture that does not load at all is refused.
+const load=(ref,url)=>new Promise((done,fail)=>{
+  const image=new Image()
+  image.onload=async()=>{ try { await image.decode() } catch(e) {} image.naturalWidth?done(image):image.onerror() }
+  image.onerror=()=>fail(Error(ref+' is not a picture this page can draw'))
+  image.src=url
+})
+window.__pictures=(async()=>{
+  const list=[]
+  for(const [ref,url] of Object.entries(PICS)) list.push([ref,await load(ref,url)])
+  for(const [ref,c] of Object.entries(CLIPS)){ const frames=[]; for(const u of c.frames) frames.push(await load(ref,u)); list.push([ref,{fps:c.fps,frames}]) }
+  return list
+})().then(list=>{
   const known=new Map(list)
   iris.clip=ref=>{
     const c=known.get(String(ref).trim())
