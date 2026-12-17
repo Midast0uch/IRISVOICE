@@ -698,6 +698,11 @@ async def _run_python_tool(bridge, params: dict, session_id: str, cwd: str) -> d
             "text": wbd.digest(rep, await asyncio.to_thread(client.rss_mb), outputs,
                                stdout_max=None if got else stdout_max),
             "assigned_outputs": got, "ok": bool(rep.get("ok")),
+            # Compare the worker's bounded observations before display adds
+            # elapsed time, memory notices and per-execution recall handles.
+            "_wb_observation": hash((rep.get("stdout"), rep.get("stderr"), rep.get("value"),
+                                     tuple((v.get("name"), v.get("type"), v.get("size"), v.get("preview"))
+                                           for v in rep.get("vars") or ()))),
             "incarnation": rep.get("incarnation", ""), "vars": rep.get("vars") or [],
             "wb_refs": wbd.refs(rep, outputs), "returncode": 0 if rep.get("ok") else 1,
         }

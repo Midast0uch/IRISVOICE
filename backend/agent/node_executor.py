@@ -3145,7 +3145,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if name == "run_python":
                     # code mode runs on the same progress window: a NEW result restarts it,
                     # a repeated one does not (2026-12-09)
-                    fingerprint = hash(content.strip())
+                    fingerprint = raw.get("_wb_observation") if isinstance(raw, dict) else None
+                    if fingerprint is None:
+                        fingerprint = hash(content.strip())
                     # A changing scratch path or digest is not progress toward
                     # a checked output. Keep discoveries in the conversation,
                     # but only new assignments renew the work window here.

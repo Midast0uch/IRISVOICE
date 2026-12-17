@@ -789,3 +789,51 @@ earlier Bash run took 14.536 s with 0.08 s reported by pytest. A warm
 cProfile run spent 1.292 of 2.223 s in plugin entry-point loading.
 The shell overhead cannot account for the long tail. Keep interpreter,
 plugin discovery, shell semantics and test isolation unchanged.
+
+### Verification experiments and controls
+
+The diagnostic wrapper used in 946 to 953 passed a shallow copy of
+NodeContext to the loop. Rebinding history could leave tool selection
+with stale data. The outgoing messages really contained the earlier
+pass in 946, but use 954 onward for performance. The corrected observer
+keeps the original context and restores its generation callback at exit.
+954 reproduced both 13-pass runs, even with the original history.
+
+| Trial | GLM reply s | DeepSeek reply s | Decision |
+| --- | ---: | ---: | --- |
+| 948/949 richer pending assignment | 48.58 | 25.06 | Removed. A read step did the edit. |
+| 950/951 snapshot before request | 65.79 | 38.43 | Removed. Same overreach. |
+| 952/953 omit duplicate testing directive | 27.28 | 20.81 | Removed. GLM still ran twice. |
+| 954/955 corrected baseline | 25.19 | 15.63 | GLM two runs, DeepSeek combined edit and run. |
+| 956/957 post-write shortlist | 34.39 | 32.78 | Neither exercised the branch. In 956 the read step had already edited. |
+| 958/959 narrow file menus | 30.74 | stopped | No consistent protection. |
+| 960/961 narrow file menus | 38.38 | 28.49 | Removed. 960 ran once but used 10 model calls. 961 had a brief and bypassed narrowing. |
+
+In 950 bare pytest took 37.99 s. Spawn took 5 ms. The verbose session
+header first appeared after 30 s and the plugin listing 7 s later.
+Do not pool different executables as equivalent timing samples.
+
+959 issued 18 Workbench scripts within its first step. Repeated checks
+were still being proposed after the model saw 13 passed. Stopped that
+isolated process after 216647 reported input tokens. Its saved project
+passed the hidden checks, but the agent failed to finish. Script titles
+cannot establish how many child processes ran. No recorded private
+reasoning or hidden command output is needed for these findings.
+
+### Workbench progress observations
+
+The progress window hashed the rendered digest. Its first line always
+includes wall time. Two real worker processes each printed the same
+value nine times with varied elapsed time, then a changed value.
+The old key counted nine distinct results in each first group. The new
+key counted one and then two after the actual change. Use the bounded
+stdout, stderr, returned value and changed variable previews before
+formatting. Raw timing and recall handles remain visible. This key is
+local to a node and never authorizes replay or a successful verdict.
+It does not equate different user output, including durations printed
+by a child process, or prove which variation kept 959 alive.
+
+962 GLM replied in 26.38 s (7 calls, 20113 input, 866 output, two shell
+runs). 963 DeepSeek replied in 27.98 s (7 calls, 22196 input, 1505 output,
+one shell run). Both passed 10/10 hidden checks. The change removes a
+false progress signal. Neither short live trial demonstrated a speed gain.
