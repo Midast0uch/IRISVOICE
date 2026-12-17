@@ -636,6 +636,13 @@ PASSED 2026-12-06: concept v2 approved (D16) — see "Approved concept" below.
 
 ## Composition state (REQ-26, D30)
 
+**Execution continuity (AC13).** Independently determine which dependencies are ready,
+which operations can overlap and what evidence the next attempt needs. Reuse the
+existing node record, CLM references and project state. Keep branch-local experiments
+scoped. A join may use any required result without inheriting sibling instructions,
+permission grants or a losing attempt's conclusions. Preserve ordering, cancellation,
+independent verification and creative choice. See the [impact map](der-clm-audit.md#ripple-map-and-failure-cases).
+
 The [lifecycle audit](lifecycle-audit.md) traces the difference between scheduling, source
 lineage and spatial attachment. DER orders work. Actual writes and media records identify
 outputs. Native scene parents and tracks describe spatial relationships. Join these on read

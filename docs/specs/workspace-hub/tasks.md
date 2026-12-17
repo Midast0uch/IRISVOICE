@@ -104,6 +104,24 @@ Keep these gates open until the behavior survives a fresh turn.
 - [ ] T19.6 Water (AC5): waves and floating bodies, then ripples and drops.
 - [ ] T19.7 Smoke and fire (AC6): sprites lit by the scene, then the small volume.
 
+### DER continuity across Workspace and Workbench (REQ-26 AC13)
+
+Start from the [audit and recorded baselines](der-clm-audit.md). In order:
+
+- [ ] Deliver the existing parent record to both model paths. Make bounded evidence
+  explicit, protect the original goal and surface missing or ambiguous inputs.
+- [ ] Retain the relevant state of the same work across retries, fallback and productive
+  continuation. Reconcile prior effects before repeating a write. Preserve part identity.
+- [ ] Refresh changed inputs at safe boundaries. Check stale dependencies before publishing,
+  including deletion, user edits, intentional pins, process loss and restart.
+- [ ] Compare equivalent dependent and independent tasks. Hold the graph fixed while
+  varying context reuse, then vary overlap separately. Measure critical path, tokens,
+  repeated work and verified outcomes in both domains.
+- [ ] Reassess scheduling only after the preceding comparisons. Preserve join versus
+  race semantics, resource ownership, steering, permissions, cancellation, side lanes,
+  learning, progress and speech. Check the [ripple map](der-clm-audit.md#ripple-map-and-failure-cases)
+  before rollout. A full replacement requires a reproduced limitation and rollback path.
+
 ### Verification checkpoints, 2026-12-17
 
 - REQ-26 AC9–12, [lifecycle audit](lifecycle-audit.md) dca373bb and scope 7679220f.

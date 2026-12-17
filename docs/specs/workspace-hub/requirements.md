@@ -1158,6 +1158,11 @@ coherent result, so that expressive parts do not lose timing, intent or lineage 
 - AC12 (verify). Distinguish file validity from evidence of a requested change. Measure placement
   in the correct coordinate space, visibility and unaffected regions where observable. Surface
   uncertainty. A heuristic cannot veto intentional artistic choices or certify a whole composition.
+- AC13 (DER continuity across Workspace and Workbench). A node identifies work. Model views
+  may span several calls and a retry may need a new view. At either boundary, deliver
+  the applicable parent evidence, decisions, outstanding checks and actual input revisions.
+  Preserve attribution and distinguish a past observation from a current fact. The
+  [DER and CLM audit](der-clm-audit.md) defines the baseline and verification cases.
 
 ### REQ-27 — Editable, reproducible work (D31, P0)
 

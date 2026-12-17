@@ -1,5 +1,10 @@
 # The Workbench (CLM-11): architecture and blueprint
 
+The [DER continuity specification](../specs/workspace-hub/tasks.md#der-continuity-across-workspace-and-workbench-req-26-ac13)
+applies across code execution, ordinary tool use and fallback. The Python namespace
+expires independently of the conversation. Use current file and check evidence when
+reconciling an earlier attempt.
+
 The **Workbench** gives a DER node a persistent Python process as its work surface, so a
 step that reads ten files and parses them costs one model call and one digest, not a
 growing tool-result history. It builds on the context machinery described in

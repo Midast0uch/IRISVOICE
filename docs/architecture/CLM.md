@@ -1,5 +1,8 @@
 # CLM - Context Lifecycle Management: architecture and blueprint
 
+The [DER continuity specification](../specs/workspace-hub/tasks.md#der-continuity-across-workspace-and-workbench-req-26-ac13)
+tracks what must survive a change of execution attempt across both domains.
+
 **CLM** controls what a model sees in its window: a block leaves the window only through
 a gate, keeps an address in the record, and returns byte for byte. It is the context half
 of the app's memory design; its execution surface, the Workbench (CLM-11), has its own
