@@ -453,6 +453,45 @@ export function Field(props: Props) {
     X.dur = RM ? 1 : 1400
   }, [byId])
 
+  const [mediaJobs, setMediaJobs] = useState<Record<string, string>>({})
+  useEffect(() => {
+    setMediaJobs({})
+    if (props.stage) return
+    const waiting = new Map<string, ReturnType<typeof setTimeout>>()
+    const forget = (id: string) => {
+      clearTimeout(waiting.get(id))
+      waiting.delete(id)
+      setMediaJobs(prev => {
+        if (!(id in prev)) return prev
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+    }
+    const onMedia = (e: Event) => {
+      const job = (e as CustomEvent).detail
+      if (job?.project_id !== projectId || job.module !== 'iris.video' || !job.job_id) return
+      const id = String(job.job_id)
+      if (job.type === 'module:job_progress') {
+        // Keep short encodes and individual extracted frames out of the UI.
+        if (waiting.has(id)) return
+        // A reconnect may have missed a completion. The runner has four slots.
+        if (waiting.size >= 4) forget(waiting.keys().next().value!)
+        waiting.set(id, setTimeout(() => {
+          setMediaJobs(prev => ({ ...prev, [id]: String(job.label) }))
+          waiting.set(id, setTimeout(() => forget(id), 31 * 60_000))
+        }, 1200))
+      } else if (waiting.has(id)) {
+        forget(id)
+      }
+    }
+    window.addEventListener('iris:board_event', onMedia)
+    return () => {
+      window.removeEventListener('iris:board_event', onMedia)
+      waiting.forEach(timer => clearTimeout(timer))
+    }
+  }, [projectId, props.stage])
+
   // IRIS's own board actions: visible but quiet - ONE line and ONE undo per turn (REQ-17 AC6, CT-20)
   useEffect(() => {
     const groups = new Map<string, { n: number; timer: ReturnType<typeof setTimeout> }>()
@@ -1105,7 +1144,12 @@ export function Field(props: Props) {
         const [sx, sy] = worldToScreen(cam.current, xur.current.p[0], xur.current.p[1])
         return <div className="ifr-narr" style={{ left: sx + 14, top: sy - 12 }}>{narr}</div>
       })()}
-      <div className={`ifr-toast${toast ? ' show' : ''}`} role="status" aria-live="polite">
+      <div className={`ifr-toast${toast || Object.keys(mediaJobs).length ? ' show' : ''}`} role="status" aria-live="polite">
+        {!toast && Object.entries(mediaJobs).map(([id, label]) => (
+          <button key={id} data-hit="plate-control" onClick={() => {
+            void boardApi.cancelMedia(projectId, id).catch((e: Error) => cb.current.onError(e.message))
+          }}>Cancel {label}</button>
+        ))}
         <span>{toast?.msg}</span>
         {toast?.undo && <button onClick={() => { toast.undo?.(); setToast(null) }}>undo</button>}
       </div>

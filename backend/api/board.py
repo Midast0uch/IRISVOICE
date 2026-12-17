@@ -405,6 +405,18 @@ async def set_views(project_id: str, request: Request):
     return await _call(lambda: {"rev": get_board_service().set_views(project_id, b.get("views"))})
 
 
+@router.post("/{project_id}/jobs/{job_id}/cancel")
+async def cancel_media_job(project_id: str, job_id: str):
+    from backend.workspace.media.ffmpeg import cancel
+
+    def _do() -> Dict[str, Any]:
+        if not cancel(project_id, job_id):
+            raise BoardError("No active media job with that ID on this board")
+        return {"ok": True}
+
+    return await _call(_do)
+
+
 @router.post("/{project_id}/viewer_counts")
 async def viewer_counts(project_id: str, request: Request):
     """Transient aggregate only. Never replay it as an offline board action."""

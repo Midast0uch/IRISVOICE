@@ -229,6 +229,11 @@ export const boardApi = {
   viewerCounts: (p: string, counts: {loads: number; failures: number; load_ms: number}) =>
     fetch(`${base(p)}/viewer_counts`, {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(counts), signal: AbortSignal.timeout(5000)}),
+  cancelMedia: async (p: string, job: string) => {
+    const response = await fetch(`${base(p)}/jobs/${encodeURIComponent(job)}/cancel`,
+      {method: 'POST', signal: AbortSignal.timeout(5000)})
+    if (!response.ok) throw new Error('Could not cancel this media job. It may already have finished.')
+  },
   viewReport: (p: string, report: Record<string, unknown>) => call('POST', `${base(p)}/view_report`, report),
   cadExport: (p: string, id: string, version: number, part: string, format: string) =>
     call<{media:string}>('POST', base(p)+'/objects/'+encodeURIComponent(id)+'/cad_export',

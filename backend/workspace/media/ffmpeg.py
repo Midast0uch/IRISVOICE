@@ -16,6 +16,8 @@ VIDEO_PIX converted the range, so every export goes through VIDEO_PIX.
 from __future__ import annotations
 
 import time
+import threading
+import uuid
 import functools
 import json
 import logging
@@ -95,35 +97,90 @@ def video_encoder() -> List[str]:
     raise MediaError("this FFmpeg build has no H.264 or MPEG-4 encoder")
 
 
+# Keep at most two encoders running and two queued. Each exits with its job.
+_jobs = {}
+_ready = threading.Condition()
+
+
+def cancel(project: str, job_id: str) -> bool:
+    """Only stop a live invocation owned by this project."""
+    with _ready:
+        job = _jobs.get(job_id)
+        if not job or job["project"] != project:
+            return False
+        proc = job["proc"]
+        if proc is not None:
+            if proc.poll() is not None:
+                return False
+            proc.kill()
+        job["cancelled"] = True
+        _ready.notify_all()
+        return True
+
+
 def run(args: Sequence[str], *, timeout: float = 600, label: str = "ffmpeg",
         stdin: Optional[bytes] = None) -> subprocess.CompletedProcess:
-    """Run FFmpeg; raise MediaError with the tail of its log on failure or timeout."""
+    """Run a declared FFmpeg job on its caller's worker. No idle process."""
+    from backend.workspace.board_service import board_scope, get_board_service
+
     cmd = [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-y", *args]
-    from backend.workspace.board_service import board_scope
     project, strand = board_scope.get()
+    svc = get_board_service()
     started = time.perf_counter()
+    job_id = uuid.uuid4().hex
+    job = {"project": project, "proc": None, "cancelled": False}
+    event = dict(project_id=project, job_id=job_id, module="iris.video", label=label)
+    with _ready:
+        if len(_jobs) >= 4:
+            raise MediaError(f"{label}: media queue full. Retry after an export finishes.")
+        _jobs[job_id] = job
     code = "spawn_error"
     try:
-        cp = subprocess.run(cmd, capture_output=True, timeout=timeout, input=stdin)
-        code = cp.returncode
-    except subprocess.TimeoutExpired as exc:
-        code = "timeout"
-        raise MediaError(f"{label}: FFmpeg ran over {timeout:.0f} s") from exc
+        svc._emit("module:job_progress", dict(event, state="queued"))
+        with _ready:
+            if not _ready.wait_for(lambda: job["cancelled"] or job_id in list(_jobs)[:2], timeout):
+                raise subprocess.TimeoutExpired(cmd, timeout)
+            if job["cancelled"]:
+                raise MediaError(f"{label}: cancelled")
+        with subprocess.Popen(cmd, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            with _ready:
+                job["proc"] = proc
+                if job["cancelled"]:
+                    proc.kill()
+            svc._emit("module:job_progress", dict(event, state="running"))
+            try:
+                stdout, stderr = proc.communicate(stdin, timeout=max(0, timeout - (time.perf_counter() - started)))
+            except BaseException:
+                proc.kill()
+                proc.communicate()
+                raise
+            code = proc.returncode
+        if job["cancelled"]:
+            raise MediaError(f"{label}: cancelled")
+        if code != 0:
+            tail = stderr[-4096:].decode("utf-8", "replace").strip().splitlines()[-6:]
+            raise MediaError(f"{label}: FFmpeg failed: {' | '.join(tail)[-600:]}")
+        svc._emit("module:job_done", dict(event, exit_code=code))
+        return subprocess.CompletedProcess(cmd, code, stdout, stderr)
+    except (subprocess.TimeoutExpired, MediaError, OSError) as exc:
+        if isinstance(exc, subprocess.TimeoutExpired):
+            code = "timeout"
+            reason = f"{label}: FFmpeg ran over {timeout:.0f} s"
+        else:
+            reason = str(exc)
+        if job["cancelled"]:
+            code = "cancelled"
+        svc._emit("module:job_failed", dict(event, exit_code=code, reason=reason[-600:]))
+        raise MediaError(reason) from exc
     finally:
+        with _ready:
+            del _jobs[job_id]
+            _ready.notify_all()
         elapsed = (time.perf_counter() - started) * 1000
         logger.info("[media] project=%s strand=%s ffmpeg_exit=%s ms=%.1f",
                     project, strand or "board", code, elapsed)
-        try:
-            from backend.workspace.board_service import get_board_service
-            get_board_service().measure(project, strand, ffmpeg_runs=1,
-                                        ffmpeg_errors=int(code != 0), ffmpeg_ms=elapsed)
-        except Exception:
-            logger.warning("[media] project=%s FFmpeg metrics unavailable", project, exc_info=True)
-    if cp.returncode != 0:
-        tail = cp.stderr.decode("utf-8", "replace").strip().splitlines()[-6:]
-        logger.warning("[media] %s failed rc=%s: %s", label, cp.returncode, " | ".join(tail))
-        raise MediaError(f"{label}: FFmpeg failed: {' | '.join(tail)[-600:]}")
-    return cp
+        svc.measure(project, strand, ffmpeg_runs=1, ffmpeg_errors=int(code != 0), ffmpeg_ms=elapsed)
 
 
 def probe(path: str) -> Dict[str, Any]:
