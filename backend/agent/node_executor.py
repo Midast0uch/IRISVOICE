@@ -1301,7 +1301,12 @@ def new_short_film(goal) -> bool:
     goal = goal or ""
     rest = _SILENT_RE.sub(" ", goal)
     seconds = [int(n) for n in _FILM_SECONDS_RE.findall(goal)]
-    return bool(_NEW_FILM_RE.search(goal) and seconds and 2 <= max(seconds) <= SHORT_FILM_MAX_S
+    if not seconds or not 2 <= max(seconds) <= SHORT_FILM_MAX_S:
+        return False
+    # Exporting the same film and specifying its aspect ratio add no extra deliverable.
+    title = re.sub(r"(?i)\b(create|make|produce|generate)\s+and\s+export\b", r"\1", goal, count=1)
+    title = re.sub(r"\b\d{1,2}:\d{1,2}\b", "format", title)
+    return bool(_NEW_FILM_RE.search(title)
                 and re.search(r"(?i)\b(?:workspace|whiteboard|board|plate)\b", goal) and not _NOT_ONE_FILM_RE.search(rest))
 
 
