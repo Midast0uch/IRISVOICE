@@ -17,7 +17,9 @@
     },
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "compression": "zlib",
+        "template": "../build_pyinstaller/share-installer.nsi"
       }
     }
   }

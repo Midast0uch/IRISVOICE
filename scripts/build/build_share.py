@@ -23,6 +23,7 @@ import hashlib
 import json
 import shutil
 import time
+import urllib.request
 import subprocess
 import sys
 from pathlib import Path
@@ -85,7 +86,31 @@ def check_resources() -> None:
         raise ValueError(f"Missing resources: {expected}")
 
 
+def prepare_share_template() -> None:
+    # Solid NSIS maps the entire uncompressed payload. The two CUDA runtimes
+    # plus the backend exceed its address space. Compress each file separately.
+    version = json.loads((ROOT / "node_modules/@tauri-apps/cli/package.json").read_text("utf8"))["version"]
+    if version != "2.11.1":
+        raise RuntimeError("Review the NSIS template and update its digest for Tauri CLI " + version)
+    url = (f"https://raw.githubusercontent.com/tauri-apps/tauri/tauri-cli-v{version}/"
+           "crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi")
+    cache = STAGE.parent / f"installer-{version}.nsi"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    if cache.is_file():
+        template = cache.read_bytes()
+    else:
+        with urllib.request.urlopen(url, timeout=30) as response:
+            template = response.read(128 * 1024)
+    if hashlib.sha256(template).hexdigest() != "ee84148e405adc4d736a46456dd8345a644751bd1f28a335dd7fd833a32d7c3e":
+        raise ValueError(f"Unexpected Tauri NSIS template from {cache if cache.is_file() else url}")
+    if not cache.exists():
+        cache.write_bytes(template)
+    dest = STAGE.parent / "share-installer.nsi"
+    dest.write_bytes(template.replace(b"SetCompressor /SOLID", b"SetCompressor /FINAL"))
+
+
 def main() -> None:
+    prepare_share_template()
     py = ROOT / ".venv" / "Scripts" / "python.exe"
     run([str(py if py.exists() else sys.executable), "scripts/build/build_backend.py", "--release"])
     stage_llama()
