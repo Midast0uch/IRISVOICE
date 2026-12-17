@@ -2324,6 +2324,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     repair_stalled = False
     escalation_note = ""
     look_note = ""
+    scene_looks = {}  # successful previews per plate and time, bounded by this step
     call_cap = ctx.max_calls
     extra_call_used = False      # E2: at most ONE extra call per node, only after an escalation
 
@@ -2950,6 +2951,19 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         hand = ""
                 elif missing and not failed and _workspace_proof(ctx.required_output, name, params or {}, raw):
                     missing = ""
+                # iris-594: blueprint parts spent 80 calls polishing a single still.
+                # Count repeated looks separately from the different poses of an animation.
+                if (name == "scene_render" and not failed and ctx.required_output in ("", "asset")
+                        and isinstance(raw, dict) and (params or {}).get("still_at") is not None):
+                    scene = raw["result"] if isinstance(raw.get("result"), dict) else raw
+                    if scene.get("preview_current") and not scene.get("camera_blocked"):
+                        key = (str(params.get("object_id")), str(scene.get("still_at", params["still_at"])))
+                        scene_looks[key] = seen = scene_looks.get(key, 0) + 1
+                        if seen > _CORRECTIONS_MAX:
+                            look_note = (f"You checked {key[0]} at {key[1]} s {seen} times this step. "
+                                         "Stop polishing this frame. Check remaining required moments. "
+                                         "If the part meets its check, return STATUS: done with the scene address "
+                                         "and evidence. Report any unmet requirement explicitly.")
                 if hand == "close" and name == "scene_render":
                     hand = ""
                 if name == "video_edit" and (params or {}).get("op") == "audio_add":
