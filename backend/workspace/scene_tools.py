@@ -425,6 +425,9 @@ def _scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, A
             for it in items or ([] if cam else [{}]):
                 target = str(it.get("id") or "")
                 changes = it["set"] if isinstance(it.get("set"), dict) else {k: v for k, v in it.items() if k != "id"}
+                if "changed" in changes:
+                    return _err("Put fields beside id, e.g. lights=[{id:'key', intensity:2}]. "
+                                "The changed wrapper has no effect. Nothing was saved.")
                 if target == "camera":
                     cam = {**cam, **changes}
                 elif not _update_item(ctx, prog, data, target, changes):

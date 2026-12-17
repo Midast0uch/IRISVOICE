@@ -612,7 +612,12 @@ def _goal_text(p: Dict[str, Any], address: str, delivers: bool, features=(), lef
         if "video_inspect" in tools:
             det += ("\nInspect the actual export. Match from_version to the cut and compare loudness_lufs, "
                     "channels and duration with intent. A music source can have a longer tail.")
-    if any(name.startswith(("image_", "scene_", "blender_")) for name in p["tools"]):
+    if "scene_edit" in p["tools"]:
+        det += ("\nBuild the whole part before refining it. Batch additions in objects and lights. "
+                "Check a still at the intended camera angle. For motion check the key moments. "
+                "Fix concrete faults together in one update, e.g. lights=[{id:'key', intensity:2}]. "
+                "Once the part meets its brief, pass its address to the next step. Avoid repeated lighting studies.")
+    if any(name.startswith(("image_", "blender_")) for name in p["tools"]):
         det += ("\nChoose the technique for the final viewing distance and next plate. Keep editable layers. "
                 "For repeatable detail use JavaScript and Three.js on a code plate, image_edit from_code then "
                 "rebuild (craft_guide medium=image topic=code-to-layers). "
