@@ -211,8 +211,25 @@ def _clm_menu_budget(tools: list, window: int, board_need: frozenset = frozenset
                     sum(1 for t in kept if (t.get("function") or {}).get("name") in prev_rank))
     order = {id(t): i for i, t in enumerate(tools)}
     big = len(order) + 1
-    return sorted(kept, key=lambda t: (prev_rank.get((t.get("function") or {}).get("name"), big),
-                                       order[id(t)]))
+    kept.sort(key=lambda t: (prev_rank.get((t.get("function") or {}).get("name"), big), order[id(t)]))
+    # A large window can fit several unrelated media manuals on every
+    # request. Keep the callable schemas and the working set's full help.
+    # Only defer ancillary board prose when the registry can return it.
+    if board_need and any((t.get("function") or {}).get("name") == "tool_help" for t in kept):
+        from backend.agent.node_executor import NODE_BOARD_TOOLS
+
+        for i, tool in enumerate(kept):
+            fn = tool.get("function") or {}
+            name = fn.get("name")
+            desc = fn.get("description") or ""
+            if name not in NODE_BOARD_TOOLS or name in board_need or len(desc) <= 1024:
+                continue
+            intro = desc.partition(". ")[0].rstrip(".")
+            if len(intro) > 180:
+                intro = intro[:180].rsplit(" ", 1)[0] + ".."
+            summary = f"{intro}. Full guide via tool_help(name='{name}')."
+            kept[i] = {**tool, "function": {**fn, "description": summary}}
+    return kept
 
 
 # -- CLM-11 Workbench code mode (IRIS_WORKBENCH; unset = today's node, byte for byte)
@@ -918,8 +935,17 @@ def _wb_escalate(kernel, conversation_id: str, workdir: str, brief: str, check: 
     return _hook
 
 
+# The callback returns the unwrapped board dictionary. Without the
+# result shape, one live lookup spent five scripts discovering it.
+_WB_RESULT_SHAPES = {
+    "board_read": " -> {'regions': {region: [plate, ...]}}; plate keys: address, title, kind, version",
+    "board_find": " -> {'results': [plate, ...], 'total': int}; plate keys: address, title, kind, version",
+    "board_open": " -> plate dict with version and full body for text plates; object_id is the plate address",
+}
+
+
 def _wb_tool_lines(tools: list, allowed) -> str:
-    """<= 5 one-line signatures `name(required, optional=)` of the tools a script may call."""
+    """Up to five signatures, including the shape of board lookup results."""
     by_name = {}
     for t in tools or []:
         fn = t.get("function") or {}
@@ -934,7 +960,8 @@ def _wb_tool_lines(tools: list, allowed) -> str:
         # A12 (2026-12-07): with 3 optional names a script never saw board_view's save_as and
         # the agent reported "board_view has no save_as". Show up to 8, within 200 chars.
         opt = [k for k in (schema.get("properties") or {}) if k not in req][:8]
-        lines.append(f"tools.{n}({', '.join(req + [o + '=' for o in opt])})"[:200])
+        shape = _WB_RESULT_SHAPES.get(n, "")
+        lines.append(f"tools.{n}({', '.join(req + [o + '=' for o in opt])}){shape}"[:200])
     return "; ".join(lines)
 
 
@@ -3132,6 +3159,7 @@ class DerNodeMixin:
                     # The step goal ("Open the Promo plate") and the request ("add ... to my Promo
                     # video") each name tools; a short goal must not hide the request's (iris-465).
                     board_need = named or (board_tools_for_goal(goal, _menu) | board_tools_for_goal(task, _menu))
+                    board_need |= frozenset(re.findall(r"\b\w+\b", goal or "")) & set(NODE_BOARD_TOOLS)
                     board_need |= (_OUTPUT_TOOLS.get(_required, frozenset()) | set(_part_tools or ())) & _menu
                 _prev = getattr(self, "_der_menu_prev", None) or ("", ())
                 tools = _clm_menu_budget(

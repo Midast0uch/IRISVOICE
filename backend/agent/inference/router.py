@@ -1424,29 +1424,30 @@ class InferenceRouter:
         # Deliberately does NOT change the return signature (8+ call sites
         # depend on the 3-tuple) — callers read router.last_usage right after
         # generate() returns instead.
-        self.last_usage = getattr(transport, "last_usage", None)
-        if self.last_usage:
-            logger.info(
-                "[InferenceRouter] real usage role=%s provider=%s "
-                "prompt=%d completion=%d total=%d",
-                role, inst.id,
-                self.last_usage.get("prompt_tokens", 0),
-                self.last_usage.get("completion_tokens", 0),
-                self.last_usage.get("total_tokens", 0),
-            )
+        usage = self.last_usage = getattr(transport, "last_usage", None)
+        if usage:
             # CLM-4 AC2: learn the (provider, model) ratio from the server's
             # prompt_tokens against the estimate of what was actually SENT
             # (`messages` is the list after the cap).
+            tool_est = 0 if not normalized_tools else None
             try:
-                _GAUGE.observe(
-                    inst.id, effective_model,
-                    _estimate_tokens(messages, normalized_tools),
-                    self.last_usage.get("prompt_tokens", 0),
-                )
+                estimated = _estimate_tokens(messages, normalized_tools)
+                _GAUGE.observe(inst.id, effective_model, estimated, usage.get("prompt_tokens", 0))
+                if normalized_tools and logger.isEnabledFor(logging.INFO):
+                    # Reuse the gauge's serialization of the large menu. The
+                    # difference is an estimate, never a provider usage count.
+                    tool_est = estimated - _estimate_tokens(messages)
             except Exception as _g_exc:  # noqa: BLE001 - counted by the log line
                 logger.warning(
                     "[InferenceRouter] gauge observe failed role=%s provider=%s: %r",
                     role, inst.id, _g_exc)
+            logger.info(
+                "[InferenceRouter] real usage role=%s provider=%s "
+                "prompt=%d completion=%d total=%d kind=%s tools=%d tool_est=%s cached=%s",
+                role, inst.id, usage.get("prompt_tokens", 0), usage.get("completion_tokens", 0),
+                usage.get("total_tokens", 0), call_kind, len(normalized_tools or ()),
+                tool_est, usage.get("cached_tokens", "unknown"),
+            )
         else:
             logger.debug(
                 "[InferenceRouter] no real usage reported role=%s provider=%s "
@@ -1457,7 +1458,7 @@ class InferenceRouter:
             _clm_baseline.record_call(
                 role=role, provider=inst.id, provider_kind=inst.kind.value,
                 model=effective_model, messages=messages, tools=normalized_tools,
-                usage=self.last_usage, ok=True, window=_window, max_tokens=max_tokens,
+                usage=usage, ok=True, window=_window, max_tokens=max_tokens,
                 cap=_clm_cap, resolver=getattr(self, "_window_resolver", None),
                 call_kind=call_kind, sends=_sends_count(),
                 seconds=_time.monotonic() - _t0,

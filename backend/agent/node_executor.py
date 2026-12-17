@@ -338,12 +338,9 @@ _SYSTEM = (
 # model that sends tool calls leaves the text part empty (gemma via Ollama:
 # 0 of 15 steps closed through a STATUS line in the tool answer), but it fills
 # arguments, so the closing signal rides on the call. Removed before dispatch.
-_CLOSE_ARGS = {
-    "step_done": {"type": "boolean",
-                  "description": "true when this call finishes the step"},
-    "step_summary": {"type": "string",
-                     "description": "with step_done: one line on what the step did"},
-}
+# _SYSTEM already explains both fields once. Repeating that explanation
+# per function cost over 6,000 characters on the full board menu per call.
+_CLOSE_ARGS = {"step_done": {"type": "boolean"}, "step_summary": {"type": "string"}}
 
 
 # The least of each call's result a closing answer keeps (its head). The
