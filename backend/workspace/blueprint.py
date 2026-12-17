@@ -878,7 +878,11 @@ def film_direction(seconds: float, music: bool = False) -> str:
     return (
         "Write the short blueprint of this film with ONE call: board_blueprint op=write. It says what the film is, never "
         "how to draw it. Decide one idea and one main subject. concept: the idea in a sentence. look: palette (hex "
-        "colours), the one light source, the type. facts: copy requested dialogue and typed comments verbatim, "
+        "colours), the one light source, the type. For a recurring subject define look.subject once: name, "
+        "silhouette, proportions, face, exact colours and signature details. Each place is built separately. "
+        "If the same foreground figure can travel unchanged, make it once as a transparent picture and leave "
+        "space for it in every set. Otherwise use the same design wherever it appears. "
+        "facts: copy requested dialogue and typed comments verbatim, "
         "even when the user allows original marketing copy elsewhere. Show the comment only when entered. "
         f"beats: {'six to ten' if long else 'three or four'}, each with its seconds [start, end], what it shows and what "
         "moves; together they fill the whole length, the first already moves. Give each sentence one beat only. "
@@ -901,7 +905,8 @@ def film_direction(seconds: float, music: bool = False) -> str:
         "If the user names or brings a plate, find it with board_read and give its address as use: it is then used as it "
         "is. make: in two or three sentences what the material shows: each thing with the parts that make it "
         "recognisable, its real surfaces, the main light and the rim light, what is near, in the middle and far, and the "
-        "empty side left for the words.")
+        "empty side left for the words. Keep lettering in facts and beats only. Describe a blank sign or "
+        "panel in make, large enough to read, facing the camera. The film adds both versions of its text.")
 
 
 def expect_film(turn_id: Optional[str], *, seconds: float, size: str, title: str, music: bool = False) -> None:
@@ -1015,7 +1020,7 @@ def film_tool(tool: Dict[str, Any], *, page: bool = False) -> Dict[str, Any]:
             "op": {"type": "string", "enum": ["write"]},
             "blueprint": obj({
                 "concept": text,
-                "look": obj({"palette": {"type": "array", "items": text}, "light": text, "type": text},
+                "look": obj({"palette": {"type": "array", "items": text}, "light": text, "type": text, "subject": text},
                             ["palette", "light", "type"]),
                 "facts": {"type": "array", "items": text},
                 "beats": {"type": "array", "items": obj({"seconds": pair, "shows": text, "moves": text},
@@ -1124,8 +1129,14 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
         logger.info("[blueprint] %s write refused turn=%s: %s", final, ctx.turn_id, " | ".join(fix)[:600])
         return {"ok": False, "error": f"no {final} can be made from this yet. Write again and send ONLY the fields named "
                                       "here; the rest is kept", "fix": fix}
-    look_text = ("; ".join(f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}" for k, v in look.items())
+    # Palette, light and type already used 597 of the shared 600 characters in iris-611.
+    # Keep the recurring subject intact across the separately composed sets and the edit.
+    subject = str(look.get("subject") or "").strip()[:400] if isinstance(look, dict) else ""
+    look_text = ("; ".join(f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}"
+                           for k, v in look.items() if k != "subject")
                  if isinstance(look, dict) else str(look))[:600]
+    if subject:
+        look_text += f". Same design whenever present: {subject}"
     plan = "\n".join(f"- {b['start']:g} to {b['end']:g} s: {b['shows']}" + (f" Moves: {b['moves']}" if b["moves"] else "")
                      for b in beats)
     listed = ([f"- **{m['id']}** ({m['kind']}): {m['make']}" for m in to_make]
@@ -1148,7 +1159,7 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
                  "frame of a modern animated feature: full, rounded forms, every object and character built from many "
                  "parts, real materials, one warm main light, a cool rim light that cuts each thing from the dark behind "
                  "it, small things near the camera and something far away. Nothing may look like a plain box or a bare "
-                 "wall. " if scene
+                 "wall. Check placement with fast lighting before spending time on final lighting. " if scene
                  else "Create one picture of a single thing for a film: the thing alone, whole and large in the frame, on "
                       "a transparent ground. ")
         if page:
@@ -1158,7 +1169,9 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
             "tools": ["scene_edit", "scene_render"] if scene else ["board_add", "image_edit", "image_export"],
             "output": "scene_still" if scene else "code_image",
             "spec": {"part": m["id"], "title": f"{title} - {m['id']}", "size": size if scene else "1024x1024"},
-            "goal": f"{start}{m['make']} Look: {look_text}. No words, letters or logos in it: the {final} adds them."})
+            "goal": (f"{start}{m['make']} Look: {look_text}. No words, letters or logos in it: the {final} adds them."
+                     + (" Even if the description quotes a sign, leave its face blank for that overlay."
+                        if scene and not page else ""))})
     if page:
         goals.append({"id": "page", "after": [m["id"] for m in to_make], "soft": True, "origin": "blueprint",
                       "why": "the interactive page", "tools": ["board_add", "board_update", "page_check"],
