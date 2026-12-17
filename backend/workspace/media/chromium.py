@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 _cached: Optional[Dict[str, Any]] = None
 
 
-async def launch_renderer(pw, webgl: bool):
+async def launch_renderer(pw, webgl: bool, *, final_still: bool = False):
     """Probe on an empty page before running the user's code exactly once."""
     from backend.workspace.media.scene3d import GL_ARGS
 
@@ -31,7 +31,8 @@ async def launch_renderer(pw, webgl: bool):
         try:
             args = [*flags, "--enable-gpu"]
             if os.name == "nt":
-                args.append("--use-angle=d3d11")
+                # RTX 3070: compiling the path tracer took 77 s via D3D11 vs 12 s via GL.
+                args.append("--use-angle=gl" if final_still else "--use-angle=d3d11")
             browser = await pw.chromium.launch(headless=True, args=args, **options)
             page = await browser.new_page()
             available = await page.evaluate("!!document.createElement('canvas').getContext('webgl2')")

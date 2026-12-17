@@ -52,7 +52,7 @@ CLOTHES = ("shirt", "longsleeve", "jacket", "pants", "shorts", "skirt", "dress",
 EXPRESSIONS = ("neutral", "smile", "sad", "surprised", "angry", "talk", "sleepy", "wink")
 CHAR_BUILDS = ("slim", "regular", "strong")
 CHAR_HAIR = ("none", "short", "long", "bun")
-LIGHTS = ("ambient", "hemisphere", "directional", "point", "spot")
+LIGHTS = ("ambient", "hemisphere", "directional", "point", "spot", "area")
 OBJECTS_MAX = 200
 SECONDS_MAX = 30.0
 THREE_JS = Path(__file__).resolve().parents[3] / "node_modules" / "three" / "build" / "three.min.js"
@@ -119,6 +119,10 @@ def validate(prog: Dict[str, Any]) -> List[str]:
             errs.append(f"camera.keys.{k}: [[t, value], ...]")
     ids = set()
     for i, li in enumerate(prog.get("lights") or []):
+        if li.get("type") == "area" and (
+                not _vec(li.get("size", [2, 2]), 2) or not all(0 < v <= 1000 for v in li.get("size", [2, 2]))
+                or not _vec(li.get("position")) or not _vec(li.get("target", [0, 0, 0]))):
+            errs.append(f"lights[{i}]: area needs position, size [width, height] and target [x,y,z]")
         if li.get("type") not in LIGHTS:
             errs.append(f"lights[{i}].type: one of {list(LIGHTS)}")
     objs = prog.get("objects") or []
@@ -373,6 +377,7 @@ if (P.environment === 'studio' || window.__PANORAMA) {
           source.image.data = out; source.needsUpdate = true;
         }
         target = pmrem.fromEquirectangular(source);
+        if (P.__finalStill) window.__traceEnv = source;
         if (P.environment_show) {
           const back = new THREE.DataTexture(source.image.data, source.image.width, source.image.height, source.format, source.type);
           back.mapping = THREE.EquirectangularReflectionMapping; back.colorSpace = source.colorSpace;
@@ -389,11 +394,18 @@ if (P.environment === 'studio' || window.__PANORAMA) {
           if (item.material?.isMeshBasicMaterial) item.material.color.multiplyScalar(0.25);
         }
         target = pmrem.fromScene(source, 0.04);
+        if (P.__finalStill) {
+          // The tracer expects the room itself, not the roughness mip atlas.
+          const cube = new THREE.WebGLCubeRenderTarget(256, {type:THREE.HalfFloatType});
+          new THREE.CubeCamera(.1, 100, cube).update(renderer, source);
+          window.__traceEnv = cube.texture;
+          window.addEventListener('pagehide', () => cube.dispose(), {once:true});
+        }
       }
       scene.environment = target.texture;
       window.addEventListener('pagehide', () => target.dispose(), {once:true});
     } finally {
-      source?.dispose();
+      if (source !== window.__traceEnv) source?.dispose();
       pmrem.dispose();
     }
   } catch (e) {
@@ -1470,15 +1482,21 @@ if (P.ground) {
   g.material.defines = {...g.material.defines, FLOOR: ''};
   g.rotation.x = -Math.PI / 2; g.receiveShadow = true; scene.add(g);
 }
+if (P.lights?.some(l => l.type === 'area')) {
+  const {RectAreaLightUniformsLib} = await import('three/addons/lights/RectAreaLightUniformsLib.js');
+  RectAreaLightUniformsLib.init();
+}
 for (const l of P.lights || []) {
   let L;
   const c = l.color || '#ffffff', i = l.intensity ?? 1;
   if (l.type === 'ambient') L = new THREE.AmbientLight(c, i);
   else if (l.type === 'hemisphere') L = new THREE.HemisphereLight(c, l.ground_color || '#202430', i);
   else if (l.type === 'directional') L = new THREE.DirectionalLight(c, i);
+  else if (l.type === 'area') L = new THREE.RectAreaLight(c, i, ...(l.size || [2,2]));
   else if (l.type === 'point') L = new THREE.PointLight(c, i * 10, 0, 2);
   else L = new THREE.SpotLight(c, i * 10, 0, (l.angle || 30) * D2R, 0.3, 2);
   if (l.position) L.position.set(...l.position);
+  if (L.isRectAreaLight) L.lookAt(...(l.target || [0,0,0]));
   if (L.target && l.target) { L.target.position.set(...l.target); scene.add(L.target); }
   if (l.shadow && L.shadow) {
     L.castShadow = true;
@@ -1624,6 +1642,81 @@ window.render = (t) => {
   cam.lookAt(...(sample((C.keys || {}).target, t, 'inout') || C.target || [0, 0, 0]));
   renderer.render(scene, cam);
   if (contactPass) contactPass();
+};
+// Still-only path. Both local UMD builds share this page's r160 and the same renderer.
+window.__finalStill = async (samples = 32) => {
+  const started = performance.now(), gl = renderer.getContext();
+  if (!renderer.capabilities.isWebGL2 || !gl.getExtension('EXT_color_buffer_float'))
+    throw Error('Final lighting needs WebGL2 float targets. Use fast for this device.');
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const software = !info || /swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  // Queuing 32 software samples at 4K stalled the desktop past the 180 s deadline.
+  if (software && W*H > 1280*720)
+    throw Error('Software final lighting exceeds the render budget. Use 1280x720 or smaller, or fast lighting.');
+  const pass = await import('three/addons/postprocessing/Pass.js');
+  // r160 predates per-environment Euler rotation. Panoramas here already rotate in pixels.
+  class TraceScene extends THREE.Scene {
+    backgroundRotation = new THREE.Euler();
+    environmentRotation = new THREE.Euler();
+  }
+  window.THREE = {...THREE, ...pass, Scene:TraceScene};
+  await import('https://iris.local/three-mesh-bvh.js');
+  await import('https://iris.local/three-gpu-pathtracer.js');
+  const {WebGLPathTracer, GradientEquirectTexture} = window.ThreePathTracer;
+  const pt = new WebGLPathTracer(renderer);
+  const env = new GradientEquirectTexture(64), original = scene.environment;
+  const filter = new window.ThreePathTracer.DenoiseMaterial({sigma:3, threshold:0.12});
+  const quad = new pass.FullScreenQuad(filter);
+  try {
+    env.topColor.set(0); env.bottomColor.set(0);
+    for (const light of scene.children) {
+      if (light.isAmbientLight || light.isHemisphereLight) {
+        env.topColor.add(light.color.clone().multiplyScalar(light.intensity / Math.PI));
+        env.bottomColor.add((light.groundColor || light.color).clone().multiplyScalar(light.intensity / Math.PI));
+      }
+    }
+    env.update();
+    scene.environment = window.__traceEnv || env;
+    scene.environmentIntensity = P.environment_intensity ?? 1;
+    scene.backgroundRotation = scene.environmentRotation = new THREE.Euler();
+    pt.renderDelay = pt.fadeDuration = 0;
+    pt.minSamples = 1; pt.bounces = 4; pt.transmissiveBounces = 8;
+    pt.rasterizeScene = false;
+    pt.renderToCanvasCallback = target => {
+      filter.map = target.texture;
+      quad.render(renderer);
+    };
+    pt.tiles.set(Math.ceil(W/1024), Math.ceil(H/1024));
+    pt.setScene(scene, cam);
+    while (pt.samples < samples - 1e-6) {
+      if (gl.isContextLost() || performance.now() - started > 180000)
+        throw Error('Final lighting exceeded device limits. Try draft size or fast lighting.');
+      pt.renderToCanvas = pt.samples + 1/(pt.tiles.x*pt.tiles.y) >= samples - 1e-6;
+      pt.renderSample();
+      if (software && !pt.isCompiling) await settle();
+      if (pt.isCompiling) await new Promise(resolve=>setTimeout(resolve,10));
+    }
+    if (!software) await settle();
+    return {samples:pt.samples, ms:Math.round(performance.now()-started), software};
+  } finally {
+    scene.environment = original;
+    quad.dispose(); filter.dispose(); env.dispose();
+    // This single-use page closes its GL context immediately after inspection.
+  }
+  async function settle() {
+    // Submission alone reported 1.3 s while SwiftShader was still drawing 30 s later.
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    try {
+      while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+        if (performance.now() - started > 180000)
+          throw Error('Final lighting timed out. Use draft size or fast lighting.');
+        await new Promise(resolve=>setTimeout(resolve,20));
+      }
+      if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR)
+        throw Error('Device failed to finish the still. Use draft size or fast lighting.');
+    } finally { gl.deleteSync(fence); }
+  }
 };
 // Inspect the same posed meshes and camera without changing the beauty pass.
 // A bounded depth image avoids a full mesh raycast per texture sample.
@@ -1961,7 +2054,7 @@ def serve_url(path: Path, ext: str) -> str:
     return f"{ORIGIN}/file/{token}/{name}"
 
 
-_TYPES = {".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm",
+_TYPES = {".cjs": "text/javascript", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm",
           ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 
 
@@ -1978,6 +2071,9 @@ async def route(r) -> None:
         if url.startswith(ORIGIN + "/three/"):
             f = (THREE_ROOT / unquote(url[len(ORIGIN) + 7:].split("?")[0])).resolve()
             ok = str(f).startswith(str(THREE_ROOT.resolve()))
+        elif url in (ORIGIN + "/three-mesh-bvh.js", ORIGIN + "/three-gpu-pathtracer.js"):
+            f = THREE_ROOT.parent / url.rsplit("/", 1)[1][:-3] / "build/index.umd.cjs"
+            ok = True
         elif url in (ORIGIN + "/manifold.js", ORIGIN + "/manifold.wasm"):
             f = THREE_ROOT.parent / "manifold-3d" / url.rsplit("/", 1)[1]
             ok = True

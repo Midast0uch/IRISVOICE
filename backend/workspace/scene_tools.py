@@ -502,6 +502,11 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     transparent = bool(params.get("transparent")) or prog.get("background") == "transparent"
     lossless = transparent or stage == "master"
     still_at = params.get("still_at")
+    quality = params.get("quality", "fast")
+    if quality not in ("fast", "final") or (quality == "final" and still_at is None):
+        return _err("Choose fast for clips or specify still_at for final lighting.")
+    if quality == "final":
+        prog["__finalStill"] = True
     suffix = ".png" if still_at is not None else ".mov" if lossless else ".mp4"
     if delivery and params.get("save_as") and Path(params["save_as"]).suffix.lower() != suffix:
         return _err(f"This {stage} render requires a {suffix} destination.")
@@ -583,7 +588,8 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     try:
         if still_at is not None:
             out = vt._tmp("scene_still", ".png")
-            inspection.update(vt._run_async(_still(page, float(still_at), str(out), size, transparent)))
+            inspection.update(vt._run_async(_still(page, float(still_at), str(out), size, transparent,
+                                                   final=quality == "final")))
             keep = vt._tmp("scene_inspection", ".png")
             if delivery:
                 from PIL import Image
@@ -594,6 +600,8 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
             keep.write_bytes(out.read_bytes())          # _store moves `out` into the board's media
             stored = vt._store(storage, out, "image/png", params.get("save_as"), "scene_render",
                                {"scene": bt._addr(obj["id"]), "scene_version": obj["head_version"], "stage": stage, "still_at": float(still_at)})
+            if inspection.get("lighting"):
+                stored["lighting"] = inspection["lighting"]
             attach(stored, still_at=float(still_at))
             framing = inspection.get("framing") or {}
             advice = _framing_advice(framing) + _floating_advice(inspection.get("floating") or [])
@@ -721,13 +729,15 @@ def lighting_preview(project_id: str, object_id: str, version: int, environment:
         raise BoardError("Lighting preview unavailable. Check the scene and local renderer.") from exc
 
 
-async def _still(page_html: str, t: float, out: str, size, transparent: bool = False) -> Dict[str, Any]:
+async def _still(page_html: str, t: float, out: str, size, transparent: bool = False, *,
+                 final: bool = False) -> Dict[str, Any]:
+    import asyncio
     from playwright.async_api import async_playwright
 
     from backend.workspace.media import chromium
 
     async with async_playwright() as pw:
-        browser = await chromium.launch_renderer(pw, True)
+        browser = await chromium.launch_renderer(pw, True, final_still=final)
         try:
             page = await browser.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
             await page.route("**/*", scene3d.route)
@@ -737,9 +747,18 @@ async def _still(page_html: str, t: float, out: str, size, transparent: bool = F
             if err:
                 raise RuntimeError(f"scene failed to load: {err}")
             await page.evaluate(f"window.render({float(t)})")
+            lighting = {}
+            if final:
+                try:
+                    async with asyncio.timeout(200):
+                        lighting = await page.evaluate("window.__finalStill()")
+                except TimeoutError as exc:
+                    raise RuntimeError("Final lighting timed out. Use draft size or fast lighting.") from exc
             await page.screenshot(path=out, type="png", omit_background=transparent)
             try:
                 view = dict(await page.evaluate("window.__textureView()"), time=t, frames_checked=1)
+                if lighting:
+                    view["lighting"] = lighting
                 texts = await page.evaluate("window.__textView(true)")
                 view["framing"] = await page.evaluate("window.__framing()")
                 view["floating"] = await page.evaluate("window.__floating()")
