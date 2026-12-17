@@ -1878,7 +1878,9 @@ def _flight_frame(ctx: "NodeContext") -> str:
                       f"[{round(round((i + 1) * step / bar) * bar, 2)}, {i + 1}, 'dive']" for i in range(len(sets) - 1))
     return (
         "\n\nTHE CAMERA IS READY. If the plan travels from place to place, start from this frame: it runs as it is, dives "
-        "through each door and lands exactly on the next world. Put the worlds in the order of the plan, set each door on "
+        "through each door and lands exactly on the next world. Depth is the zero-based index in worlds. An opening "
+        "drawn separately does not count. Finish each change and hold the result for a full second BEFORE the next "
+        "dive starts. Put the worlds in the order of the plan, set each door on "
         "what the picture shows, set the stops to the times of the plan (a dive takes one to two bars), fill in every life, "
         "and write the words and the special moments in over(). Add worlds that are only drawn (a letter, a board) with set: "
         "null and your own drawing in life. To fly back out, let the depth go down again. Change anything that makes the "
@@ -3008,6 +3010,12 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         if not hand:
                             look_note = (f"Render {len(film_renders)}. " + " ".join(
                                 data[k] for k in ("text_review", "motion_review") if data.get(k)))
+                            duration = data.get("seconds")
+                            if data.get("contact_sheet") and isinstance(duration, (int, float)) and duration > 0:
+                                look_note += (f" Frames are {duration / (20 if duration > 20 else 9):.2f}s apart. "
+                                              "Check the code between samples. For each requested change, verify the "
+                                              "right scene is visible at the cue and the result stays readable before "
+                                              "the camera leaves. Check music cues against the start of each transition.")
                             if len(film_renders) > 1:
                                 look_note += (" Compare with earlier renders for legibility, movement and fidelity. "
                                               "To select one, write KEEP RENDER N on its own line before STATUS: done.")
