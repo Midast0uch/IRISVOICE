@@ -260,12 +260,13 @@ def is_test_command(tool: Optional[str], params: Optional[dict]) -> bool:
 # ── chain rows (the time layer) ─────────────────────────────────────────────
 
 def _append_event(thread_id: str, etype: str, case_id: str, payload: dict,
-                  insight: str, coords: Optional[str]) -> None:
+                  insight: str, coords: Optional[str], *, store_path: str) -> None:
     try:
         from backend.gateway.iris_ffi import ffi_immortus_chain_append
 
         ffi_immortus_chain_append(
             thread_id=thread_id,
+            expected_store=store_path,
             result=json.dumps({"type": etype, "case": case_id, **payload}, ensure_ascii=False),
             coords_from=_sigma_from(),
             coords_to=coords,
@@ -402,7 +403,8 @@ def emit_event(
         if chain and thread_id:
             ref = {"event_id": event_id, **(payload or {})}
             case_id = str((links or {}).get("case") or "")
-            _append_event(thread_id, chain_outcome or label, case_id, ref, insight, sigma_to or sigma_from)
+            _append_event(thread_id, chain_outcome or label, case_id, ref, insight, sigma_to or sigma_from,
+                          store_path=getattr(conn, "store_path", ""))
         return event_id
     except Exception as exc:  # noqa: BLE001 - an event never breaks the lane
         logger.warning("[memory_events] emit failed label=%s: %s", label, exc)

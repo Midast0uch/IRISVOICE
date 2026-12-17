@@ -2112,6 +2112,8 @@ def ffi_immortus_chain_append(
     execution_domain: Optional[str] = None,
     role: Optional[str] = None,
     content: Optional[str] = None,
+    *,
+    expected_store: Optional[str] = None,
 ) -> int:
     """Append an entry to the Immortus chain. No-op if engine not loaded.
 
@@ -2124,9 +2126,18 @@ def ffi_immortus_chain_append(
     REQ-12 AC1 (T42): ``role`` / ``content`` carry the user's own statement
     (role='user'). ``content`` defaults to "" (S12: a row is stored once).
     """
-    if _engine is None:
+    engine = _engine
+    if engine is None:
         return -1
-    return _engine.immortus_chain_append(
+    if expected_store:
+        # A queued event can outlive its originating store. Check the same
+        # engine we call, preferring the Python writer used for chain rows.
+        writer = getattr(engine, "_fallback", None) or engine
+        path = getattr(writer, "db_path", None) or getattr(engine, "_native_db_path", None)
+        if not path or _norm_store_path(path) != _norm_store_path(expected_store):
+            logger.warning("[iris_ffi] chain store changed, skipped reference thread=%s", thread_id)
+            return -1
+    return engine.immortus_chain_append(
         thread_id, result,
         coords_from=coords_from, coords_to=coords_to,
         nbl_outcome=nbl_outcome, insight=insight,
