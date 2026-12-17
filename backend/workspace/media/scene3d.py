@@ -2243,11 +2243,27 @@ window.__framing = () => {
     if (node.geometry.boundingBox.containsPoint(local)) { blocked = o.id; break; }
   }
   const flat = new Set((P.objects || []).filter(o => o.shape === 'plane').map(o => nodes[o.id]));
+  // A distant opaque shell can hide the subject even when near_share is zero (iris-593).
+  // Reuse the sorted ray hits. Only diagnose named solid meshes, never infer from a bounding box.
+  const ids = new Map((P.objects || []).map(o => [nodes[o.id], o.id]));
+  const seen = new Set(), behind = new Map();
   let none = 0, things = 0;
   for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
     const u = (i + .5) / COLS, v = (j + .5) / ROWS;
     ray.setFromCamera(new THREE.Vector2(2 * u - 1, 1 - 2 * v), cam);
-    const first = ray.intersectObjects(scene.children, true)[0];
+    const intersections = ray.intersectObjects(scene.children, true), first = intersections[0];
+    let cover;
+    for (const {object} of intersections) {
+      const id = ids.get(object), mat = object.material;
+      if (!id || !object.visible || !mat?.visible || mat.transparent || mat.transmission ||
+          mat.wireframe || mat.alphaTest || !mat.depthWrite) continue;
+      if (!cover) { cover = id; seen.add(id); continue; }
+      if (id === cover || seen.has(id) || flat.has(object)) continue;
+      let record = behind.get(id);
+      if (!record) { record = {cover, count: 0, last: -1}; behind.set(id, record); }
+      const sample = j * COLS + i;
+      if (record.cover === cover && record.last !== sample) { record.count++; record.last = sample; }
+    }
     let hit = first?.object;
     if (first && first.distance < near && !hit.material?.transparent)
       hits.set(hit, (hits.get(hit) || 0) + 1);
@@ -2261,7 +2277,11 @@ window.__framing = () => {
   }
   const size = things ? Math.max(box[2] - box[0], box[3] - box[1]) : 0;
   const near_share = Math.max(0, ...hits.values()) / (COLS * ROWS);
-  return {blocked, near_share, walls: flat.size, empty: none / (COLS * ROWS), empty_sides: Object.keys(empty).filter(k => empty[k] > 1), things: size,
+  const hidden = [];
+  for (const [id, item] of behind)
+    if (!seen.has(id) && item.count >= 3) hidden.push({id, cover: item.cover, samples: item.count});
+  hidden.sort((a,b) => b.samples - a.samples);
+  return {blocked, near_share, hidden: hidden.slice(0, 6), walls: flat.size, empty: none / (COLS * ROWS), empty_sides: Object.keys(empty).filter(k => empty[k] > 1), things: size,
     closer: size && size < .5 ? at.map((p, k) => +(aim[k] + (p - aim[k]) * Math.max(.25, size / .72)).toFixed(3)) : null};
 };
 // What hangs in the air: boxes that touch no other box, nor the floor (iris-581: crates, balls and planks over a

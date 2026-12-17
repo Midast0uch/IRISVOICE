@@ -492,6 +492,10 @@ def _framing_advice(f: Dict[str, Any]) -> List[str]:
     """The picture's composition faults in words, each with its cure (iris-560, 564, 570: a local model put a
     small table far away, and the wall ended inside the picture)."""
     out = []
+    if f.get("hidden"):
+        pairs = ", ".join(f"{h['id']} behind {h['cover']}" for h in f["hidden"])
+        out.append(f"No visible samples for {pairs}. If these should show, move the camera or objects, "
+                   "or use the glass preset for a see-through shell. Render again to check.")
     if f.get("closer"):
         out.append(f"The things you built span only {round(100 * f['things'])} % of the picture: they look small and far. "
                    f"Move closer: scene_edit op=camera position={f['closer']} (same target), then render again.")
