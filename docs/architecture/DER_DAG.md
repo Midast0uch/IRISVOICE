@@ -149,6 +149,12 @@ budget. A superseded proposal withdrawn for a split consumed no round.
 Existing checks on the measured version, improvement and active owner
 still apply. Each plate retains its own budget.
 
+Workbench progress is node-local. Compare the bounded worker output,
+return value and variable previews before display formatting. A new
+elapsed time or output handle alone cannot renew the progress window.
+This does not certify a task or cache command results. See the
+[verification trials](../specs/workspace-hub/der-clm-audit.md#verification-experiments-and-controls).
+
 A failed inspection cannot close earlier findings. Both script callbacks
 and native dispatch omit the measurement when it did not run. A successful
 inspection with no findings can still clear its measured scope. If a
