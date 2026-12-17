@@ -474,6 +474,18 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> bool:
     turn = getattr(kernel, "_current_turn_id", None)
     goals, brief = blueprint.pop_pending(turn)
     if not goals:
+        # A design revision can keep every part ID. Refresh only the brief we
+        # attached, preserving local direction and work already in progress.
+        previous = getattr(kernel, "_der_blueprint_brief", "")
+        if previous and brief and brief != previous:
+            started = set(inflight or ()) | set(queue.completed_ids) | set(queue.failed_ids) | set(queue.vetoed_ids)
+            for it in queue.items:
+                if it is item or it.step_id in started:
+                    continue
+                approach = str(getattr(it, "approach", "") or "")
+                if approach == previous or approach.startswith(previous + "\n"):
+                    it.approach = brief + approach[len(previous):]
+            kernel._der_blueprint_brief = brief
         return False
     new = der_expand_graph(kernel, queue, goals, proposer=item.step_id, proposer_ok=False, inflight=inflight,
                            plan=plan, origin="blueprint", per_step=_DER_BLUEPRINT_PARTS,

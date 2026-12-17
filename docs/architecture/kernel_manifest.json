@@ -33,7 +33,7 @@
   "function:_der_claim_lock": "f79b90d7f015bb08bd38fc03ca7015711461da83175d04acbe0b5b6379d53769",
   "function:_der_emit_expansion": "4489196530a9372f5fb7e3f74fd98474455da414f34306fceb06cbddeaac7eca",
   "function:_der_fold_envelope": "797bc7609bf7c5748040dfeb76f106b8b6e34db7cb2c93107255c99c2042993a",
-  "function:_der_graft_blueprint": "4061ee2e31aee3fdc3a3b621fc6f73895ac3631891d9efcfe5ecaa1ce3f5dba4",
+  "function:_der_graft_blueprint": "c4e1b8e08c506be41f13f01ca7e3098c7f8699645bb0922ef65709a783311c39",
   "function:_der_iteration_progress": "a658c0b7eb1897890efa845c195702d369ba381a0d84827116a1540e1fc1f3c0",
   "function:_der_ledger_storage_path": "c569759ade9f4b1b17fde57a30c518f17856eb8e501657533fa34ebe4ee36b62",
   "function:_der_neighbors_block": "2ebb38e32e884104eb0d41aa7fd64870ee2ea7193f36e93d4529be038713d725",
