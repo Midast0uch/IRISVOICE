@@ -1947,11 +1947,9 @@ def _material_notes(ctx: "NodeContext") -> tuple:
         lines.append(line + ". " + (seen or f"It was made from: {m.get('make') or 'a plate of the user'}"))
     if ctx.required_output == "web_page":
         return "\n\nReady images. Put each iris-material: identifier directly in an img src or CSS url.\n" + "\n".join(lines), shots
-    return ("\n\nMATERIALS, finished and ready. Build the film FROM them. A set covers the whole frame in every second "
-            "(scale = max(W / width, H / height) times at least 1.04; the camera never shows its edge) and is the world "
-            "the film happens in: never draw again what it already shows. Over it move the camera, the light, the air "
-            "(dust, glow, reflection, shadow) and the type, placed on what the picture shows. For a light that is still "
-            "off, darken the whole picture.\n" + "\n".join(lines) + _flight_frame(ctx)), shots
+    example = _flight_frame(ctx) if ctx.spec.get("flight") else ""
+    return ("\n\nReady materials, in source coordinates. Transform attached artwork with its source. "
+            "Keep screen-space elements independent.\n" + "\n".join(lines) + example), shots
 
 
 _WRITE_FREELY = (
@@ -2017,23 +2015,14 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     elif ctx.required_output == "helpers":
         repair = _OUTPUT_HINT["helpers"]
     elif ctx.required_output == "short_film":
-        repair = ("Make the WHOLE film in this step as one program: one world that changes, never a row of slides. "
+        repair = ("Write the film as one program for this step. "
                   + _WRITE_FREELY.format(what="film") + _FILM_TOOLS + "Its form: const W=iris.width, H=iris.height, "
                   "ground=iris.layer('Ground').getContext('2d'), type=iris.layer('Type').getContext('2d'); "
                   "window.render = t => { for (const g of [ground, type]) g.clearRect(0,0,W,H); ... }. Layers stack in "
                   "the order you take them; there is nothing else to look up. render draws the exact frame at t "
-                  "seconds (no clock, no timer; seed every random number once, outside render). Every place and size "
-                  "is a share of W and H, and the picture reaches all four edges. Decide first: one idea, one main subject, "
-                  "one light source that sets the palette, one type system, and three or four beats with exact "
-                  "seconds - something already moves in the first half second, one clear change in the middle, and "
-                  "a clean ending. Show each sentence once, readable for at least two seconds during its beat. "
-                  "When ending on a logo and name, leave just those two. Never recap the title, comment or facts. "
-                  "Show the visible result of a requested change. In every second the camera, the "
-                  "light or the subject moves, with easing; nothing pops in. With finished materials the program draws only light, "
-                  "air, small moving things and type over them: bodies, places and characters come from the materials. Without "
-                  "them, draw ground, depth behind, light, then "
-                  "the subject from exact curves with its own recognisable parts, then type on one shared edge: "
-                  "the name at least H/8 high, the facts at least H/18. Use only facts the request gives. You then see a "
+                  "seconds (no clock, no timer; seed every random number once, outside render). "
+                  "Choose staging, typography, lighting and motion to serve the brief. "
+                  "For a requested edit preserve unrelated elements. You then see a "
                   "sheet of frames in time order: fix the weakest moment with board_update edits on the code plate, "
                   "or write the whole program again in a code block when the film is weak, at most three times. IRIS "
                   "films every change. When the film is right, answer STATUS: done and one line about it: IRIS "

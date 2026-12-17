@@ -492,8 +492,9 @@ def _der_graft_blueprint(kernel, queue, item, inflight, plan) -> bool:
                 if "CREATIVE BRIEF" in prev or "BLUEPRINT " in prev:
                     prev = ""
                 it.approach = brief + (f"\n{prev}" if prev else "")
-    kernel._der_film = any(g.get("output") == "short_film" for g in goals)
-    if len(new) >= 3 or kernel._der_film or any(g.get("output") == "web_page" for g in goals):
+    direction = getattr(item, "_part_output", "")
+    kernel._der_film = direction == "film_plan" or any(g.get("output") == "short_film" for g in goals)
+    if len(new) >= 3 or kernel._der_film or direction == "page_plan" or any(g.get("output") == "web_page" for g in goals):
         sketch = [it for it in queue.items
                   if it.step_id not in started and it is not item
                   and not getattr(it, "_origin_kind", "") and it.step_id not in new]

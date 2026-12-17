@@ -340,9 +340,7 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                 # is not an IRIS tool blocks only when the part names no real tool at all.
                 (fix if not real else advice).append(note)
         p["tools"] = real or tools
-    # Looks (2026-12-08): a look is a named set of choices (palette, grade, type, field,
-    # elements), each part names one, and one look for the whole piece is flat. The count
-    # comes from the structure (the acts), so this checks the floor, not a taste number.
+    # Check named looks for consistency. A sustained look can be intentional.
     names: List[str] = []
     if isinstance(design, dict):
         looks = design.get("looks")
@@ -380,22 +378,14 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
             str(p.get("media") or "").lower() in ("video", "image", "page", "board", "motion", "scene", "3d")
             for p in ids.values())
         if _visual:
-            if len(names) < 2:
-                fix.append("design.looks: name at least 2 looks, e.g. {ink-hero: {palette, grade, type}, "
-                           "paper-detail: {...}} - one look for the whole piece is flat")
+            if not names:
+                fix.append("design.looks: name the shared visual choices so parts can reference them")
             for pid, p in ids.items():
                 lk = str(p.get("look") or "").strip()
                 if not lk:
                     fix.append(f"part {pid}: look - name the look from design.looks ({names or 'declare them first'})")
                 elif names and lk not in names:
                     fix.append(f"part {pid}: look {lk!r} is not in design.looks ({names})")
-            used = sorted({str(p.get("look")) for p in ids.values() if p.get("look")})
-            if len(ids) >= 3 and len(used) < 2:
-                fix.append(f"parts: use at least 2 different looks (now {used}) - one look for {len(ids)} "
-                           "parts is monotone")
-            if len(used) < 2:
-                advice.append("looks: one look per act, adjacent acts differing on at least two rungs "
-                              "(framing, hero element, field, grade, palette)")
     order: List[Dict[str, Any]] = []
     indeg = {pid: 0 for pid in ids}
     for pid, p in ids.items():
@@ -797,7 +787,12 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         sent = {**{k: params[k] for k in ("look", "facts", "beats", "interaction", "materials") if params.get(k)}, **bp}
         bp = {**(rec.get("attempt") or {}), **{k: v for k, v in sent.items() if v}}     # only what was named is resent
         _remember(ctx.turn_id, attempt=json.loads(json.dumps(bp, default=str)))
-        return _write_short(bp, rec.get("film") or rec["page"], ctx)
+        if not bp.get("parts"):
+            return _write_short(bp, rec.get("film") or rec["page"], ctx)
+        # An explicit dependency plan uses the regular compiler and native tools.
+        bp.setdefault("design", bp.get("look"))
+        bp.setdefault("goal", bp.get("concept"))
+        bp["request"] = rec.get("film") or rec["page"]
     bp = _merge_attempt(bp, rec.get("attempt"))
     if not bp.get("taste") and rec.get("taste"):
         bp["taste"] = rec["taste"]
@@ -873,39 +868,16 @@ def film_materials_max(seconds: float) -> int:
 
 
 def film_direction(seconds: float, music: bool = False) -> str:
-    """What the direction step of a film is asked for."""
-    long = seconds > FILM_LONG_S
     return (
-        "Write the short blueprint of this film with ONE call: board_blueprint op=write. It says what the film is, never "
-        "how to draw it. Decide one idea and one main subject. concept: the idea in a sentence. look: palette (hex "
-        "colours), the one light source, the type. For a recurring subject define look.subject once: name, "
-        "silhouette, proportions, face, exact colours and signature details. Each place is built separately. "
-        "If the same foreground figure can travel unchanged, make it once as a transparent picture and leave "
-        "space for it in every set. Otherwise use the same design wherever it appears. "
-        "facts: copy requested dialogue and typed comments verbatim, "
-        "even when the user allows original marketing copy elsewhere. Show the comment only when entered. "
-        f"beats: {'six to ten' if long else 'three or four'}, each with its seconds [start, end], what it shows and what "
-        "moves; together they fill the whole length, the first already moves. Give each sentence one beat only. "
-        "Reserve a requested logo ending for the logo and name alone. For a change on screen, design the set "
-        "in its BEFORE state. Show the same framing before and after the edit so the viewer sees its effect. "
-        + ("Something new happens at least every five seconds, and one moment is clearly the biggest"
-           + (": it falls on the drop of the music, about a quarter of the way in. " if music else ". ") if long else "")
-        + "materials: what the film must have before it can be made, whether the user gave it or not. "
-        + ("One for each place the film visits" if long else "Normally ONE: the set")
-        + ", as a 3D scene of the whole place with its objects and characters (kind scene). Choose a scene for anything "
-        "with a body: rendered surfaces, light and shadow give it the look of an animated feature, and the same thing "
-        "drawn from flat shapes looks like clip art. Add a picture (kind picture) only for a thing that moves by itself "
-        "in front of a set or a mark the film needs; "
-        f"{film_materials_max(seconds)} materials at most, none when the film is only type and shape. "
-        + ("When the camera travels from place to place, say in each scene's make where the next place is hidden in it (a "
-           "window, a screen, a globe, a picture on the wall). Keep controls and captions clear of that opening. "
-           "For a pullback to the work, arrange the actual earlier images as plates in the film instead of "
-           "building a new scene with imitations. " if long else "")
-        + "The IRIS logo (the XurOrb) is ready and alive in every film: never make it or list it. "
-        "If the user names or brings a plate, find it with board_read and give its address as use: it is then used as it "
-        "is. make: in two or three sentences what the material shows: each thing with the parts that make it "
-        "recognisable, its real surfaces, the main light and the rim light, what is near, in the middle and far, and the "
-        "empty side left for the words. Keep editable lettering in facts and beats, separate from scenery.")
+        f"Plan the requested {seconds:g} second film. Choose its form, style, pacing and tools. "
+        "Save board_blueprint op=write with concept, look and exact facts. "
+        "For independently editable tracks, moving 3D sources or other native work, supply parts and deliver. "
+        "Give each part its tools, dependencies (after), concrete details and a check. "
+        "For a single authored program, give timed beats spanning the duration and materials "
+        f"(up to {film_materials_max(seconds)} new pictures or scene stills, or none). "
+        "Reference existing work by address. Describe recurring subjects once in look.subject. "
+        "Reuse their source when the same object must appear again. "
+        + ("Include the requested audio in the plan." if music else ""))
 
 
 def expect_film(turn_id: Optional[str], *, seconds: float, size: str, title: str, music: bool = False) -> None:
@@ -919,7 +891,8 @@ def page_direction(turn_id: Optional[str], title: str) -> str:
             "look, exact facts and materials (up to two pictures or scenes to make, [] if drawn in HTML). "
             "For an interaction, plan one meaningful click: click and observe are CSS selectors, expected_text "
             "is the exact visible result. A game needs a playable loop and a start or restart action. "
-            "Use an empty interaction object for a static page. The next step writes the whole page.")
+            "Use an empty interaction object for a static page. For independent work across lenses "
+            "supply parts with tools, dependencies and checks, and name the delivery part in deliver.")
 
 
 def film_score(ctx, seconds: float, wanted: str = "", *, mood: str = "") -> Dict[str, Any]:
@@ -992,24 +965,15 @@ def focus_film_plan(tools, messages, seconds: int):
                  for a in re.findall(r"obj:[a-f0-9]{12}", str(m.get("content", "")))}
     if len(addresses) != 1 or ref.get("address") not in addresses:
         return None
-    # Never mutate the shared tool catalog or the conversation history.
-    from copy import deepcopy
     if not FILM_LONG_S < seconds <= 60:
         return None
-    fn = deepcopy(plan["function"])
-    fields = fn["parameters"]["properties"]["blueprint"]["properties"]
-    fn["strict"] = True
-    fields["beats"].update(minItems=2, maxItems=10, description=f"Six to ten distinct shots. End exactly at {seconds} seconds. Stop the list there.")
-    fields["materials"]["items"]["properties"]["use"]["description"] = (
-        "Empty string for a new material. Only a separate existing picture gets its board address.")
-    return {"type": "function", "function": fn}, (
-        f"The references are ready. Write board_blueprint now. Six beats spanning the full {seconds} seconds. "
-        "Use the empty string for use on each new scene. Add the opened image as a separate picture with "
-        "its own id and use address. Use short concrete sentences. Do not calculate camera paths or write code.")
+    return plan, (
+        f"Write board_blueprint for the full {seconds} seconds. Reference existing material by its address. "
+        "Choose the production approach that serves the request.")
 
 
 def film_tool(tool: Dict[str, Any], *, page: bool = False) -> Dict[str, Any]:
-    """board_blueprint as the film's direction step sees it: only the fields of the short form."""
+    """Offer free writing or an agent-defined plan using the regular part compiler."""
     def obj(props, required):
         return {"type": "object", "properties": props, "required": required}
 
@@ -1044,6 +1008,20 @@ def film_tool(tool: Dict[str, Any], *, page: bool = False) -> Dict[str, Any]:
 
         schema["function"]["parameters"]["properties"]["blueprint"]["properties"]["music_mood"] = {
             "type": "string", "enum": list(MUSIC_MOODS), "description": "Mood for an original score when music is requested."}
+    bp = schema["function"]["parameters"]["properties"]["blueprint"]
+    bp["required"] = ["concept", "look", "facts"]
+    strings = {"type": "array", "items": text}
+    bp["properties"].update({
+        "parts": {"type": "array", "maxItems": PARTS_MAX,
+                  "description": "Optional native plan. Use 2 or more parts instead of automatic assembly. "
+                                 "Choose tools such as scene_edit, scene_render, image_edit, page_edit, "
+                                 "board_add, video_graphic, video_edit, video_review or video_export.",
+                  "items": obj({"id": text, "make": text, "media": text, "tools": strings, "after": strings,
+                                "relationships": strings, "details": strings, "check": text},
+                               ["id", "make", "tools", "after", "details", "check"])},
+        "deliver": {"type": "string", "description": "Final part id when specifying parts."}})
+    if not page:
+        bp["properties"]["flight"] = {"type": "boolean", "description": "Request a nested camera example."}
     return schema
 
 
@@ -1166,15 +1144,11 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
     for m in to_make:
         scene = m["kind"] == "scene"
         size = "landscape" if page else "4k" if spec["size"] == "landscape" else spec["size"]
-        start = (f"Create the 3D scene that is a place in a film, size {size}, and render its still. It must look like a "
-                 "frame of a modern animated feature: full, rounded forms, every object and character built from many "
-                 "parts, real materials, one warm main light, a cool rim light that cuts each thing from the dark behind "
-                 "it, small things near the camera and something far away. Nothing may look like a plain box or a bare "
-                 "wall. " if scene
-                 else "Create one picture of a single thing for a film: the thing alone, whole and large in the frame, on "
-                      "a transparent ground. ")
-        if page:
-            start = "Make one finished illustration for a web page. " + ("Render a scene still. " if scene else "")
+        start = (f"Build the requested scene at {size} and render a still. " if scene
+                 else "Make the requested picture, preserving transparency where needed. ")
+        if scene and not page:
+            start += ("Apply animated feature continuity checks to recurring elements: match proportions, "
+                      "scale and attachment points across shots unless the plan changes them. ")
         goals.append({
             "id": m["id"], "after": [], "origin": "blueprint", "why": f"{final} material {m['id']}", "critical": False,
             "tools": ["scene_edit", "scene_render"] if scene else ["board_add", "image_edit", "image_export"],
@@ -1191,7 +1165,7 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
         goals.append({
             "id": "film", "after": [m["id"] for m in to_make], "soft": True, "origin": "blueprint", "why": "the film",
             "tools": ["board_add", "video_graphic", "video_edit", "video_export"], "output": "short_film",
-            "spec": {"part": "film", **spec, "score": score},
+            "spec": {"part": "film", **spec, "score": score, "flight": bp.get("flight") is True},
             "goal": (f"Make the film {title}, {seconds:g} seconds.\nIdea: {bp['concept']}\nLook: {look_text}\n"
                      f"Facts, word for word: {'; '.join(facts) or 'none'}\nBeats:\n{plan}\n"
                      "Use the user's exact wording for typed or spoken lines if this plan paraphrases them. "
