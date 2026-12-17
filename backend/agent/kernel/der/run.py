@@ -324,13 +324,22 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
         # One open revision per plate: it measures the whole plate again when it settles, and two
         # at once refuse each other's edits ("changed since v4", iris-521).
         plate = (g.get("revision") or {}).get("plate") if isinstance(g, dict) else None
-        own = {proposer, queue.parent_of_split_child(proposer)} if plate else set()
-        busy = next((it.step_id for it in queue.items if plate and it.step_id not in own
-                     and (getattr(it, "_revision_before", None) or {}).get("plate") == plate
-                     and it.step_id not in done and it.step_id not in failed), None)
-        if busy:
-            log_amendment(task_id=task_id, kind="refused", cause="revision_open", detail=f"{plate} step={busy}")
-            continue
+        if plate:
+            from backend.workspace.defects import ROUNDS_MAX
+
+            own = {proposer, queue.parent_of_split_child(proposer)}
+            revisions = [it for it in queue.items if it.result != SUPERSEDED_BY_RETRY
+                         and (getattr(it, "_revision_before", None) or {}).get("plate") == plate]
+            busy = next((it.step_id for it in revisions if it.step_id not in own
+                         and it.step_id not in done and it.step_id not in failed), None)
+            if busy:
+                log_amendment(task_id=task_id, kind="refused", cause="revision_open", detail=f"{plate} step={busy}")
+                continue
+            # A sibling can propose round one again after a revision chain
+            # settles. The turn owns the plate's budget across all proposers.
+            if len(revisions) >= ROUNDS_MAX:
+                log_amendment(task_id=task_id, kind="refused", cause="revision_bound", detail=plate)
+                continue
         after = g.get("after") if isinstance(g, dict) else None
         if after in (None, "", "this", "proposer"):
             after = [proposer] if (proposer and proposer_ok and proposer in known) else []

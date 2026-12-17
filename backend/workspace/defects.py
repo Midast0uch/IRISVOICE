@@ -95,6 +95,13 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
                 out.append(_rec(plate, version, name, {"viewport": size, "selector": inter.get("observe")},
                                 "interaction", inter.get("after") or inter.get("error"),
                                 inter.get("expected") or (params or {}).get("expected_text"), "high"))
+                # A target that already showed the expected text cannot
+                # establish a transition. Keep the failed check visible, but
+                # never manufacture an interaction to satisfy this probe.
+                before = " ".join(str(inter.get("before") or "").split())
+                if (before and before == inter.get("after") and
+                        before == " ".join(str(inter.get("expected") or "").split())):
+                    out[-1]["probe_only"] = True
             if view.get("errors"):
                 out.append(_rec(plate, version, name, {"viewport": size}, "script_errors",
                                 len(view["errors"]), 0, "high"))
@@ -253,7 +260,11 @@ def final_marks(logs: Iterable[Iterable[Dict[str, Any]]]) -> List[Dict[str, str]
             where = d.get("where") or {}
             needs = str(d.get("needs") or "")
             m = d.get("measure")
-            if m == "texture_stretch":
+            if d.get("probe_only"):
+                say = (f"The {where.get('viewport')} view already showed the expected text. "
+                       "The click remains unverified.")
+                word = "unverified"
+            elif m == "texture_stretch":
                 say = (f"The picture on {where.get('object') or 'an object'} is stretched "
                        f"({d.get('observed')} screen pixels per image pixel), so it looks soft; "
                        f"for a sharp result send {needs}.")
@@ -380,7 +391,9 @@ def revision_outcome(plate: str, before: Dict[str, Any], after: List[Dict[str, A
     same (nothing fixed, nothing new), unchanged (no new version - no edit, so nothing
     fixed), unmeasured (the step never measured again)."""
     old = {_key(d): d for d in before.get("defects") or []}
-    new = {_key(d): d for d in after or []}
+    # An inconclusive probe cannot clear an existing interaction defect
+    # or make a layout correction count as a regression.
+    new = {_key(d): d for d in after or [] if not d.get("probe_only") or _key(d) in old}
     v0 = before.get("version")
     # A mark the re-measurement did not look at is neither fixed nor open (iris-488: a
     # full export without the overlap pair turned a collision into "fixed").
