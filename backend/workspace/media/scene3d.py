@@ -266,14 +266,16 @@ def validate(prog: Dict[str, Any]) -> List[str]:
         errs.append("Use up to 8 emitters and 256 particles across the scene. Reduce amount.")
     waters = [o for o in objs if "water" in o]
     if len(waters) > 1:
-        errs.append("Use one water plane per scene.")
+        errs.append("Use one water surface per scene, either a plane or a filled vessel.")
     for o in waters:
         cfg, n = o["water"], o.get("segments", 32)
         if (not isinstance(cfg, dict) or o.get("shape") not in ("plane", "vessel") or type(n) is not int or not 8 <= n <= 80
                 or any(k in o for k in ("cloth", "parent", "height_map", "copies", "stick", "keys", "spin", "float"))
                 or o.get("rotation", [-90 if o.get("shape") == "plane" else 0, 0, 0]) != [-90 if o.get("shape") == "plane" else 0, 0, 0]
                 or o.get("scale", [1, 1, 1]) != [1, 1, 1]):
-            errs.append("Water needs one stationary unscaled plane facing up (-90,0,0), 8-80 segments.")
+            errs.append(f"{o.get('id', 'water')}: water requires a stationary, unscaled surface with 8-80 segments. "
+                        "For a glass use a single upright vessel with fill:0.7 and water:{waves:0.01}. "
+                        "For open water use a plane facing up (-90,0,0).")
             continue
         vessel = o.get("shape") == "vessel"
         if vessel and (not o.get("fill") or any(k in cfg for k in ("size", "level", "edge"))):

@@ -358,6 +358,9 @@ _CAMERA_KEYS = ("fov", "position", "target", "orbit", "keys")
 
 
 def scene_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
+    if not params.get("op"):
+        return _err('Missing required field "op". Use "op":"create" for a new scene. '
+                    'For changes give the scene object_id and op=add, update, remove, camera or settings.')
     # Some tool calls quote a JSON array. Iterating that string made one
     # empty object per character before validation (598 candle).
     for key in ("objects", "lights"):
