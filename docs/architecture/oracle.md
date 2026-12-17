@@ -288,6 +288,10 @@ an `enforced` bar pick or `IRIS_ORACLE_TOOL_CHOICE_ALWAYS=1`. Both are off.
   a build without it answers `/v1/systemone` with 501 and every decision returns
   `None`. The check is cached for `IRIS_D1_CHECK_TTL_S` (300 s).
 - The load is borrow-only with `retry_load = True`: a miss at boot is transient.
+  On loopback the models probe allows 100 ms to connect and five seconds to
+  read the response. A missed connection leaves the Oracle unavailable for
+  that decision. The next decision can retry immediately. A successful check
+  uses the existing identity cache. Inference timeouts are unchanged.
 - HTTP uses one pooled keep-alive client (`IRIS_D1_TIMEOUT_S`, 20 s). A fresh
   connection per decision costs about 400 ms of Windows TCP setup; pooled, about 1 ms.
 - For a d1 build the server runs with `--batch-size` and `--ubatch-size` EQUAL to the

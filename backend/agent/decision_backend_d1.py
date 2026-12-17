@@ -319,8 +319,14 @@ class D1Backend:
         ):
             return True, ""
         try:
+            import httpx
+
+            # Windows takes ~2 s to reject a closed loopback port on each
+            # retry_load. Bound only the TCP handshake. A listening server
+            # still has five seconds to report its model and modalities.
             r = _pooled().get(
-                f"http://127.0.0.1:{_server_port()}/v1/models", timeout=5.0
+                f"http://127.0.0.1:{_server_port()}/v1/models",
+                timeout=httpx.Timeout(5.0, connect=0.1),
             )
             if r.status_code != 200:
                 return False, f"/v1/models answered {r.status_code}"
