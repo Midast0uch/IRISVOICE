@@ -1125,6 +1125,22 @@ def observation_key(name, params):
     return hashlib.sha256(encoded.encode("utf8", "surrogatepass")).hexdigest()
 
 
+def progress_identity(name, params, raw, call):
+    """One in-node observation. Identical reads cannot renew via different wrappers."""
+    data = raw if isinstance(raw, dict) else {}
+    data = data["result"] if isinstance(data.get("result"), dict) else data
+    version = call.get("measured_version", data.get("version"))
+    address = call.get("measured_plate") or data.get("address") or (params or {}).get("object_id")
+    if type(version) is int and isinstance(address, str) and address:
+        if call.get("measured_plate"):
+            return (name, address, version, (call.get("evidence") or {}).get("request"),
+                    observation_key(name, call.get("defects") or []))
+        if producing_call(name, params):
+            return name, address, version
+        return name, address, version, observation_key(name, params)
+    return name, _target(params or {}), hash(_output_excerpt(raw))
+
+
 def call_evidence(name, params, raw, failed):
     """Bounded, structured observations. No transcript, prompt or inferred task verdict."""
     from backend.workspace.defects import is_measurement
@@ -2506,7 +2522,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     deadline = time.monotonic() + ctx.budget_s
     progress = {"last": 0, "stop": ""}     # the progress window (stall_calls / fold_at)
     last_code_content = ""                # code mode: the previous run_python result
-    seen_code = set()                     # only hashes, bounded by this node's backstop
+    seen_code = set()                     # bounded by this node's backstop
+    seen_products = set()
+    supplied_outputs = set()
     text = ""
     # REQ-10/REQ-14 (Wave 5): the closing-claim measurement hook. The loop
     # RECORDS claims and REPORTS its exits; it never reads anything back -
@@ -3164,13 +3182,21 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         (params or {}).get("kind") == "code" or (params or {}).get("object_id") == code_address):
                     hand = "draw"
                 if not ctx.repair and not failed and producing_call(name, params):
-                    progress["last"] = len(calls)          # the progress window restarts
+                    product = progress_identity(name, params, raw, calls[-1])
+                    # File tools may return only a generic acknowledgment. Preserve
+                    # their existing write credit unless a revision is observable.
+                    versioned = any(type(calls[-1].get(k)) is int for k in ("plate_version", "measured_version"))
+                    if not versioned or product not in seen_products:
+                        progress["last"] = len(calls)
+                        seen_products.add(product)
                     if ctx.required_output in ONE_STEP_OUTPUTS:
                         nudged = False      # it worked on since the reminder: a new early close gets a new one
                 logger.info("[run_node] conv=%s %s %s -> %s", ctx.conv_id, name,
                             _target(params or {}),
                             ("FAILED: " + str(raw.get("error") if isinstance(raw, dict) else raw)[:160])
                             if failed else "ok")
+                callback_delta = (raw.pop("_wb_advanced", None)
+                                  if name in ("run_python", "run_python_pair") and isinstance(raw, dict) else None)
                 _full = _relative(ctx.format_result(name, raw) or "", ctx.workdir)
                 callbacks_failed = False
                 if (ctx.wb_node and name in ("run_python", "run_python_pair")
@@ -3205,15 +3231,25 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     # a checked output. Keep discoveries in the conversation,
                     # but only new assignments renew the work window here.
                     exploring = ctx.wb_node and ctx.check and _is_exploration(ctx, raw)
-                    new_outputs = ((set(raw.get("assigned_outputs") or ()) & set(ctx.wb_outputs))
-                                   - checked_outputs) if exploring else set()
-                    if ((not exploring or new_outputs) and not ctx.repair and not failed and fingerprint not in seen_code
-                            and (not callbacks_failed or new_outputs)
-                            and _code_call_produced(content, last_code_content)):
+                    assigned_now = set(raw.get("assigned_outputs") or ()) if isinstance(raw, dict) else set()
+                    new_outputs = (assigned_now & set(ctx.wb_outputs)) - supplied_outputs
+                    # When the script used tools, the observed work owns progress.
+                    # For pure computation keep novel results and checked exploration.
+                    novel = (not exploring and fingerprint not in seen_code
+                             and _code_call_produced(content, last_code_content))
+                    advanced = bool(new_outputs or (novel if callback_delta is None else callback_delta))
+                    renewed = advanced and not ctx.repair and not failed and (not callbacks_failed or new_outputs)
+                    if renewed:
                         progress["last"] = len(calls)
                         seen_code.add(fingerprint)
+                        supplied_outputs.update(new_outputs)
                         if exploring:
                             checked_outputs.update(new_outputs)
+                    if ctx.wb_node:
+                        logger.info("[progress] conv=%s step=%s call=%d checked=%s callbacks_new=%s "
+                                    "new_outputs=%d renewed=%s idle=%d",
+                                    ctx.conv_id, ctx.wb_step, len(calls), bool(ctx.check), callback_delta,
+                                    len(new_outputs), bool(renewed), len(calls) - progress["last"])
                     last_code_content = content
                 if res_key == last_res_key:
                     repeats += 1

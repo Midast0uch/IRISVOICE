@@ -1076,7 +1076,10 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
                     extra["plate_version"] = _res["version"]
         except Exception as exc:  # noqa: BLE001 - a measurement is never lost to its reader
             logger.warning("[workbench] defects unreadable from %s: %r", tool, exc)
+        from backend.agent.node_executor import progress_identity
+
         calls.append({"tool": tool, "target": _target(args), "ok": not failed, "ok_call": not failed,
+                      "_observation": progress_identity(tool, args, raw, extra),
                       "out": _output_excerpt(raw), "via": "run_python",
                       "args": {k: args[k] for k in _ID_KEYS if args.get(k)}, **extra})
         try:
@@ -3804,12 +3807,23 @@ class DerNodeMixin:
                 # ToolError can be caught inside a successful script. Keep both
                 # outcomes. Only expose schemas already available to this node.
                 _wb_explained = set()
+                _wb_seen = set()
 
                 def _wb_execute(name, params):
                     start = len(_wb_cb_calls)
                     raw = _execute(name, params)
                     if (name not in ("run_python", "run_python_pair") or not isinstance(raw, dict)
-                            or start == len(_wb_cb_calls) or _wb_cb_calls[-1]["ok"]):
+                            or start == len(_wb_cb_calls)):
+                        return raw
+                    # Compare the actual tool observations before script summaries
+                    # and changed scratch variables obscure their identity.
+                    before = len(_wb_seen)
+                    for entry in _wb_cb_calls[start:]:
+                        identity = entry.pop("_observation", None)
+                        if entry["ok"] and identity is not None:
+                            _wb_seen.add(identity)
+                    raw = {**raw, "_wb_advanced": len(_wb_seen) > before}
+                    if _wb_cb_calls[-1]["ok"]:
                         return raw
                     last = _wb_cb_calls[-1]
                     tool = last["tool"]

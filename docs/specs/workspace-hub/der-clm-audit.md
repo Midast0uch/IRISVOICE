@@ -1278,3 +1278,29 @@ unchecked successful script. The code path also advertises automatic
 closure for a brief even when it lacks an executable check. Trace
 checked versus unchecked separately. No access to private reasoning
 is required to identify these boundaries.
+
+### Progress stage 974
+
+Read-only replay of the first literal board_open from each of scripts
+14 through 38 against the saved v2 returned 25 reads and one distinct
+identity. No generated code was executed in replay. Conditional edits,
+different measurements and newly assigned outputs are separate signals.
+This does not predict which answer the model would have given after a
+stall. The original 38-call sequence was never a fixed workload.
+
+Keep one set per code attempt. Compare nested successes by object and
+revision or bounded output for unversioned calls. For measurements use
+request, measured subject, version and findings. Repeated observations
+cannot recover credit by changing a wrapper's purpose, scratch variables
+or summary. A first assigned declared output can still advance work.
+Native versioned products also use this identity. Keep standalone
+computation on the existing discovery rule. These are progress hints
+only. No result is cached, no call skipped and no verification granted.
+
+Live der-974 under the EA protocol. DeepSeek coding 21.30 s / 24969
+tokens, GLM 36.84 s / 32405, both 10 hidden tests. DeepSeek page 71.06 s /
+200552 tokens, three scripts in checked s1. GLM 65.48 s / 185678, six
+scripts in unchecked s1. Both final v3 heads passed all widths and
+placement. GLM's fifth script made a new edit but a later callback
+failed. The failure correctly stayed visible, yet the script failed
+to credit the edit. Address this independently.
