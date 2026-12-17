@@ -1380,7 +1380,7 @@ def workspace_output(origin, part_tools, goal):
         if "video_edit" in part_tools:
             return "timeline"
         if set(part_tools).intersection({"video_graphic", "video_sound", "video_voice", "video_music", "scene_render",
-                                         "board_add", "board_film", "image_edit", "page_edit"}):
+                                         "scene_edit", "board_add", "board_film", "image_edit", "page_edit"}):
             return "asset"
         return ""
     # The original sketch may still be running if direction could not compile.

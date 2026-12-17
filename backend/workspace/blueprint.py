@@ -377,7 +377,10 @@ def validate(bp: Dict[str, Any]) -> Tuple[List[str], List[str], List[Dict[str, A
                                  str(bp.get("goal") or ""), re.I)) or any(
             str(p.get("media") or "").lower() in ("video", "image", "page", "board", "motion", "scene", "3d")
             for p in ids.values())
-        if _visual:
+        # Short film/page directions have one shared look unless they name variants.
+        # Do not ask every department (including audio) to invent a missing variant.
+        shared = isinstance(bp.get("look"), dict) and bool(bp["look"].get("palette"))
+        if _visual and (names or not shared or any(p.get("look") for p in ids.values())):
             if not names:
                 fix.append("design.looks: name the shared visual choices so parts can reference them")
             for pid, p in ids.items():
@@ -790,7 +793,8 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         if not bp.get("parts"):
             return _write_short(bp, rec.get("film") or rec["page"], ctx)
         # An explicit dependency plan uses the regular compiler and native tools.
-        bp.setdefault("design", bp.get("look"))
+        if isinstance(bp.get("look"), dict):
+            bp.setdefault("design", dict(bp["look"]))
         bp.setdefault("goal", bp.get("concept"))
         bp["request"] = rec.get("film") or rec["page"]
     bp = _merge_attempt(bp, rec.get("attempt"))
@@ -994,24 +998,22 @@ def film_tool(tool: Dict[str, Any], *, page: bool = False) -> Dict[str, Any]:
                     {"id": text, "kind": {"type": "string", "enum": ["scene", "picture"]}, "make": text,
                      "use": {"type": "string", "description": "the obj: address of a plate that is already there"}},
                     ["id", "kind", "make"])}},
-                ["concept", "look", "facts", "beats", "materials"])}, ["op", "blueprint"])}}
+                ["concept", "look", "facts"])}, ["op", "blueprint"])}}
+    bp = schema["function"]["parameters"]["properties"]["blueprint"]
     if page:
         schema["function"]["description"] = "Save the short blueprint for the page or game."
-        bp = schema["function"]["parameters"]["properties"]["blueprint"]
         del bp["properties"]["beats"]
         bp["properties"]["interaction"] = obj({"click": text, "observe": text, "expected_text": text}, [])
         bp["properties"]["materials"]["maxItems"] = 2
-        bp["required"].remove("beats")
-        bp["required"].append("interaction")
     else:
         from backend.workspace.media.reel import MUSIC_MOODS
 
-        schema["function"]["parameters"]["properties"]["blueprint"]["properties"]["music_mood"] = {
+        bp["properties"]["music_mood"] = {
             "type": "string", "enum": list(MUSIC_MOODS), "description": "Mood for an original score when music is requested."}
-    bp = schema["function"]["parameters"]["properties"]["blueprint"]
-    bp["required"] = ["concept", "look", "facts"]
     strings = {"type": "array", "items": text}
     bp["properties"].update({
+        "exploration": obj({k: text for k in EXPLORE}, []),
+        "lenses": strings,
         "parts": {"type": "array", "maxItems": PARTS_MAX,
                   "description": "Optional native plan. Use 2 or more parts instead of automatic assembly. "
                                  "Choose tools such as scene_edit, scene_render, image_edit, page_edit, "
