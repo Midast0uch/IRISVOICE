@@ -1223,12 +1223,12 @@ INVENTORY_MAX = 1800
 COMPOSITION_SUMMARY_MAX = 700
 
 
-def _composition_summary(turn_id: Optional[str], project: str) -> str:
+def _composition_summary(turn_id: Optional[str], project: str, catalog=None) -> str:
     """A small, current composition brief for a later node (REQ-26), never a render."""
     try:
         from backend.workspace import composition
 
-        state = composition.snapshot(project, turn_id=turn_id)
+        state = composition.snapshot(project, turn_id=turn_id, catalog=catalog)
     except Exception as exc:  # noqa: BLE001 - the address/media inventory still stands
         logger.debug("[blueprint] composition summary skipped: %r", exc)
         return ""
@@ -1252,6 +1252,11 @@ def _composition_summary(turn_id: Optional[str], project: str) -> str:
         lines.append("- choose a root explicitly: " + ", ".join(
             f"{r['id']}@v{r.get('head_version')}" for r in roots))
     for use in state.get("graphic_sources", []):
+        for row in use.get("inputs", []):
+            if row.get("id"):
+                lines.append(f"- {use['code_plate']} uses {row['id']}@v{row['version']} ({row['status']})")
+            else:
+                lines.append(f"- {row['ref']}: {row['status']} origin")
         if use.get("status") in {"changed", "unavailable", "unknown"}:
             current = use.get("current_version")
             lines.append(f"- {use['group']}[{use['index']}] uses {use['code_plate']} "
@@ -1297,12 +1302,14 @@ def inventory(turn_id: Optional[str]) -> str:
                 continue
             lines.append(f"- {bt._addr(o['id'])} {o.get('kind')}: {str(o.get('title') or '')[:70]}")
         media: List[str] = []
+        catalog = {}
         try:
             from backend.workspace.video_tools import media_index
 
             ctx = bt.BoardToolContext(project_id=project, turn_id=turn_id)
             media = []
-            for name, info in list(media_index(ctx).items())[-14:]:
+            catalog = media_index(ctx)
+            for name, info in list(catalog.items())[-14:]:
                 info = info or {}
                 label = info.get("save_as") or (f"from {info['design']}" if info.get("design") else "")
                 media.append(f"- {name} ({info.get('tool', '?')}{': ' + str(label)[:50] if label else ''})")
@@ -1311,7 +1318,7 @@ def inventory(turn_id: Optional[str]) -> str:
         text = "ON THE BOARD NOW (use these addresses; do not search for them):\n" + "\n".join(lines[:40])
         if media:
             text += "\nMEDIA MADE SO FAR (pass these names to the media tools):\n" + "\n".join(media)
-        summary = _composition_summary(turn_id, project)
+        summary = _composition_summary(turn_id, project, catalog)
         suffix = (("\n" + summary) if summary else "") + "\n" + BATCH_NOTE
         return text[:max(0, INVENTORY_MAX - len(suffix))] + suffix
     except Exception:  # noqa: BLE001

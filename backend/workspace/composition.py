@@ -156,7 +156,8 @@ def _sources(data: Dict[str, Any], root_id: str) -> Tuple[List[Dict[str, Any]], 
     ids: List[str] = []
     for obj in data.get("objects") or []:
         for link in obj.get("links") or []:
-            if obj["id"] == root_id and link.get("to") in objects:
+            if (obj["id"] == root_id and link.get("to") in objects
+                    and not _is_export(objects[link["to"]], data["heads"].get(link["to"]))):
                 ids.append(link["to"])
             elif link.get("to") == root_id and obj["id"] not in ids:
                 ids.append(obj["id"])
@@ -181,8 +182,65 @@ def code_source(binding: Dict[str, Any], objects: Dict[str, Dict[str, Any]]) -> 
     return {"code_plate": oid, "code_version": used, "current_version": current, "status": status}
 
 
+def graphic_inputs(project_id, data, bindings, catalog=None):
+    """Recover the literal inputs the graphic loader resolves, without executing the program."""
+    from backend.workspace import board_tools as bt, plateref, video_tools as vt
+    from backend.workspace.media import imagecomp
+
+    ctx = bt.BoardToolContext(project_id)
+    objects = {o["id"]: o for o in data["objects"]}
+    seen = {}
+    for use in bindings:
+        oid, version = use.get("code_plate"), use.get("code_version")
+        if not oid or not version or use.get("status") == "unavailable":
+            continue
+        key = (oid, version)
+        if key in seen:
+            use.update(seen[key])
+            continue
+        detail = seen[key] = {}
+        try:
+            head = data["heads"].get(oid) or {}
+            if head.get("n") != version:
+                head = next((v for v in get_board_service().versions(project_id, oid)
+                             if v["n"] == version), {})
+            code = bt._text_head(ctx, head)
+        except (OSError, ValueError, KeyError):
+            code = None
+        if not code:
+            detail["inputs_unavailable"] = True
+        else:
+            inputs = []
+            refs = dict.fromkeys(imagecomp.program_pictures(code) + imagecomp.program_clips(code))
+            for ref in refs:
+                row = {"ref": ref}
+                inputs.append(row)
+                parsed = plateref.parse(ref)
+                if parsed:
+                    source, used, _ = parsed
+                    if not used:
+                        row["status"] = "unpinned"
+                        continue
+                else:
+                    if catalog is None:
+                        catalog = vt.media_index(ctx)
+                    matches = catalog.get(ref, {}).get("scene_origins", [])
+                    if len(matches) != 1:
+                        row["status"] = "ambiguous" if matches else "unresolved"
+                        continue
+                    source, used = matches[0]
+                obj = objects.get(source, {})
+                current = None if obj.get("removed_at") else obj.get("head_version")
+                row.update(id=source, version=used, current_version=current,
+                           status="unavailable" if current is None else "current" if current == used else "changed")
+            detail["inputs"] = inputs[:MEDIA_MAX]
+            if len(inputs) > MEDIA_MAX:
+                detail["inputs_omitted"] = len(inputs) - MEDIA_MAX
+        use.update(detail)
+
+
 def snapshot(project_id: str, *, turn_id: Optional[str] = None,
-             root_id: Optional[str] = None) -> Dict[str, Any]:
+             root_id: Optional[str] = None, catalog=None) -> Dict[str, Any]:
     """Current composition state, derived on demand and never persisted."""
     data = get_board_service().read(project_id, include_removed=True)
     objects = [o for o in data.get("objects") or [] if o.get("kind") == "video"]
@@ -236,12 +294,23 @@ def snapshot(project_id: str, *, turn_id: Optional[str] = None,
             out["references"] = references     # D40: pinned plate references and their staleness
         if bindings:
             out["graphic_sources"] = bindings[:SOURCES_MAX]
+            graphic_inputs(project_id, data, out["graphic_sources"], catalog)
+            omitted["inputs"] = sum(b.get("inputs_omitted", 0) for b in out["graphic_sources"])
             omitted["graphic_sources"] = max(0, len(bindings) - SOURCES_MAX)
         omitted["media"] = max(0, len(refs) - MEDIA_MAX)
     except ValueError as exc:
         out["composition"] = {"id": root_id, "version": root.get("head_version"), "error": str(exc)}
 
     sources, omitted["sources"], source_ids = _sources(data, root_id)
+    removed = {o["id"] for o in data["objects"] if o.get("removed_at")}
+    for use in out.get("graphic_sources", []):
+        for oid in [use.get("code_plate"), *(r.get("id") for r in use.get("inputs", []))]:
+            if oid and oid not in source_ids:
+                source_ids.append(oid)
+                if len(sources) < SOURCES_MAX:
+                    sources.append({"id": oid, "available": bool(heads.get(oid)) and oid not in removed})
+                else:
+                    omitted["sources"] += 1
     out["sources"] = sources
     out["exports"], omitted["exports"] = _exports(data, root)
     out["user_intent"]["open_comments"], omitted["comments"] = _comments(data, [root_id, *source_ids])

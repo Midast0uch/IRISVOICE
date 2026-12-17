@@ -211,7 +211,16 @@ def media_index(ctx) -> Dict[str, Dict[str, Any]]:
                     key = rec["media"]
                     if not isinstance(key, str):
                         continue
-                    variants = out.get(key, {}).get("source_revisions", {})
+                    prior = out.get(key, {})
+                    origins = prior.get("scene_origins", [])
+                    if (rec.get("tool") == "scene_render" and isinstance(rec.get("scene"), str)
+                            and type(rec.get("scene_version")) is int and rec["scene_version"] > 0):
+                        origin = (rec["scene"], rec["scene_version"])
+                        if origin not in origins and len(origins) < 2:
+                            origins.append(origin)  # two distinct origins suffice to establish ambiguity
+                    if origins:
+                        rec["scene_origins"] = origins
+                    variants = prior.get("source_revisions", {})
                     src = rec.get("source")
                     if isinstance(src, dict) and isinstance(src.get("sha256"), str):
                         variants[src["sha256"]] = {k: rec.get(k) for k in
@@ -1177,13 +1186,15 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
         source = entry.get("graphic_source")
         if not source:
             return _err("No source revision bound to this use. It may be flattened.")
-        revisions = media_index(ctx).get(entry.get("clip"), {}).get("source_revisions", {})
+        catalog = media_index(ctx)
+        revisions = catalog.get(entry.get("clip"), {}).get("source_revisions", {})
         if not isinstance(source, dict) or str(source.get("sha256")) not in revisions:
             return _err("No verified source link for this rendered clip.")
         revision = revisions[source["sha256"]]
         if revision.get("code_plate") and "offset" not in params:
-            from backend.workspace.composition import code_source
+            from backend.workspace.composition import code_source, graphic_inputs
             binding = code_source(revision, {o["id"]: o for o in snapshot["objects"]})
+            graphic_inputs(ctx.project_id, snapshot, [binding], catalog)
             return {"ok": True, "source": source, **binding,
                     "next": ("Source unavailable. Use offset=0 for the archived HTML."
                              if binding.get("status") == "unavailable" else
