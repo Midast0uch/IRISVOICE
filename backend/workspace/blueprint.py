@@ -922,7 +922,7 @@ def page_direction(turn_id: Optional[str], title: str) -> str:
             "Use an empty interaction object for a static page. The next step writes the whole page.")
 
 
-def film_score(ctx, seconds: float, wanted: str = "") -> Dict[str, Any]:
+def film_score(ctx, seconds: float, wanted: str = "", *, mood: str = "") -> Dict[str, Any]:
     """The music of a film: the track on the board (the one named, else the newest), or a made bed, and the part of it
     whose drop falls about a quarter of the way in. {} when there is none to use."""
     from backend.workspace import video_tools as vt
@@ -937,7 +937,9 @@ def film_score(ctx, seconds: float, wanted: str = "") -> Dict[str, Any]:
             blob = (board["heads"].get(tracks[-1]["id"]) or {}).get("blob") if tracks else None
             ref = vt._mname(blob["sha256"]) if blob else ""
         if not ref:
-            ref = vt.video_music({"seconds": seconds, "mood": "ambient"}, ctx).get("media") or ""
+            from backend.workspace.media.reel import MUSIC_MOODS
+
+            ref = vt.video_music({"seconds": seconds, "mood": mood if mood in MUSIC_MOODS else None}, ctx).get("media") or ""
         grid = beats.analyze(str(vt._media_path(ctx, ref)))
     except Exception as exc:  # noqa: BLE001 - the film is made without music, and says so
         logger.warning("[blueprint] no music for the film turn=%s: %r", ctx.turn_id, exc)
@@ -1037,6 +1039,11 @@ def film_tool(tool: Dict[str, Any], *, page: bool = False) -> Dict[str, Any]:
         bp["properties"]["materials"]["maxItems"] = 2
         bp["required"].remove("beats")
         bp["required"].append("interaction")
+    else:
+        from backend.workspace.media.reel import MUSIC_MOODS
+
+        schema["function"]["parameters"]["properties"]["blueprint"]["properties"]["music_mood"] = {
+            "type": "string", "enum": list(MUSIC_MOODS), "description": "Mood for an original score when music is requested."}
     return schema
 
 
@@ -1149,7 +1156,7 @@ def _write_short(bp: Dict[str, Any], spec: Dict[str, Any], ctx) -> Dict[str, Any
            bt.board_add({"kind": "document", "title": f"Blueprint: {title}"[:80], "body": body}, ctx))
     if not res.get("ok"):
         return res
-    score = film_score(ctx, seconds) if spec.get("music") else {}
+    score = film_score(ctx, seconds, mood=bp.get("music_mood", "")) if spec.get("music") else {}
     goals = []
     for m in to_make:
         scene = m["kind"] == "scene"
