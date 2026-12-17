@@ -758,3 +758,34 @@ These are small independent samples on a single fixture. Only GLM
 exercised the callback change in this comparison. DeepSeek had zero
 logged failures in 941 and 942. No inference about film quality, D1
 latency or parity across models follows from these measurements.
+
+### Verification ownership and external command cost (2026-12-17)
+
+In 934 and 943 the implementation and verification steps both ran the
+same pytest command. Each produced 13 passes twice. In 943 the shell was
+running after 0.1 s at 16:42:12. The first terminal output arrived at
+16:43:37, well before the next node and close to the end of the 86.28 s
+dispatch. The second dispatch took 11.94 s. The historical log cannot
+attribute the full silent interval inside the child.
+
+A fresh GLM trace (946, 39.30 s) observed the real model-call boundary.
+The implementation worker saw pending work and tested after writing.
+The next worker's dependency result **and outgoing messages** contained
+13 passed. Its goal explicitly said to run pytest. It ran again. Shell
+spawn took 12 and 3 ms. The two isolated calls took 2.737 and 2.098 s.
+The change fence deliberately requires reviewing a file-changing batch
+before closing. Its follow-up gives the writer a chance to test too.
+DeepSeek (947, 39.33 s) used Workbench scripts for both steps. The first
+script's title mentioned testing, but the next worker had no literal
+13 passed. A script title alone cannot prove two runs. Both projects
+passed all ten independent checks.
+
+The Windows isolated command path launches Git Bash with no profile.
+It resolves python to C:\Python314\python.exe here. A bare CreateProcess
+from IRIS resolved a different Python 3.13. With the interpreter pinned
+to 3.14, four alternating runs each of the unchanged suite measured
+1.818 s median through Bash and 1.726 s direct. All passed 13. One
+earlier Bash run took 14.536 s with 0.08 s reported by pytest. A warm
+cProfile run spent 1.292 of 2.223 s in plugin entry-point loading.
+The shell overhead cannot account for the long tail. Keep interpreter,
+plugin discovery, shell semantics and test isolation unchanged.
