@@ -2371,7 +2371,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         size = ctx.spec.get("size") or frame_of(ctx.task, "landscape" if film else "square")
         name, params = "", {}
         if hand == "close" and design_address and png_call is None:
-            name, params = "scene_render", {"object_id": design_address, "still_at": 0.5}
+            shot = {"stage": "production"} if ctx.required_output == "scene_clip" else {"still_at": 0.5}
+            name, params = "scene_render", {"object_id": design_address, **shot}
         elif hand == "draw" and code_address:
             if web_page:
                 name, params = "page_check", {"object_id": code_address, **(ctx.spec.get("interaction") or {})}
@@ -2892,6 +2893,16 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                             png_call = None
                         design_address = data["address"]
                         missing = f"Render {design_address} with scene_render stage=production, no still_at."
+                        if stills >= _CORRECTIONS_MAX:
+                            hand = "close"
+                    elif (name == "scene_render" and design_address and data.get("preview_current")
+                          and (params or {}).get("object_id") == design_address
+                          and (params.get("still_at") is not None or params.get("stage") != "production")):
+                        # A preview is a review opportunity, never evidence of a delivered clip.
+                        # iris-605 spent ten renders preparing stills for a four-second shot.
+                        stills += 1
+                        if stills > _CORRECTIONS_MAX and png_call is None:
+                            hand = "close"
                     elif (name == "scene_render" and design_address and data.get("preview_current")
                           and (params or {}).get("object_id") == design_address and data.get("media")
                           and params.get("still_at") is None and params.get("stage") == "production"):
@@ -3018,7 +3029,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                          "Stop polishing this frame. Check remaining required moments. "
                                          "If the part meets its check, return STATUS: done with the scene address "
                                          "and evidence. Report any unmet requirement explicitly.")
-                if hand == "close" and name == "scene_render":
+                if hand == "close" and name == "scene_render" and (
+                        ctx.required_output != "scene_clip" or failed or
+                        ((params or {}).get("stage") == "production" and params.get("still_at") is None)):
                     hand = ""
                 if name == "video_edit" and (params or {}).get("op") == "audio_add":
                     if failed and hand == "deliver":
