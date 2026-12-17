@@ -2541,7 +2541,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     WRITING_TOKENS, (ctx.window - prompt_tokens - 256) if ctx.window else WRITING_TOKENS))
             try:
                 _t_gen = time.monotonic()
-                if not own:
+                if not own and first_view_pending:
+                    # A forced first still used the closing render. If this review edits it,
+                    # allow the corrected version to render immediately (iris-611 windmill).
+                    closed = False
                     first_view_pending = False
                 text, _think, tool_calls = ("", "", own) if own else ctx.generate(
                     role, _msgs, tools=gen_tools, max_tokens=answer_tokens,
