@@ -28,6 +28,7 @@ solves the chain to reach a moving target every frame (cyclic coordinate descent
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any, Dict, List
@@ -235,6 +236,32 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 errs.append(f"{path}.src: the model file (a media: name or a path)")
         if (o.get("shape") == "image" or o.get("image")) and not str(o.get("image") or "").startswith(("data:image/", "media:", "obj:")):
             errs.append(f"{path}.image: a picture (scene_edit resolves a media: name or a file path)")
+    cloth_samples = 0
+    for i, o in enumerate(objs):
+        if "cloth" not in o:
+            continue
+        c, n = o["cloth"], o.get("segments", 16)
+        path = f"objects[{i}].cloth"
+        if (not isinstance(c, dict) or o.get("shape") != "plane" or type(n) is not int
+                or not 4 <= n <= 32 or any(o.get(k) for k in ("parent", "stick", "copies", "height_map"))):
+            errs.append(f"{path}: use an independent plane with 4-32 segments")
+            continue
+        pins, k = c.get("pins"), c.get("stiffness", .85)
+        if (not isinstance(pins, list) or len(pins) > 128 or not all(
+                p in ("left", "right", "top") or (_vec(p, 2) and all(0 <= x <= 1 for x in p)) for p in pins)):
+            errs.append(f"{path}.pins: [] to drape, or edges (left, top, right) and [u,v] from the top left")
+        if (not _vec(c.get("wind", [0, 0, 0])) or any(not abs(x) <= 80 for x in c.get("wind", []))
+                or not isinstance(k, (float, int)) or not 0 < k <= 1):
+            errs.append(f"{path}: wind [x,y,z] up to 80 per axis and stiffness above 0 up to 1")
+        duration = float(prog.get("seconds") or 0)
+        if 0.1 <= duration <= SECONDS_MAX:
+            cloth_samples += (n + 1) ** 2 * (1 + math.ceil(60 * duration))
+    if cloth_samples:
+        contacts = sum((len(o["balls"]) if isinstance(o.get("balls"), list) else 0) if o.get("shape") == "blob" else 1
+                       for o in objs if o.get("shape") in ("box", "sphere", "blob"))
+        if cloth_samples > 1_000_000 or cloth_samples * contacts > 4_000_000:
+            errs.append("Cloth bake exceeds one million point samples or four million contacts. "
+                        "Reduce segments, duration or nearby bodies.")
     bodies = {str(o.get("id")): o for o in objs}
     solids = ("box", "sphere", "cylinder", "cone", "torus", "extrude", "lathe", "blob", "tube")
     cutters = set()
@@ -518,12 +545,13 @@ function taperTube(o) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); return g;
 }
 // Balls and eggs that melt into one skin: a smooth minimum of their distances, meshed with surface nets.
-function blob(o) {
+function blob(o, fieldOnly=false) {
   const B = o.balls.map(q => [q[0], q[1], q[2], q[3], q[4] ?? q[3], q[5] ?? q[3]]), small = Math.min(...B.map(b => Math.min(b[3], b[4], b[5])));
   const k = Math.max(1e-4, (o.blend ?? .35) * Math.max(...B.map(b => Math.max(b[3], b[4], b[5]))) * 1.3), lo = [0, 1, 2].map(i => Math.min(...B.map(b => b[i] - b[i + 3])) - k * .6), hi = [0, 1, 2].map(i => Math.max(...B.map(b => b[i] + b[i + 3])) + k * .6);
   const span = Math.max(...hi.map((v, i) => v - lo[i])), N = Math.round(o.detail ?? Math.min(96, Math.max(44, span / small * 9))), h = span / N, n = hi.map((v, i) => Math.ceil((v - lo[i]) / h) + 3), at = i => [lo[0] - h, lo[1] - h, lo[2] - h][i];
   const dist = (x, y, z) => { let d = 1e9; for (const b of B) { const X = (x - b[0]) / b[3], Y = (y - b[1]) / b[4], Z = (z - b[2]) / b[5], l = Math.hypot(X, Y, Z), g = Math.hypot(X / b[3], Y / b[4], Z / b[5]);
     const e = g < 1e-9 ? -Math.min(b[3], b[4], b[5]) : l * (l - 1) / g, m = Math.max(k - Math.abs(d - e), 0) / k; d = Math.min(d, e) - m * m * m * k / 6; } return d; };
+  if (fieldOnly) return dist;
   const id = (i, j, l) => i + n[0] * (j + n[1] * l), F = new Float32Array(n[0] * n[1] * n[2]);
   for (let l = 0; l < n[2]; l++) for (let j = 0; j < n[1]; j++) for (let i = 0; i < n[0]; i++) F[id(i, j, l)] = dist(at(0) + i * h, at(1) + j * h, at(2) + l * h);
   const V = new Int32Array(F.length).fill(-1), pos = [], ix = [];
@@ -573,7 +601,7 @@ function geometry(o) {
     case 'torus': return new THREE.TorusGeometry(s[0] || 0.6, s[1] || 0.2, 32, 96);
     case 'torusknot': return new THREE.TorusKnotGeometry(s[0] || 0.5, s[1] || 0.16, 200, 24);
     case 'plane': case 'image': case 'text': {
-      const n = o.height_map ? (o.segments ?? 128) : o.material?.maps?.height ? (o.segments ?? 256) : 1;
+      const n = o.cloth ? (o.segments ?? 16) : o.height_map ? (o.segments ?? 128) : o.material?.maps?.height ? (o.segments ?? 256) : 1;
       const geo = new THREE.PlaneGeometry(s[0] || 2, s[1] || 1.2, n, n);
       if (!o.height_map) return geo;
       // PlaneGeometry and Canvas both start at the top left. Displace actual
@@ -1609,7 +1637,132 @@ if (P.contact_shading) {
     const b = P.objects.find(q => q.id === s.to); if (b.keys || b.spin || b.float || b.parent) body.attach(me);      // it goes where the body goes
   }
 }
+// Each renderer page owns exactly one immutable scene revision. Bake once per
+// simulated object. Sampling never advances the solver or changes stored frames.
+const bakes = new Map();
+function bakeCloth(o) {
+  const started = performance.now(), mesh = nodes[o.id], geometry = mesh.geometry;
+  const cfg = o.cloth, n = o.segments ?? 16, stride = n+1, count = stride*stride;
+  const steps = Math.ceil(P.seconds*60), dt = P.seconds/steps, k = cfg.stiffness ?? .85;
+  const wind = new THREE.Vector3(...(cfg.wind || [0,0,0]));
+  const pose = new THREE.Object3D();
+  transformAt(o, pose, 0); pose.updateMatrix();
+  const rest = geometry.attributes.position;
+  const local = Array.from({length:count}, (_,i)=>new THREE.Vector3().fromBufferAttribute(rest,i));
+  const p = local.map(v=>v.clone().applyMatrix4(pose.matrix)), prev = p.map(v=>v.clone());
+  const fixed = new Uint8Array(count);
+  for (const pin of cfg.pins) {
+    if (pin === 'top' || pin === 'left' || pin === 'right') {
+      for (let i=0;i<=n;i++) fixed[pin==='top'?i:i*stride+(pin==='right'?n:0)]=1;
+    } else fixed[Math.round(n*pin[1])*stride+Math.round(n*pin[0])]=1;
+  }
+  const edges = [];
+  function link(i,j,strength) {
+    if (!fixed[i] || !fixed[j]) edges.push({i,j,len:p[i].distanceTo(p[j]),weight:strength/(2-fixed[i]-fixed[j])});
+  }
+  for (let i=0;i<count;i++) {
+    const x=i%stride,y=Math.floor(i/stride);
+    if (x<n) link(i,i+1,k);
+    if (y<n) link(i,i+stride,k);
+    if (x<n && y<n) {link(i,i+stride+1,k*.6);link(i+1,i+stride,k*.6);}
+    if (x<n-1) link(i,i+2,k*.06);
+    if (y<n-1) link(i,i+2*stride,k*.06);
+  }
+  const contacts = (P.objects || []).filter(q=>['box','sphere','blob'].includes(q.shape) && !q.parent && !q.copies && !q.cut);
+  const bodies=contacts.map(q=>{
+    const g=nodes[q.id].geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    return {q, dist:q.shape==='blob'?blob(q,true):null, bounds:g.boundingBox, pose:new THREE.Object3D(), inverse:new THREE.Matrix4()};
+  });
+  const delta=new THREE.Vector3(), v=new THREE.Vector3(), old=new THREE.Vector3(), inverse=new THREE.Matrix4();
+  // A triangle can cross a sharp table edge even when all three points clear it.
+  // Reserve half a cell at a box edge before the cloth folds down.
+  const rim=Math.max(p[0].distanceTo(p[1]),p[0].distanceTo(p[stride]))*.55;
+  const clearance=Math.min(.04,rim*.3);
+  const frames=new Float32Array((steps+1)*count*3);
+  const warnings=new Set();
+  function contact(body,i) {
+    const {q,bounds,pose,inverse}=body;
+    v.copy(p[i]).applyMatrix4(inverse);
+    const {min,max}=bounds;
+    const pad=q.shape==='box'?rim:clearance;
+    if (v.x<min.x-pad || v.y<min.y-pad || v.z<min.z-pad ||
+        v.x>max.x+pad || v.y>max.y+pad || v.z>max.z+pad) return;
+    if (q.shape==='box') {
+      let side=0,dist=Infinity,sign=1;
+      for(let a=0;a<3;a++){
+        const x=v.getComponent(a),lo=x-min.getComponent(a),hi=max.getComponent(a)-x;
+        if (Math.min(lo,hi)<dist) {side=a;dist=Math.min(lo,hi);sign=lo<hi?-1:1;}
+      }
+      v.setComponent(side,v.getComponent(side)+sign*(dist+pad));
+    } else if(q.shape==='sphere') {
+      const r=(q.size?.[0] || .6)+pad;
+      if(v.lengthSq()>=r*r)return;
+      if(!v.lengthSq())v.y=1;
+      v.setLength(r);
+    } else {
+      const d=body.dist(v.x,v.y,v.z), e=.001;
+      if(d>=pad)return;
+      const {x,y,z}=v;
+      delta.set(body.dist(x+e,y,z)-d,body.dist(x,y+e,z)-d,body.dist(x,y,z+e)-d).normalize();
+      v.addScaledVector(delta,pad-d);
+    }
+    if (fixed[i]) { if (v.applyMatrix4(pose.matrix).distanceTo(p[i])>pad*1.1) warnings.add(q.id); return; }
+    p[i].copy(v).applyMatrix4(pose.matrix);
+    prev[i].lerp(p[i],.4);
+  }
+  for (let frame=0;frame<=steps;frame++) {
+    const t=frame*dt;
+    transformAt(o,pose,t);pose.updateMatrix();inverse.copy(pose.matrix).invert();
+    for(const b of bodies) {
+      transformAt(b.q,b.pose,t);b.pose.updateMatrix();b.inverse.copy(b.pose.matrix).invert();
+    }
+    if(frame) {
+      for(let i=0;i<count;i++){
+        if(fixed[i]){p[i].copy(local[i]).applyMatrix4(pose.matrix);continue;}
+        old.copy(p[i]);
+        delta.subVectors(p[i],prev[i]).multiplyScalar(.985);
+        p[i].add(delta).addScaledVector(wind,dt*dt*(1+.5*Math.sin(5*t-i%stride*.43+i*.003)));
+        p[i].y-=9.81*dt*dt;
+        prev[i].copy(old);
+      }
+      for(let pass=0;pass<5;pass++){
+        for(const e of edges) {
+          const a=p[e.i], b=p[e.j];
+          delta.subVectors(b,a);
+          const len=delta.length();
+          if(len<1e-8)continue;
+          delta.multiplyScalar((1-e.len/len)*e.weight);
+          if(!fixed[e.i])a.add(delta);
+          if(!fixed[e.j])b.sub(delta);
+        }
+        for(let i=0;i<count;i++){
+          for(const b of bodies)contact(b,i);
+          if(P.ground && !fixed[i])p[i].y=Math.max(clearance,p[i].y);
+        }
+      }
+    }
+    for(let i=0;i<count;i++) v.copy(p[i]).applyMatrix4(inverse).toArray(frames,(frame*count+i)*3);
+  }
+  const size=count*3;
+  const stats={id:o.id,steps,points:count,bytes:frames.byteLength,ms:Math.round(performance.now()-started),
+    problems:[...warnings].map(id=>o.id+' is pinned inside '+id+'. Move the anchor outside the body.')};
+  function read(t,dst) {
+    const u=THREE.MathUtils.clamp(t/dt,0,steps),lo=Math.floor(u),hi=Math.min(steps,lo+1),alpha=u-lo;
+    for(let i=0;i<size;i++)dst[i]=frames[lo*size+i]*(1-alpha)+frames[hi*size+i]*alpha;
+  }
+  return {stats,read,geometry};
+}
+try {
+  for (const o of P.objects || []) if(o.cloth)bakes.set(o.id,bakeCloth(o));
+} catch(err) {window.__sceneError='Cloth: '+err.message;window.__sceneReady=true;throw err;}
+window.__bakes = ()=>[...bakes.values()].map(b=>b.stats);
 window.render = (t) => {
+  for (const {geometry:g,read} of bakes.values()) {
+    read(t,g.attributes.position.array);
+    g.attributes.position.needsUpdate=true;
+    g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+  }
   for (const o of P.objects || []) {
     const n = nodes[o.id], k = o.keys || {};
     if (!n.userData.stuck) transformAt(o, n, t);
@@ -1987,6 +2140,21 @@ window.__exportScene = async (fmt) => {
     const times = Array.from({length: steps + 1}, (_,i) => i * P.seconds / steps);
     for (const o of P.objects || []) {
       const k = o.keys || {}, id = nodes[o.id].uuid;
+      if (bakes.has(o.id)) {
+        // GLB stores these as morph weights. Bound both target geometry and the
+        // quadratic weight table. The export page is separate from the preview.
+        const {geometry:g,read}=bakes.get(o.id);
+        const count=Math.min(96,Math.ceil(P.seconds*12))+1;
+        const keys=[], weights=new Float32Array(count*count);
+        g.morphAttributes.position=[];
+        for(let i=0;i<count;i++){
+          const t=P.seconds*i/(count-1), a=g.attributes.position.clone();
+          read(t,a.array); keys.push(t); weights[i*count+i]=1;
+          g.morphAttributes.position.push(a);
+        }
+        nodes[o.id].updateMorphTargets();
+        tracks.push(new THREE.NumberKeyframeTrack(id+'.morphTargetInfluences',keys,weights));
+      }
       if (!(k.position || k.rotation || k.scale || o.spin || o.float)) continue;
       const pos = [], rot = [], sc = [];
       for (const t of times) {

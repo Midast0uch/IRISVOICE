@@ -32,7 +32,7 @@ _OBJECT_KEYS = ("id", "shape", "size", "material", "position", "rotation", "scal
                 "arms", "retarget", "surface", "face_scale", "height_map", "relief",
                 "normal_map", "roughness_map", "normal_strength", "detail_repeat", "wall", "fill", "liquid",
                 "profile", "outline", "holes", "path", "balls", "smooth", "bevel", "depth", "radius", "radius_end",
-                "closed", "blend", "detail", "sides", "copies", "stick", "taper", "bulge", "cut")
+                "closed", "blend", "detail", "sides", "copies", "stick", "taper", "bulge", "cut", "cloth")
 # a model file's format from its first bytes (a media: blob has no extension)
 _MAGIC = ((b"glTF", "glb"), (b"Kaydara FBX Binary", "fbx"), (b"ply", "ply"), (b"solid", "stl"))
 
@@ -605,6 +605,10 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
             attach(stored, still_at=float(still_at))
             framing = inspection.get("framing") or {}
             advice = _framing_advice(framing) + _floating_advice(inspection.get("floating") or [])
+            if inspection.get("bakes"):
+                stored["bakes"] = inspection["bakes"]
+                for bake in stored["bakes"]:
+                    advice.extend(bake["problems"])
             if framing.get("blocked") or framing.get("near_share", 0) > .5:
                 cause = (f"inside the solid {framing['blocked']}" if framing.get("blocked") else
                          f"too close to one surface covering {framing['near_share']:.0%} of the picture")
@@ -762,6 +766,7 @@ async def _still(page_html: str, t: float, out: str, size, transparent: bool = F
                 texts = await page.evaluate("window.__textView(true)")
                 view["framing"] = await page.evaluate("window.__framing()")
                 view["floating"] = await page.evaluate("window.__floating()")
+                view["bakes"] = await page.evaluate("window.__bakes()")
                 return dict(view, texts=texts) if texts else view
             except Exception as exc:
                 return {"unavailable": str(exc)[:160], "time": t}
