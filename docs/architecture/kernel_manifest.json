@@ -310,7 +310,7 @@
   "method:_parse_planner_json": "b14e92f93e3051d3e4409824291c7d5b68b4e32419d4b78c60923f022c78a2a9",
   "method:_parse_thinking": "4125fc0a369757c5e77176fe45b45616a0768b4020b30e0987510fccfc8ed231",
   "method:_persist_card_snapshot": "3238ab42977fe258cd69a94cc795901e6697a22442503b787b08a86e9f3c052e",
-  "method:_plan_task": "8eeb209fa981a5596c3eb2ce7b38e13ec1db422f4c769af3cc016d659f17c419",
+  "method:_plan_task": "29abfb789643c372cf1984e91a5718cb1473ecaf7c37ee6ac38edfb60ce3e861",
   "method:_planned_beats": "c3d7c641f2d508e36e3aacb466c12e6a6e3422484acc31741417ad68959a3641",
   "method:_prism_card_id_for": "e3ae1ce4814a64bb3b612f581d8af9691eed6f6698ff412333cd349e2a2c4ef1",
   "method:_process_structured_response": "386d3545d1e6d58ab413b2f9292a7ae24b7dd2d50f4cb70f1ee00f58a76fcd16",

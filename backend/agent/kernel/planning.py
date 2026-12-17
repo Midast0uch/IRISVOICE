@@ -876,6 +876,19 @@ class PlanningMixin:
         import uuid as _uuid
         import re as _re
 
+        # The direction node plans the actual film. The general planner's steps were
+        # discarded for this one deliverable (105 s in iris-610, 212 s in iris-611).
+        from backend.agent.node_executor import new_short_film, workspace_output
+        if not recall_query and new_short_film(text) and workspace_output("", (), text) == "short_film":
+            from backend.agent.free_writing import title_of
+
+            return ExecutionPlan(
+                plan_id=str(_uuid.uuid4()), original_task=text, strategy="do_it_myself",
+                reasoning="", plan_title=title_of(text, "Create film"),
+                steps=[PlanStep(step_id=str(_uuid.uuid4()), step_number=1, description=text,
+                                tool=None, params={}, critical=True, criticality="load-bearing")],
+            )
+
         _MODE_TEMPERATURES = {
             "debug": 0.0,
             "review": 0.0,
@@ -1312,7 +1325,6 @@ class PlanningMixin:
                         )
                     # Keep a requested single board operation in one node. A
                     # split loses the live result references between reads.
-                    from backend.agent.node_executor import workspace_output
                     if ((steps and workspace_output("", (), text) in ("code_image", "scene_still", "scene_clip", "short_film", "web_page", "helpers"))
                             or (len(steps) > 1 and "board_open" in text
                                 and _re.search(r"(?i)(?:^|[.,;:]\s*)(?:one|single) step[.,;:]", text))):
