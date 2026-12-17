@@ -702,7 +702,7 @@ class ToolDecisionBox:
         self._validate_tool_call = validate_tool_call
         self._infer = infer_fn
         self._memory_lookup = memory_lookup_fn or (lambda _goal: None)
-        self._idem_cache: Dict[str, tuple[Any, float]] = {}  # key -> (result, expiry_ts) REQ-11
+        self._idem_cache: Dict[str, tuple[Any, float, dict]] = {}  # result, expiry, published stamps
         self._tool_fails: Dict[str, int] = {}  # tool_name -> consecutive failures REQ-12
         self._last_call: Dict[str, tuple[str, bool, int]] = {}  # tool -> (args_hash, success, repeat_count) REQ-12
         # Board tools: tool -> (args_hash, result) of the last SUCCESS, one entry per tool. Their hash
@@ -2609,7 +2609,22 @@ class ToolDecisionBox:
                     if _ik in self._idem_cache and self._idem_cache[_ik][1] < _now:
                         del self._idem_cache[_ik]
                     if _ik in self._idem_cache:
-                        _cached_result, _cached_expiry = self._idem_cache[_ik]
+                        _cached_result, _cached_expiry, published = self._idem_cache[_ik]
+                        if published:
+                            from backend.mcp.builtin_servers import _stamp, file_observations
+
+                            try:
+                                current = all(_stamp(path) == version for path, version in published.items())
+                            except OSError:
+                                current = False
+                            if not current:
+                                self._idem_cache.pop(_ik, None)
+                                error = "File changed since observed. Read the current file before retrying."
+                                return DispatchResult(success=False, error=error, error_type="stale_input",
+                                                      result={"success": False, "error": error})
+                            scope = file_observations.get()
+                            if scope:
+                                scope[0].update(published)
                         logger.info(
                             "[TOOL_DISPATCH] idempotency cache HIT key=%s tool=%s conv=%s",
                             _ik, decision.tool, conversation_id,
@@ -2745,7 +2760,7 @@ class ToolDecisionBox:
                         # budget and banned board_blueprint for the turn - the plan never
                         # compiled. The node's stall window still bounds a loop.
                         pass
-                    elif _et == "aborted":
+                    elif _et in ("aborted", "stale_input"):
                         # REQ-19 AC4: a user abort is not tool unreliability —
                         # it never counts against the failure budget. (The
                         # tool-decision veto memory is written only from
@@ -2826,7 +2841,14 @@ class ToolDecisionBox:
                 # Successes only: a hit is replayed as success=True, so a
                 # cached failure would report a write that never happened.
                 if _ik and success and _is_write_tool(decision.tool):
-                    self._idem_cache[_ik] = (result, time.time() + _IDEMPOTENCY_TTL)
+                    published = {}
+                    if decision.tool in _FILE_CHANGE_TOOLS:
+                        from backend.mcp.builtin_servers import file_observations
+
+                        scope = file_observations.get()
+                        if scope:
+                            published = dict(scope[2])
+                    self._idem_cache[_ik] = (result, time.time() + _IDEMPOTENCY_TTL, published)
                     logger.info(
                         "[TOOL_DISPATCH] idempotency cache STORE key=%s tool=%s ttl=%ds conv=%s",
                         _ik, decision.tool, _IDEMPOTENCY_TTL, conversation_id,

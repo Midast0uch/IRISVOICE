@@ -881,6 +881,9 @@ class DerPhysicsMixin:
                     size_bytes=len(_prior_summary.encode("utf-8", "replace")),
                 ),
             )
+            from backend.agent.der_loop import inherit_observations
+
+            inherit_observations(child, item, same_work=True)
             if _continuation:
                 child.continuation_n = int(getattr(item, "continuation_n", 0) or 0) + 1
             if getattr(item, "_part_output", "") or (

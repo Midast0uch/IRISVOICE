@@ -349,7 +349,7 @@ def _observe(path, *, refresh=False):
     scope = file_observations.get()
     if scope is None:
         return
-    seen, live = scope
+    seen, live, published = scope
     if not live():
         raise OSError("Node stopped before file operation")
     key = os.path.normcase(os.path.abspath(path))
@@ -357,6 +357,8 @@ def _observe(path, *, refresh=False):
     if not refresh and key in seen and current != seen[key]:
         raise OSError(f"{path} changed since observed. Read the current file before retrying.")
     seen[key] = current
+    if refresh:
+        published[key] = current
 
 
 def _atomic_write(path: str, text: str, newline: Optional[str] = None) -> None:

@@ -155,6 +155,10 @@ register_error_label(
 # A DATA edit per FAULTLINE §2 — registered vocabulary, never new branches.
 # Dimensions come verbatim from REQ-19's AC1 table.
 register_error_label(
+    "stale_input", "no", "world", "unknown",
+    "A file or board object changed. Read it again before deciding what to write.",
+)
+register_error_label(
     "workdir_denied", "no", "query", "blocked",
     "Path outside the registered project roots (REQ-4 AC6 allowlist) — an "
     "identical retry can never succeed.",
@@ -414,6 +418,12 @@ def normalize_failure(result: Dict[str, Any]) -> Dict[str, Any]:
 def classify_exception_from_message(message: str) -> str:
     """Heuristic classifier for string-only failures (legacy boundary)."""
     m = (message or "").lower()
+    if ("changed since observed." in m or "changed during read." in m
+            or "changed or was removed since v" in m or m.startswith("conflicting inputs for ")
+            or ("changed since v" in m and "reopen before" in m)):
+        return "stale_input"
+    if m.startswith("node stopped before "):
+        return "aborted"
     if "timeout" in m or "timed out" in m or "connection" in m:
         return "transient"
     if "parked" in m or "walled" in m or "403" in m or "challenge" in m:

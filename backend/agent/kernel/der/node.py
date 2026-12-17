@@ -1302,7 +1302,7 @@ def _dispatch_observed(self, item, box, decision, _session, _turn_id, timeout, a
         if not hasattr(item, "_file_observations"):
             item._file_observations = {}
         observations = file_observations
-        scope = observations.set((item._file_observations, live_write))
+        scope = observations.set((item._file_observations, live_write, {}))
     elif name in NODE_BOARD_TOOLS:
         from backend.workspace.board_service import board_observations
 
@@ -3744,10 +3744,18 @@ class DerNodeMixin:
             if queue is not None:
                 try:
                     dependencies = set(getattr(item, "depends_on", ()) or ())
+                    inherit = dependencies and not getattr(item, "_inputs_inherited", False)
                     for _pit in queue.items:
                         if (_pit is item or getattr(_pit, "_race_lost", "")
                                 or getattr(_pit, "_node_cancelled", "")):
                             continue
+                        # A reader and its writer need not be the same node.
+                        # Carry stamps only across required edges. Conflicting
+                        # versions at a join require a fresh read, in either order.
+                        if inherit and getattr(_pit, "step_id", None) in dependencies:
+                            from backend.agent.der_loop import inherit_observations
+
+                            inherit_observations(item, _pit)
                         _pr = getattr(_pit, "result", None)
                         if not _pr:
                             continue
@@ -3762,6 +3770,8 @@ class DerNodeMixin:
                                 ),
                             }
                         )
+                    if inherit:
+                        item._inputs_inherited = True
                 except Exception as _prio_err:
                     logger.debug("[DER] prior-result gather failed: %s", _prio_err)
 

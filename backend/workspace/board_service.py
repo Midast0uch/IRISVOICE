@@ -390,6 +390,8 @@ class BoardService:
                 if project != st.data["project_id"]:
                     continue
                 obj = st.data["objects"].get(oid)
+                if not expected:
+                    raise BoardError(f"Conflicting inputs for {oid}. Reopen the current plate before editing.")
                 if not obj or obj.get("removed_at") or _stamp(obj) != expected:
                     raise BoardError(f"{oid} changed or was removed since v{expected[0]}. "
                                      "Reopen the current plate or inspect board_read before retrying.")

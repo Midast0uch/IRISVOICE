@@ -320,6 +320,24 @@ class QueueItem:
         self.node_record = value
 
 
+def inherit_observations(target, source, *, same_work=False):
+    """Copy revision evidence, never a live map, permission or resource claim."""
+    for field in ("_board_observations", "_file_observations", "_effect_receipts"):
+        if field == "_effect_receipts" and not same_work:
+            continue
+        previous = getattr(source, field, None)
+        if not isinstance(previous, dict) or not previous:
+            continue
+        if same_work or not hasattr(target, field):
+            setattr(target, field, previous.copy())
+            continue
+        # Two required inputs disagree. Neither ordering proves freshness.
+        seen = getattr(target, field)
+        for key, stamp in previous.items():
+            if seen.setdefault(key, stamp) != stamp:
+                seen[key] = ()
+
+
 # ── DirectorQueue ──────────────────────────────────────────────────────────
 
 
@@ -851,6 +869,8 @@ class DirectorQueue:
             for it in self.items:
                 if it.step_id == parent:
                     win = next((c for c in self.items if c.step_id == winner), None)
+                    if win is not None:
+                        inherit_observations(it, win, same_work=True)
                     if win is not None and win.result:
                         it.result = win.result
                     break
