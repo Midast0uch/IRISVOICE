@@ -2456,8 +2456,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     return NodeResult(True, f"{design_address} is ready; its time was up and the film goes on.", calls,
                                       last_command_failed=bool(last_command_failed), helped=helped)
             own = _own_call() if hand else None
-            opening = (writes and code_address is None and not nudged
-                       and (web_page or bool(ctx.spec) or not NAMES_MATERIAL_RE.search(ctx.task or "")))
+            # A reminder cannot turn a blueprint illustration into a JSON tool argument
+            # (iris-587 spent 490 s on board_add and lost the entire picture).
+            opening = (writes and code_address is None
+                       and (web_page or (ctx.required_output == "code_image" and ctx.spec.get("part")) or
+                            (not nudged and (bool(ctx.spec) or not NAMES_MATERIAL_RE.search(ctx.task or "")))))
             if opening:
                 # Nothing to look up: the whole answer is the program, with no form around it.
                 gen_tools, gen_extra = None, {}

@@ -52,8 +52,11 @@ Remaining, in this order:
   cut). Only still plates and video layers are proven.
 - [x] T18.9 `video_edit op=update` follows the new clip when the old clip ran in full. Real board replay
   2026-12-17 with both One flight exports went from 39.37 to 44.07 s and kept a deliberate 12 s cut.
-- [ ] T18.10 Pages and games through the same route (short blueprint, materials, free writing, look, correct). Not
-  built and not measured.
+- [ ] T18.10 Pages and games through the same route (short blueprint, materials, free writing, look, correct).
+  DeepSeek iris-586 v3 reserved a seat on three widths (166 s). iris-587 v4 Lantern Catch (919 s)
+  included its illustrated forest, passed Start on three widths and completed a 20 s round and restart
+  on touch and desktop. The illustration retry lost 490 s to malformed JSON before recovery.
+  Only the page used free writing. Repeat the game after keeping the text route on reminders.
 - [ ] T18.11 Long films (over 60 s) and voice still take the long blueprint; no such film has finished live.
 - [ ] T18.12 Find which answer is the better version and keep it; today the last correction is delivered.
 - [ ] T18.13 The gaps of our 3D engine: T19.1 to T19.7 below (REQ-37, D42). Blender stays out (REQ-25 AC4); files
@@ -68,6 +71,8 @@ Remaining, in this order:
 - [ ] T19.1 Cutting (AC1): measure the two ways of D42 on one arch, one window and one bite; build the better one as
   `cut`; refuse open and empty results; guard, tool text, live gate "castle wall with three arched openings".
   — RIPPLE: scene3d.py, scene_tools.py `_OBJECT_KEYS`, tool_registry.py, GLB export, `stick`, `__floating`.
+  - c277ecc8: exact cuts 9-32 ms versus field 301-460 ms. Three arches exported as one GLB mesh
+    (336 triangles), camera through the center, identical frame on return. Both model gates outstanding.
 - [ ] T19.2 Light (AC2): `scene_render quality=final` for stills; tone and exposure equal to the fast renderer; time
   and noise measured; then the places of a film use it. Ask the owner before an install.
 - [ ] T19.3 The bake (AC7): one small helper (fixed step, seed, bound, key by revision) with the out-of-order frame
