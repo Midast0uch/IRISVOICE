@@ -2508,8 +2508,18 @@ class ToolDecisionBox:
                     json.dumps(decision.params, sort_keys=True, default=str).encode()
                 ).hexdigest()[:12]
                 _args_hash = f"{_raw_hash}@{self._change_epoch}"
+                board_revision = ""
                 if (decision.tool or "").startswith(_BOARD_HASH_PREFIXES):
-                    _args_hash += f".{self._board_epoch}"
+                    # The box's epoch sees its own calls only. A canvas edit,
+                    # undo or another box can invalidate a repeated inspection.
+                    projects = getattr(self._tool_bridge, "_session_project_ids", None)
+                    if isinstance(projects, dict):
+                        from backend.workspace.board_service import get_board_service
+
+                        project = projects.get(session_id) or "personal"
+                        service = get_board_service()
+                        board_revision = f":{project}:{service.save_state(project)['rev']}"
+                    _args_hash += f".{self._board_epoch}{board_revision}"
                 _prev = self._last_call.get(decision.tool)  # (args_hash, success)
                 # Duplicate: same args, last was success, AND we've already
                 # allowed one silent repeat (idempotency-safe retry).
@@ -2536,7 +2546,8 @@ class ToolDecisionBox:
                 # (repeated call / unchanged result).
                 _IDEMPOTENT_READ_TOOLS = frozenset(
                     {"get_rendered_documents", "recall_memory", "read_file", "read_command_output",
-                     "browser_open", "browser_observe", "browser_read", "browser_act", "browser_explore"}
+                     "browser_open", "browser_observe", "browser_read", "browser_act", "browser_explore",
+                     "board_open", "board_read", "board_find"}
                 )
                 if (
                     decision.tool
@@ -2796,7 +2807,9 @@ class ToolDecisionBox:
                 if success and (decision.tool in _FILE_CHANGE_TOOLS or decision.tool in _BOARD_CHANGE_TOOLS):
                     if decision.tool in _BOARD_CHANGE_TOOLS:
                         self._board_epoch += 1
-                        _new_hash = f"{_raw_hash}@{self._change_epoch}.{self._board_epoch}"
+                        if board_revision:
+                            board_revision = f":{project}:{service.save_state(project)['rev']}"
+                        _new_hash = f"{_raw_hash}@{self._change_epoch}.{self._board_epoch}{board_revision}"
                     else:
                         self._change_epoch += 1
                         _new_hash = f"{_raw_hash}@{self._change_epoch}"

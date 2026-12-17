@@ -3,7 +3,7 @@
  "note": "sha256(ast.dump(node, include_attributes=False)); key = kind:name; methods of AgentKernel and *Mixin classes are one namespace",
  "counts": {
   "method": 242,
-  "function": 154,
+  "function": 156,
   "class": 1
  },
  "entries": {
@@ -60,6 +60,7 @@
   "function:_der_take_finished": "df05d0832c1610043ab0095d7e8573c23a09ebf81933d22e4222dbb6d0653510",
   "function:_der_topology_halt": "41a5f8864908e45804678a1119e5464dd54fdd221d32e9aa6d9f1e0121d3517c",
   "function:_developer_mode": "b37d182b7a6684cd89258f7fcf3cac8db2b949fc240e64b9f02bd69d956999fb",
+  "function:_dispatch_observed": "e7ca0570f4f8ac0db6d2dc7a7fd4f03d68e215ceeb57f99e3d4542d974c6756c",
   "function:_edit_diff_fields": "357ea171ec384265ecbbfb8453b1733a73c507b41c24c2cabf0ff42db12a9517",
   "function:_emit_event": "9eae96fe3da4311f100d11110812eee88953833f842bec1b743213b36b89a1c9",
   "function:_ensure_browser_brief": "4a5e11dd299d1e3c1090197e8e3da70c0c9b3bceee6f7c97144bc61a0e2b90b8",
@@ -77,6 +78,7 @@
   "function:_node_call_parallel_ok": "8c1eafd5ccce7dfebd8e0f086fc501ba84e02d9746fc5f42ac3bbb5ba454992b",
   "function:_node_claim_of": "e33128c8b2d3f5403a581e7d9426fec5ffec208e32883c49d7fceb7958eb0ba0",
   "function:_node_failed_after_change": "dfdeec70a3e73c56b382ccf941427db6859bc43376b964e97e8f808f7b84e8e0",
+  "function:_node_live": "0e930ff4092940b4378169aec5fb6985100ca92e17abc40e7ebd1f655e564806",
   "function:_norm_goal": "89160eb559ccbad576f1341c6c662f90e7a982b7c36f0f1acbe335dc828ccf62",
   "function:_note_context_fill": "09e18990a2965bbf69ef2d0f888680b9f6d4ce49d7c65ec95f2f4312118dd1c0",
   "function:_note_material": "bcd14712c7b732374d67753b9b6bfda270a6ac14852a9ac7d179a4ac31aac93c",
@@ -223,8 +225,8 @@
   "method:_der_route_step_failure": "cac2e68eb2f76f5f4b40ec68b9dffa615db017f7e58a1bb3583d61a1d389131d",
   "method:_der_route_subloop_children": "850360b39962b3bbbb757e14146d60d5b38367b5031279a0656f7df546dcad19",
   "method:_der_run_direct_node": "9df7f231594a1467114e118024016336617c35046018979952cd1cc7d56c2455",
-  "method:_der_run_node": "609cc4cb0d00f8048ad2de24b27ec641deb9f2cb288b21ef30daa5fc397c1806",
-  "method:_der_run_step_execution": "46b02ffb0ffed641fc04e31ce0eb4be739103f9e31918db7a2a3d2ccb7f474bc",
+  "method:_der_run_node": "df7902ac755af677db90c882774190f2b36d40028a527609b0d0101444f09ade",
+  "method:_der_run_step_execution": "7265f7feafeefff7aedca07433daad218ff32deabd28573f9ff498259a70d427",
   "method:_der_score_step_outcome": "00e722b0d6dfad5babc5fa1f62c3109a3e1a211af6a06b1ad8946f8a534bb0cb",
   "method:_der_split_blocker": "4e9f119fb7f7fc015c670c178f10d9bf92e7a395be114a4cd1e0de3054315000",
   "method:_der_split_width": "f8577f84471f83d1f838ba220bdf363f08d484dc8d33dacd1243c5869a400945",

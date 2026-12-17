@@ -1250,6 +1250,98 @@ def _node_claim_of(tool: str) -> Optional[str]:
             return _claim
     return None
 
+def _node_live(self, item, _turn_id) -> bool:
+    if getattr(self, "_der_stop_requested", False):
+        return False
+    # parallel nodes: the split race was won by a sibling, or the
+    # plan / turn this node belongs to was dropped
+    if getattr(item, "_race_lost", "") or getattr(item, "_node_cancelled", ""):
+        return False
+    if getattr(self, "_der_turn_active", True) is False:
+        return False
+    live_id = getattr(self, "_der_turn_id", None)
+    return _turn_id is None or live_id is None or live_id == _turn_id
+
+
+def _dispatch_observed(self, item, box, decision, _session, _turn_id, timeout, attempt):
+    """Scope observations to one queue item. Never infer success from a lost reply."""
+    from backend.agent.node_executor import NODE_BOARD_TOOLS, producing_call, _failed
+    from backend.agent.permissions import PermissionTier, classify_tool
+
+    name, params = decision.tool, decision.params
+    if not _node_live(self, item, _turn_id):
+        return DispatchResult(success=False, error="Node stopped before dispatch", error_type="aborted")
+    producing = producing_call(name, params) or name in ("board_remove", "board_snapshot", "board_verdict")
+    effect = producing or name in ("run_python", "run_python_pair") or (
+        classify_tool(name, params) != PermissionTier.READ_ONLY)
+    if effect:
+        from backend.agent.tool_decision import _make_idempotency_key
+
+        key = _make_idempotency_key(_turn_id, name, params)
+        if not hasattr(item, "_effect_receipts"):
+            item._effect_receipts = {}
+        receipts = item._effect_receipts
+        previous = receipts.get(key)
+        if previous and (previous == "unknown" or previous != attempt):
+            status = "has an unknown outcome" if previous == "unknown" else "already completed"
+            error = f"{name} {status}. Inspect current state before continuing. No repeat dispatched."
+            return DispatchResult(success=False, result={"success": False, "error": error},
+                                  error=error, error_type="partial_success")
+        # Set before calling. A thrown exception leaves the outcome unknown.
+        receipts[key] = "unknown"
+    token = None
+    scope = None
+    dispatch_open = True
+
+    def live_write():
+        return dispatch_open and _node_live(self, item, _turn_id)
+
+    if name in ("read_file", "write_file", "edit_file", "delete_file"):
+        from backend.mcp.builtin_servers import file_observations
+
+        if not hasattr(item, "_file_observations"):
+            item._file_observations = {}
+        observations = file_observations
+        scope = observations.set((item._file_observations, live_write))
+    elif name in NODE_BOARD_TOOLS:
+        from backend.workspace.board_service import board_observations
+
+        if not hasattr(item, "_board_observations"):
+            item._board_observations = {}
+        observations = board_observations
+        scope = observations.set((item._board_observations, {}, live_write))
+    part = (getattr(item, "_part_spec", None) or {}).get("part")
+    if part and _turn_id and name in NODE_BOARD_TOOLS:
+        from backend.workspace.board_service import board_part
+
+        token = board_part.set((_turn_id, item.step_id, part))
+    try:
+        dr = box.dispatch(decision, session_id=_session, conversation_id=self.conversation_id,
+                          turn_id=_turn_id, timeout_s=timeout)
+    finally:
+        dispatch_open = False
+        if scope is not None:
+            observations.reset(scope)
+        if token is not None:
+            board_part.reset(token)
+    if effect:
+        raw = getattr(dr, "result", None)
+        data = raw if isinstance(raw, dict) else {}
+        if data.get("written") or (getattr(dr, "success", False) and not _failed(raw)):
+            if producing:
+                receipts[key] = attempt
+            else:
+                # Commands and scripts include intentionally repeated checks.
+                receipts.pop(key, None)
+        elif raw is not None and getattr(dr, "error_type", "") not in ("transient", "partial_success") and not any(
+                word in str(reason or "").lower()
+                for reason in (getattr(dr, "error_type", ""), getattr(dr, "error", ""),
+                               data.get("error_type"), data.get("error"))
+                for word in ("timeout", "timed out", "connection lost", "disconnected", "broken pipe")):
+            receipts.pop(key, None)
+    return dr
+
+
 def _node_call_parallel_ok(name: str, params: dict) -> bool:
     """A node call may run side by side with its siblings: no side effect (the
     permission tier, the one authority on that) and no exclusive resource
@@ -2718,18 +2810,10 @@ class DerNodeMixin:
         # into the next task. Every node call first checks that its turn is
         # still the live one and was not stopped (budget or user "stop").
         # A stand-in kernel with no DER state counts as live.
-        def _turn_live() -> bool:
-            if getattr(self, "_der_stop_requested", False):
-                return False
-            # parallel nodes: the split race was won by a sibling, or the
-            # plan / turn this node belongs to was dropped
-            if getattr(item, "_race_lost", "") or getattr(item, "_node_cancelled", ""):
-                return False
-            if getattr(self, "_der_turn_active", True) is False:
-                return False
-            live_id = getattr(self, "_der_turn_id", None)
-            return _turn_id is None or live_id is None or live_id == _turn_id
+        def _turn_live():
+            return _node_live(self, item, _turn_id)
 
+        attempt = object()
         _ended = "turn ended (reply sent or stopped); this node does no more work"
 
         def _generate(role, messages, **kw):
@@ -2865,44 +2949,9 @@ class DerNodeMixin:
                     return {"success": False, "error": _ended, "error_type": "aborted"}
                 _held.append(_claim)
             self._der_before_call(name, _session)
-            token = None
-            scope = None
-            dispatch_open = True
-
-            def live_write():
-                return dispatch_open and _turn_live()
-
-            if name in ("read_file", "write_file", "edit_file", "delete_file"):
-                from backend.mcp.builtin_servers import file_observations
-
-                if not hasattr(item, "_file_observations"):
-                    item._file_observations = {}
-                observations = file_observations
-                scope = observations.set((item._file_observations, live_write))
-            elif name in NODE_BOARD_TOOLS:
-                from backend.workspace.board_service import board_observations
-
-                if not hasattr(item, "_board_observations"):
-                    item._board_observations = {}
-                observations = board_observations
-                scope = observations.set((item._board_observations, {}, live_write))
-            part = (getattr(item, "_part_spec", None) or {}).get("part")
-            if part and _turn_id and name in NODE_BOARD_TOOLS:
-                from backend.workspace.board_service import board_part
-
-                token = board_part.set((_turn_id, item.step_id, part))
-            try:
-                dr = box.dispatch(
-                    Decision(kind=DecisionKind.TOOL, tool=name, params=params, source="run_node"),
-                    session_id=_session, conversation_id=self.conversation_id,
-                    turn_id=_turn_id, timeout_s=self._der_tool_deadline(name),
-                )
-            finally:
-                dispatch_open = False
-                if scope is not None:
-                    observations.reset(scope)
-                if token is not None:
-                    board_part.reset(token)
+            dr = _dispatch_observed(
+                self, item, box, Decision(kind=DecisionKind.TOOL, tool=name, params=params, source="run_node"),
+                _session, _turn_id, self._der_tool_deadline(name), attempt)
             # A node stores only web search/crawl results (sources for the
             # reply): every page list from a click became a 34k-char document
             # + ~39 memory chunks (live 2026-10-03), DB writers for nothing.
@@ -3613,6 +3662,7 @@ class DerNodeMixin:
                     _wb_stats["fallback"] += 1
                     logger.info("[workbench] conv=%s step=%s falls back to tools (%s)",
                                 self.conversation_id, getattr(item, "step_id", ""), _why)
+                    attempt = object()
                     _node_ctx.continuity += _attempt_evidence(_wb_cb_calls[-5:] + result.calls[-1:])
                     result = run_node(goal, _node_ctx)
                 # the tools a script called ran through the node's dispatch: they are
@@ -3755,13 +3805,9 @@ class DerNodeMixin:
                         tool=item.tool,
                         params=item.params,
                     )
-                    _dr = self._get_tool_box().dispatch(
-                        _dispatch_decision,
-                        session_id=_session,
-                        conversation_id=self.conversation_id,
-                        turn_id=_turn_id,
-                        timeout_s=_dispatch_deadline,
-                    )
+                    _dr = _dispatch_observed(
+                        self, item, self._get_tool_box(), _dispatch_decision,
+                        _session, _turn_id, _dispatch_deadline, object())
                 except Exception as _maybe_timeout:
                     # Session-318 T18 (REQ-11 AC11.3): deadline expiry settles
                     # honestly â€” synthetic failed DispatchResult so the normal
