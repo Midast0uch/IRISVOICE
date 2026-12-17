@@ -238,13 +238,18 @@ _WB_SYSTEM = (
     "current folder is the project: use relative paths; never chdir; never use an "
     "absolute path. PROJECT FILES lists what is there - do not list the folder again. "
     "Variables persist between your runs. Ready variables: task, goal, steps, memory, "
-    "files. The BRIEF names the output variables: write the whole step as ONE script "
-    "that assigns every output. The harness runs the brief's check after each run and "
-    "closes the step when it passes. Read files with open(); print at most a few lines. "
+    "files. Read files with open(); print at most a few lines. "
     "Other languages run from the same script: sh('python -m pytest -q'), sh('node app.js'), "
     "sh('npm test'), or a JavaScript snippet with sh('node -', input=js_code); "
     "sh() returns a dict with code, stdout, stderr. "
-    "With no BRIEF, when done answer with a short summary ending `STATUS: done` or "
+)
+_WB_CHECK_CLOSE = (
+    "The BRIEF names the output variables: write the whole step as ONE script "
+    "that assigns every output. The harness runs the brief's check after each run and "
+    "closes the step when it passes."
+)
+_WB_STATUS_CLOSE = (
+    "When done answer with a short summary ending `STATUS: done` or "
     "`STATUS: failed: <reason>`."
 )
 _WB_TOOLS_NOTE = (
@@ -3843,6 +3848,9 @@ class DerNodeMixin:
                     return {**raw, "_wb_failure": failure,
                             "_wb_all_failed": not any(_wb_cb_calls[i]["ok"] for i in range(start, len(_wb_cb_calls)))}
 
+                # A descriptive brief alone cannot close a script. Expose only
+                # the completion path the node actually has.
+                brief_text, check_expr = _wb_brief(item, _wb_contract)
                 _wb_ctx = _dc.replace(
                     _node_ctx,
                     execute=_wb_execute,
@@ -3870,21 +3878,22 @@ class DerNodeMixin:
                                _node_ctx.max_calls if _NODE_PROGRESS else _CODE_BACKSTOP_CALLS),
                     system=(_WB_SEE_GATHER_SYSTEM if _see_gather_on() else
                             _WB_TWO_CALL_SYSTEM if _wb_pair else
-                            _WB_SYSTEM + (_WB_TOOLS_NOTE + _wb_tool_lines(_full_tools, _wb_need)
+                            _WB_SYSTEM + (_WB_CHECK_CLOSE if check_expr else _WB_STATUS_CLOSE)
+                            + (_WB_TOOLS_NOTE + _wb_tool_lines(_full_tools, _wb_need)
                                           if _wb_need else "")
                             + (_WB_BROWSER_NOTE if _wb_browser else "")
                             + (_WB_PAGE_SEED_NOTE if _wb_seeded else "")
-                            + (_wb_self_verify_note(_wb_brief(item, _wb_contract)[1])
+                            + (_wb_self_verify_note(check_expr)
                                if _wb_self_verify_on() else "")),
                     choose_tool=None, on_call=None,
                     on_result=_wb_on_result,
-                    brief=_wb_brief(item, _wb_contract)[0], check=_wb_brief(item, _wb_contract)[1],
+                    brief=brief_text, check=check_expr,
                     wb_outputs=_wb_output_names(item), wb_node=_wb_node,
                     wb_turn=str(_turn_id or ""), wb_step=str(getattr(item, "step_id", "") or ""),
                     on_check_failed=(_wb_escalate(self, self.conversation_id or "", workdir,
-                                                  *_wb_brief(item, _wb_contract),
+                                                  brief_text, check_expr,
                                                   ground=_wb_ground)
-                                     if _wb_brief(item, _wb_contract)[1] else None),
+                                     if check_expr else None),
                     prior_results=[dict(r, result=str(r.get("result") or "")[:_WB_PRIOR_HEAD]
                                         + " [earlier step excerpt in steps]") for r in _prior_results],
                 )

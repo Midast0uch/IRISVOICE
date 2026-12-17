@@ -1319,3 +1319,41 @@ both 10 hidden tests. DeepSeek page 71.41 s / 143758 tokens, four
 scripts. GLM page 100.63 s / 214818, eight scripts. GLM v3 still
 measured 1408 px at 390 and needed v4. This was slower than 974.
 Both final pages passed the three widths and below-heading check.
+
+### Progress stage 976
+
+Compute the brief and check once. Select the existing completion
+language by the executable predicate. Remove the automatic-closure
+promise from unchecked Workbench nodes even when descriptive context
+exists. Keep the special pair/gather paths. No task-specific directions,
+new retry limit, model branch or new authority for a status message.
+
+DeepSeek coding 26.80 s / 7961 tokens. GLM coding 38.38 s / 32371.
+Both passed 10 hidden tests. DeepSeek page 76.20 s / 162052 tokens.
+GLM page 72.85 s / 168621. Both v3 heads passed all widths and
+placement. DeepSeek unchecked s1 closed after three scripts, with
+call 3 a repeat that did not renew. GLM unchecked s1 closed after
+seven scripts. Call 5 did not renew, then 6 and 7 did.
+
+| Page trial | Code-node tokens | Ordinary node tokens | Whole trial tokens |
+| --- | ---: | ---: | ---: |
+| 972 DeepSeek timeout | 533662 | 0 | 536759 |
+| 973 DeepSeek before progress changes | 27914 | 126146 | 159750 |
+| 976 DeepSeek | 9441 | 147294 | 162052 |
+| 973 GLM before progress changes | 23189 | 139439 | 167505 |
+| 976 GLM | 24087 | 139980 | 168621 |
+
+These are single live trials with independently generated plans. The
+successful pre-change runs used slightly fewer total page tokens. No
+consistent whole-turn speedup is established. The repeat comparison
+is directly observable on both models. Model choice to close a node
+remains variable. The next cost investigation belongs in ordinary
+node request construction and tool schemas. Pure scripts without tool
+observations can still vary their output. No general proof of progress
+or of creative quality follows from a script fingerprint.
+
+Regression gates. 974 and 976 each passed 391 tests with one existing
+skip across 24 modules. 975 passed 236 across 11 modules. Kernel
+globals and manifest verified at each stage. Unchanged tests include
+20 productive edits past the historical cap, stalls, batching, folds,
+callbacks, browser, revision, CLM, and checked Workbench behavior.

@@ -238,7 +238,30 @@ flowchart LR
 - Deadlines (`_der_tool_deadline`): run_command / run_python 630 s, browser and gather their
   own, a **long_running** tool (film, render, export, review) at least 900 s, else 90 s.
 
-### Evidence at dispatch (EA1-EA3, 2026-12-17)
+### Progress within an execution attempt (2026-12-17)
+
+The existing stall window counts answers without progress. Tool calls
+batched in one answer still count as one look. A productive context fold
+can continue. A stall does not create a productive continuation.
+
+* For a Workbench script with callbacks, compare the underlying observations
+  before the script's narration. A repeated read of the same version with
+  the same arguments does not renew the window. New observed revisions,
+  distinct measurements and first assignments to declared outputs can.
+  A confirmed new write survives a later exception as progress only.
+* Native versioned products use the same identity. Unversioned callback
+  identity falls back to target and a bounded result excerpt. This can
+  miss changes outside the excerpt or count volatile output as new.
+  Direct unversioned writes keep their existing credit. Pure computation
+  without callbacks retains the Workbench observation fingerprint.
+* The sets belong to one attempt. No tool execution, approval or replay
+  decision reads them. The progress trace carries counts and categories
+  without code or result text. An executable predicate selects automatic
+  check closure. A descriptive brief alone uses the existing status path.
+
+See the [38-script trace and benchmark](../specs/workspace-hub/der-clm-audit.md#workbench-progress-audit-after-84cba95b).
+
+### Evidence at dispatch (EA1-EA4, 2026-12-17)
 
 A node can advance coverage without establishing the final condition.
 Keep three decisions separate.
