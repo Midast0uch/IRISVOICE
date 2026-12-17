@@ -492,7 +492,11 @@ def _framing_advice(f: Dict[str, Any]) -> List[str]:
     """The picture's composition faults in words, each with its cure (iris-560, 564, 570: a local model put a
     small table far away, and the wall ended inside the picture)."""
     out = []
-    if f.get("hidden"):
+    if buried := f.get("buried"):
+        out.append(f"{buried['cover']} is opaque, with {buried['below']:.3g} of its {buried['height']:.3g} m "
+                   f"below the floor. It hides {', '.join(buried['parts'])}. Check the floor and base height. "
+                   "Place parts on the outside of a solid or use glass for a transparent enclosure. Render again.")
+    elif f.get("hidden"):
         pairs = ", ".join(f"{h['id']} behind {h['cover']}" for h in f["hidden"])
         out.append(f"No visible samples for {pairs}. If these should show, move the camera or objects, "
                    "or use the glass preset for a see-through shell. Render again to check.")
@@ -646,11 +650,13 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                 stored["bakes"] = inspection["bakes"]
                 for bake in stored["bakes"]:
                     advice.extend(bake["problems"])
-            if framing.get("blocked") or framing.get("near_share", 0) > .5:
+            camera_obstructed = framing.get("blocked") or framing.get("near_share", 0) > .5
+            if camera_obstructed:
                 cause = (f"inside the solid {framing['blocked']}" if framing.get("blocked") else
                          f"too close to one surface covering {framing['near_share']:.0%} of the picture")
                 advice = [f"Camera {cause}. Move it outside and above the obstruction with scene_edit op=camera "
                           "position and target, then render again."]
+            if camera_obstructed or framing.get("buried"):
                 stored["camera_blocked"] = True
             return {"ok": True, **stored, **({"framing": advice} if advice else {}), "image_path": str(keep),
                     "note": "one frame of the scene"}

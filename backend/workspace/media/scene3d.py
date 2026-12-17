@@ -2281,7 +2281,25 @@ window.__framing = () => {
   for (const [id, item] of behind)
     if (!seen.has(id) && item.count >= 3) hidden.push({id, cover: item.cover, samples: item.count});
   hidden.sort((a,b) => b.samples - a.samples);
-  return {blocked, near_share, hidden: hidden.slice(0, 6), walls: flat.size, empty: none / (COLS * ROWS), empty_sides: Object.keys(empty).filter(k => empty[k] > 1), things: size,
+  // A sunken base alone is legitimate. Check the world bounds only when the same
+  // opaque mesh also hides several distinct parts (iris-593 workshop).
+  let buried = null;
+  if (P.ground && hidden.length >= 3) {
+    const counts = new Map();
+    for (const {cover} of hidden) {
+      const n = (counts.get(cover) || 0) + 1;
+      counts.set(cover, n);
+      const mesh = nodes[cover];
+      if (n !== 3 || !mesh.isMesh || mesh.isInstancedMesh || mesh.isSkinnedMesh) continue;
+      const {min, max} = new THREE.Box3().setFromObject(mesh);
+      if (max.y > 0 && min.y <= -max.y) {
+        buried = {cover, below: -min.y, height: max.y - min.y,
+                  parts: hidden.filter(h => h.cover === cover).slice(0, 6).map(h => h.id)};
+        break;
+      }
+    }
+  }
+  return {blocked, near_share, buried, hidden: hidden.slice(0, 6), walls: flat.size, empty: none / (COLS * ROWS), empty_sides: Object.keys(empty).filter(k => empty[k] > 1), things: size,
     closer: size && size < .5 ? at.map((p, k) => +(aim[k] + (p - aim[k]) * Math.max(.25, size / .72)).toFixed(3)) : null};
 };
 // What hangs in the air: boxes that touch no other box, nor the floor (iris-581: crates, balls and planks over a
