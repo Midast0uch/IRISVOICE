@@ -446,7 +446,7 @@ def import_path(path: str, project_root: Optional[str]) -> "Path":
                      f"Copy it into one of them, or add its folder to {IMPORT_DIRS_ENV}.")
 
 
-def user_body(project_id: str, kind: str, body: Any) -> Any:
+def user_body(project_id: str, kind: str, body: Any, *, scene_update: bool = False) -> Any:
     """A whole program body saved by the user (POST /objects) passes the same checks the
     agent's tools run, and its plate references save pinned (parity map 2026-12-14: the
     image studio, Reel cut, lighting, scene trial and drawing saves skipped validation).
@@ -466,7 +466,7 @@ def user_body(project_id: str, kind: str, body: Any) -> Any:
         except (KeyError, ValueError, ElementTree.ParseError) as exc:
             raise BoardError("Drawing requires valid SVG and a viewBox up to 8192 per side") from exc
         return body
-    if not text.startswith("{"):
+    if not text.startswith("{") and not scene_update:
         return body
     try:
         prog = json.loads(body)
@@ -474,6 +474,8 @@ def user_body(project_id: str, kind: str, body: Any) -> Any:
         raise BoardError(f"the {kind} program is not valid JSON: {exc}") from exc
     if not isinstance(prog, dict):
         raise BoardError(f"the {kind} program must be an object")
+    if scene_update and (not isinstance(prog.get("objects"), list) or not prog["objects"]):
+        raise BoardError("A scene replacement requires a complete scene with objects. Use scene_edit for individual changes.")
     from backend.workspace import plateref
 
     if kind == "image" and prog.get("image") == 1:
@@ -641,6 +643,10 @@ def board_update(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any
     if status is not None and status not in TASK_STATUSES:
         return _err(f"unknown status {status!r}")
     try:
+        # A revision is still a program. In iris-611 a repair replaced the live scene
+        # with a placeholder and then stored a restore command as its contents.
+        if obj["kind"] == "model3d" and body is not None:
+            body = user_body(ctx.project_id, obj["kind"], str(body), scene_update=True)
         res = svc.upsert(ctx.project_id, object_id=oid, kind=obj["kind"],
                          title=str(params.get("title") or obj["title"]),
                          body=str(body) if body is not None else None,

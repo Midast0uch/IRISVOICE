@@ -629,8 +629,8 @@ def scene_render(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     try:
         if still_at is not None:
             out = vt._tmp("scene_still", ".png")
-            inspection.update(vt._run_async(_still(page, float(still_at), str(out), size, transparent,
-                                                   final=quality == "final")))
+            args = (page, float(still_at), str(out), size, transparent)
+            inspection.update(vt._run_async(_still(*args, final=True) if quality == "final" else _still(*args)))
             keep = vt._tmp("scene_inspection", ".png")
             if delivery:
                 from PIL import Image
