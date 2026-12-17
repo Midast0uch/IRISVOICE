@@ -454,3 +454,59 @@ decomposition, media, layout and order within those dependencies.
   Repeat under matched warm and cold conditions before changing the scheduler.
   Roll back in reverse commit order. The existing IRIS_DER_PARALLEL=0 switch
   serializes node starts only.
+
+
+## Prompt cost, 2026-12-17
+
+Serial DER, independent projects, OpenCodeGo DeepSeek v4.1 Flash in both
+roles. The fieldwork harness exercises the real WebSocket and tools without
+desktop startup. The local d1 server was offline. Compare turn reply time,
+excluding speech. The route can choose a different plan on every run.
+
+| Task and run | Calls with usage | Prompt | Completion | Reply seconds |
+|---|---:|---:|---:|---:|
+| Workspace page 920, baseline | 17 | 281,462 | 3,607 | 78.36 |
+| Workspace page 921, shorter menu | 20 | 201,501 | 4,730 | 117.40 |
+| Workspace page 922, lookup result keys added | 14 | 159,019 | 4,403 | 90.33 |
+| Workspace page 923, loopback change | 10 | 71,408 | 2,795 | 51.00 |
+| Workbench C15 919, baseline | 8 | 26,834 | 2,997 | 53.43 |
+| Workbench C15 922, revised menu | 6 | 15,223 | 1,546 | 35.03 |
+| Workbench C15 923, loopback change | 6 | 15,683 | 1,364 | 23.42 |
+
+Ten ordinary tool calls accounted for 264,291 of 281,462 page input tokens.
+The first included only 4,635 message characters. Serializing the same 67-tool
+registry with closing fields before and after the change reduced the page menu
+from 83,447 to 61,802 characters. Names, order and the active guides matched
+for page, scene, video, image and blueprint tasks. All four shortened page
+manuals were retrievable via `tool_help`. The comparison isolates menu size.
+Changes in total calls, output length and elapsed time also reflect agent choices.
+
+Run 921 spent eight scripts on one lookup. Workbench now shows the dictionary
+keys beside board lookup signatures. Run 922 used three scripts. Its seven
+ordinary calls had 69 tools. Of all 159,019 input tokens, 123,392 were reported
+cached. The baseline has no cache breakdown. Transport sent two extra hedged
+requests in 922 and three in 921. Only winning responses report usage here.
+Do not infer billed cost from the table.
+
+### Local decision latency
+
+A failed d1 load clears the decision engine's load guard so the next
+decision can recover. With nothing listening at 127.0.0.1:8094, three
+consecutive warm-client loads took 2.035, 2.063 and 2.020 seconds on Windows.
+Changing only the models probe's TCP connect timeout to 100 ms gave 0.114,
+0.103 and 0.103 seconds. All six correctly returned unavailable. The read
+budget stays five seconds. A slow connection can miss one decision and
+retry on the next. This does not measure a healthy d1 server.
+
+C15 runs 922 and 923 each had eight misses, six responses and no hedges.
+Summed router time fell from 23.55 to 19.60 seconds. Both passed 10/10
+hidden checks. Page 923 had eleven misses, no hedges and 39,552 cached
+input tokens. Inspection found one defect on revision 2 and zero on 3.
+An independent Edge render confirmed that revision 2 measured 1,424 pixels
+wide in both viewports. Revision 3 measured 390 and 1,280 respectively,
+kept the existing copy and put Open daily below the heading. Probe work
+can overlap. Multiplying miss counts by probe time overstates the savings.
+
+The Wave 2 tool server suite has four failures reproduced with the d1 change
+removed. The 26B GGUF is missing and the local tool, provider and vision
+bindings differ from the fixtures. No user configuration or tests changed.

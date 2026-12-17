@@ -91,6 +91,7 @@ is counted as a **blind drop** (an alarm, expected 0).
 | Record write/read | `backend/conversation_store.py` : `add_tool_result`, `get_tool_result` (table `tool_results`) | Queue a result on a lane; read it by id |
 | Expand / set-aside surface | `backend/agent/tool_bridge.py` : `_expand_tool_result`, `_expand_workbench`, `_audit_pin`, and the `recall_memory` branches `expand` / `set_aside` | The model gets a block back by reference |
 | Router cap as alarm | `backend/agent/inference/router.py` : `_cap_messages_to_window` reports to `record_blind_drop` | Safety net, counted |
+| Per-call prompt accounting | `backend/agent/inference/router.py` | [Reading the DER usage line](DER_DAG.md#4-node-execution-and-model-views) separates the schema estimate, provider counts and cache hits |
 | Baseline instrument | `backend/agent/inference/clm_baseline.py` | Measurement only (section 2) |
 
 `NodeContext` fields that carry CLM (all in `node_executor.py:NodeContext`):

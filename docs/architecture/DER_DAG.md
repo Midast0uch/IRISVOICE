@@ -1,6 +1,10 @@
 # DER-DAG — architecture concept map
 
-Status: verified against the code at commit `e9059e33` + the speed changes of
+Updated 2026-12-17 for DER continuity, steering, revision checks and prompt cost.
+See [the lifecycle audit and measurements](../specs/workspace-hub/der-clm-audit.md#execution-boundaries-2026-12-17),
+[CLM](CLM.md) and [Workbench](WORKBENCH.md).
+
+Original map verified against the code at commit `e9059e33` + the speed changes of
 2026-10-05 (branch `feat/agent-multi-step-tool-execution`); graph growth, the direction
 node, the blueprint and long-work continuations added 2026-12-07/08 (§10, branch
 `chore/repo-cleanup-2026-12-03`, verified live on promo gate B7). Line numbers drift;
@@ -15,14 +19,13 @@ Related: `docs/architecture/CADUCEAN_ARCHITECTURE.md` (physics), `docs/architect
 
 ## 0. The idea in one paragraph
 
-DER-DAG is a general contractor. It reads the request, draws a plan as a graph of
-goals (the DAG), and hands each goal to a worker at a bench (a **node**: one model
-with the tools, working in a loop until its goal is met). Goals that do not need
-each other's results run side by side. When a worker finishes, the contractor checks
-the work, writes it into memory, ticks the request's checklist (the **goal
-contract**), and decides: more work, a split, a repair, or the answer. Physics
-(Caducean Σ) says whether the job is expanding or condensing; the Oracle watches
-every decision in the shadow and learns.
+A **node identifies work**. DER decides which goals are ready, the phase domain
+admits work, and CLM determines what evidence reaches each model request. One node
+can take several calls. A retry can start a fresh view while retaining the same
+work identity. Concurrent nodes can call the same model with different views.
+They coordinate through queue records and the actual project. The existing
+verification and goal contract determine what remains. Caducean Σ informs how
+work expands or condenses. No lens requires a fixed creative sequence.
 
 ```mermaid
 flowchart LR
@@ -96,15 +99,39 @@ flowchart TB
 | `_der_start_node` | K (module level) | One daemon thread per node; `execution.der_nodes` phase domain `enter`; resource claim; `run_step` with retry |
 | `_der_take_finished` / `_der_post_step` | K (module level) | On the loop thread: failure → `_der_route_step_failure` + `_der_handle_step_failure`; success → `_der_finalize_step`, `_der_graft_missing_artifacts`, `_der_settle_split` |
 | Phase domain | `_der_node_domain()` → `phase_domain.get_phase_domain("execution.der_nodes", period 0.5 s, k 0.6)` | Load from the provider rate meter, never live u/xi (CT-3/4); fail-open |
-| Claims | `_NODE_CLAIMS`: browser family, screen family | One browser page per conversation; screen is global |
-| Split race | `hold_split_parent`, `settle_split` | Parent waits; the first VERIFIED child completes it; siblings are cancelled |
+| Claims | `_der_claim` | One browser page and one Workbench namespace per conversation. Acquire browser before Workbench. Screen access is global. |
+| Split race | `hold_split_parent`, `settle_split` | First verified child wins. If all settle without verification, the first completed child can resolve the parent. If none completed, the parent fails. |
 | Switch | `IRIS_DER_PARALLEL=0` | One node at a time (and no sibling calls inside a node) |
 
 Per boundary (between node starts): topology halt check, steering inbox
 (`_der_check_steering`, which also runs the **streak gate**), live context refresh,
 mid-loop recall, Reviewer veto, pre-execution validation.
 
-## 4. Node execution — a worker at a bench
+### 3.1 What crosses an edge
+
+| Boundary | Evidence and action |
+|---|---|
+| Required dependency | Prioritize relevant results in the bounded prompt. Copy observed file and board revisions. Conflicting stamps require a fresh read. |
+| Order-only dependency | Wait for settlement. No inherited revision stamps or implied success. |
+| Retry or menu fallback | Rebuild the view from the goal, parent record and recent effects. Check the same item's receipts before redispatch. |
+| Split or productive continuation | Copy revision stamps and receipts into each child. A continuing blueprint part keeps its ID, goal, tools and check. Only the winner folds its observations back. |
+| Steering | At the next step boundary, validate the replacement before retiring work. Remap dependencies and result placeholders to fresh IDs. Preserve the brief, tool scope and checks. Canceled branches cannot propose new goals. |
+| Pause or restart | Resume the live queue after a pause. A new process starts a new queue and must inspect persisted artifacts. In-memory receipts and Python variables are gone. |
+
+### 3.2 What changes during a call
+
+`_execute_plan_der` binds the active project and workdir before fan-out.
+`_dispatch_observed` guards fixed tools, model-selected tools and Workbench
+callbacks. A stopped turn, lost race or changed binding blocks the next guarded
+operation. A pending receipt records uncertainty if the reply is lost. It cannot
+prove success or grant permission. A cache hit for a guarded file write must
+still match the published file. FileManager rechecks the target before replace.
+The board checks live targets and unversioned media inputs under its lock.
+An explicit version pin keeps its historical meaning. Other plates remain usable.
+An already committed effect cannot be canceled retroactively. Raw script writes
+and external commands have no general atomic rollback.
+
+## 4. Node execution and model views
 
 ```mermaid
 flowchart LR
@@ -127,7 +154,24 @@ flowchart LR
 - **Menu**: `NODE_TOOLS` (+ `plan_expand`, `tool_help` on every step) + the board/media family
   when the goal or the turn is about the board; the desktop-screen family stays off a
   board step unless its goal names the user's desktop.
-- **Closing**: every tool takes `step_done`/`step_summary`; a closing answer whose calls all
+- **Prompt cost**: count messages and tool schemas separately. The menu budget
+  is 15% of the route window. This ceiling can accommodate every tool on a
+  large route even when the next decision needs only a few. The normal
+  tool loop explains its closing arguments once in the system message and keeps
+  the two typed fields on each function. When the menu includes `tool_help` and
+  has a known board task, `_clm_menu_budget` can shorten long ancillary manuals.
+  It preserves the selected tools' full guides and every retained parameter
+  schema. The original registry remains available through `tool_help`.
+- **Diagnosing expensive turns**. In the router's `real usage` lines group by
+  `kind`. Compare `tools` and `tool_est` with the provider's `prompt` count.
+  The estimate already contributes to the prompt. Cached input is also a
+  subset of the prompt. Missing cache data is unknown. Count transport
+  hedges separately because the losing attempt may have no usage record.
+  See [the paired runs](../specs/workspace-hub/der-clm-audit.md#prompt-cost-2026-12-17).
+- **Workbench**. Board lookup signatures include the result keys so a script
+  can read the returned dictionary directly. The callback still checks the
+  current binding and revision before dispatch.
+- **Closing**: ordinary node tools take `step_done`/`step_summary`; a closing answer whose calls all
   succeed ends the node (a change first gets one more call to look at its effect).
 - **Natural split**: calls of one answer that are all read-only and claim-free run side by side.
 - **Result shape**: each call keeps its own head (`NODE_BLOCK_HEAD=2500`, share = 8000/n)
@@ -140,6 +184,13 @@ flowchart LR
   own, a **long_running** tool (film, render, export, review) at least 900 s, else 90 s.
 
 ## 5. Finalize — check, record, decide (`_der_finalize_step`)
+
+Before settlement, `_der_auto_inspect` checks the last published revision.
+A page check before a later edit cannot cover that edit. A single viewport
+cannot cover phone and desktop. Image measurements must match the relevant
+overlap scope. Skip a superseded output instead of directing an automatic
+repair at a new user version. A tool's successful return only establishes that
+the operation ran. The measurement determines whether the issue remains.
 
 Order of work for one settled node (inline unless marked **lane**):
 
