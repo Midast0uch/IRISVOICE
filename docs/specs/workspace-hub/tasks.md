@@ -1200,3 +1200,28 @@ Evidence baseline and scope decisions are in MCM pins pin_bd6b63a78905, pin_86d0
 - NO-CHANGE-verified areas (chat-view inline artifacts, dev_worktree, durability_queue) only need the
   contract tests listed; do not edit them.
 - Wave 7 runs last, after every gate above has passed on the real app.
+
+## Evidence authority across Workbench and Workspace
+
+See [the lifecycle audit](der-clm-audit.md#audit-of-verification-authority-at-43926380).
+Existing coverage C measures progress. Preserve the change-credit and
+data-manifest contracts. Never use C or a model summary as a receipt.
+
+- [ ] EA1 Capture scoped evidence from actual calls on the existing
+  node log. Separate local checks, mutation, completed command outcomes,
+  versioned measurements and delivery. Preserve failures and uncertainty.
+- [ ] EA2 Observe reconciliation at live dispatch. Compare required
+  parents to the pending assignment. Log missing, conflicting and
+  potentially relevant evidence without executing less work. A request
+  to run independently must still run.
+- [ ] EA3 Invalidate on changed or ambiguous inputs, amendment, stale
+  ownership or mismatched revisions. Recheck before any future reuse.
+  Measure each stage on both models, coding and board tasks. Keep
+  scheduling unchanged until fresh independent outcomes validate reuse.
+
+Ripple map covers plan and steering, ready selection, CLM offload,
+native and nested Workbench calls, splits and joins, board inspections,
+revision rollback, outcome labels, continuation, UI and delivery.
+Check failed and missing results, in-flight commands, different targets,
+opaque scripts, changes between read and publish, losing workers and
+pause/resume. Retain every safety check and the agent's choice of plan.
