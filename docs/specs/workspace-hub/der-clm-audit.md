@@ -905,3 +905,121 @@ queue before considering a continuation. Coverage suppresses extra planning
 there. It does not remove s3 from a live plan. In 954 and 962 the verifier
 saw the passing output and still had an explicit run assignment. Reusing
 C as a skip signal would turn an overstatement into missing work.
+
+### Where the decision belongs
+
+Paths below are relative to backend/agent. Line references use 43926380.
+This follows the DER branch. Turn routing can also answer directly or
+fall back to ReAct. No changes to execution were made in this audit.
+
+| Boundary | Current behavior and usable state | Limit |
+| --- | --- | --- |
+| Request to plan | kernel/turn.py:1925,2037,2237 calls planning, checks bypass and enters kernel/der/recovery.py:295,338. kernel/planning.py:853 builds step goals. | A plan predicts work. A step's expected output can be prose. |
+| Plan to live graph | kernel/der/run.py:1035 1063,1122 1198 copies dependencies, expected outputs, inputs, outputs, checks and tools into QueueItem. The goal contract tracks required facts, additions and blocked facts. | A local check can be about gathering inputs. There is no general binding between each result and a later obligation. |
+| Creative planning | run.py:284,435,479,602 seeds direction where applicable, handles expansion and gives blueprint parts precedence over overlapping proposals. Proposals settle before post-step processing at 1477. | A proposal, direction or blueprint describes intent. It cannot validate a render. Preserve the agent's choice of parts and expansion. |
+| Ready to start | der_loop.py:692 753 and run.py:1459 1519 select ready work, exclude in-flight ids and handle steering. Hard parents must complete. Soft edges order work. kernel/der/node.py:1944 1994 enters the phase domain, claims resources, retries eligible exceptions and posts finished ids. | Readiness currently asks whether work can start. A check for an already satisfied obligation would belong after steering and before starting the worker. Revalidate at the action boundary if anything changed while waiting. |
+| Knowledge at entry | node.py:3880 3924 gathers prior results, gives required parents priority and copies stamps once. der_loop.py:323 340 conflicts become an unknown stamp. evidence.py:211,274 and node.py:3531 3556 add relevant memory and step evidence. | Recall, inherited text and a live read have different authority. A shared model name gives no shared inference history. |
+
+### Within the worker and at settlement
+
+1. **CLM.** node_executor.py:2086 2105 builds each request. ContextView
+   in context_view.py:96 236 groups paired calls and results. The hooks
+   in kernel/der/node.py:1153 1176 store eligible longer results in the
+   conversation store by conversation, turn, step and call. Some read
+   tools, short outputs and excluded tools bypass this recorder.
+   node_executor.py:2150 2324 restores evidence, compresses eligible
+   units and adds the latest DirectorQueue.session_view to outbound
+   messages. The view is bounded to eight rows. A readable reference
+   restores a past observation. It says nothing about current validity.
+2. **Workbench.** node.py:415 558,3574 3810 chooses a code node or
+   native actions, claims the conversation interpreter, seeds task,
+   goal, steps, memory and files, and handles fallback. A mixed node
+   can also offer Python. The namespace persists across scripts.
+   worker.py:186,526 595 executes sh and Python. Nested tools use
+   the node's dispatch, while open(), sh() and subprocess calls inside
+   Python are not individually native actions. An outer exit code or
+   script title cannot certify a particular test. The bridge and
+   node_executor.py:3121 3160 preserve callback failures and compare
+   worker observations for progress. Never use that hash as a file
+   identity, a durable receipt or a cross-node cache key.
+3. **Dispatch.** node.py:1295 1399 checks liveness, scopes file and board
+   observations, and guards uncertain effects. Producing operations
+   keep receipts. Successful commands and scripts deliberately drop
+   their receipt. Only same-work inheritance copies effect receipts.
+   tool_decision.py:2498 2630,2820 2862 already distinguishes epochs,
+   board revisions, repeated calls, rejected inputs and cached writes.
+   Its prefix-based write cache excludes run_command. Its file epoch
+   covers a named set of native mutations, not all external writes.
+   Extending that cache to shell strings would replay arbitrary effects
+   and could accept stale tests.
+
+4. **Workspace.** node.py:1600 1825,3835 3851 retains node_call_log,
+   runs applicable inspections and compares revisions. In
+   backend/workspace/defects.py:218 295 the latest findings are grouped
+   by plate, tool and scope. That key alone does not include the
+   measured version. Keep the version and evidence settings when
+   comparing results. A failed measurement cannot clear a defect.
+   WorkspaceRepair.current in node_executor.py:1567 checks target and
+   render heads. This is a stronger precedent for reuse than text matching.
+5. **Settlement.** kernel/der/finalize.py:252 398 handles cancelled and
+   losing work. Lines 1054 1107,1458,1622 1658,1865 distinguish the
+   step verdict, graph completion, goal coverage and asynchronous
+   physics update. physics.py:27,63,884 and der_loop.py:889 919 handle
+   fold-back. A verified split winner can settle the parent, but after
+   all children settle a completed child can also win. A completed id
+   alone is insufficient. Keep proposal, ledger, review, UI and outcome
+   handling on the existing settlement path.
+6. **Change while working.** recovery.py:362,714,859,1163 handles
+   steering, cancellation and suspension. planning.py:2468 amends goals.
+   Pause/resume retains terminal ids. Recheck the active contract,
+   owner, project, workdir and input identities on resume, replacement,
+   joins and revision. Discard stale or losing results as proof. If an
+   effect may already have happened, inspect before attempting it again.
+7. **Delivery.** run.py:2029 2050,2276 2503 handles domain verdicts,
+   ordered turn-end work, open facts, success, partial and failure replies.
+   report.py:727,842 handles synthesis. For films, run.py:560 599 checks
+   the accepted owner, project, blueprint, timeline and export heads,
+   media requirements and file existence. It cannot establish subjective
+   quality, prove the audio source or detect every in-place file change.
+
+### Workspace replay and safe reuse
+
+Reopened 46 saved revisions for page runs 932 945 in headless Edge,
+scripts disabled, network blocked. All 42 final views at 390, 820 and
+1280 px had the requested copy and fit the viewport. Of the earlier
+views with the copy, 48 overflowed and six fit. In 940 and 941 the
+first successful edit added the line. Coverage was 1 before the next
+edit. At 390 px the saved second revision measured 1424 px scroll width,
+the third 390. The user asked to add a line. The layout repair was a
+separate quality decision. Skipping that work based on text coverage
+would have preserved the overflow.
+
+goal_contract.py:560 674 already separates plate content presence
+from observed links. finalize.py:1635 1653 merges positive presence
+facts. A missing term on a later read need not revoke a past positive
+entry in that merge. Treat it as history until the current head is checked.
+
+**Proposed next implementation, in order**
+
+1. Preserve the scope of a real check at its producer. Associate it
+   with the existing queue item and call log. Separate input collection,
+   file mutation, verification and delivery even when one script does
+   several. Keep credit for a manifest that really answers a data
+   question. Never let a generic passed marker prove all change facts.
+2. At dispatch, first record what would have been reused without changing
+   any decisions. Start with versioned Workspace measurements and
+   explicit Workbench checks. Require matching check, target, full input
+   versions and settings. For code include project, interpreter, environment
+   and relevant dependencies. Unknown inputs, opaque scripts, external
+   state, failed checks or an explicit independent rerun require fresh work.
+3. Only after comparing those predictions with actual fresh results
+   should a review-only obligation consume existing proof. Reconfirm
+   before publishing, preserve source call ids and avoid a fictitious
+   tool event. Keep the graph dynamic. No new graph, prompt, model
+   branch or prescribed sequence is needed to measure this.
+
+The decision must distinguish a request to execute again from one to
+establish a property. Where the plan does not distinguish them, keep
+the assignment. Benchmark matching plans as well as freely generated
+plans. Count false skips, stale accepts, extra calls, actual tool time,
+tokens, hidden checks and independent render verdicts.
