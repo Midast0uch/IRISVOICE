@@ -32,6 +32,11 @@ Remaining, in this order:
   session ended; read `D:/IRIS/scratch/repair-447/iris-581-flight-ds.out`. Then run it again with the fixes it led
   to (S210-S212) and the owner's message: curation and taste, not one prompt and not a fixed workflow; everything in
   one place. The prompt is the `flight` seed in `live.py`; add that message to it.
+  - 2026-12-16 20:30: the film step of iris-581 answered EMPTY three times, about 8 minutes each, at low effort with
+    five 4K places in its request (301,567 characters, mostly pictures). Measure the answer first: was it cut by
+    hidden reasoning (the stream gives no reasoning count, so `_learn_reasoning` saw nothing)? Candidates: send
+    smaller pictures of the materials; on an empty answer change something (less reasoning, text notes in place of
+    pictures) and never send the same request three times.
 - [ ] T18.7 The same request with the local model. iris-578 finished but was weak: an empty room, little motion,
   text against the right edge. Measure text against the safe edge of a program film as the poster check does.
 - [ ] T18.8 Curation, live: a comment on a film changes that film and keeps the rest (comment, new version, new
@@ -42,12 +47,27 @@ Remaining, in this order:
   built and not measured.
 - [ ] T18.11 Long films (over 60 s) and voice still take the long blueprint; no such film has finished live.
 - [ ] T18.12 Find which answer is the better version and keep it; today the last correction is delivered.
-- [ ] T18.13 Scenes can only exchange files with Blender (glb, fbx, obj, ...); it is not installed and, by REQ-25,
-  not needed. Still missing in our engine: cutting one body out of another, and cloth.
+- [ ] T18.13 The gaps of our 3D engine: T19.1 to T19.7 below (REQ-37, D42). Blender stays out (REQ-25 AC4); files
+  from it open and save already.
 - [ ] T18.14 Interface (for the interface agent): the region names overlap when plates span two regions
   (top left of the board); the plate shows raw markdown.
 - [ ] T18.15 Older open items: T4.8 AC3-AC6, T4.6 project and preview tools, T4.9 CT-21, the still-poster reply
   that speaks a file path, T7.1 bundling.
+
+### Wave 13 — our own 3D engine closes its gaps (REQ-37, D42)
+
+- [ ] T19.1 Cutting (AC1): measure the two ways of D42 on one arch, one window and one bite; build the better one as
+  `cut`; refuse open and empty results; guard, tool text, live gate "castle wall with three arched openings".
+  — RIPPLE: scene3d.py, scene_tools.py `_OBJECT_KEYS`, tool_registry.py, GLB export, `stick`, `__floating`.
+- [ ] T19.2 Light (AC2): `scene_render quality=final` for stills; tone and exposure equal to the fast renderer; time
+  and noise measured; then the places of a film use it. Ask the owner before an install.
+- [ ] T19.3 The bake (AC7): one small helper (fixed step, seed, bound, key by revision) with the out-of-order frame
+  test. Build it with its first user, T19.4, never alone.
+- [ ] T19.4 Cloth (AC3): pins, wind, contact; flag, curtain, tablecloth.
+- [ ] T19.5 Sculpting by hand (AC4): strokes as data and the agent's use of them first; the brush panel in the scene
+  studio goes to the interface agent (an "Interface work:" pin) after the owner agrees to it.
+- [ ] T19.6 Water (AC5): waves and floating bodies, then ripples and drops.
+- [ ] T19.7 Smoke and fire (AC6): sprites lit by the scene, then the small volume.
 
 ## Current work order — foundations across plates, 2026-12-13
 

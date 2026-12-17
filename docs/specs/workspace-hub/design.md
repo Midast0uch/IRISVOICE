@@ -1112,3 +1112,40 @@ Use existing IDs, nonnegative delay and distance and positive duration. The plat
 accepts up to 128 links. Test is local and reversible. Stop restores authored poses.
 These links are preview behavior only. Game runtime export, arbitrary logic nodes,
 topology editing and full character animation review remain separate capabilities.
+
+### D42 — Cutting, light, cloth, sculpting, water and smoke in our own engine (REQ-37, owner 2026-12-16)
+
+**Where things are.** `backend/workspace/media/scene3d.py` holds the scene program, its checks (`validate`,
+`_modelled`) and the page (`_RUNTIME`, three.js r160, rendered in headless Chromium). `scene_tools.py` is the tool
+(`_OBJECT_KEYS`, `_framing_advice`, `_floating_advice`); `tool_registry.py` tells the model. A field that is missing
+from `_OBJECT_KEYS` or from the tool text does not exist for a model. The studio is
+`components/workspace/field/SceneLens.tsx`.
+
+**The rule that shapes all of it: `window.render(t)` draws any time alone.** Films ask for frames in order, stills and
+previews do not. So a simulation never runs inside `render`. It is BAKED: a fixed step from time 0, a fixed seed, the
+result kept for the scene revision (positions per step, or a small volume per step), and `render(t)` reads between two
+steps. The bake is bounded in points, steps and bytes, and its key is the revision plus the simulated part.
+
+| Gap | Shape of the solution | Try first | Watch for |
+|---|---|---|---|
+| Cutting | `cut: [{by: id, op: subtract, join or intersect}]` on an object; the cutter is not drawn | Two ways, measured on the same arch, window and bitten apple: (a) exact cutting of meshes, (b) the distance field and surface nets that `blob` already uses | (a) needs closed meshes; (b) rounds hard edges. Keep picture coordinates and the colour fade |
+| Light | `quality: final` on `scene_render` for a still | A path tracer on the GPU page; films gain at once, because their places are stills | Noise at low sample counts, time on software rendering, glass in front of glass. Same tone and exposure as the fast renderer, or a scene changes when it is finished |
+| Cloth | `cloth: {pins, wind, stiffness}` on a plane or an extrude | Points and springs solved by position, baked; contact against boxes, balls and the distance field of a blob | Passing through thin bodies; `bulge` stays the cheap answer for a still sail |
+| Sculpting | `strokes: [{at, normal, radius, strength, mode, mirror}]` kept in the program | The same stroke function for the user's brush and the agent; strokes applied after the base shape | The base shape changes under the strokes: store them against the surface, re-land them as `stick` does. Undo is one stroke |
+| Water | `water: {size, waves, level}`; `floats: true` on a body | Sum of waves for a sea (no bake needed), a baked height field for ripples; splashes as short-lived drops | A height field has no overhanging waves: say so, do not pretend |
+| Smoke, fire | `smoke: {from, amount, rise, drift, color}`, `flame: {size}` | A small baked volume drawn by marching through it; soft sprites as the cheap level | Order against glass and water; light from the scene, not a flat grey |
+
+**Order and reason.** Cutting first: openings, windows and doors are in almost every place a film visits, and cameras
+dive through them. Light second: every still and every film place gains without a new idea from the model. Cloth third
+(flags, curtains, clothes). Then sculpting, which is interface work and belongs to the interface agent for its panel.
+Water and smoke last: today's drawn light and sprites cover many of their uses.
+
+**Libraries.** Only three.js is installed. Known candidates to compare are three-bvh-csg and manifold for cutting, and
+three-gpu-pathtracer (with three-mesh-bvh) for light. Check licence, size and fit with r160 when the work starts, and
+ask the owner before any install. Cloth, strokes, waves and smoke can be our own code of a few hundred lines each.
+
+**Guards.** For each gap: a picture or number test that fails on the old engine; the same frame twice and out of order
+is identical; a bake over its bound is refused with the cure; the tool text names the field
+(`test_the_tool_text_names_every_shape_the_engine_has` is the pattern); a live run with DeepSeek and one with the
+local model, looked at.
+

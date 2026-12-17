@@ -1270,6 +1270,37 @@ subjective ratings and the demonstrations in the project history do not count as
    Gate each implementation on its real workflow, including keyboard,
    save/reopen, conflict behavior and narrow and wide views.
 
+### REQ-37 — The 3D engine closes its gaps (owner 2026-12-16)
+
+**User story:** As a user I describe or point at what I want in 3D, and IRIS builds it in its own engine. I never
+need Blender, not to install it and not to learn it (REQ-25 AC4). Extends REQ-25 AC4.
+
+**Acceptance criteria:**
+- AC1 (cutting): WHEN a scene names a body and what is cut from it, THE SYSTEM SHALL subtract, join or intersect
+  them into one closed body that keeps its materials, casts correct shadows and exports to GLB. A cut that leaves
+  nothing, or an open body, is refused with the reason. Gate: a castle wall with three arched openings a camera
+  flies through.
+- AC2 (light): THE SYSTEM SHALL offer a final-quality still with light that bounces, soft shadows from large
+  lights, and glass and water that bend and focus it. The fast renderer stays for editing and for film frames.
+  Gate: the same five scenes side by side, judged by eye; time per 4K still measured on this PC's GPU and on
+  software rendering.
+- AC3 (cloth): WHEN an object is marked as cloth with the points that hold it, THE SYSTEM SHALL make it hang, fold,
+  lie on other bodies and move in wind. Gate: a flag, a curtain and a tablecloth, none of them passing through
+  what they touch.
+- AC4 (sculpting by hand): THE SYSTEM SHALL let the user push, pull, smooth, flatten and pinch a body with a brush in
+  the scene studio, with size, strength and mirror, undo for each stroke, and a saved version. The agent has the
+  same strokes as data. Gate: the user changes a face by hand, the agent then changes another part, and both stay.
+- AC5 (water): THE SYSTEM SHALL offer a water surface with waves, floating bodies that bob, and ripples and splashes
+  where something touches it. Gate: a ship at sea and a drop falling into a glass.
+- AC6 (smoke and fire): THE SYSTEM SHALL offer smoke, steam, fog and flame that rise, drift, thin out and are lit by
+  the scene. Gate: a candle, a chimney and fog in a valley.
+- AC7 (all of them): a simulation is the same on every run and at every time asked for, in any order (a film frame, a
+  still, a preview); its cost is bounded and measured; small models can ask for each with a few named values; and a
+  render names what went wrong (cloth inside a body, water above its edge) as it names floating things (S211).
+
+**Edge cases:** a cut body that another part is stuck to (stick); cloth on a moving body; a film that starts in the
+middle of a simulation; export of baked motion to GLB; a machine without a GPU.
+
 ## Non-Requirements (Out of Scope)
 - Real-time multi-user editing of one board (the torus mesh spec covers sharing later).
 - A module store / downloading third-party modules from the internet (manifests are local for now).
