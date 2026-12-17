@@ -135,6 +135,7 @@
     "log-symbols": "^6.0.0",
     "lucide-react": "^0.454.0",
     "magic-string": "^0.30.21",
+    "manifold-3d": "3.2.1",
     "math-intrinsics": "^1.1.0",
     "mermaid": "^11.16.0",
     "mime-db": "^1.52.0",

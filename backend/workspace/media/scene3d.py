@@ -231,7 +231,32 @@ def validate(prog: Dict[str, Any]) -> List[str]:
                 errs.append(f"{path}.src: the model file (a media: name or a path)")
         if (o.get("shape") == "image" or o.get("image")) and not str(o.get("image") or "").startswith(("data:image/", "media:", "obj:")):
             errs.append(f"{path}.image: a picture (scene_edit resolves a media: name or a file path)")
+    bodies = {str(o.get("id")): o for o in objs}
+    solids = ("box", "sphere", "cylinder", "cone", "torus", "extrude", "lathe", "blob", "tube")
+    cutters = set()
     for i, o in enumerate(objs):
+        if "cut" not in o:
+            continue
+        path = f"objects[{i}].cut"
+        if not isinstance(o["cut"], list) or not 1 <= len(o["cut"]) <= 16:
+            errs.append(f"{path}: give 1-16 cuts")
+            continue
+        if o.get("shape") not in solids or o.get("copies"):
+            errs.append(f"{path}: cut one closed solid before copying")
+        for c in o["cut"]:
+            if not isinstance(c, dict) or c.get("op") not in ("subtract", "join", "intersect"):
+                errs.append(f"{path}: use {{by: id, op: subtract, join or intersect}}")
+                continue
+            by = c.get("by")
+            tool = bodies.get(by) if isinstance(by, str) else None
+            if (not tool or tool.get("shape") not in solids or tool.get("parent") != o.get("parent")
+                    or any(tool.get(k) for k in ("cut", "keys", "float", "spin", "copies", "stick"))):
+                errs.append(f"{path}: {by!r} must be a separate static closed solid under the same parent")
+            else:
+                cutters.add(by)
+    for i, o in enumerate(objs):
+        if o.get("parent") in cutters or (isinstance(o.get("stick"), dict) and str(o["stick"].get("to")) in cutters):
+            errs.append(f"objects[{i}]: attach to the cut body, not its hidden cutter")
         if o.get("parent") and o["parent"] not in ids:
             errs.append(f"objects[{i}].parent: no object {o['parent']!r}")
     for i, r in enumerate(prog.get("rigs") or []):
@@ -1367,6 +1392,75 @@ for (const o of P.objects || []) {
   mesh.castShadow = true; mesh.receiveShadow = true;
   nodes[o.id] = mesh;
 }
+// Evaluate in body space at t=0, before attachment, lighting and export.
+async function cutBodies(objects) {
+  const cutters = new Set(objects.flatMap(o => (o.cut || []).map(c => c.by)));
+  if (!cutters.size) return;
+  const {default: load} = await import('https://iris.local/manifold.js');
+  const api = await load();
+  api.setup();
+  const specs = new Map(objects.map(o => [o.id, o]));
+  function pose(o) {
+    const n = new THREE.Object3D();
+    transformAt(o, n, 0); n.updateMatrix();
+    if (!n.matrix.determinant()) throw Error(o.id + ': a closed body needs nonzero scale');
+    return n.matrix;
+  }
+  function solid(g, id) {
+    const {position:p, normal:n, uv} = g.attributes;
+    if (p.count > 300000) throw Error(id + ': simplify this shape before cutting');
+    const v = new Float32Array(p.count * 8);
+    for (let i=0; i<p.count; ++i) {
+      const j=i*8;
+      v[j]=p.getX(i); v[j+1]=p.getY(i); v[j+2]=p.getZ(i);
+      v[j+3]=n.getX(i); v[j+4]=n.getY(i); v[j+5]=n.getZ(i);
+      if (uv) { v[j+6]=uv.getX(i); v[j+7]=uv.getY(i); }
+    }
+    const triVerts = g.index ? new Uint32Array(g.index.array) : Uint32Array.from({length:p.count}, (_,i)=>i);
+    const mesh = new api.Mesh({numProp:8, vertProperties:v, triVerts});
+    mesh.merge(); // weld UV seams without losing texture coordinates
+    try { return new api.Manifold(mesh); }
+    catch { throw Error(id + ': open or invalid mesh. Close the ends or use a solid box or extrude.'); }
+  }
+  for (const o of objects) {
+    if (!o.cut) continue;
+    const inv = pose(o).invert(), body = nodes[o.id];
+    let result = solid(body.geometry, o.id);
+    try {
+      for (const c of o.cut) {
+        const g = nodes[c.by].geometry.clone();
+        const m = inv.clone().multiply(pose(specs.get(c.by)));
+        g.applyMatrix4(m);
+        if (m.determinant() < 0) {
+          if (!g.index) g.setIndex(Array.from({length:g.attributes.position.count}, (_,i)=>i));
+          const a = g.index.array;
+          for (let i=0; i<a.length; i+=3) [a[i],a[i+1]]=[a[i+1],a[i]];
+        }
+        const tool = solid(g, c.by);
+        try {
+          const next = c.op === 'join' ? result.add(tool) : c.op === 'subtract' ? result.subtract(tool) : result.intersect(tool);
+          result.delete(); result = next;
+          if (result.status() !== 'NoError' || result.isEmpty() || result.volume() <= 0)
+            throw Error(o.id + ': cut by ' + c.by + ' leaves no closed volume. Move or resize the cutter.');
+          if (result.numTri() > 300000) throw Error(o.id + ': simplify the cutters (over 300000 triangles)');
+        } finally { tool.delete(); }
+      }
+      const mesh = result.getMesh(0), v = mesh.vertProperties, count = v.length/8;
+      const geo = new THREE.BufferGeometry();
+      for (const [name, offset, width] of [['position',0,3],['normal',3,3],['uv',6,2]]) {
+        const a = new Float32Array(count*width);
+        for (let i=0; i<count; ++i) for (let k=0; k<width; ++k) a[i*width+k]=v[i*8+offset+k];
+        geo.setAttribute(name, new THREE.BufferAttribute(a,width));
+      }
+      geo.setIndex(new THREE.BufferAttribute(mesh.triVerts,1));
+      if (o.material?.fade) fadeColours(geo, o.material.fade);
+      body.geometry.dispose(); body.geometry = geo;
+    } finally { result.delete(); }
+  }
+  P.objects = objects.filter(o => !cutters.has(o.id));
+}
+try { await cutBodies(P.objects || []); }
+catch (err) { window.__sceneError = 'Cut: ' + err.message; window.__sceneReady = true; throw err; }
 for (const o of P.objects || []) (o.parent ? nodes[o.parent] : scene).add(nodes[o.id]);
 if (P.ground) {
   const floor = new THREE.PlaneGeometry(60, 60);
@@ -1665,7 +1759,7 @@ window.__framing = () => {
   // Front faces are invisible from inside a solid. A ray alone missed the quay in iris-583.
   for (const o of P.objects || []) {
     const node = nodes[o.id];
-    if (o.shape !== 'box' || o.copies || o.bevel || o.bulge || o.taper != null ||
+    if (o.shape !== 'box' || o.cut || o.copies || o.bevel || o.bulge || o.taper != null ||
         !node?.visible || node.material?.transparent || node.material?.wireframe) continue;
     const local = node.worldToLocal(cam.position.clone());
     if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
@@ -1884,6 +1978,9 @@ async def route(r) -> None:
         if url.startswith(ORIGIN + "/three/"):
             f = (THREE_ROOT / unquote(url[len(ORIGIN) + 7:].split("?")[0])).resolve()
             ok = str(f).startswith(str(THREE_ROOT.resolve()))
+        elif url in (ORIGIN + "/manifold.js", ORIGIN + "/manifold.wasm"):
+            f = THREE_ROOT.parent / "manifold-3d" / url.rsplit("/", 1)[1]
+            ok = True
         elif url.startswith(ORIGIN + "/file/"):
             token, _, name = url[len(ORIGIN) + 6:].split("?")[0].partition("/")
             folder, aliases = _SERVE.get(token, (None, {}))
