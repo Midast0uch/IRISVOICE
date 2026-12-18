@@ -2252,3 +2252,55 @@ does not show that either model spontaneously writes useful summaries or
 that CLM caused any benchmark timing change. The long-term design remains
 an editable working view over durable records. The model may revise its
 own summary. A changed summary cannot replace observed evidence.
+
+## Model control of working memory, 2026-12-18
+
+The live baseline exposed a gap between the ability to evict a result and
+the ability to carry an idea. Of 40 node generations, 14 exposed Python alone.
+The other 26 offered `recall_memory` with `set_aside`. Neither model invoked it.
+The working view now starts with the task and observations. The model can
+revise focus using existing call fields independently of a source pin. See
+[editable focus](../../architecture/CLM.md#editable-focus-inside-der).
+
+The table reports reply seconds / recorded provider tokens for one unassisted
+run per cell. Both models used the same provider and unchanged task requests.
+The coding fixture was c15. The Workspace fixture requested “Open daily”
+immediately under a heading on a page seeded with horizontal overflow.
+
+| Model and task | Baseline der-clm01 | Editable focus der-clm03 | Repeat visibility der-clm04 |
+| --- | ---: | ---: | ---: |
+| DeepSeek V4.1 Flash, coding | 37.5 / 25,092 | 31.9 / 21,219 | 22.4 / 24,197 |
+| GLM 5.3 Flash, coding | 38.8 / 32,613 | 21.7 / 21,270 | 22.4 / 21,368 |
+| DeepSeek, page | 62.3 / 136,325 | 53.9 / 120,972 | 88.1 / 122,176 |
+| GLM, page | 53.1 / 145,704 | 72.0 / 218,049 | 51.8 / 132,729 |
+
+All coding outputs passed 13 visible and 10 hidden checks. All page edits placed
+the text correctly. Offline Edge measured zero horizontal overflow at 390,
+768 and 1440 px for DeepSeek and for GLM in der-clm03. GLM retained 1034,
+656 and 0 px of overflow respectively in the other two runs. Provider delays,
+plan choice and machine load varied. No speed or quality guarantee follows.
+The discarded der-clm02 prototype broke Workbench D6 by adding a third argument.
+The original contract passed unchanged after removing that prototype.
+
+In der-clm03 the working view appeared in 46 of 46 node generations. The trace
+matched an existing local note in 24 and an upstream note label in 14. These
+counts can overlap. DeepSeek revised focus via Python purpose and native
+summaries. GLM used purpose, which can simply label an action. In der-clm04
+GLM received repeated-observation feedback twice and continued calling Python
+until the repeat guard intervened. Visibility alone did not resolve the loop.
+
+Recovery was measured separately by replaying recorded inputs and focus from
+both models through isolated keeper directories at the interrupted boundary.
+The old checkpoint omitted all seven file and plate stamps. The fixed version
+retained all seven and invalidated five stale notes. One unversioned note
+remained advisory. No interrupted operation settled. Median write times per
+snapshot over ten writes ranged from 6.5–9.0 ms before and 6.7–7.0 ms after.
+An unchanged live page checkpoint separately preserved its 25-character
+note for the dependent operation. Only recorded revisions can be compared.
+
+Focused runs passed 229, 60 and 16 checks respectively with overlap. The DER
+panel parsed 12 logs. Its broader integrity, tool resolution and vision routing
+harnesses failed 1, 4 and 7 checks respectively. The same failures reproduced
+when loading the four changed Python modules from baseline bcff49aa. They
+include split narration, synchronous tool fixtures passed to coroutine
+dispatch, and the local vision fallback ladder. These remain open.
