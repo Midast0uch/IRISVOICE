@@ -645,6 +645,34 @@ def linked_board_facts(required, calls, results):
     """
     request = " ".join(required)
     starts = set(re.findall(r"\bobj:[\w-]+", request))
+    # For an enumerated read the lead-in belongs to the first address.
+    # Lexical coverage otherwise picks a capitalized product name there,
+    # and even a substring of an id can cover the remaining entries.
+    if (len(starts) == len(required) > 1 and "board_open" in request
+            and not _asks_for_board_change(request) and not _asks_for_change(request)
+            and all(re.fullmatch(r"obj:[\w-]+", f) for f in required[1:])):
+        first = re.search(r"\bobj:[\w-]+$", required[0])
+        if first and first[0] not in required[1:]:
+            addresses = [first[0], *required[1:]]
+            opened = []
+            versions = {}
+            for call in calls:
+                read = call.get("plate_read") or {}
+                address = read.get("address")
+                if (call.get("tool") == "board_open" and call.get("ok")
+                        and type(read.get("version")) is int and address in starts
+                        and address == call.get("target")):
+                    if versions.setdefault(address, read["version"]) != read["version"]:
+                        return dict.fromkeys(required, False)
+                    opened.append(address)
+            seen = list(dict.fromkeys(opened))
+            if re.search(r"\bin order\b", request, re.I) and seen != addresses[:len(seen)]:
+                return dict.fromkeys(required, False)
+            facts = {fact: addr in seen for fact, addr in zip(required, addresses)}
+            if re.search(r"\breopen\s+(?:the\s+)?first\b", request, re.I):
+                facts[required[0]] = (len(seen) == len(addresses)
+                                      and first[0] in opened[opened.index(seen[-1]) + 1:])
+            return facts
     ends = set(re.findall(r"\b(?i:through|until)\s+([A-Z][A-Z0-9_-]*)\b", request))
     fields = set(re.findall(r"\bboard_open\s*\(\s*object_id\s*=\s*([a-zA-Z_]\w*)\s*\)", request))
     if len(starts) != 1 or len(ends) != 1 or len(fields) != 1:
