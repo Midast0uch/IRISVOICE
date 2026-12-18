@@ -972,6 +972,8 @@ _WB_RESULT_SHAPES = {
 
 def _wb_tool_lines(tools: list, allowed) -> str:
     """Up to five signatures, including the shape of board lookup results."""
+    from backend.agent.node_executor import NODE_BOARD_TOOLS
+
     by_name = {}
     for t in tools or []:
         fn = t.get("function") or {}
@@ -987,7 +989,29 @@ def _wb_tool_lines(tools: list, allowed) -> str:
         # the agent reported "board_view has no save_as". Show up to 8, within 200 chars.
         opt = [k for k in (schema.get("properties") or {}) if k not in req][:8]
         shape = _WB_RESULT_SHAPES.get(n, "")
-        lines.append(f"tools.{n}({', '.join(req + [o + '=' for o in opt])}){shape}"[:200])
+        args = req + [o + '=' for o in opt]
+        if n not in NODE_BOARD_TOOLS or not args:
+            lines.append(f"tools.{n}({', '.join(args)}){shape}"[:200])
+            continue
+        # The Workbench proxy has no positional mapping for Workspace.
+        # Surface nested operations and conditional arguments that a flat
+        # list of parameter names cannot express. Bound the registry excerpt.
+        keywords = [f"{k}=..." for k in req]
+        if opt:
+            keywords.append("**optional")
+            shape += " optional: " + ", ".join(opt)
+        lines.append(f"tools.{n}({', '.join(keywords)}){shape}"[:200])
+        props = schema.get("properties") or {}
+        if any(p.get("type") == "object" or (
+                isinstance(p.get("items"), dict) and p["items"].get("type") == "object")
+               for p in (props.get(k) or {} for k in req)):
+            guide = by_name[n].get("description") or ""
+        else:
+            guide = " ".join(f"{k}: {desc}" for k in opt
+                             if (desc := (props[k] or {}).get("description"))
+                             and "requir" in desc.lower())
+        if guide:
+            lines[-1] += " " + (guide if len(guide) <= 600 else guide[:597] + "...")
     return "; ".join(lines)
 
 

@@ -259,7 +259,12 @@ specialized output menus retain their original presentation.
 
 Workbench code nodes offer Python. The ordinary script path lists
 admitted board callbacks alongside the existing signature hints when
-help is available. Python can query `tools.tool_help(name=...)` before
+help is available. The five signature hints use keyword notation for
+Workspace callbacks. Required nested objects get up to 600 characters
+from the tool description. Otherwise optional arguments whose registry
+documentation mentions a requirement can carry that description within
+the same bound. These are excerpts, and conditional requirements may
+still be missed. Python can query `tools.tool_help(name=...)` before
 making a callback. The callback handler independently checks the
 node's allow-list and normal tool guards. There is no D1 decision per
 Python statement. Neither discovery path grants new permissions.

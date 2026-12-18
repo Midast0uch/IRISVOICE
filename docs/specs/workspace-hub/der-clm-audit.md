@@ -1565,3 +1565,38 @@ A later ordinary edit used an invalid set_html argument too. Names
 alone do not communicate these contracts. These trials measure page
 repair and coding, not creative variety or readiness to enforce a
 Workspace class policy.
+
+### der-983 | Supply argument contracts with Workbench callback hints
+
+Reused the registry's required keys, descriptions of nested operations
+and optional-field requirements for the existing five signature hints.
+The Workbench proxy requires keywords for Workspace callbacks. Its old
+signature display looked positional. No extra model or ranking call.
+
+Same D1 sidecar and provider, one live run per cell, DeepSeek then GLM
+
+- c15 22.45s / 17,317 tokens and 36.08s / 15,221. Both passed 10/10.
+- pagefix 79.64s / 124,673 and 72.13s / 141,806. Both final pages had
+  exactly one copy of the line, visible below the heading without
+  overflow at 390/820/1280. DeepSeek fixed overflow in v2 then added
+  the line in v3. GLM added it in v2, still overflowed in v3 and fixed
+  the width in v4.
+- GLM Workbench requests 9 to 6 versus der-982, failed scripts 3 to 1.
+  It opened and edited correctly on first attempt but still supplied
+  incomplete interaction arguments to page_check. DeepSeek Workbench
+  requests 3 to 4 with zero dispatch failures. It inspected the original
+  page first, triggering repair before the requested edit. Ordinary
+  requests rose 6 to 8, and 8 to 9 for GLM. Both took longer than
+  der-980 pagefix despite lower total tokens. The coding controls varied
+  too. Do not promise an end-to-end latency gain.
+
+Recommendation for D1: retain tool_choice and measure Workspace family
+coverage and next-action agreement separately on real held-out runs.
+The current action-class evidence is about coding. A possible shadow
+job would predict which operation's schema will be needed at the next
+model boundary using object kind, revision and open evidence. Measure
+usable coverage, bad argument calls, total tokens, latency and final
+quality against the current projection. Never use the model's chosen
+action alone as a success label or put a blocking prediction on each
+Python callback. A lookup failure, unsupported parameter combination
+and a stale revision require different evidence.
