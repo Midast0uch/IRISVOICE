@@ -1416,6 +1416,18 @@ def _compare_evidence(kernel, item, session, turn, rows):
     return "same_version_findings" if findings else "same_version"
 
 
+def _observed_step(queue, parent):
+    """Read the selected attempt's trace without rewriting the parent's history."""
+    winner = getattr(parent, "_winning_step", "")
+    if not winner:
+        return parent
+    return next((step for step in queue.items if step.step_id == winner
+                 and step.step_id in queue.completed_ids
+                 and step.step_id not in queue.failed_ids and step.step_id not in queue.vetoed_ids
+                 and not getattr(step, "_node_cancelled", "") and not getattr(step, "_race_lost", "")
+                 and not str(step.result or "").startswith("[SUPERSEDED:")), None)
+
+
 def _reconcile_inputs(item, queue, dependencies):
     """Compare settled hard parents only. A matching request still runs."""
     pending = set(dependencies)
@@ -1432,7 +1444,8 @@ def _reconcile_inputs(item, queue, dependencies):
                 or getattr(parent, "_race_lost", "") or getattr(parent, "_node_cancelled", "")
                 or str(parent.result or "").startswith("[SUPERSEDED:")):
             continue
-        if not item._evidence_scope or getattr(parent, "_evidence_scope", None) != item._evidence_scope:
+        parent = _observed_step(queue, parent)
+        if parent is None or not item._evidence_scope or getattr(parent, "_evidence_scope", None) != item._evidence_scope:
             invalid.add(sid)
             continue
         direct = getattr(parent, "_direct_observation", None)
@@ -3576,8 +3589,7 @@ class DerNodeMixin:
                 if (getattr(parent, "step_id", None) in deps and not getattr(parent, "_race_lost", "")
                         and not getattr(parent, "_node_cancelled", "")
                         and not str(getattr(parent, "result", "") or "").startswith("[SUPERSEDED:")):
-                    if not getattr(parent, "_winning_step", ""):
-                        _remember_plates(getattr(parent, "node_call_log", None) or ())
+                    _remember_plates(getattr(_observed_step(queue, parent), "node_call_log", None) or ())
             _remember_plates(getattr(item, "node_call_log", None) or ())
 
         _done_when = str(getattr(item, "expected_output", "") or "")

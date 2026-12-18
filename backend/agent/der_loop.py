@@ -388,10 +388,11 @@ class DirectorQueue:
 
     def context_sources(self, owner: QueueItem):
         """Snapshot visible operations. Split candidates publish through their parent only."""
-        racing = {sid for kids in self.split_pending.copy().values() for sid in kids}
+        splits = self.split_pending.copy()
+        racing = {sid for kids in splits.values() for sid in kids}
         return {
             step.step_id: step for step in tuple(self.items)
-            if step is not owner and step.step_id not in racing
+            if step is not owner and step.step_id not in racing and step.step_id not in splits
             and not getattr(step, "_folded_into", "")
             and not getattr(step, "_race_lost", "") and not getattr(step, "_node_cancelled", "")
             and not str(step.result or "").startswith("[SUPERSEDED:")
@@ -406,11 +407,17 @@ class DirectorQueue:
         sources = self.context_sources(owner)
         # Follow actual hard edges, including the operation a retry is continuing.
         # Scheduling-only edges never acquire input authority.
-        root = getattr(getattr(owner, "node_record", None), "parent_step_id", "")
         required = set(getattr(owner, "depends_on", ()) or ())
-        if root in sources:
-            required.update(sources[root].depends_on)
         ordered = set(getattr(owner, "soft_depends_on", ()) or ())
+        if self.split_pending:
+            parents = {kid: pid for pid, kids in self.split_pending.copy().items() for kid in kids}
+            by_id = {step.step_id: step for step in tuple(self.items)}
+            current = owner.step_id
+            while current in parents:
+                current = parents.pop(current)
+                if current in by_id:
+                    required.update(by_id[current].depends_on)
+                    ordered.update(by_id[current].soft_depends_on)
         lineage = set(required)
         pending = list(required)
         while pending:
@@ -435,7 +442,8 @@ class DirectorQueue:
                 rank, state = 3, "pending"
             label = part or str(step.description or "")[:76]
             result = str(step.result or "")[:100].partition("\n")[0] if rank < 3 else ""
-            detail = f"{effect} {result}".strip()
+            winner = getattr(step, "_winning_step", "")
+            detail = (f"via {winner} " if winner else "") + f"{effect} {result}".strip()
             group, relation = ((0, "input ") if sid in required else
                                (1, "upstream ") if sid in lineage else
                                (2, "order only ") if sid in ordered else (3, ""))
@@ -935,7 +943,6 @@ class DirectorQueue:
         for candidate in self.items:
             if candidate.step_id in kids:
                 candidate._folded_into = parent
-        del self.split_pending[parent]
         if winner is not None:
             for it in self.items:
                 if it.step_id == parent:
@@ -943,12 +950,13 @@ class DirectorQueue:
                     if win is not None:
                         inherit_observations(it, win, same_work=True)
                         it._live_effect = getattr(win, "_live_effect", "")
-                        it._winning_step = win.step_id
-                    if win is not None and win.result:
+                        it._winning_step = getattr(win, "_winning_step", "") or win.step_id
                         it.result = win.result
                     break
+            del self.split_pending[parent]
             self.mark_complete(parent)
             return (parent, "complete", winner)
+        del self.split_pending[parent]
         self.mark_failed(parent)
         self.abort_descendants(parent)
         return (parent, "failed", None)
