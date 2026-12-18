@@ -1518,7 +1518,8 @@ def _dispatch_observed(self, item, box, decision, _session, _turn_id, timeout, a
         # Set before calling. A thrown exception leaves the outcome unknown.
         from backend.agent.resume_ticket import fence_effect
 
-        if not fence_effect(_turn_id, item.step_id, name, params):
+        if not fence_effect(_turn_id, item.step_id, name, params,
+                            mutating=producing or name not in ("run_python", "run_python_pair", "run_command")):
             error = f"{name} could not be safely replayed. Check the current result before continuing."
             return DispatchResult(success=False, result={"success": False, "error": error},
                                   error=error, error_type="partial_success")

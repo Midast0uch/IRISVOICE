@@ -150,17 +150,32 @@ def checkpoint(turn, conversation, binding, queue, inflight):
         logger.warning("[resume][%s] checkpoint unavailable: %r", turn, exc)
 
 
-def fence_effect(turn, step, name, params):
+def fence_effect(turn, step, name, params, *, mutating=True):
     """Remember the request fingerprint before dispatch. A crash gives no evidence of success."""
     if turn not in _active:
         return True
     from backend.agent.tool_decision import _make_idempotency_key
 
+    params = params or {}
     if name in ("run_python", "run_python_pair"):
         params = {k: v for k, v in params.items() if not k.startswith("_wb_")}
     key = _make_idempotency_key("", name, params)
+    target = ""
+    if mutating:
+        oid = params.get("object_id")
+        path = params.get("path") or params.get("file_path")
+        if isinstance(oid, str) and oid:
+            target = _make_idempotency_key("", "plate", oid.removeprefix("obj:"))
+        elif isinstance(path, str) and path:
+            target = _make_idempotency_key("", "file", os.path.normcase(os.path.normpath(path)))
     with _lock:
         recovered = _recovering.get(turn)
+        if recovered and mutating:
+            # Different arguments can repeat the same interrupted write. An
+            # unaddressed legacy effect only identifies the operation type.
+            if any((target == address if target and address else name == tool)
+                   for tool, address in recovered["unresolved"]):
+                return False
         if recovered and key in recovered["prior_effects"]:
             # The same request may be a new verification on a distinct node.
             # Unknown outcomes and repeated mutations stay fenced across nodes.
@@ -177,6 +192,8 @@ def fence_effect(turn, step, name, params):
                 if len(effects) >= 2048:
                     return False
                 effects[key] = [step, name]
+                if mutating:
+                    t[turn].setdefault("targets", {})[key] = target
                 _save(t)
                 if recovered and key in recovered["prior_effects"]:
                     recovered.setdefault("repeated", {})[key] = step
@@ -283,7 +300,12 @@ def _claim(tk):
         old = tickets.pop(tk["turn_id"], None)
         if not old:
             raise ValueError("ticket already claimed")
-        tickets[turn] = dict(old, graph=tk["graph"], resumes=old.get("resumes", 0) + 1, at=time.time())
+        unresolved = {tuple(pair) for pair in old.get("unresolved", ())}
+        for key, (sid, tool) in old.get("effects", {}).items():
+            if sid in interrupted and (key in old.get("targets", {}) or "targets" not in old):
+                unresolved.add((tool, old.get("targets", {}).get(key, "")))
+        tickets[turn] = dict(old, graph=tk["graph"], unresolved=sorted(unresolved),
+                             resumes=old.get("resumes", 0) + 1, at=time.time())
         _save(tickets)
         _active.discard(tk["turn_id"])
         _active.add(turn)
@@ -291,7 +313,8 @@ def _claim(tk):
                    and "run_command exit_zero" in r["effects"]
                    and sum(1 for sid, tool in old.get("effects", {}).values()
                            if sid == r["id"] and tool == "run_command") == 1}
-        _recovering[turn] = dict(tk, prior_effects=frozenset(old.get("effects", {})), checked=checked)
+        _recovering[turn] = dict(tk, prior_effects=frozenset(old.get("effects", {})), checked=checked,
+                                unresolved=unresolved)
     return turn
 
 
