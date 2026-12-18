@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import uuid
+from contextvars import ContextVar
 from typing import Callable, Optional, Tuple
 
 from .protocol import PROTOCOL_VERSION, ProtocolError, decode, encode
@@ -44,6 +45,9 @@ ICACLS_TIMEOUT_S = 120.0       # one label pass; ~3 s measured for a folder of 2
 class ConfineFailed(ProtocolError):
     """Personal mode could not confine the worker (label, temp folder or token lowering).
     The manager turns it into the named case `workbench_confine_failed`."""
+
+
+project_reads = ContextVar("workbench_project_reads", default=None)
 
 
 def resolve_interpreter(workdir: str) -> Optional[str]:
@@ -499,7 +503,19 @@ class WorkbenchClient:
         frame = {"v": PROTOCOL_VERSION, "op": "exec", "code": code, "timeout_s": timeout_s}
         if check:
             frame["check"] = check
-        return self._request(frame, timeout_s + HARD_KILL_GRACE_S, on_call=on_call)
+        reply = self._request(frame, timeout_s + HARD_KILL_GRACE_S, on_call=on_call)
+        reads = reply.pop("project_reads", None)
+        target = project_reads.get()
+        if target is not None and isinstance(reads, dict):
+            root = os.path.normcase(os.path.realpath(self._workdir)) + os.sep
+            for path, stamp in reads.items():
+                if len(target) >= 64:
+                    break
+                if (isinstance(stamp, list) and len(stamp) == 5 and all(type(n) is int for n in stamp)
+                        and path.startswith(root) and os.path.normpath(path) == path
+                        and os.path.normcase(os.path.realpath(path)).startswith(root)):
+                    target[path] = tuple(stamp)
+        return reply
 
     def inspect(self, expr: str, offset: int = 0, limit: int = 4000) -> dict:
         return self._request({"v": PROTOCOL_VERSION, "op": "inspect", "expr": expr,

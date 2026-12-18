@@ -1639,7 +1639,8 @@ class DerFinalizeMixin:
                             _gc_state["revision_project"] = (getattr(getattr(self, "_tool_bridge", None),
                                 "_session_project_ids", None) or {}).get(_session) or "personal"
                             _gc_state.setdefault("revision_inputs", []).append((
-                                dict(getattr(item, "_file_observations", None) or {}),
+                                {**(getattr(item, "_workbench_reads", None) or {}),
+                                 **(getattr(item, "_file_observations", None) or {})},
                                 dict(getattr(item, "_board_observations", None) or {})))
                             # Head presence is a snapshot. An empty read, removal or rollback
                             # must retire previous positives too. Rebuild linked facts separately.

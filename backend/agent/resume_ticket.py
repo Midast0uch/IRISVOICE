@@ -126,11 +126,16 @@ def checkpoint(turn, conversation, binding, queue, inflight):
                     row[key] = getattr(op, key)
             row["effects"] = [c["slip"] for c in (getattr(op, "node_call_log", None) or ())
                               if isinstance(c, dict) and c.get("slip")][-5:] or getattr(op, "_recovered_slips", [])
+            row["note"] = getattr(op, "_clm_note", "")
             if status == "settled":
                 row["result"] = str(op.result or "")[:400]
-                row["files"] = dict(getattr(op, "_file_observations", None) or {})
-                row["plates"] = [[p, oid, stamp] for (p, oid), stamp in
-                                 (getattr(op, "_board_observations", None) or {}).items()]
+                if hasattr(op, "_recovered_inputs"):
+                    row["files"], row["plates"] = op._recovered_inputs
+                else:
+                    row["files"] = {**(getattr(op, "_workbench_reads", None) or {}),
+                                    **(getattr(op, "_file_observations", None) or {})}
+                    row["plates"] = [[p, oid, stamp] for (p, oid), stamp in
+                                     (getattr(op, "_board_observations", None) or {}).items()]
             rows.append(row)
         graph = dict(task=queue.objective, binding=list(binding), rows=rows, delivery=queue.delivery_part)
         if len(json.dumps(graph)) > 512_000:
@@ -151,20 +156,30 @@ def fence_effect(turn, step, name, params):
         return True
     from backend.agent.tool_decision import _make_idempotency_key
 
+    if name in ("run_python", "run_python_pair"):
+        params = {k: v for k, v in params.items() if not k.startswith("_wb_")}
     key = _make_idempotency_key("", name, params)
     with _lock:
-        if key in _recovering.get(turn, {}).get("prior_effects", ()):
-            return False
+        recovered = _recovering.get(turn)
+        if recovered and key in recovered["prior_effects"]:
+            # The same request may be a new verification on a distinct node.
+            # Unknown outcomes and repeated mutations stay fenced across nodes.
+            previous = recovered["effects"][key][0]
+            if (name != "run_command" or previous == step or previous not in recovered["checked"]
+                    or step == recovered.get("repeated", {}).get(key)):
+                return False
         try:
             t = _load()
             if turn not in t:
                 return False
             effects = t[turn].setdefault("effects", {})
-            if key not in effects:
+            if key not in effects or effects[key][0] != step:
                 if len(effects) >= 2048:
                     return False
                 effects[key] = [step, name]
                 _save(t)
+                if recovered and key in recovered["prior_effects"]:
+                    recovered.setdefault("repeated", {})[key] = step
             return True
         except Exception as exc:
             logger.warning("[resume][%s] effect fence unavailable: %r", turn, exc)
@@ -185,12 +200,12 @@ def recovered_plan(turn, conversation):
                       expected_output=r["expected"], inputs=r["inputs"], outputs=r["outputs"],
                       approach=r["approach"], tools=r["tools"])
              for i, r in enumerate(graph["rows"], 1)]
-    plan = ExecutionPlan(turn, graph["task"], "multi_step", "", steps, plan_title="Resume interrupted work")
+    plan = ExecutionPlan(turn, graph["task"], "do_it_myself", "", steps, plan_title="Resume interrupted work")
     plan._recovery = graph
     return plan
 
 
-def restore_queue(graph, queue):
+def restore_queue(graph, queue, turn=None):
     """Restore scheduling history. Old observations can invalidate, never certify, work."""
     from backend.agent.goal_contract import stale_inputs
 
@@ -211,17 +226,21 @@ def restore_queue(graph, queue):
             if key in row:
                 setattr(op, key, row[key])
         op._recovered_slips = row["effects"]
+        op._clm_note = row.get("note", "")
         status = row["status"]
         if status == "settled" and op.step_id not in affected:
             op.result = row["result"]
+            op._recovered_inputs = row.get("files", {}), row.get("plates", [])
             queue.completed_ids.append(op.step_id)
         elif status in ("failed", "vetoed"):
             (queue.failed_ids if status == "failed" else queue.vetoed_ids).append(op.step_id)
         if op.node_record:
             op.node_record.prior_summary = " ".join([
-                "Inputs changed." if op.step_id in affected else status, *row["effects"]])[:900]
+                "Inputs changed." if op.step_id in affected else status, *row["effects"], op._clm_note])[:1200]
         if op.step_id in affected or status == "interrupted":
             op.review_feedback = "Interrupted or changed inputs. Reconcile existing effects before continuing."
+    if turn in _recovering:
+        _recovering[turn]["entered"] = True
 
 
 def _claim(tk):
@@ -268,7 +287,11 @@ def _claim(tk):
         _save(tickets)
         _active.discard(tk["turn_id"])
         _active.add(turn)
-        _recovering[turn] = dict(tk, prior_effects=frozenset(old.get("effects", {})))
+        checked = {r["id"] for r in tk["graph"]["rows"] if r["status"] == "settled"
+                   and "run_command exit_zero" in r["effects"]
+                   and sum(1 for sid, tool in old.get("effects", {}).values()
+                           if sid == r["id"] and tool == "run_command") == 1}
+        _recovering[turn] = dict(tk, prior_effects=frozenset(old.get("effects", {})), checked=checked)
     return turn
 
 
@@ -376,6 +399,8 @@ async def resume_all() -> int:
             await chat(ChatRequest(text=resume_prompt(tk, why), thread_id=tk["conversation_id"],
                                    turn_id=turn, speak=False))
             if turn:
+                if not _recovering.get(turn, {}).get("entered"):
+                    raise RuntimeError("resume did not enter DER; retaining checkpoint")
                 await asyncio.to_thread(clear, turn)
             ran += 1
         except Exception as exc:  # noqa: BLE001 - one ticket never stops the next

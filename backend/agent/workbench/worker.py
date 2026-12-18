@@ -7,6 +7,7 @@ sys.stdout/sys.stderr point at capture buffers, so user prints never corrupt a f
 """
 import ast
 import builtins
+from contextvars import ContextVar
 import collections
 import io
 import ipaddress
@@ -34,6 +35,7 @@ TRACE_TAIL_CHARS = 1_500
 
 INCARNATION = uuid.uuid4().hex
 WORKDIR = os.path.realpath(os.getcwd())
+_PROJECT_READS = ContextVar("project_reads", default=None)
 
 _OUT_RING = collections.deque(maxlen=50)   # (n, stdout) of the last 50 execs, <= 256k chars each
 _out_n = 0
@@ -412,6 +414,15 @@ def _install_audit_hook(confined=False):
         if isinstance(flags, int) and flags & write_flags:
             writing = True
         if not writing:
+            reads = _PROJECT_READS.get()
+            if reads is not None and len(reads) < 64:
+                try:
+                    key = os.path.normcase(os.path.abspath(os.fsdecode(path)))
+                    if key.startswith(allowed[0] + os.sep) and key not in reads:
+                        s = os.stat(key)
+                        reads[key] = (s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+                except (OSError, ValueError, TypeError):
+                    pass  # The attempted open still determines its own error.
             return
         try:
             ok = inside(os.fsdecode(path))
@@ -755,7 +766,15 @@ def main():
                       "version": PROTOCOL_VERSION, "incarnation": INCARNATION,
                       "confined": _CONFINED})
             elif op == "exec":
-                send(op_exec(req, cap))
+                reads = {}
+                token = _PROJECT_READS.set(reads)
+                try:
+                    reply = op_exec(req, cap)
+                finally:
+                    _PROJECT_READS.reset(token)
+                if reads:
+                    reply["project_reads"] = reads
+                send(reply)
             elif op == "inspect":
                 send(op_inspect(req))
             elif op == "put":

@@ -322,7 +322,9 @@ class QueueItem:
 
 def inherit_observations(target, source, *, same_work=False):
     """Copy revision evidence, never a live map, permission or resource claim."""
-    for field in ("_board_observations", "_file_observations", "_effect_receipts"):
+    if same_work and getattr(source, "_clm_note", ""):
+        target._clm_note = source._clm_note
+    for field in ("_board_observations", "_file_observations", "_workbench_reads", "_effect_receipts"):
         if field == "_effect_receipts" and not same_work:
             continue
         previous = getattr(source, field, None)

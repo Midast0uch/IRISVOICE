@@ -1146,7 +1146,7 @@ class DerRunMixin:
         if isinstance(recovery, dict):
             if tuple(recovery["binding"]) != _binding[1]:
                 return "The project changed before recovery. I stopped before running any operation."
-            restore_queue(recovery, queue)
+            restore_queue(recovery, queue, _turn_id)
         else:
             der_seed_direction(self, queue, plan)       # creative turns: explore and direct first
         # Taxonomy CONTROL: the plan is accepted. Episode id = Wave E's task id.

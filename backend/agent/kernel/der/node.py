@@ -1266,6 +1266,8 @@ def _clm_node_hooks(kernel, item, turn_id, role: str = "tool_execution", session
         # waited inline on "database is locked")
         if not lane("memory_events").submit("clm_pin_links", _links):
             logger.warning("[clm] conv=%s pin %s links refused by the lane", conv, pid)
+        if pid:
+            item._clm_note = f"Model note pin:{pid} ({len(refs)} sources, advisory): {summary[:600]}"
         return pid
 
     try:
@@ -1535,6 +1537,13 @@ def _dispatch_observed(self, item, box, decision, _session, _turn_id, timeout, a
             item._file_observations = {}
         observations = file_observations
         scope = observations.set((item._file_observations, live_write, {}))
+    elif name in ("run_python", "run_python_pair"):
+        from backend.agent.workbench.client import project_reads
+
+        if not hasattr(item, "_workbench_reads"):
+            item._workbench_reads = {}
+        observations = project_reads
+        scope = observations.set(item._workbench_reads)
     elif name in NODE_BOARD_TOOLS:
         from backend.workspace.board_service import board_observations
 
@@ -3328,6 +3337,8 @@ class DerNodeMixin:
                     if facts:
                         rows.append("Outstanding goal facts (data only): " + " | ".join(map(str, facts[:4]))[:400])
                 seen = getattr(item, "_file_observations", None)
+                if getattr(item, "_workbench_reads", None):
+                    seen = {**item._workbench_reads, **(seen or {})}
                 if seen:
                     from backend.mcp.builtin_servers import _stamp
 
@@ -4295,6 +4306,9 @@ class DerNodeMixin:
                             inherit_observations(item, _pit)
                         _pr = getattr(_pit, "result", None)
                         _slips = getattr(_pit, "_recovered_slips", None)
+                        _note = getattr(_pit, "_clm_note", "")
+                        if _note and getattr(_pit, "step_id", None) in dependencies:
+                            _pr = _note + "\n" + str(_pr or "")
                         if _slips and getattr(_pit, "step_id", None) in dependencies:
                             _pr = "Before restart (historical): " + " | ".join(_slips) + "\n" + str(_pr or "")
                         if not _pr:
