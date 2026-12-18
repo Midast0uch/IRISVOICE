@@ -1684,3 +1684,144 @@ plateref and media provenance, separately from user-authored links.
 A missing edge is not proof of independence. A nearby scene is not
 proof of use in a cut. Keep explicit version pins and ambiguous or
 unavailable inputs visible.
+
+### 3. What survives a plate change?
+
+- Inside a node, both routes enter kernel/der/node.py _execute and
+  _dispatch_observed. _fill_plate can supply a missing address for
+  covered calls from a repair, revision pin or sole used plate. With
+  several plates and no pin it declines to guess. This is a target
+  convenience, not a semantic model of a parent and its sources.
+- A dispatch tracks board observations through ContextVar. The stamp
+  includes head version, update time and removal. BoardService._writable
+  checks live inputs and refuses conflicting, stale or removed ones.
+  der_loop.inherit_observations copies stamps along required dependency
+  edges. A conflicting join requires a fresh read. Sibling hints never
+  imply authority. A check of one revision cannot verify a later edit.
+- DirectorQueue.session_view refreshes at model boundaries through
+  run_node._shrink and _outgoing on both routes. It presents at most
+  eight other steps, 200 characters each. The shared live effect is a
+  last observation. It does not carry a complete arrangement of layers.
+  CLM can set aside older results and restore references. That preserves
+  access to recorded data without continuously showing the full scene.
+- _der_node_evidence supplies bounded summaries, gathered facts, ruled
+  out options and up to three child outcomes. _attempt_evidence carries
+  up to six calls. Workbench seeds task, goal, steps, memory and files
+  through admission policy. Its namespace belongs to a conversation,
+  with one code node holding the claim. A script sees callback results
+  directly. The next model call sees what is surfaced through the
+  script and context, not the whole interpreter. A fallback carries up
+  to five callbacks plus the last enclosing call. Workbench manager
+  lifetime ends on idle, close, workdir change or backend shutdown.
+- _der_step_brief reads blueprint.inventory at blueprint node start.
+  It skips parked plates and plan cards, takes up to 40 entries and
+  budgets 1,800 characters around composition summary and batch notes.
+  composition.snapshot derives video roots, timeline, sources, comments
+  and export state. Multiple unresolved roots are listed. The summary
+  is neither a continuous subscription nor an equivalent projection
+  for every other lens. A sibling revision or a new medium warrants a
+  targeted reread before relying on layout or committing an edit.
+
+### 4. Can the agent discover an unplanned operation?
+
+There are three different sets. Keep them distinct in any future fix.
+
+1. Mode and catalog. board_relevant checks task or goal prefixes.
+   workspace_output, part specs, browser availability, specialized
+   menus and repair scope constrain the operation set. Direct mode
+   can bypass the model loop. A web_page output, for example, has
+   board_add, board_update and page_check. The generic discovery
+   projection does not override this scope.
+2. Ordinary admission. With IRIS_CLM_OFFLOAD=1 on broad menus,
+   _clm_menu_budget spends 15% of the window on schemas. Priority
+   comes from the existing five-name board matcher, explicit names,
+   output tools and part tools. run_node builds allowed from the
+   resulting ctx.tools (node_executor.py:2090,2865). A budget cut can
+   therefore remove a callable operation before D1 is asked.
+3. Presentation. _focus is computed from already offered tools.
+   The ordinary chooser ranks candidates before its cap. After its
+   shortlist, _discovery_menu advertises deferred names through help.
+   When focus is active, help, successful typed opens and attempted
+   board calls can grow it. It accumulates families within that node,
+   without following links or dropping an earlier focus on a switch.
+   A miss clears it, restoring the admitted view. With no initial
+   focus, typed promotion is skipped. Registry documentation can
+   describe a tool outside allowed, but cannot authorize or restore it.
+
+Workbench branches only on eligible nodes without _required. Its
+callback allow-list intersects the mode menu with the full offered
+catalog, excludes recursive Python and applies the browser gate.
+It is independent of the ordinary CLM schema budget. A code node
+sees Python plus bounded signature hints and, on the standard broad
+non-browser script path with help, a directory. It can request
+tools.tool_help inside a script. A typed callback result does not
+rebuild that directory or change the ordinary model's focus. The
+script has no per-statement D1 choice. A fallback may therefore know
+an operation by name yet encounter a different admissible set.
+
+### Registry replay and decision
+
+Local, read-only replay of register_builtin_tools, to_function_schema,
+NODE_TOOLS plus NODE_BOARD_TOOLS and recall_memory, _clm_recall_menu,
+board_tools_for_goal and _OUTPUT_TOOLS, _clm_menu_budget and
+_discovery_menu. No previous menu, planner tools, forced pick, provider
+or Workbench Python addition. Goal equals task. 67 schemas before the
+budget, including 47 board tools. This isolates menu construction.
+
+| Task | Window | Admitted | Board | Deferred from admitted | page_edit |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Add the line "Open daily" under the heading of my Night desk page on the Workspace board. | 32768 | 21 | 5 | 0 | absent |
+| Same request replacing only Add with Put | 32768 | 26 | 6 | 2 | present |
+| Add wording | 1000000 | 67 | 47 | 24 | present |
+| Put wording | 1000000 | 67 | 47 | 26 | present |
+
+Both 32K variants had page_check and tool_help. The prefix ad in
+_BOARD_NEED matches Add and gives image_edit and image_export two
+priority positions. With board_read and board_open, only page_check
+fits the five-name priority list before the budget pass. The later
+uncapped focus pass cannot recover page_edit. The earlier million-token
+live page runs should not be attributed to this small-window failure.
+
+Recommended order, without changing execution in this audit
+
+1. Separate the authorized node catalog from the schema display
+   budget. Share one operation lookup across both routes. Retain
+   specialized restrictions, browser toggle, claims and write guards.
+   Verify discovery and invocation separately on small and large
+   windows, including a denied tool and a Workbench fallback.
+2. Derive the current target and its usable operations from explicit
+   addresses, typed reads, role, version and known bindings. Keep the
+   parent objective and return address when visiting a source. Use
+   existing observation stamps and composition readers for targeted
+   refresh on changes. Preserve ambiguity, user holds, pinned history,
+   new plates and blank-board creation. No automatic traversal of
+   cycles, unrelated links, new graph database or per-lens script.
+
+3. Reassess D1 only after comparing that deterministic baseline to
+   the existing tool_choice on held-out cross-medium work. The
+   remaining prediction question is which additional authorized
+   capability, if any, is worth surfacing before the next model
+   request when neither plate state nor explicit intent answers it.
+   Include an abstention and an on-demand route regardless of rank.
+   Score ordinary actions and the first relevant Workbench callback
+   separately. Capture the pre-call view and distinguish an unused
+   prediction from an inaccessible tool. Model agreement alone is
+   insufficient. Check successful operations, revision correctness,
+   dropped links, visual quality and independent completion first,
+   then unnecessary schemas, retries and latency. A conditional field
+   error on a known tool is an argument problem, not a discovery miss.
+
+No new consumer is justified by the reachability evidence alone.
+Nothing in this audit authorizes D1 to select plates, change pinned
+versions, enforce a creative sequence or decide that work is complete.
+
+### Verification for this audit
+
+184 passed, one warning. Unchanged contract modules for board tools,
+composition state, DER graph expansion, plate references, revision
+loop, Workbench callbacks, node tool menu narrowing, tool choice
+menu reachability and CLM record expansion, plus the CLM offload
+node behavioral module. These checks do not establish parity across
+window sizes or creative quality. The Add/Put result above is an
+independent registry replay. No live provider run or generation was
+needed for this documentation-only audit.
