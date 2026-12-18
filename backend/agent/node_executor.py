@@ -591,6 +591,7 @@ class NodeContext:
     # of a step (read -> edit -> run) gave d1 the SAME input while the model's
     # answer changed - 50.9% parity on 395 rows. Written only by run_node.
     history: List[Dict[str, Any]] = field(default_factory=list)
+    callback_history: Optional[List[Dict[str, Any]]] = None
     last_result_text: str = ""
     # THE ORACLE DECIDES THE TOOL: called before each model call; returns the
     # ONE tool the model must call this time (forced at the API - the model
@@ -1271,6 +1272,43 @@ def _result_slip(call):
         status += f" findings={len(call['defects'])}"
     stamp = f"@v{version}" if type(version) is int else ""
     return f"{status} {str(subject)[:64]}{stamp}".strip()
+
+
+def _repeat_state(history, count):
+    """Reproject observed outcomes when the active strategy repeats. No new reads."""
+    from backend.workspace.defects import open_defects
+
+    state = {"count": count}
+    versions = {}
+    for call in reversed(history):
+        fact = call.get("evidence") or {}
+        kind = fact.get("kind")
+        if kind in ("mutation", "command", "local_check", "measurement") and kind not in state:
+            state[kind] = (call.get("slip") or f"{call['tool']} {_result_slip(call)}")[:160]
+        read = call.get("plate_read") or {}
+        addr = call.get("plate") or call.get("measured_plate") or read.get("address")
+        if addr and addr not in versions:
+            versions[addr] = call.get("plate_version") or call.get("measured_version") or read.get("version")
+    if history and len(state) == 1:
+        last = history[-1]
+        state["last"] = (last.get("slip") or f"{last['tool']} {_result_slip(last)}")[:160]
+    if versions:
+        # A narrower check cannot clear other scopes. Only compare findings
+        # on the same observed version, never promote them to current proof.
+        marks = open_defects(c for c in history if "defects" in c
+                             and type(c.get("measured_version")) is int
+                             and c["measured_version"] == versions.get(c.get("measured_plate")))
+        findings = []
+        for plate, defects in marks.items():
+            for d in defects[:4 - len(findings)]:
+                where = d.get("where") or {}
+                findings.append([plate[:64], versions[plate], str(d.get("measure"))[:60],
+                                 {k: str(v)[:48] for k, v in list(where.items())[:2]}])
+            if len(findings) == 4:
+                break
+        if findings:
+            state["unresolved_at_observed_version"] = findings
+    return json.dumps(state, ensure_ascii=False, separators=(",", ":"))
 
 
 def _failed(raw: Any) -> bool:
@@ -2423,8 +2461,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             try:
                 shared = ctx.session_view()
                 if repeated_observations:
-                    shared += (f"\nRepeated observations: {repeated_observations} consecutive calls "
-                               "returned previously seen tool evidence. This does not establish completion.")
+                    shared += "\nRepeated observations: " + _repeat_state(
+                        ctx.callback_history or calls, repeated_observations)
             except Exception as exc:
                 shared = ""
                 logger.warning("[run_node] conv=%s session refresh failed: %r", ctx.conv_id, exc)
@@ -2964,6 +3002,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                           f"stuck repeating {name} {_target(params or {})}".strip(),
                                           last_command_failed=bool(last_command_failed),
                                           helped=helped)
+                    repeated_observations += 1
                     _add(TOOL_RESULT, {"role": "tool", "tool_call_id": tc.get("id") or name,
                                      "name": name, "content": _REPEAT_HINT})
                     continue

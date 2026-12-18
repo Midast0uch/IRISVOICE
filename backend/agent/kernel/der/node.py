@@ -4131,6 +4131,7 @@ class DerNodeMixin:
                     ground=_wb_ground,
                     memory_facts="",      # D3: in code mode the MEMORY text is the `memory` variable only
                     session_view=lambda: _session_view("purpose"),
+                    callback_history=_wb_cb_calls,
                     tools=(_wb_slim_run_python_pair(_full_tools)
                            if _wb_pair and not _see_gather_on()
                            else _wb_slim_run_python(_full_tools)),
