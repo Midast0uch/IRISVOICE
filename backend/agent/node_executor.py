@@ -2485,8 +2485,18 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     def _with_task(out: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if not shared:
             return out
-        # Leave CLM's paired calls/results and the cacheable prefix intact.
-        return [*out, {"role": "user", "content": shared}]
+        # Project state beside the current observation. A fresh user turn
+        # after every result made the model's last purpose look like a request.
+        # Only the outgoing copy changes. The record, refs and pairs stay intact.
+        if not out or out[-1].get("role") not in ("tool", "user"):
+            return [*out, {"role": "user", "content": shared}]
+        tail = out[-1]
+        content = tail.get("content")
+        if isinstance(content, list):
+            content = [*content, {"type": "text", "text": shared}]
+        else:
+            content = (content or "") + "\n\n" + shared
+        return [*out[:-1], {**tail, "content": content}]
 
     def _render_messages() -> List[Dict[str, Any]]:
         if view is not None:
