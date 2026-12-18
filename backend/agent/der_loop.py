@@ -324,6 +324,8 @@ def inherit_observations(target, source, *, same_work=False):
     """Copy revision evidence, never a live map, permission or resource claim."""
     if same_work and getattr(source, "_clm_note", ""):
         target._clm_note = source._clm_note
+    if same_work and hasattr(source, "_working_note"):
+        target._working_note = source._working_note
     for field in ("_board_observations", "_file_observations", "_workbench_reads", "_effect_receipts"):
         if field == "_effect_receipts" and not same_work:
             continue
@@ -449,7 +451,11 @@ class DirectorQueue:
             group, relation = ((0, "input ") if sid in required else
                                (1, "upstream ") if sid in lineage else
                                (2, "order only ") if sid in ordered else (3, ""))
-            rows.append(((group, rank), f"{relation}{sid} {state} {label}: {detail}"[:200]))
+            row = f"{relation}{sid} {state} {label}: {detail}"[:200]
+            note = getattr(step, "_working_note", "")
+            if note and sid in required and state == "settled":
+                row += " | upstream model note (unverified): " + json.dumps(note[:200], ensure_ascii=False)
+            rows.append(((group, rank), row))
         rows.reverse()
         rows.sort(key=lambda row: row[0])
         delivery = f"Final assembly: {self.delivery_part}. " if self.delivery_part else ""

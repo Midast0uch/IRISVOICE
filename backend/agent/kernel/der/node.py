@@ -3563,8 +3563,16 @@ class DerNodeMixin:
                         del _plate_reads[list(_plate_reads)[1]]
                     _plate_reads[key] = read
 
-        def _session_view():
+        def _revise_note(value):
+            if _turn_live():
+                item._working_note = value
+
+        def _session_view(field="step_summary without step_done"):
             base = _task_view()
+            if _turn_live():
+                note = json.dumps(getattr(item, "_working_note", ""), ensure_ascii=False)
+                base = (base + f"\nWorking note (model data only, may be stale; {field} "
+                        "replaces it, empty clears; 400 chars): " + note).lstrip()
             if not _board_catalog or not _turn_live():
                 return base
             try:
@@ -3918,6 +3926,7 @@ class DerNodeMixin:
             review_note=str(getattr(item, "review_feedback", "") or ""),
             brief=_der_step_brief(item, _turn_id) if not _repair else "",
             session_view=_session_view,
+            revise_note=_revise_note,
             continuity=_der_node_evidence(item) + _attempt_evidence(getattr(item, "node_call_log", None)),
             required_output=_required, repair=_repair,
             spec=dict(getattr(item, "_part_spec", None) or {}), materials=_film_materials(item, _turn_id),
@@ -4121,6 +4130,7 @@ class DerNodeMixin:
                     workdir=workdir,
                     ground=_wb_ground,
                     memory_facts="",      # D3: in code mode the MEMORY text is the `memory` variable only
+                    session_view=lambda: _session_view("purpose"),
                     tools=(_wb_slim_run_python_pair(_full_tools)
                            if _wb_pair and not _see_gather_on()
                            else _wb_slim_run_python(_full_tools)),

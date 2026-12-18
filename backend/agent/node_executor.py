@@ -663,6 +663,7 @@ class NodeContext:
     continuity: str = ""
     # One live view of this turn for the native and Workbench loops.
     session_view: Optional[Callable[[], str]] = None
+    revise_note: Optional[Callable[[str], None]] = None
     board_focus: set[str] = field(default_factory=set)
     board_suggestion: str = ""
     deferred_board: Dict[str, dict] = field(default_factory=dict)
@@ -2925,6 +2926,15 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     if params.pop("step_done", False) is True:
                         batch_done = True
                     _sum = params.pop("step_summary", None)
+                    # Revise focus alongside work. Closing summaries retain
+                    # their own role and cannot overwrite the working note.
+                    if ctx.revise_note and name in allowed and not _claimed_close:
+                        note = params.get("purpose") if ctx.wb_node else _sum
+                        if isinstance(note, str):
+                            try:
+                                ctx.revise_note(" ".join(note.split())[:400])
+                            except Exception as exc:
+                                logger.warning("[run_node] conv=%s working note unavailable: %r", ctx.conv_id, exc)
                     if isinstance(_sum, str) and _sum.strip():
                         batch_summaries.append(_sum.strip())
                 key = json.dumps([name, params], sort_keys=True, default=str) if params is not None else None

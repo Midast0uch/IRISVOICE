@@ -127,6 +127,8 @@ def checkpoint(turn, conversation, binding, queue, inflight):
             row["effects"] = [c["slip"] for c in (getattr(op, "node_call_log", None) or ())
                               if isinstance(c, dict) and c.get("slip")][-5:] or getattr(op, "_recovered_slips", [])
             row["note"] = getattr(op, "_clm_note", "")
+            if getattr(op, "_working_note", ""):
+                row["working_note"] = op._working_note
             if status == "settled":
                 row["result"] = str(op.result or "")[:400]
                 if hasattr(op, "_recovered_inputs"):
@@ -245,6 +247,7 @@ def restore_queue(graph, queue, turn=None):
                 setattr(op, key, row[key])
         op._recovered_slips = row["effects"]
         op._clm_note = row.get("note", "")
+        op._working_note = "" if op.step_id in affected else row.get("working_note", "")
         status = row["status"]
         if status == "settled" and op.step_id not in affected:
             op.result = row["result"]
