@@ -2320,7 +2320,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 for b in unit.blocks:
                     b.protected = True
                 _shrink(tools)
-                if _estimate_tokens(view.render(), tools) > limit:
+                if _estimate_tokens(_with_task(view.render()), tools) > limit:
                     for b, aside, prot in was:
                         b.aside, b.protected = aside, prot
                     _clm_stats["restretch_refused"] += 1
@@ -2421,7 +2421,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 # (time vs completion tokens: r = 0.96). Results the step already used leave as a head + ref (the same
                 # set-aside the window limit uses), so the view - and the thinking - stays small. Off by default.
                 limit = min(limit, _WORKING_TOKENS)
-            need = _estimate_tokens(_outgoing(), menu) - limit
+            need = _estimate_tokens(_with_task(_render_messages()), menu) - limit
             if need <= 0:
                 return
             _clm_stats["shrink_boundaries"] += 1
@@ -2465,8 +2465,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             _clm_stats["shrink_failures"] += 1
             logger.warning("[run_node] conv=%s in-node shrink failed: %r", ctx.conv_id, exc)
 
-    def _outgoing() -> List[Dict[str, Any]]:
-        out = _render_messages()
+    def _with_task(out: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if not shared:
             return out
         # Leave CLM's paired calls/results and the cacheable prefix intact.
@@ -2677,11 +2676,14 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if not (malformed or (missing and nudged)) or deferred:
                     gen_tools = _board_view(gen_tools)
             _shrink(gen_tools)
-            _msgs = _outgoing()
-            if (ctx.required_output == "blueprint" and 0 < ctx.window <= 32768 and _msgs
-                    and _msgs[-1].get("name") == "board_open" and not malformed):
+            # Tool sequencing reads the actual transcript. The advisory task
+            # message is part of the request budget, never the last tool.
+            transcript = _render_messages()
+            _msgs = _with_task(transcript)
+            if (ctx.required_output == "blueprint" and 0 < ctx.window <= 32768 and transcript
+                    and transcript[-1].get("name") == "board_open" and not malformed):
                 from backend.workspace.blueprint import focus_film_plan
-                focused = focus_film_plan(gen_tools, _msgs, film_seconds(ctx.task, default=0))
+                focused = focus_film_plan(gen_tools, transcript, film_seconds(ctx.task, default=0))
                 if focused:
                     tool, instruction = focused
                     gen_tools = [tool]
@@ -3601,7 +3603,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     _batch_last = (len(calls) - 1, name, _target(params or {}), content)
             if ctx.window and view is not None and last_tool.get("m") is not None:
                 try:
-                    _used = _estimate_tokens(view.render(), tools)
+                    _used = _estimate_tokens(_with_task(view.render()), tools)
                     _reserve = min(max(256, ctx.max_tokens), ctx.window // 2) + 256
                     _limit = int((ctx.window - _reserve) * (1 - _SHRINK_MARGIN))
                     _aside = sum(1 for b in view.blocks if b.aside)
@@ -3766,7 +3768,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         if (ctx.board_focus or deferred) and not ctx.wb_node:
             tools = _board_view(tools)
         _shrink(tools)
-        _msgs = _outgoing()
+        _msgs = _with_task(_render_messages())
         _band(_note_peak(ctx, _msgs, tools))
         try:
             text, _think, _ = ctx.generate(role, _msgs, tools=tools or None, tool_choice="none",
