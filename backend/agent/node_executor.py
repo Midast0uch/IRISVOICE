@@ -3600,6 +3600,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     evidence = batch_results[-1]
                     try:
                         if ctx.ref_readable and ctx.ref_readable(_rid):
+                            calls[-1]["readable_ref"] = True
                             evidence = _clip(evidence, NODE_BLOCK_HEAD, batch_refs[-1][0])
                     except Exception as exc:  # keep the usual evidence on a failed read
                         logger.warning("[run_node] conv=%s plate ref check failed: %r", ctx.conv_id, exc)

@@ -3908,11 +3908,17 @@ class DerNodeMixin:
             if _step_facts:
                 self._turn_mem_prompts = int(
                     getattr(self, "_turn_mem_prompts", 0)) + 1
+            # Only the outgoing view folds background reads. Keep the full
+            # records for verification, the Oracle and Workbench's steps.
+            prompt_inputs = _prior_results
+            if "recall_memory" in _offered and any("background" in r for r in _prior_results):
+                prompt_inputs = [dict(r, result=r["background"]) if "background" in r else r
+                                 for r in _prior_results]
             _node_ctx = NodeContext(
             **_der_node_budget(item),
             generate=_generate, execute=_execute,
             format_result=lambda name, raw: self._format_tool_result_for_step(raw, name),
-            tools=tools, prior_results=_prior_results, task=task, workdir=workdir,
+            tools=tools, prior_results=prompt_inputs, task=task, workdir=workdir,
             board_focus=_focus,
             deferred_board={n: t for n, t in _board_catalog.items() if n not in _offered}
                            if _broad_menu else {},
@@ -4173,7 +4179,8 @@ class DerNodeMixin:
                                                   ground=_wb_ground)
                                      if check_expr else None),
                     prior_results=[dict(r, result=str(r.get("result") or "")[:_WB_PRIOR_HEAD]
-                                        + " [earlier step excerpt in steps]") for r in _prior_results],
+                                        + " [earlier step excerpt in steps]") for r in
+                                   (prompt_inputs if "recall_memory" in _wb_allowed else _prior_results)],
                 )
                 _wb_stats["code_nodes"] += 1
                 logger.info("[workbench] conv=%s step=%s code node", self.conversation_id,
@@ -4353,10 +4360,29 @@ class DerNodeMixin:
                             _pr = "Before restart (historical): " + " | ".join(_slips) + "\n" + str(_pr or "")
                         if not _pr:
                             continue
+                        # A settled, optional single read may carry its author's
+                        # own closing summary and a verified source instead of
+                        # replaying the body on every subsequent graph edge.
+                        sid = getattr(_pit, "step_id", None)
+                        log = getattr(_pit, "node_call_log", None)
+                        background = ""
+                        if (sid not in dependencies and not _slips and not _note and isinstance(_pr, str)
+                                and isinstance(log, list) and len(log) == 1 and log[0].get("readable_ref")
+                                and item._evidence_scope and getattr(_pit, "_evidence_scope", None) == item._evidence_scope
+                                and sid in queue.completed_ids and sid not in queue.failed_ids
+                                and sid not in queue.vetoed_ids and not getattr(_pit, "_winning_step", "")
+                                and not getattr(_pit, "bound_stop", False) and _clm_offload_on()):
+                            source = log[0]
+                            ref = source.get("ref")
+                            summary, sep, body = _pr.partition("\n\nTool results:\n")
+                            if (sep and source.get("ok") and ref and ref in body and "\n\nTool results:\n" not in body
+                                    and 0 < len(summary.strip()) <= 600 and len(body) > _CLM_KEEP_CHARS):
+                                background = ref + "\n" + summary + "\n" + self._smart_excerpt(body, 600)
                         _prior_results.append(
                             {
+                                **({"background": background} if background else {}),
                                 "step": getattr(_pit, "step_number", None),
-                                "dependency": getattr(_pit, "step_id", None) in dependencies,
+                                "dependency": sid in dependencies,
                                 "description": (getattr(_pit, "description", "") or "")[:120],
                                 "result": self._smart_excerpt(
                                     _pr,
