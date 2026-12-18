@@ -2137,3 +2137,118 @@ queue recovery, invalidation of previously covered goal facts, and paired
 model runs measuring repeated work, critical path, actual tokens and
 independently verified quality. No claim about model taste follows from
 the replay.
+
+## Process recovery and revision coverage
+
+2026-12-18. Applies to real turns holding a keeper ticket. The earlier
+process-local observations above describe the baseline. Changes include
+`3a1c4305`, `369fbba9`, `fa5613cc` and `1fcb1ad8`. See
+[CLM](../../architecture/CLM.md#working-memory-and-restart-2026-12-18).
+
+### Lifecycle and limits
+
+- Save an operation projection at dispatch and settlement. A replacement
+  ticket claims the interrupted turn before REST dispatch. Validate the
+  registered project and workdir, preserve operation IDs and both edge
+  types, and reconstruct pending goals through the normal permission path.
+  Completed IDs suppress redispatch. An active split recovers at the parent.
+  Stale observations reopen the operation and its hard descendants.
+- A fingerprint precedes effect dispatch. Keep ambiguous writes fenced
+  across changed arguments for the same normalized file or plate. Legacy
+  tickets with no target fall back to tool identity. A separate operation
+  can run a command again when the former operation settled with one
+  successful command. That is fresh execution under current permissions.
+  External calls, shell aliases and effects internal to arbitrary scripts
+  have no exactly-once guarantee.
+- Revision evidence is observed metadata. Native file and board tools
+  contribute stamps. The Workbench worker observes up to 64 project reads
+  per execution and the parent retains up to 64 per operation. A subprocess
+  or external service can have other inputs. Replacing the same file
+  between two probes can escape detection if its stamp is identical.
+  Coverage is recomputed without stale rows. Old transcript excerpts
+  remain historical. A fresh independent witness can still cover the fact.
+- A resumed board change can use the original turn's agent upsert only
+  for a single unambiguous current head and single change goal. Require a
+  matching fresh read and reported measurement, current content and no
+  findings on that measurement. A requested behavior or delivery still
+  needs its own evidence. Text in source alone proves neither precise
+  visual placement nor taste. Missing history leaves the claim open.
+- Existing ticket expiry, retry and inventory limits apply. The projection
+  has a 512,000 serialized character limit. Checkpoint failures are logged
+  and can leave an earlier checkpoint. An unavailable or mismatched folder
+  prevents automatic recovery. A full interpreter image, transcripts and
+  previously granted permissions are outside the ticket.
+
+### Measurements
+
+One run per cell on OpenCodeGo, DeepSeek V4.1 Flash and GLM 5.3 Flash.
+Local logs in D:/IRIS/scratch/alone/fieldwork. Times are seconds to
+turn.end for fresh trials and elapsed resume_all seconds in a new backend
+process for recovery. Token totals sum ApiHttpxTransport recorded usage
+across roles. They include repeated context. Trials use the developer
+WebSocket harness, temporary configuration and isolated keeper folders.
+The harness disables normal app lifespan and logs missing FFI ledger,
+voice and D1 services. The models use the actual provider and tools.
+No production speed or installed-app sign-off follows from these numbers.
+
+| Trial | DeepSeek seconds / tokens | GLM seconds / tokens |
+| --- | ---: | ---: |
+| Fresh c15, der-rc01 | 82.56 / 26,965 | 23.55 / 20,966 |
+| Fresh pagefix, der-rc01 | 147.66 / 103,952 | 81.13 / 137,712 |
+| Interrupted c15, der-cold02 | 19.58 / 20,196 | 15.85 / 16,438 |
+| Interrupted c15, der-cold03 | 12.52 / 13,363 | 15.57 / 5,933 |
+| Changed board, der-coldpage02 | 80.81 / 128,847 | 46.76 / 92,986 |
+| History reconciliation, der-coldpage03 | 47.17 / 66,319 | 65.14 / 127,335 |
+| Scoped reconciliation, der-coldpage04 | 59.17 / 61,008 | 30.53 / 34,673 |
+
+Both coding outputs passed the original 13 visible and 10 hidden checks
+including the unchanged-test check. The initial temporary hidden runner
+stalled across drives. The completed runs isolated the pytest root beside
+the fixture on D: with the same tests. Independent Edge measurements of
+the fresh pages found the requested adjacent paragraph in both. Overflow
+at 390, 768 and 1440 pixels was 0/0/0 for DeepSeek and 1034/656/0 for GLM.
+The GLM desktop probe missed the smaller widths.
+
+For the coding replay both models started with the same captured GLM
+ticket. Cold01 returned from chat without entering DER. Correcting the
+strategy exposed the duplicate command refusal in cold02. Cold03 ran
+only step s3 and got exit zero. In a separate forced-exit replay changing
+one file retained one of two settled operations. Replaying an edit with
+different arguments to the interrupted file was refused. A different
+file remained writable.
+
+For the board replay both models started with the same DeepSeek ticket
+observing v1 and separate copies of the v3 board. Coldpage01 was exploratory.
+The original report was still in the project and DeepSeek read it. GLM
+duplicated the line at v4 then removed the duplicate at v5. The report
+was moved out for subsequent trials. Coldpage02 preserved v3 on both
+engines but coverage stayed at zero and two additional operations ran.
+The confirmation path now follows the original turn group in board history.
+
+Coldpage03 DeepSeek settled both scheduled operations. GLM expected the new
+text in the heading itself and proposed a revision. The recovery fence
+refused the repeated edit. A clean check of a different scope could still
+hide an earlier finding in the coverage calculation. Coverage now consumes
+the existing `open_defects` projection. During replay a phone finding at
+v3 survived a desktop pass at v3 and a phone pass at v2. Only a phone
+pass at v3 cleared that finding.
+
+Coldpage04 on the code in `66f21def` completed s1 and s2 on both models,
+with both recorded coverage values at 1.000. Neither model requested an
+edit that needed to be blocked. The complete sequence of HTML bodies in
+both copies equalled the original three versions. Comparing coldpage02
+and coldpage04, reported tokens fell by 53% and 63% respectively. These
+are individual trials with variable model choices and machine load.
+They do not isolate a CLM speedup. The last targeted revision, goal,
+composition and restart run passed 151 tests with one existing bridge
+fixture skip. Earlier overlapping suites passed 298 and 176 tests. The
+original fixture remains unchanged. MCM `pin_425cadecc4f5` records the
+scope check.
+
+The CLM exercise rendered separate expandable results for a successful
+command, a plate check with one finding at v3 and a file read. All three
+retained their original references. This checks the representation. It
+does not show that either model spontaneously writes useful summaries or
+that CLM caused any benchmark timing change. The long-term design remains
+an editable working view over durable records. The model may revise its
+own summary. A changed summary cannot replace observed evidence.

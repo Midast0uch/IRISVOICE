@@ -56,8 +56,16 @@ Serial execution alone cannot prove continuity.
 3. CLM budgets the refreshed view with the outgoing request. Tool sequencing
    reads the underlying transcript. Observing metadata never acknowledges a
    new revision. Existing dispatch and publication guards retain authority.
-   Task records here live for the queue's lifetime. Durable artifacts can
-   be reopened independently of that queue.
+4. `resume_ticket` snapshots operation IDs, dependency edges, project binding,
+   status and observations at dispatch and settlement for ticketed turns.
+   After restart, validate the project and resume through the normal DER
+   strategy. Rebuild unsettled operations as goals. A held split resumes
+   through its parent. Reopen changed operations and hard dependents.
+   Never restore the old Python interpreter or a permission decision.
+5. `goal_contract.revision_coverage` compares observed file and plate stamps
+   against current metadata at coverage decisions and delivery. It filters
+   invalid rows before recomputing coverage, preserving independent evidence.
+   See [process recovery and revision coverage](../specs/workspace-hub/der-clm-audit.md#process-recovery-and-revision-coverage).
 
 ### Current execution
 

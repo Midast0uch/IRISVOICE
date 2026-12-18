@@ -34,10 +34,27 @@ A retired branch cannot submit new proposals. A stop or switch detected during
 a guarded call prevents publication at the next check. This does not rewind work
 already committed before the new direction was accepted.
 
-The maps live on the in-memory queue item. After process loss, recover from the
-project and durable references. There is no durable exactly-once guarantee for
-an external command or a lost acknowledgement. See the
-[comparison and limits](../specs/workspace-hub/der-clm-audit.md#execution-boundaries-2026-12-17).
+### Working memory and restart (2026-12-18)
+
+The model can curate its working view with `recall_memory(set_aside=..., summary=...)`.
+The latest successfully stored source-backed note follows the producing operation
+to its hard consumers and same-work continuations. Earlier notes remain in the
+record. The current note is advisory and cannot verify a goal. No private model
+reasoning is required or recorded. Prompt compression alone cannot decide which
+creative choices should survive.
+
+For automatic offload the result block carries its own short outcome, subject,
+revision or findings count where available, plus the existing expansion address.
+Explicit reasons and unresolved items take priority. The savings calculation
+prices each result's actual placeholder. The original stays behind its reference.
+Availability still depends on the record being complete and readable.
+
+The keeper ticket saves a bounded projection of the active queue. Restoring
+reconstructs a view from the current project, up to five recent tool observations
+per operation and the latest model note. A restored note or a historical command
+result never supplies fresh verification. The Python namespace, original prompts
+to workers, check expressions, tool arguments and permission grants are not
+rehydrated as executable state. See [restart measurements and limits](../specs/workspace-hub/der-clm-audit.md#process-recovery-and-revision-coverage).
 
 **CLM** controls what a model sees in its window: a block leaves the window only through
 a gate, keeps an address in the record, and returns byte for byte. It is the context half

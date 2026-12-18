@@ -113,6 +113,8 @@ contexts. Preserve continuity by default and justify isolation by its benefit.
 - [x] Share the bounded task projection across Workbench and Workspace,
   isolate split candidates, reconcile the selected attempt and account for
   live context in CLM. [Implementation and replay limits](der-clm-audit.md#reasoning-continuity-first-pass).
+- [x] Exercise ticketed process restart and revision invalidation on both
+  engines. [Scope and remaining gaps](der-clm-audit.md#process-recovery-and-revision-coverage).
 - [ ] Verify reasoning continuity across dependent nodes in both domains.
   Hold the DAG, model, permissions, starting revisions and acceptance checks
   fixed. Compare one evolving task view with separate views, then vary
