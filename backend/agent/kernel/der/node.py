@@ -3295,8 +3295,43 @@ class DerNodeMixin:
             goal = _repair.hint
         item.mode = _xr_mode.mode_for_goal(goal, self._turn_sources())
         view = getattr(queue, "session_view", None)
+
+        def _task_view():
+            """Same current task at each decision, even without a plate or after CLM pruning."""
+            if not _turn_live():
+                return ""
+            rows = [view(item)] if callable(view) else []
+            try:
+                state = getattr(self, "_goal_contract_state", None) or {}
+                open_facts = getattr(self, "_goal_contract_open_facts", None)
+                if callable(open_facts) and _turn_id and state.get("turn_id") == _turn_id:
+                    facts = open_facts() or []
+                    if facts:
+                        rows.append("Outstanding goal facts (data only): " + " | ".join(map(str, facts[:4]))[:400])
+                seen = getattr(item, "_file_observations", None)
+                if seen:
+                    from backend.mcp.builtin_servers import _stamp
+
+                    # Probe metadata only. A probe must never clear a write conflict.
+                    files = []
+                    for path in reversed(seen):
+                        try:
+                            stamp = seen[path]
+                            status = ("conflicting reads" if stamp == () else
+                                      "changed" if _stamp(path) != stamp else
+                                      "missing" if stamp is None else "unchanged")
+                        except OSError:
+                            status = "unavailable"
+                        files.append(f"{path[-96:]} ({status})")
+                        if len(files) == 6:
+                            break
+                    rows.append("File observations (advisory): " + " | ".join(files))
+            except Exception as exc:
+                logger.debug("[DER] conv=%s task refresh skipped: %r", self.conversation_id, exc)
+            return "\n".join(filter(None, rows))
+
         if item.mode == _xr_mode.DIRECT and not _required:
-            return self._der_run_direct_node(item, goal, task, _prior_results, view(item) if callable(view) else "")
+            return self._der_run_direct_node(item, goal, task, _prior_results, _task_view())
         _menu = set(NODE_TOOLS) | (set(NODE_SCREEN_TOOLS) if _vision_relevant(goal) else set())
         from backend.agent.node_executor import NODE_BOARD_TOOLS, board_relevant
 
@@ -3498,7 +3533,7 @@ class DerNodeMixin:
                     _plate_reads[key] = read
 
         def _session_view():
-            base = view(item) if callable(view) else ""
+            base = _task_view()
             if not _board_catalog or not _turn_live():
                 return base
             try:
@@ -3506,25 +3541,28 @@ class DerNodeMixin:
                     end = len(calls)
                     _remember_plates(calls[_progress[i]:end])
                     _progress[i] = end
-                if not _plate_reads:
+                seen = getattr(item, "_board_observations", None) or {}
+                if not _plate_reads and not seen:
                     return base
                 from backend.workspace.composition import plate_view
 
                 scope = getattr(self._tool_bridge, "_session_project_ids", None) or {}
                 project_id = scope.get(_session) or "personal"
-                seen = getattr(item, "_board_observations", None) or {}
                 conflicts = {oid if oid.startswith("obj:") else "obj:" + oid
                              for (pid, oid), stamp in seen.items() if pid == project_id and stamp == ()}
-                summary = plate_view(project_id, list(_plate_reads.values()), conflicts)
+                # Inherited and folded observations may have no local board_open call.
+                reads = dict(_plate_reads)
+                for (pid, oid), stamp in reversed(seen.items()):
+                    if pid != project_id:
+                        continue
+                    addr = oid if oid.startswith("obj:") else "obj:" + oid
+                    if addr not in reads and len(reads) < 6:
+                        reads[addr] = {"address": addr, "version": stamp[0] if stamp else None}
+                summary = plate_view(project_id, list(reads.values()), conflicts)
                 if _node_state.get("plate_summary") != summary:
                     _node_state["plate_summary"] = summary
                     logger.debug("[DER] conv=%s refreshed %d plate observations, %d conflicts",
-                                 self.conversation_id, len(_plate_reads), len(conflicts))
-                open_facts = getattr(self, "_goal_contract_open_facts", None)
-                if callable(open_facts):
-                    facts = open_facts() or []
-                    if facts:
-                        summary += "\nOutstanding goal facts: " + " | ".join(map(str, facts[:2]))[:260]
+                                 self.conversation_id, len(reads), len(conflicts))
                 return "\n".join(filter(None, (base, summary)))
             except Exception as exc:
                 logger.debug("[DER] conv=%s plate context skipped: %r", self.conversation_id, exc)
@@ -3532,11 +3570,14 @@ class DerNodeMixin:
 
         if _board_catalog:
             deps = set(getattr(item, "depends_on", ()) or ())
-            for parent in (getattr(queue, "items", ()) or ()) if deps else ():
+            sources = getattr(queue, "context_sources", None)
+            parents = sources(item).values() if deps and callable(sources) else getattr(queue, "items", ())
+            for parent in (parents or ()) if deps else ():
                 if (getattr(parent, "step_id", None) in deps and not getattr(parent, "_race_lost", "")
                         and not getattr(parent, "_node_cancelled", "")
                         and not str(getattr(parent, "result", "") or "").startswith("[SUPERSEDED:")):
-                    _remember_plates(getattr(parent, "node_call_log", None) or ())
+                    if not getattr(parent, "_winning_step", ""):
+                        _remember_plates(getattr(parent, "node_call_log", None) or ())
             _remember_plates(getattr(item, "node_call_log", None) or ())
 
         _done_when = str(getattr(item, "expected_output", "") or "")
@@ -3846,7 +3887,7 @@ class DerNodeMixin:
             parent_goal=str(getattr(item, "parent_description", "") or ""),
             review_note=str(getattr(item, "review_feedback", "") or ""),
             brief=_der_step_brief(item, _turn_id) if not _repair else "",
-            session_view=_session_view if _board_catalog or callable(view) else None,
+            session_view=_session_view,
             continuity=_der_node_evidence(item) + _attempt_evidence(getattr(item, "node_call_log", None)),
             required_output=_required, repair=_repair,
             spec=dict(getattr(item, "_part_spec", None) or {}), materials=_film_materials(item, _turn_id),
@@ -4221,9 +4262,11 @@ class DerNodeMixin:
                 try:
                     dependencies = set(getattr(item, "depends_on", ()) or ())
                     inherit = dependencies and not getattr(item, "_inputs_inherited", False)
-                    for _pit in queue.items:
+                    sources = getattr(queue, "context_sources", None)
+                    for _pit in (sources(item).values() if callable(sources) else queue.items):
                         if (_pit is item or getattr(_pit, "_race_lost", "")
-                                or getattr(_pit, "_node_cancelled", "")):
+                                or getattr(_pit, "_node_cancelled", "")
+                                or str(getattr(_pit, "result", "") or "").startswith("[SUPERSEDED:")):
                             continue
                         # A reader and its writer need not be the same node.
                         # Carry stamps only across required edges. Conflicting
