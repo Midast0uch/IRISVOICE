@@ -62,10 +62,19 @@ Order-only neighbors and competing candidates cannot publish notes that way.
 The keeper restores checkpointed notes except for invalidated rows and their
 hard dependents. Edits since the last scheduling checkpoint can be lost.
 
-When the progress window recognizes repeated tool observations the next view
-shows their consecutive count, even when the script purpose was reworded.
-The model still chooses its next action. This count neither closes a step nor
-changes the stall threshold.
+The refreshed state travels with the last tool or user message on an outgoing
+copy. A tool result keeps its role, so an agent's latest purpose no longer
+appears as a separate user turn after that result. The original transcript,
+tool pairs and offload references survive unchanged.
+
+On repeated observations CLM groups the count with recent outcomes by kind
+and up to four unresolved findings at the last observed plate versions.
+This reuses call records, including callbacks inside scripts. A desktop check
+can leave an earlier phone finding open. The group is advisory and requires
+no new reads. The existing repeat guard still decides when to stop a strategy.
+See [DER recovery](DER_DAG.md#current-execution) for the native tool path and
+[the replay](../specs/workspace-hub/der-clm-audit.md#reconsidering-a-stalled-operation)
+for the limits of model-directed reorganization.
 
 ### Result retention
 

@@ -69,6 +69,20 @@ Serial execution alone cannot prove continuity.
 
 ### Current execution
 
+If the existing repeat guard stops a Workbench operation whose last call
+succeeded, DER can continue the same goal once through the native tool menu.
+This requires a live turn, available alternatives, remaining time and calls,
+and no required script check. The native attempt receives compact prior
+evidence. Script and callback records remain available at settlement. The
+switch earns no completion credit by itself.
+
+If a retry split displaced a repair, settlement follows the winning lineage
+and reconciles withdrawn measurements for the same project, plate and live
+version. Only outstanding actionable findings can reenter normal expansion.
+This preserves the single writer and the existing revision limits. At goal
+coverage, an expired text match loses its supporting vote. Explicit negative
+checks and delivery requirements retain authority.
+
 A **node identifies work**. DER decides which goals are ready, the phase domain
 admits work, and CLM determines what evidence reaches each model request. One node
 can take several calls. A retry can start a fresh view while retaining the same

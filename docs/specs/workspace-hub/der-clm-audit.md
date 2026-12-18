@@ -2304,3 +2304,80 @@ harnesses failed 1, 4 and 7 checks respectively. The same failures reproduced
 when loading the four changed Python modules from baseline bcff49aa. They
 include split narration, synchronous tool fixtures passed to coroutine
 dispatch, and the local vision fallback ladder. These remain open.
+
+## Reconsidering a stalled operation
+
+### Trace and decisions, 2026-12-18
+
+In der-clm04-pagefix-glm (conv-ba0dc69949), s1 was assigned to locate
+Night desk. GLM also inserted the requested line, corrected an invalid check,
+measured overflow on phone and tablet at v2, then narrowed its check to
+desktop. Changing the printed representation produced no new observation.
+Of eight script proposals, six executed. The guard rejected the final two.
+The model had received repeat feedback. The external trace shows what it
+saw and did, without establishing its internal motivation.
+
+A second failure happened after that stop. A split legitimately withdrew
+repair x3 to prevent concurrent writers. The winning child did not remeasure
+the page, so the repair disappeared. Another failure surfaced on DeepSeek
+during replication. A note matched enough words to support a goal. When
+the page advanced to v3, losing that support vetoed a separate current edit.
+That led to two more goal pushes and a terminal error on a responsive page.
+
+| Change in sequence | What the comparison established |
+| --- | --- |
+| 38f76817 attach working state to the last observation | The wire now ends in a tool result in this case. Both presentations elicited another page check from GLM and board_open from DeepSeek. |
+| a487f48b reconcile withdrawn repairs on settlement | Replaying the queue went from no repair to one. A narrower check left the two defects open. An unavailable or different project could not inherit them. On live replay GLM got x5 after the split. |
+| 901d7a83 group recent outcomes and outstanding scopes on repeat | Replacing the general count with recorded facts still elicited the same action from each model in the paired probe. GLM again needed the split. |
+| 51537171 distinguish expired content support from explicit gates | Isolating the stale note with saved board data and reconstructed coverage inputs changed DeepSeek's current edit plus note from 0 to 1 coverage. The edit alone and GLM stayed at 1. |
+| 51eecf96 native reconsideration at the repeat guard | GLM proposed the repeated check twice again. With time and calls remaining it switched to board_find within s1. The original repair x3 survived without a split. GLM corrected an invalid page_edit and later an invalid check. DeepSeek closed the initial operation without the switch. |
+
+### Replay and live measurements
+
+For der-reconsider01 through 03 a fresh board received the first six
+recorded GLM actions. Generation resumed at the decision that previously
+looped. Runs 01 and 02 compared two presentations on the same input,
+discarding the control answer. Their totals include that extra generation.
+Run 03 used only the current path. Both final replays closed successfully,
+with exactly one requested line immediately after the heading and zero
+overflow in offline Edge at 390, 768 and 1440 CSS pixels.
+
+| Forced prefix | DeepSeek seconds / tokens | GLM seconds / tokens |
+| --- | ---: | ---: |
+| 01 role comparison after split repair | 120.2 / 251202 error | 57.9 / 127161 |
+| 02 grouped evidence comparison | 60.7 / 108402 | 50.0 / 127563 |
+| 03 final recovery | 73.6 / 123161 | 56.5 / 114932 |
+
+The separate der-rethink series used fresh unassisted WebSocket tasks at
+each cumulative stage. Workbench fixed c15 Roman conversion. Workspace
+inserted Open daily below the Night desk heading on a page with seeded
+1400px overflow. DS is DeepSeek V4.1 Flash and GLM is GLM 5.3 Flash.
+Each cell reports reply seconds / summed transport tokens for one trial.
+
+| Stage | DS code | GLM code | DS page | GLM page |
+| --- | ---: | ---: | ---: | ---: |
+| 01 baseline | 28.1 / 25042 | 25.8 / 21779 | 44.2 / 129727 | 38.4 / 116380 |
+| 02 observation role | 33.8 / 24884 | 31.7 / 21381 | 78.2 / 113445 | 49.4 / 113214 |
+| 03 split reconciliation | 38.1 / 25126 | 23.7 / 21227 | 55.2 / 92076 | 43.5 / 112693 |
+| 04 grouped evidence | 31.1 / 10790 | 28.0 / 33255 | 69.9 / 155647 | 44.9 / 121530 |
+| 05 coverage | 34.0 / 25375 | 17.6 / 15721 | 66.4 / 134485 | 50.8 / 151481 |
+| 06 native recovery | 39.0 / 25292 | 21.1 / 21288 | 66.9 / 175066 | 37.9 / 129977 |
+
+All 24 fresh trials returned ok. Every code output passed the 13 visible
+and 10 hidden cases. Every page had the required adjacent paragraph and
+zero horizontal overflow at all three widths. In stage 06 DeepSeek's two
+repair edits were different. It restored a missing style element after
+its first repair. The fresh baseline did not reproduce the original loop.
+
+Focused suites at the five stages passed 149, 66, 149, 151 (one existing
+skip) and 189 checks respectively, with overlap. Kernel globals and 408
+manifest entries checked cleanly. No test inputs or thresholds changed.
+
+Transport hedging occurred and the shared Oracle was unavailable. The
+harness used isolated working projects with long-term memory and speech
+inactive. These runs measure DAG and CLM behavior. They establish neither
+a speed improvement nor creative quality across media. The guard changes
+execution strategy using existing tools and evidence without adding prompt
+instructions. Fully autonomous context reorganization remains unproven.
+A stronger demonstration would show a model independently updating its
+focus and changing strategy before intervention across unseen tasks.
