@@ -455,7 +455,7 @@ def _made_picture(name: str, raw: Any) -> str:
 
 
 def _drop_old_screenshots(messages: List[Dict[str, Any]]) -> None:
-    """Keep at most one image in the history: each costs ~1k tokens and an
+    """Keep only the most recent batch in history: each costs ~1k tokens and an
     old page state only misleads."""
     for m in messages:
         if isinstance(m.get("content"), list) and any(
@@ -553,7 +553,7 @@ class NodeContext:
     helper_role: Optional[str] = None
     # A trusted callback can return a frame sheet inside a Python call.
     # Keep the path outside the script's result and the replay log.
-    wb_sheet: str = ""
+    wb_sheets: Dict[str, str] = field(default_factory=dict)
     # V8 (audit addendum 2026-10-02): the marked page screenshot that
     # browser_observe returns. `sees(role)` - the model on that role takes
     # images: it gets the screenshot itself. Otherwise `look(jpeg_b64,
@@ -2761,6 +2761,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     thinking=False,
                     **gen_extra,
                 )
+                # An unparsed wire envelope is neither a result nor a
+                # dispatch. Do not execute it or expose it as the answer.
+                if (not tool_calls and gen_tools and isinstance(text, str)
+                        and re.match(r"\s*<(?:[\uff5c|]DSML[\uff5c|]\s*(?:calls|invoke)|tool_call|function_calls)(?:\s|>)", text)):
+                    raise MalformedToolCallError(role, "tool envelope in assistant text")
                 if len(text or "") + len(_think or "") >= answer_tokens * 3:
                     # An answer that fills its cap cost minutes (live iris-466: 8192 tokens,
                     # 290 s after the work was done, a 275-char visible summary: the rest was
@@ -2868,6 +2873,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             batch_needs_read = False
             batch_summaries: List[str] = []
             pending_shot, shot_note = "", _SCREENSHOT_NOTE
+            inspected = {}
             _batch_claimed = False
             _batch_last: Optional[tuple] = None
             prefetched = _prefetch_siblings(ctx, tool_calls, allowed)
@@ -3390,6 +3396,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 if shot:
                     if ctx.sees is not None and _safe_bool(ctx.sees, role):
                         pending_shot, shot_note = shot, _SCREENSHOT_NOTE
+                        inspected.clear()
                     elif ctx.look is not None:
                         question = str((params or {}).get("question") or "").strip()
                         marks = raw.get("marks") if isinstance(raw.get("marks"), list) else []
@@ -3399,21 +3406,32 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                 content += ("\n\nWhat the vision model sees on the "
                                             "screenshot:\n" + reading)
                 # The export of a film it has just accepted needs no second look.
-                nested_sheet = ctx.wb_sheet if name in ("run_python", "run_python_pair") else ""
-                ctx.wb_sheet = ""
-                video_view = name.startswith("video_") or bool(nested_sheet)
-                picture = ""
-                if not failed and not shot and not delivered and content != _UNCHANGED_HINT:
-                    picture = (_made_picture("video_review", {"contact_sheet": nested_sheet})
-                               if nested_sheet else _made_picture(name, raw))
-                if picture:
+                nested = ctx.wb_sheets if name in ("run_python", "run_python_pair") else {}
+                ctx.wb_sheets = {}
+                video_view = name.startswith("video_") or bool(nested)
+                source = ((params or {}).get("media") or (params or {}).get("object_id")) if name == "video_inspect" else ""
+                views = list(nested.items())[-_LOOKS_MAX:] or [(str(source or "")[:200], "")]
+                for label, sheet in views:
+                    if failed or shot or delivered or content == _UNCHANGED_HINT:
+                        break
+                    picture = (_made_picture("video_review", {"contact_sheet": sheet})
+                               if sheet else _made_picture(name, raw))
+                    if not picture:
+                        continue
                     # iris-608: all four first pictures arrived after MATERIAL_S. Give the
                     # maker one look before accepting a late still, never a second extension.
                     first_material = (stills == 1 and png_call is calls[-1] and
                                       ctx.required_output in ("scene_still", "code_image"))
                     if ctx.sees is not None and _safe_bool(ctx.sees, role):
                         first_view_pending |= first_material
-                        pending_shot, shot_note = picture, _PICTURE_NOTE + (_SHEET_TEXT if video_view else "")
+                        if label:
+                            if len(inspected) >= _LOOKS_MAX and label not in inspected:
+                                inspected.pop(next(iter(inspected)))
+                            inspected[label] = picture
+                            pending_shot = ""
+                        else:
+                            inspected.clear()
+                            pending_shot, shot_note = picture, _PICTURE_NOTE + (_SHEET_TEXT if video_view else "")
                         batch_needs_read = batch_needs_read or stills <= _CORRECTIONS_MAX
                     elif looks < _LOOKS_MAX:
                         looks += 1
@@ -3600,15 +3618,17 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             if look_note:
                 _add(HARNESS_NOTE, {"role": "user", "content": look_note})
                 look_note = ""
-            if pending_shot:
+            if pending_shot or inspected:
                 # After the tool messages (a tool message carries text only on
                 # most APIs), as the user turn the model reads next.
                 _drop_old_screenshots(messages)
-                _add(SCREENSHOT, {"role": "user", "content": [
-                    {"type": "text", "text": shot_note},
-                    {"type": "image_url",
-                     "image_url": {"url": f"data:image/jpeg;base64,{pending_shot}"}},
-                ]})
+                parts = []
+                for label, jpeg in (inspected or {"": pending_shot}).items():
+                    note = label + _SHEET_TEXT if label else shot_note
+                    parts.extend([{"type": "text", "text": note},
+                                  {"type": "image_url",
+                                   "image_url": {"url": f"data:image/jpeg;base64,{jpeg}"}}])
+                _add(SCREENSHOT, {"role": "user", "content": parts})
             # Closed in the same answer (owner 2026-10-01): the step's last
             # call used to cost one more model call only to hear "done". The
             # summary was written before the results, so the results go with it

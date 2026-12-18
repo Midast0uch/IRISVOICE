@@ -1116,7 +1116,8 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
             check = data.get("check") if isinstance(data.get("check"), dict) else {}
             sheet = data.get("contact_sheet") or data.get("storyboard") or check.get("contact_sheet")
             if sheet or (tool == "video_edit" and args.get("op") not in ("read", "source")):
-                extra["_sheet"] = sheet or ""
+                source = (args.get("media") or args.get("object_id")) if tool == "video_inspect" else ""
+                extra["_sheet"] = (str(source or "")[:200], sheet or "")
         try:
             from backend.workspace.defects import from_tool as _defects_of
             from backend.agent.node_executor import NODE_PRODUCING_TOOLS
@@ -4000,7 +4001,7 @@ class DerNodeMixin:
 
                 def _wb_execute(name, params):
                     start = len(_wb_cb_calls)
-                    _wb_ctx.wb_sheet = ""
+                    _wb_ctx.wb_sheets.clear()
                     raw = _execute(name, params)
                     if (name not in ("run_python", "run_python_pair") or not isinstance(raw, dict)
                             or start == len(_wb_cb_calls)):
@@ -4011,7 +4012,11 @@ class DerNodeMixin:
                     changed = False
                     for entry in _wb_cb_calls[start:]:
                         if "_sheet" in entry:
-                            _wb_ctx.wb_sheet = entry.pop("_sheet")
+                            source, sheet = entry.pop("_sheet")
+                            if not source:
+                                _wb_ctx.wb_sheets.clear()
+                            if sheet:
+                                _wb_ctx.wb_sheets[source] = sheet
                         identity = entry.pop("_observation", None)
                         if entry["ok"] and identity is not None and identity not in _wb_seen:
                             _wb_seen.add(identity)
