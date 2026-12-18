@@ -37,9 +37,27 @@ Future multi-agent execution should use this same contract. Persistence means
 recoverable task state and evidence, without requiring an always-on model,
 a shared transcript or a second graph.
 
-**Implementation status.** This is a design decision. Current execution
-still constructs per-node views. The [earlier comparison](../specs/workspace-hub/der-clm-audit.md#rework-decision-and-how-to-test-it)
-separates context reuse from scheduling. Serial execution alone cannot prove continuity.
+**Implementation status.** Workbench and Workspace now project current task
+state from the same DirectorQueue at model boundaries. Each operation still
+constructs its own request. See the [replay and limits](../specs/workspace-hub/der-clm-audit.md#reasoning-continuity-first-pass)
+and the [earlier comparison](../specs/workspace-hub/der-clm-audit.md#rework-decision-and-how-to-test-it).
+Serial execution alone cannot prove continuity.
+
+1. `context_sources` excludes cancelled, superseded and unresolved split
+   attempts from prior results and live context. During a split, children
+   retain their own parent record. Once settled, the parent publishes the
+   selected result and the winning leaf ID. Reconciliation follows that ID
+   back to the original observations, including after a nested split.
+2. `session_view` ranks required inputs, upstream work, ordering hints and
+   remaining siblings in that order. A soft dependency grants no write
+   rights or verification credit. Direct reasoning sees the queue, file
+   observations and open goal facts. Native and Workbench tool loops also
+   refresh plate metadata when board tools are admitted.
+3. CLM budgets the refreshed view with the outgoing request. Tool sequencing
+   reads the underlying transcript. Observing metadata never acknowledges a
+   new revision. Existing dispatch and publication guards retain authority.
+   Task records here live for the queue's lifetime. Durable artifacts can
+   be reopened independently of that queue.
 
 ### Current execution
 

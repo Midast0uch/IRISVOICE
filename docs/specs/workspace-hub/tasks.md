@@ -110,6 +110,9 @@ Keep these gates open until the behavior survives a fresh turn.
 MCM `pin_36ec1da779a9`). Schedule operations independently of reasoning
 contexts. Preserve continuity by default and justify isolation by its benefit.
 
+- [x] Share the bounded task projection across Workbench and Workspace,
+  isolate split candidates, reconcile the selected attempt and account for
+  live context in CLM. [Implementation and replay limits](der-clm-audit.md#reasoning-continuity-first-pass).
 - [ ] Verify reasoning continuity across dependent nodes in both domains.
   Hold the DAG, model, permissions, starting revisions and acceptance checks
   fixed. Compare one evolving task view with separate views, then vary

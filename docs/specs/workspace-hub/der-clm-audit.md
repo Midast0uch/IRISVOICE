@@ -2085,3 +2085,55 @@ artifact and revision consumed by a review, finding with measured scope,
 then the same probe on the changed result. Keep absent evidence unknown.
 Mark a review incomplete when probes fail. Use independent human review
 for taste. Freeze code across trials, including modules imported lazily.
+
+## Reasoning continuity first pass
+
+Commits `9da6788e`, `61f74e36`, `740de541`. MCM decisions
+`pin_68f4b25b99e6`, `pin_e99c06b2663b`, `pin_872ea103d2dd`.
+See [DER §0](../../architecture/DER_DAG.md#0-the-idea-in-one-paragraph).
+
+### What changed at each boundary
+
+| Boundary | Effect and limits |
+| --- | --- |
+| Queue to initial context | Exclude withdrawn work and split candidates from previous results, including Workbench steps. Hide a held parent's failed result. Retry evidence still comes from its own node record and calls. |
+| Parallel work to next call | Order eight advisory rows by dependency relationship. Hard ancestry is cycle bounded. Concurrent operations can still use distinct requests. Live updates do not interrupt an in-flight inference. |
+| Split to join | Nested children recover the parent's input priorities. Only the selected leaf supplies trace provenance after settlement. Existing outcome rules still decide the winner. Isolation here concerns context. Concurrent side effects still require the resource guards. |
+| Edit to next decision | Show up to four current-turn open facts even without an open plate. Compare metadata for up to six recent file keys and six plate addresses. Direct reasoning lacks the tool loop's plate refresh. A probe cannot resolve a conflicting read. These limits can omit relevant changes. |
+| CLM and tool discovery | Budget the advisory message during shrink, restore and tool gauge estimation. Inspect the unsupplemented transcript for the last tool. The extra message previously hid board_open from the short-window blueprint path. |
+| Stop, steer, restart | Existing turn and binding guards remain authoritative. A cold board requires reopening. Queue observations and winner references remain process-local. |
+
+### Offline measurements
+
+Reconstructed 35 operations from blueprint AMEND step, after and goal fields
+in krib-kr2-ds, krib-kr3-ds, krib-kr3-glm and krib-kr4-glm logs.
+Compared DirectorQueue.session_view at `1d51b7b7` and `61f74e36` once per
+operation, with no invented result bodies. Counted direct predecessor IDs
+shown as settled and estimated each advisory message with context_gauge.
+
+| Projection scenario | Visible inputs before / after | Estimated tokens before / after |
+| --- | --- | --- |
+| All preceding operations settled in log order | 48/48 → 48/48 | 2935 → 3194 |
+| Earlier dependency levels settled, peers active | 48/48 → 48/48 | 2993 → 3255 |
+| Synthetic saturation, every non-input sibling showing an effect | 25/48 → 48/48 | 3706 → 3888 |
+
+The saturation row is a ranking stress case, not an observed schedule.
+Ordinary replay gives no evidence that losing direct inputs caused the
+promo failures. Dependency depths remained 8, 9, 5 and 5. These estimates
+exclude file and plate metadata, model output and actual elapsed time.
+
+In a separate temporary-project exercise, a two-level split published the
+selected leaf once. Using the extracted refresh functions and real file
+and board services, an external edit changed the displayed file status and
+plate head from v1 to v2. Both stale writes failed. A fresh board service
+reported unavailable before a read and v2 afterward. The queue stayed in
+memory during this exercise. This covers a cold board and leaves full
+process recovery open.
+
+Targeted suites yielded 194 passes and one existing permission-bridge skip,
+then 136 passes in overlapping CLM, blueprint and executor suites. Kernel
+globals and manifest checks passed. Remaining evidence includes complete
+queue recovery, invalidation of previously covered goal facts, and paired
+model runs measuring repeated work, critical path, actual tokens and
+independently verified quality. No claim about model taste follows from
+the replay.
