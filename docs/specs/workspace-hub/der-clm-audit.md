@@ -2028,3 +2028,60 @@ missed this order. Coverage-rate steering replaced the check before it
 ran. Count pending bounded fact checks alongside original steps in
 _plan_steps_open across Workbench and Workspace. Ordinary discovery,
 other recovery triggers, and the per-fact attempt limit are unchanged.
+
+### KR3 - recorded trials and offline replay (2026-12-18)
+
+The trial gate was exercised. Creative acceptance failed. Same brief,
+original files only, independent folders. Totals below sum transport
+records, including repeated input. They omit some discarded responses.
+Different builds make these unsuitable for a model ranking.
+
+| Trace | Wall time | Recorded tokens | Observed outcome |
+| --- | ---: | ---: | --- |
+| krib-kr3-ds | 961.80s | 2,687,002 | Error. P2 audio draft only. P1 shot-map document missing. Recovery succeeded on audio but failed for P1, blocking assembly. No final movie to judge. |
+| krib-kr3-glm | interrupted | 4,531,703 | Invalid comparison. I changed code during the run. Lazy loading paired old reel with new lints. Five text measurements failed. |
+| krib-kr4-glm | 1733.45s | 1,063,046 | Clean 9eae43b1, error. Imported sources and prepared assets, then three assembly completions spent 19,402 + 35,786 + 35,786 tokens without usable output. The 600s no-progress guard ended the turn. No final movie. |
+
+Diagnostic only: the interrupted GLM plate obj:1993e68f4728 v13
+matches export version 5 by SHA-256. 42.14s H.264/AAC, 1080p30.
+Audio correlation puts Ark at 24.705s. 11/30 shot starts within 60ms
+of detected beats (median deviation 101.5ms). Two 0.4s freeze flags at
+11.07 and 24.90. Transparent graphic in the program, source cards
+still visible across the closing sequence. Revisions did not establish
+motion continuity. Earlier v6 and v10 repeat imagery at 31.28-33.38.
+Offline review reuses frame fingerprints for an advisory comparison.
+
+GLM owner collision: x8 added x13 while x10 already owned assembly.
+Replaying the recorded proposal with the original dependency list and
+saved part kept x10, preserved x7/x8/x9 and retained the proposal in
+its brief. Explicit part IDs are more reliable than language. Only an
+exact action and ID title gets automatic matching. No general semantic
+deduplication claim. The repeated generic recheck instruction was
+removed. Its causal effect on model choices has not been measured.
+
+#### Replay scope
+
+Run python -m scripts.der_replay_panel --out replay.html --validate
+--board path/to/board.json trace.out (more logs accepted). Keep local.
+Event filtering and warning jumps use line numbers. The coverage replay
+isolates a logged pending check and calls _plan_steps_open under four
+states. The overlay replay uses the stored source version, not the head.
+Neither reconstructs hidden model state. Older runs lack per-image
+attachment receipts. Never infer perception from a successful tool call.
+
+Standing checks still red: integrity expects "sub-task" while the split
+line says "2 parts". Tool resolution has four failures including a
+synchronous fixture reaching a coroutine runner. Vision routing
+expects the earlier local lease ladder vs current shared fallback
+(seven checks). These are outstanding discrepancies. No test changes.
+Current targeted vision autoload, tool decision and narration selection
+passed 35 tests. Other selections overlap, do not add them. 252 passed
+after missing measurements were scoped separately. 270 passed and one
+skipped on plan changes. 82 passed for frame review. 22 passed on
+transport after f0de8b2e. The retry change has no live confirmation.
+
+Next evidence needed: receipt of each model-visible reference, exact
+artifact and revision consumed by a review, finding with measured scope,
+then the same probe on the changed result. Keep absent evidence unknown.
+Mark a review incomplete when probes fail. Use independent human review
+for taste. Freeze code across trials, including modules imported lazily.

@@ -11,8 +11,8 @@ from types import SimpleNamespace as NS
 
 ROOT = Path(__file__).resolve().parents[1]
 STAMP = re.compile(r"\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d)")
-EVENT = re.compile(r"\[(DER(?::streak-gate)?|run_node|blueprint|progress|goal-contract|authority|workbench|ApiHttpx)\] (.*)")
-WARNING = re.compile(r"FAILED:|FIRED|write refused|request error|Aborted \d|split .*resolved: failed|unrecoverable|no progress|stopped before|verdict=(?:same|worse)|status=failed")
+EVENT = re.compile(r"\[(DER(?::streak-gate)?|run_node|blueprint|progress|goal-contract|authority|workbench|ApiHttpx|AMEND|lints|AgentKernel.infer)\] (.*)")
+WARNING = re.compile(r"FAILED:|FIRED|write refused|request error|Aborted \d|split .*resolved: failed|unrecoverable|no progress|stopped before|verdict=(?:same|worse)|status=failed|measurement failed|inference failed|empty response|exhausted expanded|answer cut by")
 TASK = re.compile(r"node (start|done) step=(\S+)")
 COVER = "Explorer added step"
 
@@ -41,7 +41,9 @@ def read_run(path):
                 continue
             if kind == "DER" and not re.search(r"node (start|done)|revision|split|export|Explorer added|continuation gate|grade:|Aborted|graph expanded", msg):
                 continue
-            if kind == "ApiHttpx" and not re.search("request error|hedge result|resending", msg):
+            if kind == "ApiHttpx" and not re.search("request error|hedge result|resending|empty response|exhausted expanded|hidden reasoning model=", msg):
+                continue
+            if kind == "AgentKernel.infer" and "inference failed" not in msg:
                 continue
             if kind == "goal-contract" and "node settled" not in msg and "fact open:" not in msg:
                 continue
@@ -53,7 +55,8 @@ def read_run(path):
             rows.append([clock, line_no, kind, who, msg[:460], bool(WARNING.search(msg))])
     trial = path.with_suffix("") / "trial.json"
     result = json.loads(trial.read_text(encoding="utf8")) if trial.exists() else {}
-    return dict(name=path.stem, rows=rows, tokens=tokens, seconds=result.get("reply_s"),
+    unavailable = sum(1 for r in rows if "measurement failed" in r[4])
+    return dict(name=path.stem, rows=rows, tokens=tokens, unavailable=unavailable, seconds=result.get("reply_s"),
                 status=(result.get("reply") or {}).get("status", "no final receipt"))
 
 
@@ -169,7 +172,7 @@ td:first-child{white-space:nowrap}tr:hover{background:#18232f}#scroll{max-height
 <h2>Execution trace</h2><nav id="runs"></nav><div id="stats"></div>
 <nav><input id="search" placeholder="Search tools, steps or facts" aria-label="Search trace"><select id="kind" aria-label="Event type"></select><button id="issues">Show warnings</button><button id="next">Next warning ↓</button><button id="reset">Reset</button></nav>
 <p id="count"></p><div id="scroll"><table><thead><tr><th>Local time · line</th><th>Source</th><th>Step or active set</th><th>Recorded detail</th></tr></thead><tbody id="events"></tbody></table></div>
-<p>Time uses the most recent log timestamp. Slashes show concurrent nodes, not attribution. Warnings are event matches and may have recovered. Token totals sum transport records, including repeated input. A successful tool call alone cannot establish which images reached the model or whether the work was good.</p>
+<p>Time uses the most recent log timestamp. Slashes show concurrent nodes, not attribution. Warnings are event matches and may have recovered. Token totals sum transport records, including repeated input. Older logs omit discarded calls. A blank duration means there is no completion record. A successful tool call alone cannot establish which images reached the model or whether the work was good.</p>
 <script>
 const data=/*DATA*/, $=id=>document.getElementById(id)
 function add(parent,tag,label,cls=''){const el=document.createElement(tag);el.textContent=label;el.className=cls;parent.append(el);return el}
@@ -194,7 +197,7 @@ function render(){
 function reset(){only=false;$('search').value='';$('kind').value='';render()}
 function select(r){
  run=r;for(const b of $('runs').children)b.classList.toggle('active',b.textContent===r.name)
- $('stats').textContent=[r.status,r.seconds==null?'No recorded duration':Math.round(r.seconds)+' s',r.tokens.toLocaleString()+' tokens recorded'].join('   ·   ')
+ $('stats').textContent=[r.status,r.seconds==null?'No recorded duration':Math.round(r.seconds)+' s',r.tokens.toLocaleString()+' tokens recorded',r.unavailable+' measurement errors'].join('   ·   ')
  $('kind').replaceChildren();add($('kind'),'option','All events').value=''
  for(const k of new Set(run.rows.map(r=>r[2])))add($('kind'),'option',k)
  reset()

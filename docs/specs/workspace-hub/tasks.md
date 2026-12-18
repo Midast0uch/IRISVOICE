@@ -1297,8 +1297,11 @@ A playable export alone does not prove completion or taste.
   and effects. Eliminate implicit repeated beat hits. Review slowed
   transitions in context. Distinguish current frames from timeline-only
   feedback and preserve measurements across valid export reuse.
-- [ ] KR3 Run unchanged targeted contracts and both live trials.
+- [x] KR3 Run unchanged targeted contracts and both live trials.
   Distinguish revision activity from measured improvement.
+  Trials recorded in the DER/CLM audit. Neither model passed delivery.
+- [ ] Clean end-to-end acceptance on one frozen build with independently
+  reviewed output. Separate this result from running the trials.
 
 No changes to tests, model-specific coaching, forced shot templates,
 runtime help, manual edits to the outputs or new D1 consumer.

@@ -573,3 +573,25 @@ A14 direction node grew it by discovery → B2 blueprint compiled, 2 of 8 parts 
 continuation for non-critical steps) → B3-B6 each trace fixed one seam (loose goals vs
 blueprint, bound words lost, terminal reading, plan cards as content, scripts as checks,
 one clip per call) → B7 a finished, reviewed video.
+
+## Review and delivery across DAG boundaries (2026-12-18)
+
+A part ID identifies its owner. A dependent waiting on the proposer can
+receive a refinement in its brief before it starts. A bounded fact check
+counts as pending work when coverage steering runs. The ordinary failure
+and topology guards remain independent. The shared work view reports
+state without a blanket instruction to repeat verification.
+
+A native board node sees a bounded names-only listing when the active
+project and working directory agree. Native and Workbench media callbacks
+carry tool-produced sheets into the next model turn. One batch may include
+up to six independent inspection sources. A new batch replaces old views.
+Receiving a tool result does not establish that the agent understood it.
+
+Keep file delivery, probe coverage and creative acceptance separate.
+A checked export is tied to the design and export heads and file stamp.
+An incomplete probe cannot clear a prior complete review. Overlay geometry
+uses top-left coordinates, while text layers have their own anchor.
+Container margins alone do not establish that visible ink was clipped.
+
+[Recorded trials, replay command and unresolved checks](../specs/workspace-hub/der-clm-audit.md#kr3---recorded-trials-and-offline-replay-2026-12-18).
