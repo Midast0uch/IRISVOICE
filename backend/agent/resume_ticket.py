@@ -137,7 +137,8 @@ def checkpoint(turn, conversation, binding, queue, inflight):
                     row["plates"] = [[p, oid, stamp] for (p, oid), stamp in
                                      (getattr(op, "_board_observations", None) or {}).items()]
             rows.append(row)
-        graph = dict(task=queue.objective, binding=list(binding), rows=rows, delivery=queue.delivery_part)
+        graph = dict(task=queue.objective, binding=list(binding), rows=rows, delivery=queue.delivery_part,
+                     origin=_recovering.get(turn, {}).get("graph", {}).get("origin", turn))
         if len(json.dumps(graph)) > 512_000:
             raise ValueError("recovery graph too large")
         with _lock:
@@ -276,6 +277,8 @@ def _claim(tk):
             or projects.project_of_conversation(conv) not in (None, project["id"])):
         raise ValueError("project unavailable or changed; reconnect before resuming")
     interrupted = {r["id"]: r for r in tk["graph"]["rows"] if r["status"] == "interrupted"}
+    tk["graph"].setdefault("origin", tk["turn_id"])
+    tk["graph"]["prior_tools"] = sorted({tool for _, tool in tk.get("effects", {}).values()})
     if interrupted:
         for sid, name in tk.get("effects", {}).values():
             if sid in interrupted:

@@ -741,6 +741,72 @@ def stale_inputs(rows):
             or any(k not in heads or heads[k] != stamp for k, stamp in plates.items())}
 
 
+def recovered_write_facts(state):
+    """Reconcile the existing board-write rule against history and a fresh inspection.
+
+    Only an unambiguous single change can use this path. An old action, a read
+    alone, and an inspection of another revision are all insufficient.
+    """
+    source = state.get("recovery_origin")
+    required = state["contract"].required
+    if (not source or len(required) != 1 or state["contract"].version != 1
+            or not _asks_for_board_change(required[0]) or _BEHAVIOR_FACT_RE.search(required[0])
+            or re.search(r"\b(export|deliver|render|save|download)\b", required[0], re.I)):
+        return {}
+    from backend.workspace.board_service import get_board_service
+
+    project = state["revision_project"]
+    try:
+        writes = get_board_service().current_turn_writes(project, source)
+    except Exception as exc:
+        logger.warning("[goal-contract] turn=%s history unavailable: %r", source, exc)
+        return {}
+    if len(writes) != 1:
+        return {}
+    key, stamp = next(iter(writes.items()))
+    addr = "obj:" + key[1].removeprefix("obj:")
+    if set(re.findall(r"\bobj:[\w-]+", required[0])) - {addr}:
+        return {}
+    opened = False
+    measurements = []
+    for (_, plates), calls in zip(state["revision_inputs"], state["revision_calls"]):
+        if plates.get(key) != stamp:
+            continue
+        for call in calls:
+            read = call.get("plate_read") or {}
+            if read.get("address") == addr and read.get("version") == stamp[0]:
+                opened = True
+            if (call.get("measured_plate") == addr and call.get("measured_version") == stamp[0]
+                    and (call.get("evidence") or {}).get("status") == "reported"):
+                measurements.append(call)
+    if opened and measurements:
+        from backend.workspace.defects import open_defects
+
+        if open_defects(measurements).get(addr):
+            return {required[0]: False}
+        # A technical inspection cannot establish that requested text exists.
+        # Require a current content match as well as the historical write.
+        literals = re.findall(r'["“]([^"”]+)["”]', required[0])
+        if literals:
+            from backend.workspace import board_tools as bt
+
+            try:
+                head = get_board_service().read(project)["heads"].get(key[1]) or {}
+                if head.get("n") != stamp[0]:
+                    return {}
+                body = bt._text_head(bt.BoardToolContext(project), head) or ""
+                if not all(value in body for value in literals):
+                    return {}
+            except Exception as exc:
+                logger.warning("[goal-contract] turn=%s content unavailable: %r", source, exc)
+                return {}
+        elif not plate_content_facts(required, [addr], project):
+            return {}
+        logger.info("[goal-contract] reconciled turn=%s write=%s version=%s", source, addr, stamp[0])
+        return {required[0]: True}
+    return {}
+
+
 def revision_coverage(state):
     """Project only current rows. Never rewrite the history or grant new evidence."""
     rows = tuple(state.get("revision_inputs") or ())

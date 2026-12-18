@@ -469,6 +469,26 @@ class BoardService:
         return self._board_dir(project_id) / "blobs" / sha256
 
     # ── read ────────────────────────────────────────────────────────────────
+    def current_turn_writes(self, project_id, turn_id):
+        """Content revisions still at the exact head written by this turn."""
+        if not turn_id:
+            return {}
+        st = self._state(project_id)
+        with st.lock:
+            writes = {}
+            for entry in st.data["history"]["undo"]:
+                if (entry.get("group") != turn_id or entry.get("by") != "agent"
+                        or entry.get("op") != "upsert"):
+                    continue
+                for oid, after in entry["after"].items():
+                    current = st.data["objects"].get(oid)
+                    before = entry["before"].get(oid) or {}
+                    if (current and after and not current.get("removed_at")
+                            and before.get("head_version") != after.get("head_version")
+                            and _stamp(current) == _stamp(after)):
+                        writes[(project_id, oid)] = _stamp(current)
+            return writes
+
     def observation_stamps(self, project_id, ids):
         """Compare already observed objects without copying bodies or recording a read."""
         st = self._state(project_id)

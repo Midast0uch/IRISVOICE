@@ -1199,6 +1199,9 @@ class DerRunMixin:
                     required=tuple(_gc_facts), ceiling=(), version=1
                 ),
                 "task_record": _gc_task_rec,
+                "recovery_origin": (recovery.get("origin") if isinstance(recovery, dict)
+                                    and _gc_mod._BOARD_CHANGE_TOOLS.intersection(recovery.get("prior_tools", ()))
+                                    else None),
                 "covered": [],
                 "outcomes": [],
                 "results": [],

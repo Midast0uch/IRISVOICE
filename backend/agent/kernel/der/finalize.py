@@ -1645,6 +1645,8 @@ class DerFinalizeMixin:
                             # Head presence is a snapshot. An empty read, removal or rollback
                             # must retire previous positives too. Rebuild linked facts separately.
                             _gc_state.pop("board_facts", None)
+                            if _gc_state.get("recovery_origin"):
+                                _gc_state["board_facts"] = _gc_mod2.recovered_write_facts(_gc_state)
                             if any("board_open" in fact for fact in _gc_state["contract"].required):
                                 _gc_state.setdefault("board_calls", []).extend(_step_calls(item))
                                 _gc_state["board_facts"] = _gc_mod2.linked_board_facts(
