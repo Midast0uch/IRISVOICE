@@ -238,6 +238,28 @@ flowchart LR
 - Deadlines (`_der_tool_deadline`): run_command / run_python 630 s, browser and gather their
   own, a **long_running** tool (film, render, export, review) at least 900 s, else 90 s.
 
+### Ordinary tool menus and prompt reuse (2026-12-17)
+
+`_clm_menu_budget` selects the allowed window-sized menu before
+deferring ancillary Workspace documentation. A tool outside the
+active families can omit optional parameter prose when its registry
+guide is available through `tool_help`. Required arguments, revision
+guards and validation constraints remain. Code nodes use the separate
+Workbench Python schema and callback path.
+
+`run_node` adds close arguments on a private copy. With class decisions
+active it puts the tools retained by every class first. Oracle still
+chooses from the original candidates and may abstain. A per-call
+shortlist filters the private copy without reordering the shared prefix.
+This changes presentation only. It cannot authorize a tool or convert
+a model answer into verification.
+
+To diagnose cost, separate transport roles, ordinary calls, prompt
+tokens, cached tokens and completion tokens. `tool_est` is an estimate
+inside the prompt, not another charge. Check the d1 readiness log.
+An isolated backend without lifespan startup may have no Oracle.
+See the [ordinary node audit](../specs/workspace-hub/der-clm-audit.md#ordinary-node-token-audit-after-e6a2eae6).
+
 ### Progress within an execution attempt (2026-12-17)
 
 The existing stall window counts answers without progress. Tool calls

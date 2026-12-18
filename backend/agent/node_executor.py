@@ -2413,6 +2413,14 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     # A code node closes by its check (or a STATUS line): no step_done / step_summary on
     # run_python (D6: the model sees code + purpose only).
     tools = ctx.tools if ctx.wb_node else _with_close_args(ctx.tools)
+    if not ctx.wb_node and ctx.choose_tool is not None:
+        from backend.agent.tool_choice_action_class import UNKNOWN, class_decision_enabled, classify_tool
+
+        # The class policy keeps unclassified tools on every shortlist.
+        # Order this node's private copy once so full-menu fallback and
+        # closure can share the prefix too. Preserve order within each group.
+        if class_decision_enabled():
+            tools.sort(key=lambda t: classify_tool((t.get("function") or {}).get("name")) != UNKNOWN)
     malformed = 0
     # Stuck detector (2026-10-01): a small local model called read_file on the
     # same file ~230 times in one step, each result unchanged; only the 300 s

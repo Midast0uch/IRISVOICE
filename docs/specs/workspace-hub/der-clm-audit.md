@@ -1439,3 +1439,63 @@ latency directly. Of 199 regression cases 198 passed together and one
 scene test timed out during browser load. The same unchanged test in
 isolation passed on 09197b9e and the revised code, 32.41 and 16.71 s
 respectively for the entire pytest runs.
+
+### Candidate ordering experiment 979
+
+After filtering, place tools outside the coding class map first in
+each class shortlist. In a fixed registry replay of READ, WRITE+RUN
+and RUN this raised common leading schema cost from about zero to
+1778 coding and 13575 board tokens with no change in list membership
+or total estimated tokens. Prefix length is an opportunity for cache
+reuse. It is not a cache guarantee.
+
+| Trial | Reply s | Total | Ordinary calls | Ordinary prompt | Cached | Uncached prompt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| DeepSeek coding | 15.90 | 20981 | 3 | 13094 | 4352 | 8742 |
+| GLM coding | 26.72 | 15175 | 3 | 9885 | 0 | 9885 |
+| DeepSeek page | 27.81 | 144752 | 9 | 138140 | 74880 | 63260 |
+| GLM page | 94.64 | 190179 | 11 | 168472 | 112000 | 56472 |
+
+Both models passed hidden coding and viewport checks. GLM retried an
+invalid edit. DeepSeek switched from 57 tools to the original full 70
+and back to 57. Uncached input at those calls was 1760, 14365, 14238.
+Reordering only the shortlists failed to protect that boundary.
+
+### Node-local prefix stage 980
+
+Order the private ordinary menu once before selection when the class
+decision is enabled and a chooser exists. The groups keep their relative
+order. Admission, authority, registry order, tool definitions and the
+Workbench script menu do not change in this stage. The full menu and
+its filtered forms can now start with the same definitions.
+
+| Trial | Reply s | Total | Ordinary calls | Ordinary prompt | Cached | Uncached prompt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| DeepSeek coding | 42.76 | 19003 | 3 | 11208 | 4608 | 6600 |
+| GLM coding | 68.25 | 42976 | 4 | 16233 | 3360 | 12873 |
+| DeepSeek page | 78.60 | 128985 | 7 | 112074 | 70272 | 41802 |
+| GLM page | 65.70 | 162140 | 8 | 120509 | 68320 | 52189 |
+
+Both coding results passed ten hidden tests. Both v3 pages placed
+the text under the heading with no horizontal overflow at 390, 820
+or 1280. DeepSeek page tools 59 / 70 / 57 had cache counts 13696 /
+512 / 13440. Ordering cannot guarantee cache residence. GLM coding
+still repeated verification in an earlier Workbench script and used
+more total tokens than 978 despite fewer uncached ordinary tokens.
+
+Against the D1-on control 978, uncached ordinary prompt fell in all
+four cells, 149327 to 113464 combined. Total transport usage including
+planning, scripts, closure and synthesis moved from 373762 to 353104.
+These are single independent plans, not matched generation traces.
+Do not infer a fixed speedup, invoice saving or model-wide quality
+guarantee. Do not turn the class map into a media allow-list. The
+largest remaining repeated input is the always-retained board family.
+Further reductions must preserve readable guidance when an agent
+discovers a new operation mid-step. No new prompt directives, provider
+switches or retries were introduced.
+
+Final gate: 199 passed, one warning across 11 existing targeted
+modules including menu narrowing, CLM, call closure, plate references,
+revision and Workbench. No benchmark ran alongside the final suite.
+The previously timed-out scene case passed unchanged. The temporary
+d1 sidecar ended with the benchmark process.
