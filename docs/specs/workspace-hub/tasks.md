@@ -106,6 +106,20 @@ Keep these gates open until the behavior survives a fresh turn.
 
 ### DER continuity across Workspace and Workbench (REQ-26 AC13)
 
+**Governing decision** ([DER §0](../../architecture/DER_DAG.md#0-the-idea-in-one-paragraph),
+MCM `pin_36ec1da779a9`). Schedule operations independently of reasoning
+contexts. Preserve continuity by default and justify isolation by its benefit.
+
+- [ ] Verify reasoning continuity across dependent nodes in both domains.
+  Hold the DAG, model, permissions, starting revisions and acceptance checks
+  fixed. Compare one evolving task view with separate views, then vary
+  parallelism separately. Replay a mid-run user edit, a retry, compression
+  and a restart. Trace which decisions, current revisions and open checks
+  reach the next action. Confirm stale evidence cannot close a check.
+  Compare verified outcomes, repeated work, critical path and token usage.
+  Also verify that independent alternatives can diverge and return evidence
+  without overwriting the selected result or prescribing a creative sequence.
+
 The full promo exposed two gaps after the original gates. See the
 [run evidence](der-clm-audit.md#full-promo-trace-2026-12-17). Use a single
 turn queue across code and native work. Re-read it before model calls,

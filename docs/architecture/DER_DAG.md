@@ -1,6 +1,6 @@
 # DER-DAG — architecture concept map
 
-Updated 2026-12-17 for DER continuity, steering, revision checks and prompt cost.
+Updated 2026-12-18 for the reasoning continuity decision (MCM `pin_36ec1da779a9`).
 See [the lifecycle audit and measurements](../specs/workspace-hub/der-clm-audit.md#execution-boundaries-2026-12-17),
 [CLM](CLM.md) and [Workbench](WORKBENCH.md).
 
@@ -18,6 +18,30 @@ Related: `docs/architecture/CADUCEAN_ARCHITECTURE.md` (physics), `docs/architect
 ---
 
 ## 0. The idea in one paragraph
+
+**Reasoning continuity is the governing design principle. A DAG node represents
+an operation. Give it an independent reasoning context only when the work
+benefits from one.** This applies across Workbench, Workspace and every lens.
+
+For dependent work, preserve one evolving understanding of the task across
+operations. Carry the user's intent, decisions, constraints, artifact owners,
+current revisions and unresolved checks through the existing DAG and CLM.
+Reconcile changes at decision and publication boundaries. A tool can run
+without a model call. Parallel operations can share a task without creating
+independent agents. A new model request need not restart the reasoning.
+
+Use a separate view when it adds value, such as an independent critique or
+isolated exploration of competing approaches. Return findings with their
+sources and revisions so the parent can check them against current work.
+Future multi-agent execution should use this same contract. Persistence means
+recoverable task state and evidence, without requiring an always-on model,
+a shared transcript or a second graph.
+
+**Implementation status.** This is a design decision. Current execution
+still constructs per-node views. The [earlier comparison](../specs/workspace-hub/der-clm-audit.md#rework-decision-and-how-to-test-it)
+separates context reuse from scheduling. Serial execution alone cannot prove continuity.
+
+### Current execution
 
 A **node identifies work**. DER decides which goals are ready, the phase domain
 admits work, and CLM determines what evidence reaches each model request. One node
