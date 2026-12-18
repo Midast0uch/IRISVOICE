@@ -1645,6 +1645,7 @@ class DerFinalizeMixin:
                             # Head presence is a snapshot. An empty read, removal or rollback
                             # must retire previous positives too. Rebuild linked facts separately.
                             _gc_state.pop("board_facts", None)
+                            _gc_state.pop("content_only", None)
                             if _gc_state.get("recovery_origin"):
                                 _gc_state["board_facts"] = _gc_mod2.recovered_write_facts(_gc_state)
                             if any("board_open" in fact for fact in _gc_state["contract"].required):
@@ -1663,7 +1664,11 @@ class DerFinalizeMixin:
                                 _gc_present = _gc_mod2.plate_content_facts(
                                     _gc_state["contract"].required, _gc_plates, _gc_proj)
                                 if _gc_present:
-                                    _gc_state["board_facts"] = {**(_gc_state.get("board_facts") or {}), **_gc_present}
+                                    # Word overlap is supplemental. A linked or recovery
+                                    # gate keeps its verdict even when another plate echoes the task.
+                                    gates = _gc_state.get("board_facts") or {}
+                                    _gc_state["content_only"] = tuple(k for k in _gc_present if k not in gates)
+                                    _gc_state["board_facts"] = {**_gc_present, **gates}
                             # The same checked receipt is produced by native and Python callbacks.
                             # A later edit invalidates delivery, even in a different node.
                             # A direction can repeat the entire delivery brief before

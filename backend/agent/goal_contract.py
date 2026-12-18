@@ -833,7 +833,14 @@ def revision_coverage(state):
             current.update(plate_content_facts(contract.required, plates, state["revision_project"]))
         if any(c.get("film_export") for c in calls):
             current.update(state.get("delivery_facts") or {})
-        board = {fact: bool(ok and current.get(fact)) for fact, ok in board.items()}
+        # An expired content hint is absent. Turning it into an explicit
+        # negative masks independent current writes in mark_coverage. Keep
+        # all real gates, including a delivery that replaced a content hint.
+        hints = state.get("content_only") or ()
+        delivery = state.get("delivery_facts") or {}
+        board = {fact: bool(ok and current.get(fact)) for fact, ok in board.items()
+                 if not (ok and fact in hints and fact not in delivery and fact not in current
+                         and _asks_for_board_change(fact))}
     fresh = mark_coverage(contract, outcomes, results, board_facts=board)
     return fresh, set(original.covered).difference(fresh.covered)
 
