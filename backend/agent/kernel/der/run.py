@@ -460,6 +460,56 @@ def _der_emit_expansion(kernel, queue, plan) -> None:
         logger.debug("[DER] expansion card update skipped: %r", exc)
 
 
+def _retry_revisions(kernel, queue, closed, inflight, plan, project):
+    """Reconcile withdrawn measurements only after the outer race has a winner."""
+    from backend.agent.der_loop import SUPERSEDED_BY_RETRY
+    from backend.agent.kernel.der.node import _observed_step
+    from backend.workspace.board_service import get_board_service
+    from backend.workspace.defects import open_defects, revision_goal
+
+    by_id = {op.step_id: op for op in queue.items}
+    for sid in closed:
+        root = by_id.get(sid)
+        if (sid not in queue.completed_ids or not getattr(root, "_winning_step", "")
+                or getattr(root, "_folded_into", "") or queue.parent_of_split_child(sid)):
+            continue
+        winner = _observed_step(queue, root)
+        if winner is None:
+            continue
+        # Follow only the winning lineage, including nested retries.
+        chain = [winner]
+        while chain[-1] is not root and len(chain) < len(by_id):
+            parent = by_id.get(getattr(chain[-1], "_folded_into", ""))
+            if parent is None:
+                break
+            chain.append(parent)
+        if chain[-1] is not root:
+            continue
+        owners = {op.step_id for op in chain[1:]}
+        withdrawn = {op._revision_before["plate"]: op._revision_before.get("version")
+                     for op in queue.items if op.result == SUPERSEDED_BY_RETRY
+                     and (getattr(op, "_expansion", None) or {}).get("proposer") in owners
+                     and (getattr(op, "_revision_before", None) or {}).get("plate")}
+        if not withdrawn:
+            continue
+        heads = get_board_service().plate_headers(project, withdrawn)
+        calls = (call for op in reversed(chain) for call in getattr(op, "node_call_log", None) or ()
+                 if "defects" in call and call.get("measured_plate") in heads
+                 and call.get("measured_version") == heads[call["measured_plate"]]["version"])
+        proposals = []
+        for plate, defects in open_defects(calls).items():
+            version = heads[plate]["version"]
+            if withdrawn.get(plate) != version:
+                continue
+            marks = [d for d in defects if not d.get("needs") and not d.get("probe_only")]
+            goal = revision_goal(plate, marks, root.description) if marks else None
+            if goal:
+                proposals.append({"goal": goal, "after": "this", "revision": {
+                    "plate": plate, "version": version, "defects": marks}})
+        if proposals:
+            der_expand_graph(kernel, queue, proposals, proposer=sid, inflight=inflight, plan=plan)
+
+
 def der_settle_proposals(kernel, queue, item, step_result: str, step_success: bool, inflight, plan) -> None:
     """On the loop thread, when a node settles: graft its proposals; a direction node's brief
     goes to every step that has not started."""
@@ -1526,6 +1576,7 @@ class DerRunMixin:
             if _fin is not None:
                 # what the node discovered can grow the plan - not only a failure (graph expansion)
                 der_settle_proposals(self, queue, _fin[0], _fin[1], _fin[2], _inflight, plan)
+                splitting = tuple(queue.split_pending)
                 _tokens_used = _der_post_step(self, 
                     *_fin, queue=queue, plan=plan, _session=_session, _turn_id=_turn_id,
                     context_package=context_package, completed_items=completed_items,
@@ -1533,6 +1584,13 @@ class DerRunMixin:
                     _token_budget=_token_budget, is_mature=is_mature, _live_ctx=_live_ctx,
                     from_voice=from_voice, inflight=_inflight,
                 )
+                if splitting and _project_binding(self, _session) == _binding[1]:
+                    try:
+                        closed = [sid for sid in splitting if sid not in queue.split_pending]
+                        if closed:
+                            _retry_revisions(self, queue, closed, _inflight, plan, _binding[1][0] or "personal")
+                    except Exception as exc:
+                        logger.warning("[DER] turn=%s retry revision review failed: %r", _turn_id, exc)
                 checkpoint(_turn_id, self.conversation_id, _binding[1], queue, _inflight)
                 continue
             queue.cycle_count += 1
