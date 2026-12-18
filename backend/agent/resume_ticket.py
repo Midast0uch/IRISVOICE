@@ -127,17 +127,27 @@ def checkpoint(turn, conversation, binding, queue, inflight):
             row["effects"] = [c["slip"] for c in (getattr(op, "node_call_log", None) or ())
                               if isinstance(c, dict) and c.get("slip")][-5:] or getattr(op, "_recovered_slips", [])
             row["note"] = getattr(op, "_clm_note", "")
-            if getattr(op, "_working_note", ""):
-                row["working_note"] = op._working_note
+            focus = getattr(op, "_working_note", "")
+            if focus:
+                row["working_note"] = focus
             if status == "settled":
                 row["result"] = str(op.result or "")[:400]
+            # A parallel checkpoint may see a note before this operation
+            # settles. Its inputs can invalidate the note, never authorize work.
+            if status == "settled" or focus:
                 if hasattr(op, "_recovered_inputs"):
                     row["files"], row["plates"] = op._recovered_inputs
                 else:
                     row["files"] = {**(getattr(op, "_workbench_reads", None) or {}),
                                     **(getattr(op, "_file_observations", None) or {})}
+                    plates = getattr(op, "_board_observations", None) or {}
+                    if status != "settled":
+                        plates = plates.copy()
                     row["plates"] = [[p, oid, stamp] for (p, oid), stamp in
-                                     (getattr(op, "_board_observations", None) or {}).items()]
+                                     plates.items()]
+                    prior = getattr(op, "_recovered_focus", None)
+                    if prior and focus == prior[0] and not row["files"] and not row["plates"]:
+                        row["files"], row["plates"] = prior[1:]
             rows.append(row)
         graph = dict(task=queue.objective, binding=list(binding), rows=rows, delivery=queue.delivery_part,
                      origin=_recovering.get(turn, {}).get("graph", {}).get("origin", turn))
@@ -255,6 +265,9 @@ def restore_queue(graph, queue, turn=None):
             queue.completed_ids.append(op.step_id)
         elif status in ("failed", "vetoed"):
             (queue.failed_ids if status == "failed" else queue.vetoed_ids).append(op.step_id)
+        elif op._working_note:
+            # A second restart before redispatch still needs the original stamps.
+            op._recovered_focus = op._working_note, row.get("files", {}), row.get("plates", [])
         if op.node_record:
             op.node_record.prior_summary = " ".join([
                 "Inputs changed." if op.step_id in affected else status, *row["effects"], op._clm_note])[:1200]
