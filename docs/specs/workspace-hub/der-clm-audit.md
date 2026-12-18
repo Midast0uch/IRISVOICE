@@ -1600,3 +1600,30 @@ quality against the current projection. Never use the model's chosen
 action alone as a success label or put a blocking prediction on each
 Python callback. A lookup failure, unsupported parameter combination
 and a stale revision require different evidence.
+
+### Why der-983 page replies took longer than der-980
+
+Reconstructed from der-98{0,1,2,3}-pagefix-{ds,glm}.out under
+D:/IRIS/scratch/alone/fieldwork. Union of transport starts to router
+usage through synthesis (one-second timestamps, overlap of plan and
+label counted once). Dispatch durations use one TOOL_DISPATCH kind=tool
+entry per page_check, including failures. Oracle picks use logged
+latency_ms. These cover different parts of the path, not a complete
+additive accounting of wall time.
+
+| Trial | Reply s | Transport s approx | page_check s | D1 picks s | node + code completion tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 980 DS | 78.60 | 66 | 3.13 | 1.70 | 3631 |
+| 981 DS | 84.05 | 67 | 3.12 | 1.08 | 3264 |
+| 982 DS | 45.47 | 37 | 3.59 | 0.98 | 2472 |
+| 983 DS | 79.64 | 59 | 13.14 | 1.86 | 4789 |
+| 980 GLM | 65.70 | 52 | 7.26 | 1.94 | 1486 |
+| 981 GLM | 97.72 | 74 | 12.33 | 1.80 | 1717 |
+| 982 GLM | 74.34 | 58 | 11.21 | 1.91 | 1445 |
+| 983 GLM | 72.13 | 50 | 11.66 | 2.35 | 1191 |
+
+DeepSeek 983 checked the original page, then the width repair and
+then the copy change. GLM 983 needed v4 to eliminate overflow. Keep
+verification after mutation. Fewer input tokens do not imply fewer
+generated tokens, requests, revisions or browser measurements. No
+evidence here for suppressing checks or imposing an action sequence.
