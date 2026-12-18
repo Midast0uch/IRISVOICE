@@ -2280,7 +2280,7 @@ Respond with a JSON object:
             )
             from backend.agent import goal_contract as _gc_cover
 
-            return {"description": _gc_cover.cover_goal(
+            return {"cover_fact": True, "description": _gc_cover.cover_goal(
                 _open[0], self._goal_contract_state.get("results") or ()
             )}
         except Exception as _cs_exc:  # noqa: BLE001 - doubt means no push

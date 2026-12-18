@@ -2136,6 +2136,8 @@ class DerFinalizeMixin:
                         parallel_safe=False,
                         objective_anchor=plan.original_task,
                     )
+                    if _next_tool.get("cover_fact"):
+                        _next_item._cover_fact = True
                     queue.add_item(_next_item)
                     logger.info(
                         "[DER] Explorer added step %d: %s",

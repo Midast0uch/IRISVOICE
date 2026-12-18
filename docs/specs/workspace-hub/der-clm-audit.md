@@ -2018,3 +2018,13 @@ only, preserving caller deadlines. The unchanged 23-suite selection
 passed 280, skipped one. A 50ms listing cutoff truncated four of six
 heads on one loaded run (isolated baseline passed, unchanged rerun
 passed). No timing limit changed in ground.
+
+At 23:49:14 GLM krib-kr2-glm revised v15 to v16 (verdict same).
+The goal tracker still lacked orientation and chosen duration although
+the probe measured 1920x1080 and 66.7 s. Carry the stream through both
+paths. At 23:49:16 finalize enqueued a bounded cover step. The resulting
+queue was no longer complete, so the check on complete delivery alone
+missed this order. Coverage-rate steering replaced the check before it
+ran. Count pending bounded fact checks alongside original steps in
+_plan_steps_open across Workbench and Workspace. Ordinary discovery,
+other recovery triggers, and the per-fact attempt limit are unchanged.

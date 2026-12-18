@@ -27,15 +27,20 @@ from backend.agent.kernel.der.physics import (
 
 
 def _plan_steps_open(plan, queue) -> int:
-    """How many steps of the ORIGINAL plan are still in the queue and not yet
+    """How many original or bounded fact-cover steps are still in the queue and not yet
     settled (pending or running). A steering re-plan removes the steps it
     replaces, so they stop counting. Module level: stand-in kernels."""
     ids = {getattr(s, "step_id", None) for s in (getattr(plan, "steps", None) or [])}
-    ids.discard(None)
-    if not ids:
-        return 0
+    # Finalize can enqueue a bounded fact check immediately before
+    # recovery. Do not spend its attempt by replanning it away unseen.
     settled = set(queue.completed_ids) | set(queue.vetoed_ids) | set(queue.failed_ids)
-    present = {getattr(it, "step_id", None) for it in (getattr(queue, "items", None) or [])}
+    present = set()
+    for it in getattr(queue, "items", None) or ():
+        step_id = getattr(it, "step_id", None)
+        present.add(step_id)
+        if getattr(it, "_cover_fact", False):
+            ids.add(step_id)
+    ids.discard(None)
     return len((ids & present) - settled)
 
 def _recovery_candidates(step_result, env_sources, visited):
