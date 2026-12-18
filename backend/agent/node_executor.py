@@ -3064,7 +3064,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                               **({"defects": _defects} if _defects or (not failed and _is_measurement(name, params)) else {}),
                               **({"measured_version": _measured_version(name, raw),
                                   "measured_plate": _measured_plate(name, params, raw),
-                                  "measure_scope": _measure_scope(name, params or {})}
+                                  "measure_scope": _measure_scope(name, params or {}, raw)}
                                  if _is_measurement(name, params) and not failed else {}),
                               "ok_call": bool(_approval_ok),
                               # the call's OUTPUT (bounded head+tail): the

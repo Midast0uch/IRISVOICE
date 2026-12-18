@@ -227,10 +227,14 @@ def call_plate(call: Dict[str, Any]) -> str:
     return plate
 
 
-def measure_scope(name: str, params: Dict[str, Any]) -> str:
+def measure_scope(name: str, params: Dict[str, Any], raw=None) -> str:
     """What part of a plate one measurement covers, when it covers only a part: an
     image_export overlap looks at ONE layer pair. Two pairs are two measurements - a clean
     second pair must not close a collision in the first."""
+    if name == "video_export" and isinstance(raw, dict):
+        data = raw.get("result") if isinstance(raw.get("result"), dict) else raw
+        if isinstance(data.get("critic"), dict) and data["critic"].get("unavailable"):
+            return "incomplete"
     pair = (params or {}).get("overlap") if name == "image_export" else None
     return "overlap:" + "|".join(sorted(str(x) for x in pair)) if isinstance(pair, list) and pair else ""
 
@@ -267,6 +271,8 @@ def open_defects(calls: Iterable[Dict[str, Any]]) -> Dict[str, List[Dict[str, An
         if not isinstance(call, dict) or "defects" not in call:
             continue
         key = (call.get("measured_plate") or call_plate(call), call.get("tool"), call.get("measure_scope") or "")
+        if key[1:] == ("video_export", ""):
+            latest.pop(key[:2] + ("incomplete",), None)
         if "page_scopes" in call:
             # A later desktop-only report says nothing about a phone.
             for scope in call["page_scopes"]:

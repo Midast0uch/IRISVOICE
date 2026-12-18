@@ -1130,7 +1130,7 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
             if is_measurement(tool, args) and not failed:
                 extra["measured_version"] = measured_version(tool, raw)
                 extra["measured_plate"] = measured_plate(tool, dict(args), raw)
-                extra["measure_scope"] = measure_scope(tool, dict(args))
+                extra["measure_scope"] = measure_scope(tool, dict(args), raw)
             _res = raw.get("result") if isinstance(raw, dict) and isinstance(raw.get("result"), dict) else raw
             _made = str((_res or {}).get("address") or "") if isinstance(_res, dict) else ""
             if not failed and tool in NODE_PRODUCING_TOOLS and _made.startswith("obj:"):
