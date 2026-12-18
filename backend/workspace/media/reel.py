@@ -482,6 +482,11 @@ def _ease(p: str, kind: str) -> str:
     return f"if(lt({p},0.5),2*({p})*({p}),1-pow(-2*({p})+2,2)/2)"
 
 
+def overlay_box(ov):
+    """Frame fractions, top-left origin. Text layers have a different anchor."""
+    return tuple(float(ov.get(k, default)) for k, default in (("x", 0), ("y", 0), ("w", 1), ("h", 1)))
+
+
 def attachment_keys(program, shots, i, overlay, record):
     """Resolve tracked coordinates after trim, retime, center crop and camera zoom."""
     import math
@@ -718,7 +723,7 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
         a, b = float(ov.get("in", 0)), float(ov.get("out", 4))
         L = b - a
         oi = clip_input(ov["clip"], bool(ov.get("still")), L)
-        ow, oh = float(ov.get("w", 1)), float(ov.get("h", 1))
+        ox, oy, ow, oh = overlay_box(ov)
         ch = [] if ov.get("still") else [f"trim=start={a:.3f}:end={b:.3f}", "setpts=PTS-STARTPTS"]
         ch += [f"fps={fps}", f"scale={max(2, int(W * ow)) // 2 * 2}:{max(2, int(H * oh)) // 2 * 2}", "format=rgba"]
         op = float(ov.get("opacity", 1))
@@ -732,8 +737,8 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
         fl.append(f"[{oi}:v]" + ",".join(ch) + f"[ov{j}]")
         keys = ov.get("keys") or {}
         tv = f"(t-{at:.3f})"
-        x = _keys_expr(keys["x"], tv, W) if keys.get("x") else f"{float(ov.get('x', 0)) * W:.1f}"
-        y = _keys_expr(keys["y"], tv, H) if keys.get("y") else f"{float(ov.get('y', 0)) * H:.1f}"
+        x = _keys_expr(keys["x"], tv, W) if keys.get("x") else f"{ox * W:.1f}"
+        y = _keys_expr(keys["y"], tv, H) if keys.get("y") else f"{oy * H:.1f}"
         fl.append(f"[{cur}][ov{j}]overlay=x='{x}':y='{y}':eval=frame:eof_action=pass:"
                   f"enable='between(t,{at:.3f},{at + L:.3f})',format=yuv420p[o{j}]")
         cur = f"o{j}"

@@ -1096,7 +1096,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             "fadewhite, dissolve, smoothleft/right/up/down, slideleft.., wipeleft.., circleopen, circleclose, "
             "zoomin, hblur, pixelize, radial, squeezeh, coverleft, revealleft ...), caption {headline, sub, "
             "kicker, style, position} (a text layer for the shot), voice (media: line), voice_at. Overlay "
-            "track: overlay_add (clip, at, in/out or seconds, x, y, w, h as 0..1 of the frame, opacity, "
+            "track: overlay_add (clip, at, in/out or seconds, top-left x,y default 0, w,h default 1 each in frame fractions, opacity, "
             "fade_in, fade_out, keys {x|y: [[t, v], ...]} to move it), overlay_update, overlay_remove. "
             "Sound: audio_add (src, at, in, out, gain_db, fade_in, fade_out), audio_update, audio_remove; "
             "music (music, gain_db, duck). Words: subtitle_add (text, t0, t1), subtitle_remove. "

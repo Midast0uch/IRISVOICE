@@ -339,12 +339,15 @@ def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float
     for i, ov in enumerate(prog.get("overlays") or []):
         if not isinstance(ov, dict) or not ov.get("w"):
             continue
-        x, y = float(ov.get("x", .5)), float(ov.get("y", .5))
-        w, h = float(ov["w"]), float(ov.get("h") or 0)
-        sides = [s for s, bad in (("left", x - w / 2 < 0.08), ("top", y - h / 2 < 0.08),
-                                 ("right", x + w / 2 > 0.92), ("bottom", y + h / 2 > 0.92)) if bad]
+        # A moving or tracked layer has no single static placement.
+        if ov.get("attach") or ov.get("keys") or ov.get("opacity") == 0:
+            continue
+        x, y, w, h = reel.overlay_box(ov)
+        sides = [s for s, bad in (("left", x < 0.08), ("top", y < 0.08),
+                                  ("right", x + w > 0.92), ("bottom", y + h > 0.92)) if bad]
         if sides:
-            bleed.append({"overlay": ov.get("id") or i, "sides": sides})
+            bleed.append({"overlay": ov.get("id") or i, "sides": sides,
+                          "box": [x, y, w, h], "at_s": ov.get("at", 0)})
     out["ink_clipped_at_edge"] = bleed[:8]
     collisions = []
     plays = {ly["id"]: (ly["at"], ly["at"] + ly["length"])
@@ -392,7 +395,8 @@ def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float
             if span > 1 and min(near_in, near_out) > 0.3:
                 spans.append({"overlay": ov.get("id") or i, "shots": span, "at_s": at,
                               "off_cut_s": round(min(near_in, near_out), 2)})
-            if source_frame and ov.get("clip"):
+            if (source_frame and ov.get("clip") and not ov.get("attach")
+                    and not ov.get("keys") and ov.get("opacity") != 0):
                 idx = next((k for k, (a, b) in enumerate(zip(bounds, bounds[1:])) if a <= at < b), None)
                 if idx is None:
                     continue
@@ -404,16 +408,18 @@ def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float
                 if img is None:
                     continue
                 hh, ww = img.shape
-                x, y = float(ov.get("x", .5)), float(ov.get("y", .5))
-                w, h = float(ov.get("w") or 1), float(ov.get("h") or 1)
-                x0, y0 = max(0, int((x - w / 2) * ww)), max(0, int((y - h / 2) * hh))
-                crop = img[y0:max(y0 + 1, int((y + h / 2) * hh)), x0:max(x0 + 1, int((x + w / 2) * ww))]
+                x, y, w, h = reel.overlay_box(ov)
+                x0, y0 = max(0, int(x * ww)), max(0, int(y * hh))
+                x1, y1 = min(ww, int((x + w) * ww)), min(hh, int((y + h) * hh))
+                if x1 - x0 < 2 or y1 - y0 < 2:
+                    continue
+                crop = img[y0:y1, x0:x1]
                 if crop.size < 16:
                     continue
                 edge = float((np.abs(np.diff(crop, axis=0)).mean() + np.abs(np.diff(crop, axis=1)).mean()) / 2)
                 if edge > BUSY_EDGE:
                     occl.append({"overlay": ov.get("id") or i, "at_s": at, "edge": round(edge, 3),
-                                 "cover": round(w * h, 2)})
+                                 "cover": round(crop.size / img.size, 2)})
     except Exception as exc:  # noqa: BLE001 - a failed measurement is reported
         out["overlay_error"] = str(exc)[:160]
     out["overlay_continuity"] = spans[:8]
@@ -587,6 +593,14 @@ def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
             "when several shots share one idea, hold an element across the cut or repeat its "
             "entrance/exit treatment; separate ideas can keep separate layers")
     for b in (m.get("ink_clipped_at_edge") or [])[:4]:
+        if "overlay" in b and b.get("box"):
+            # A container can include transparent padding. Geometry alone
+            # cannot prove that lettering was cut or needs a repair.
+            x, y, w, h = b["box"]
+            add("overlay", f"overlay {b['overlay']} at {b['at_s']} s extends into the "
+                f"{', '.join(b['sides'])} margin (top-left {x:g},{y:g}, size {w:g}x{h:g})",
+                "check visible content in the composite; the box includes transparent padding")
+            continue
         add("safe", f"{(b.get('text') or b.get('overlay'))!r} touches the {', '.join(b['sides'])} frame edge",
             f"keep text and banners inside 0.08..0.92{_fits_at(b)}, or make the bleed deliberate")
     for c in (m.get("text_collisions") or [])[:4]:
