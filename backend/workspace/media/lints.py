@@ -461,7 +461,7 @@ def text_lints(prog: Dict[str, Any], source_frame: Optional[Callable[[str, float
         # several zoom pulses, which read as a shake on the music.
         accented = 0
         for it in items:
-            if {"punch", "shake", "glitch", "flash"} & set(it.get("effects") or []):
+            if {"punch", "shake", "glitch", "flash"} & set(reel.shot_effects(prog, it)):
                 accented += 1
         out["effect_accent_shots"] = accented
         out["effect_accent_share"] = round(accented / len(items), 2) if items else None

@@ -627,6 +627,13 @@ class DerRecoveryMixin:
                 try:
                     from backend.agent import goal_contract as _gc_gate
 
+                    # A checked, current delivery can still need revision.
+                    # Let the bounded continuation handle open facts without
+                    # replacing the settled plan on coverage alone.
+                    if (_gcov_state or {}).get("film_path") and queue.is_complete():
+                        logger.info("[DER:streak-gate] %s after checked export, retain plan conv=%s",
+                                    reason, getattr(self, "conversation_id", ""))
+                        return False
                     _gate_open = AgentKernel._goal_contract_open_facts(self)
                     _gate_res = (getattr(self, "_goal_contract_state", None) or {}).get("results") or ()
                     if _gate_open and all(_gc_gate.change_awaits_check(_f, _gate_res) for _f in _gate_open):

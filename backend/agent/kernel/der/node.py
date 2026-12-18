@@ -1111,6 +1111,12 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
         # D41: a script's own measurements and the plates it made feed the revision loop
         # exactly like a menu call's (code mode recorded neither before 2026-12-14).
         extra = call_evidence(tool, args, raw, failed)
+        if not failed and tool in ("video_export", "video_review", "video_edit", "video_inspect") and isinstance(raw, dict):
+            data = raw.get("result") if isinstance(raw.get("result"), dict) else raw
+            check = data.get("check") if isinstance(data.get("check"), dict) else {}
+            sheet = data.get("contact_sheet") or data.get("storyboard") or check.get("contact_sheet")
+            if sheet or (tool == "video_edit" and args.get("op") not in ("read", "source")):
+                extra["_sheet"] = sheet or ""
         try:
             from backend.workspace.defects import from_tool as _defects_of
             from backend.agent.node_executor import NODE_PRODUCING_TOOLS
@@ -3993,6 +3999,7 @@ class DerNodeMixin:
 
                 def _wb_execute(name, params):
                     start = len(_wb_cb_calls)
+                    _wb_ctx.wb_sheet = ""
                     raw = _execute(name, params)
                     if (name not in ("run_python", "run_python_pair") or not isinstance(raw, dict)
                             or start == len(_wb_cb_calls)):
@@ -4002,6 +4009,8 @@ class DerNodeMixin:
                     before = len(_wb_seen)
                     changed = False
                     for entry in _wb_cb_calls[start:]:
+                        if "_sheet" in entry:
+                            _wb_ctx.wb_sheet = entry.pop("_sheet")
                         identity = entry.pop("_observation", None)
                         if entry["ok"] and identity is not None and identity not in _wb_seen:
                             _wb_seen.add(identity)

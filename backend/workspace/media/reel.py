@@ -183,15 +183,20 @@ def audio_fx_chain(fx) -> List[str]:
 _BEAT_FX_MAX = 24          # beat events per shot (bounded expressions)
 # Looks: a whole-video style in one word. Each fills only what a shot did not set itself.
 LOOKS = {
-    "tech": {"grade": "teal_orange", "vignette": 0.25, "effects": ["punch"], "caption_anim": "rise",
+    "tech": {"grade": "teal_orange", "vignette": 0.25, "effects": [], "caption_anim": "rise",
              "transition": {"kind": "smoothleft", "dur": 0.35}, "cut_sound": "whoosh"},
-    "energetic": {"grade": "punch", "effects": ["punch", "glitch", "flash"], "caption_anim": "scale",
+    "energetic": {"grade": "punch", "effects": [], "caption_anim": "scale",
                   "transition": {"kind": "zoomin", "dur": 0.3}, "cut_sound": "swipe"},
     "cinematic": {"grade": "film", "vignette": 0.45, "effects": ["drift"], "caption_anim": "blur",
                   "transition": {"kind": "fadeblack", "dur": 0.6}, "cut_sound": None},
     "clean": {"grade": None, "effects": ["drift"], "caption_anim": "fade",
               "transition": {"kind": "fade", "dur": 0.4}, "cut_sound": None},
 }
+
+
+def shot_effects(program, item):
+    """Grades are global. Repeated beat hits must be authored on the shot."""
+    return item.get("effects", LOOKS.get(program.get("look"), {}).get("effects")) or []
 
 
 def _local_beats(program: Dict[str, Any], start: float, length: float, every: int = 1) -> List[float]:
@@ -311,7 +316,7 @@ def _len(it: Dict[str, Any]) -> float:
 def _tr(program: Dict[str, Any], i: int) -> Tuple[str, float]:
     """The transition INTO item i (i >= 1)."""
     it = program["items"][i]
-    t = it.get("transition") or program.get("transition") or {}
+    t = it.get("transition") or LOOKS.get(program.get("look"), {}).get("transition") or program.get("transition") or {}
     kind = t.get("kind") or "cut"
     return (kind, 0.0) if kind == "cut" else (kind, float(t.get("dur", 0.5)))
 
@@ -420,6 +425,8 @@ def validate(program: Dict[str, Any], check_files: bool = True) -> List[str]:
         if _len(it) > ITEM_MAX_S:
             errs.append(f"{p}: longer than {ITEM_MAX_S:.0f} s")
         sp = float(it.get("speed", 1.0) or 1.0)
+        if it.get("freeze") and (it.get("still") or it.get("reverse") or sp != 1):
+            errs.append(f"{p}.freeze: use forward video at speed 1")
         if not 0.1 <= sp <= 8:
             errs.append(f"{p}.speed: 0.1..8")
         m = it.get("motion")
@@ -587,7 +594,8 @@ def _color_chain(c: Dict[str, Any]) -> List[str]:
 
 # ── the compiler ───────────────────────────────────────────────────────────
 
-def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final") -> List[str]:
+def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final", *,
+                    preview_frames=()) -> List[str]:
     """The FFmpeg arguments that render `program` to `out_path` (pure: no I/O)."""
     W, H = (int(v) for v in (program.get("size") or [1920, 1080]))
     fps = int(program.get("fps") or 30)
@@ -620,13 +628,16 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
         ci = clip_input(it["clip"], still, L)
         a, b = float(it.get("in", 0.0)), float(it["out"])
         ch = [] if still else [f"trim=start={a:.3f}:end={b:.3f}", "setpts=PTS-STARTPTS"]
+        if it.get("freeze") and not still:
+            ch = [f"trim=start={a:.6f}", "trim=end_frame=1", "setpts=PTS-STARTPTS",
+                  f"tpad=stop_mode=clone:stop_duration={L + 1:.6f}", f"trim=duration={L:.6f}"]
         if it.get("reverse") and not still:
             ch.append("reverse")
         sp = float(it.get("speed", 1.0) or 1.0)
         if sp != 1.0 and not still:
             ch.append(f"setpts=PTS/{sp:.4f}")
         ch.append(f"fps={fps}")
-        fx = set(it.get("effects") or [])
+        fx = set(shot_effects(program, it))
         m = it.get("motion") or ({"from": {"zoom": 1.0}, "to": {"zoom": 1.0}} if "punch" in fx else None)
         if "drift" in fx and not it.get("motion"):
             m = {"from": {"zoom": 1.06, "x": 0.47, "y": 0.5}, "to": {"zoom": 1.12, "x": 0.53, "y": 0.5}, "ease": "linear"}
@@ -767,6 +778,12 @@ def compile_program(program: Dict[str, Any], out_path: str, preset: str = "final
         vf.append(f"fade=t=out:st={max(0.0, total - float(fade['out'])):.3f}:d={float(fade['out']):.2f}")
     vf.append(f"trim=duration={total:.3f}")
     fl.append(f"[{cur}]" + ",".join([*vf, ff.VIDEO_PIX]) + "[vout]")
+    if preview_frames:
+        # Decode and composite once, in chronological order, without mixing or encoding audio.
+        select = "+".join(f"eq(n,{frame})" for frame in preview_frames)
+        fl.append(f"[vout]fps={fps},select='{select}'[samples]")
+        return [*args, "-filter_complex", ";".join(fl), "-map", "[samples]",
+                "-fps_mode", "passthrough", "-frames:v", str(len(preview_frames)), out_path]
     # audio: voice per item, free audio clips (sound effects, other music), music bed
     al = []
     for i, it in enumerate(items):

@@ -87,8 +87,29 @@ def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total
 
     # rhythm
     cv = statistics.pstdev(lens) / max(1e-6, statistics.mean(lens)) if n > 1 else 0.0
-    beat_locked = bool(prog.get("beat_s")) and all(
-        abs((_l / prog["beat_s"]) - round(_l / prog["beat_s"])) < 0.08 for _l in lens) if prog.get("beat_s") else False
+    from backend.workspace.media import reel
+
+    clock = reel.resolve_composition(prog)
+    beat_locked = clock["beat"].get("aligned_share") == 1.0
+    joins = []
+    for i, it in enumerate(items[:-1]):
+        speed = float(it.get("speed") or 1)
+        if not (it.get("still") or it.get("freeze")) and speed > .25:
+            continue
+        start = clock["shots"][i]["start"]
+        cut = clock["cuts"][i]
+        overlap = reel._tr(prog, i + 1)[1]
+        joins.append({"shot": it.get("id", i), "next": items[i + 1].get("id", i + 1),
+                      "type": "still" if it.get("still") or it.get("freeze") else "slow motion",
+                      "speed": speed, "source_s": round(lens[i] * speed, 3),
+                      "output_s": [start, cut], "overlap_s": overlap})
+        if len(joins) == 4:
+            break
+    for join in joins:
+        if join["type"] == "slow motion":
+            push("motion", f"{join['shot']} stretches {join['source_s']}s at {join['speed']}x "
+                 f"before {join['next']}. This is moving footage, not a held frame.",
+                 "Check the subject position and direction through the cut. A still holds one exact frame.")
     scores["rhythm"] = min(1.0, cv / 0.3) if not beat_locked else max(0.7, min(1.0, cv / 0.3))
     if cv < 0.15 and n > 3:
         push("rhythm", f"every shot is about {statistics.mean(lens):.1f} s - a metronome",
@@ -152,7 +173,7 @@ def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total
     # Effects are ACCENTS (owner 2026-12-08, B12: a shake on every beat-matched clip for the
     # whole video). The old score rose with the share of shots carrying an effect - it paid
     # for wallpaper. A look or grade is the style; effects earn on a few chosen hits.
-    fx_shots = sum(1 for it in items if it.get("effects"))
+    fx_shots = sum(1 for it in items if set(reel.shot_effects(prog, it)) & {"punch", "shake", "glitch", "flash"})
     fx_share = fx_shots / n
     graded = bool(look or any(it.get("color") for it in items))
     accent = 1.0 if 0 < fx_shots and fx_share <= ACCENT_SHARE else (0.5 if not fx_shots else
@@ -169,11 +190,12 @@ def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total
     # Instructions are intentions. Only retain observed state changes inside the used source range.
     requested = {kind for it in items for kind in index.get(it.get("clip", ""), {}).get("shows", [])}
     scores["features"] = min(1.0, len(requested) / FEATURES_TARGET)
-    from .reel import timeline
-    starts = timeline(prog)
+    starts = [s["start"] for s in clock["shots"]]
     actions = []
     for i, it in enumerate(items):
         rec = index.get(it.get("clip", ""), {})
+        if it.get("freeze"):
+            continue
         for event in rec.get("actions") or []:
             if (event.get("changed") and event.get("visible")
                     and float(it.get("in", 0)) <= event["start"] < event["end"] <= float(it["out"])):
@@ -197,7 +219,8 @@ def review_program(prog: Dict[str, Any], index: Dict[str, Dict[str, Any]], total
     level = "rich" if amb >= .75 else "solid" if amb >= .5 else "generic"
     return {"scores": {k: round(v, 2) for k, v in scores.items()}, "ambition": round(amb, 2), "level": level,
             "evidence": {"requested_kinds": sorted(requested), "source_motion": movement, "source_actions": actions[:32],
-                         "viewer_understanding": "unverified"}, "notes": notes}
+                         "viewer_understanding": "unverified", "joins": joins,
+                         "beat": clock["beat"]}, "notes": notes}
 
 
 def focus_action(evidence):
@@ -216,6 +239,10 @@ def self_review(evidence, findings):
                  "With sound off, can a newcomer tell which control changed what, and why? "
                  "Check the caption and transition against the before and after frames. "
                  "Could they remember only the example and miss the feature?")
+    elif evidence.get("joins"):
+        join = evidence["joins"][0]
+        focus = (f"Inspect {join['shot']} into {join['next']} at {join['output_s'][1]}s. "
+                 f"The source is {join['type']}. Check subject position, direction and timing on both sides.")
     elif findings:
         first = findings[0]
         clue = first["finding"] if isinstance(first, dict) else first.partition(" -> ")[0]

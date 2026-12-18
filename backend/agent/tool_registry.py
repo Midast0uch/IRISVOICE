@@ -1087,7 +1087,7 @@ def _board_tool_specs() -> List[ToolSpec]:
             "COMPOSITE at chosen times (at=[seconds], up to 4) - overlays, layers and text included - one "
             "frame each, without a full export. Main track: add (clip; in/out or "
             "seconds for a still; index), update (index + fields), remove, move (index, to). Item fields: "
-            "speed (0.1-8), reverse, motion {from:{zoom,x,y}, to:{zoom,x,y}, ease: linear/in/out/inout} "
+            "freeze (hold the frame at in for this shot), speed (0.1-8), reverse, motion {from:{zoom,x,y}, to:{zoom,x,y}, ease: linear/in/out/inout} "
             "(a camera push/pan inside the shot; zoom 1-4, x/y the center 0..1), color {brightness, contrast, "
             "saturation, gamma, temperature, grade: teal_orange/warm/cool/mono/vintage/punch/film/neon/soft, "
             "vignette 0-1, grain, blur, sharpen}, effects [punch (zoom hit on every beat), shake, glitch (RGB split on "
@@ -1159,6 +1159,7 @@ def _board_tool_specs() -> List[ToolSpec]:
                         "lufs": {"type": "number", "description": "settings: loudness target (default -14)", **o},
                         "background": {"type": "string", "description": "settings: color behind see-through shots #rrggbb", **o},
                         "look": {"type": "string", "description": "settings: tech, energetic, cinematic or clean", **o},
+                        "freeze": {"type": "boolean", "description": "Hold one video frame at in for out minus in seconds. Requires speed 1 and forward playback.", **o},
                         "looks": {"type": "object", "description": "settings: named looks for shots, {name: {grade, contrast, vignette, ...}}", **o},
                         "effects": {"type": "array", "items": {"type": "string"}, "description": "Shot effects: punch, shake, glitch, flash, chroma, drift", **o},
                         "fx": {"type": "object", "description": "audio_add / audio_update / music: sound effects - reverb 0..1, echo {delay_ms, decay}, eq {low_db, mid_db, high_db}, highpass Hz, lowpass Hz, compress ratio, pitch semitones, telephone, chorus, reverse, width", **o},

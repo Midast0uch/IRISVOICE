@@ -1668,7 +1668,7 @@ class DerFinalizeMixin:
                                     _gc_state["contract"].required, plan.original_task, receipt)
                                 if delivery:
                                     _gc_state["board_facts"] = {**(_gc_state.get("board_facts") or {}), **delivery}
-                                    _gc_state["film_path"] = receipt["path"] if receipt else ""
+                                    _gc_state["film_path"] = receipt["path"] if receipt and all(delivery.values()) else ""
                                 logger.debug("[DER] turn=%s checked export facts=%d issue=%s",
                                              _turn_id, len(delivery), issue)
                             _gc_cov = _gc_mod2.mark_coverage(

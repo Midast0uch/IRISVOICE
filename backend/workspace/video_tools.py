@@ -71,7 +71,7 @@ def _size_of(value) -> Optional[List[int]]:
     """A named size (landscape, vertical, square, 4k) or a WxH text."""
     got = SIZES.get(str(value or "landscape"))
     return list(got) if got else parse_wh(value)
-ITEM_KEYS = ("in", "out", "still", "speed", "reverse", "motion", "color", "transition", "caption",
+ITEM_KEYS = ("in", "out", "still", "freeze", "speed", "reverse", "motion", "color", "transition", "caption",
              "voice", "voice_at", "effects", "look")
 OVERLAY_KEYS = ("attach", "clip", "at", "in", "out", "still", "x", "y", "w", "h", "keys", "opacity", "fade_in", "fade_out")
 AUDIO_KEYS = ("src", "at", "in", "out", "gain_db", "fade_in", "fade_out", "fx", "kind")
@@ -1126,6 +1126,10 @@ def _apply_item_fields(ctx, it: Dict[str, Any], params: Dict[str, Any]) -> None:
     for k in ("in", "out", "speed", "voice_at"):
         if params.get(k) is not None:
             it[k] = float(params[k])
+    if "freeze" in params:
+        if type(params["freeze"]) is not bool:
+            raise BoardError("freeze is true or false")
+        it["freeze"] = params["freeze"]
     for k in ("reverse", "still"):
         if params.get(k) is not None:
             it[k] = bool(params[k])
@@ -1263,6 +1267,7 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             if not frames:
                 return _err("no frame could be rendered")
             return {"ok": True, "address": bt._addr(obj["id"]), "frames": frames, "setup_seconds": setup_s,
+                    "version": obj["head_version"], "contact_sheet": _preview_sheet(frames),
                     "note": "the composite at each time (shots, overlays, layers, text)"}
         from backend.workspace.media import reel
 
@@ -1279,7 +1284,9 @@ def video_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                           "in": it.get("in"), "out": it.get("out"),
                           "graphic_source": it.get("graphic_source"),
                           "look": it.get("look"),
-                          "transition": (it.get("transition") or {}).get("kind")})
+                          "speed": it.get("speed", 1), "still": bool(it.get("still")), "freeze": bool(it.get("freeze")),
+                          "effects": reel.shot_effects(prog, it),
+                          "transition": reel._tr(prog, i)[0] if i else "cut"})
         keep = ("fps", "size", "background", "look", "looks", "transition", "fade", "mix", "music", "bpm", "beat_s")
         return {"ok": True, "address": bt._addr(obj["id"]), "version": obj.get("head_version"),
                 "total_seconds": round(reel.total_length(prog), 2),
@@ -1592,20 +1599,10 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
                          / max(0.05, float(it.get("speed", 1) or 1)))
                 if a <= t < a + ln:
                     active.add(it.get("id"))
-                    break
         for it in run["items"]:
             if it.get("id") not in active:
                 it.pop("caption", None)
 
-        def _layer_live(ly):
-            if ly.get("on"):
-                return ly.get("on") in active
-            if ly.get("at") is None:
-                return True
-            at, ln = float(ly.get("at") or 0), float(ly.get("length") or 1)
-            return any(at <= t <= at + ln for t in only_at)
-
-        run["layers"] = [ly for ly in (run.get("layers") or []) if _layer_live(ly)]
         run["subtitles"] = [s for s in (run.get("subtitles") or [])
                             if any(float(s.get("t0", 0)) <= t <= float(s.get("t1", 0)) for t in only_at)]
 
@@ -1624,8 +1621,7 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
         if look:                                   # a look fills only what the shot left open
             if not it.get("color") and (look.get("grade") or look.get("vignette")):
                 it["color"] = {k: v for k, v in (("grade", look.get("grade")), ("vignette", look.get("vignette"))) if v}
-            if "effects" not in it:
-                it["effects"] = list(look.get("effects") or [])
+            it["effects"] = list(reel.shot_effects(run, it))
         cap = it.pop("caption", None)
         if cap and render:
             L = reel._len(it)
@@ -1689,6 +1685,8 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
             if timing is None:
                 continue                          # its shot was removed, or it is outside the cut
             at, ln = timing["at"], timing["length"]
+            if only_at and not any(at <= t < at + ln for t in only_at):
+                continue
             if ly.get("from_caption") and look.get("caption_anim"):
                 ly = dict(ly, enter={"anim": look["caption_anim"], "dur": .5})
             if not render:
@@ -1707,7 +1705,7 @@ def _resolved(ctx, prog: Dict[str, Any], render: bool = True, tmp: Optional[Path
                                            "glitch": bool(fx.get("glitch")), "chroma": bool(fx.get("chroma"))})
     else:
         run.pop("layers", None)
-    if render and look.get("cut_sound") and len(run["items"]) > 1:
+    if render and not only_at and look.get("cut_sound") and len(run["items"]) > 1:
         # sound design on the cuts: one effect, placed at every transition
         snd = tmp / f"cut_{look['cut_sound']}.wav"
         reel.sound_effect(look["cut_sound"], str(snd))
@@ -1858,7 +1856,9 @@ def _export_lints(ctx: bt.BoardToolContext, prog: Dict[str, Any], path: Path,
     return {"findings": [f"{n['finding']} -> {n['fix']}" for n in (m.get("findings") or [])[:6]],
             "areas": [dict(n) for n in (m.get("findings") or [])[:6]],
             "measured": {k: m.get(k) for k in ("hard_cuts", "unique_looks", "uniform_pct", "luma_median",
-                                                "tonal_range", "longest_take_pct", "min_text_px", "shot_motion", "longest_freeze_s")}}
+                                                "tonal_range", "longest_take_pct", "min_text_px", "shot_motion", "longest_freeze_s",
+                                                "effect_accent_shots", "effect_accent_share",
+                                                "beat_offset_p50_s", "beat_aligned_share")}}
 
 
 def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -1996,7 +1996,7 @@ def _program_sheet(ctx, prog: Dict[str, Any], cols: int = 4, width: int = 320,
         try:
             src = _media_path(ctx, str(it.get("clip") or ""))
             a, b = float(it.get("in", 0) or 0), float(it.get("out", 0) or 0)
-            t = a + max(0.0, b - a) / 2
+            t = a if it.get("freeze") else a + max(0.0, b - a) / 2
             png = _work_dir() / f"sb_{int(time.time() * 1000)}_{i}.png"
             ff.frame_png(str(src), t, str(png), width=width)
             im = Image.open(png).convert("RGB")
@@ -2028,33 +2028,63 @@ def _program_sheet(ctx, prog: Dict[str, Any], cols: int = 4, width: int = 320,
     return out
 
 
+def _preview_sheet(frames):
+    """Frames in request order, for native and Workbench vision."""
+    from PIL import Image
+
+    sheet = _tmp("review", ".png")
+    with Image.open(frames[0]["image_path"]) as first:
+        w, h = first.size
+    k = min(1.0, 400 / max(w, h))
+    w, h = max(1, round(w * k)), max(1, round(h * k))
+    with Image.new("RGB", (4 * w, ((len(frames) + 3) // 4) * h)) as grid:
+        for i, frame in enumerate(frames):
+            with Image.open(frame["image_path"]) as src:
+                src.thumbnail((w, h))
+                grid.paste(src, (i % 4 * w, i // 4 * h))
+        grid.save(sheet)
+    return str(sheet)
+
+
 def _composed_frames(ctx, prog: Dict[str, Any], times: List[float]):
     """The COMPOSITE at each time - shots, overlays, layers and text - through the real
     program, resolved ONCE. 2026-12-08: the storyboard shows only the base shots, and a full
     export takes ~200 s; here only the picture work at these times is rendered."""
     from backend.workspace.media import reel, scenes
 
-    tmp = Path(tempfile.mkdtemp(prefix="iris_frame_", dir=_work_dir()))
-    stills: list = []
-    graphics: list = []
-    t0 = time.perf_counter()
-    run = _resolved(ctx, prog, render=True, tmp=tmp, stills=stills, graphics=graphics, only_at=times)
-    if stills:
-        _run_async(scenes.render_stills(stills, size=tuple(prog["size"])))
-    if graphics:
-        _render_graphics(graphics, tuple(prog["size"]), int(prog.get("fps") or 30))
-    setup_s = round(time.perf_counter() - t0, 1)
-    args = reel.compile_program(run, str(tmp / "one.mp4"), "draft")
-    out = []
-    for t in times:
-        seg = tmp / f"one_{t:.2f}.mp4"
+    import math
+
+    fps = int(prog.get("fps") or 30)
+    total = reel.total_length(prog)
+    if not times or total <= 0 or any(t < 0 or t > total for t in times):
+        raise BoardError(f"preview times must be inside the {total:.3f}s timeline")
+    last = max(0, math.ceil(total * fps - 1e-6) - 1)
+    requested = [min(last, math.ceil(t * fps - 1e-6)) for t in times]
+    frames = sorted(set(requested))
+    with tempfile.TemporaryDirectory(prefix="iris_frame_", dir=_work_dir()) as folder:
+        tmp = Path(folder)
+        stills: list = []
+        graphics: list = []
+        t0 = time.perf_counter()
+        run = _resolved(ctx, prog, render=True, tmp=tmp, stills=stills, graphics=graphics,
+                        only_at=[n / fps for n in frames])
+        if stills:
+            _run_async(scenes.render_stills(stills, size=tuple(prog["size"])))
+        if graphics:
+            _render_graphics(graphics, tuple(prog["size"]), int(prog.get("fps") or 30))
+        setup_s = round(time.perf_counter() - t0, 1)
+        args = reel.compile_program(run, str(tmp / "sample_%d.png"), "draft", preview_frames=frames)
         t1 = time.perf_counter()
-        ff.run([*args[:-1], "-ss", f"{max(0.0, t):.3f}", "-frames:v", "1", str(seg)],
-               timeout=900, label="frame preview")
-        png = tmp / f"frame_{t:.2f}.png"
-        ff.frame_png(str(seg), 0.0, str(png), width=960)
-        out.append({"t": t, "image_path": str(png), "seconds": round(time.perf_counter() - t1, 1)})
-    return out, setup_s
+        ff.run(args, timeout=900, label="frame preview")
+        elapsed = round(time.perf_counter() - t1, 1)
+        paths = {}
+        for i, n in enumerate(frames, 1):
+            sample = tmp / f"sample_{i}.png"
+            if not sample.is_file():
+                raise BoardError("preview did not produce every requested frame")
+            paths[n] = str(sample.replace(_tmp("preview", ".png")))
+        return [{"t": t, "frame": n, "image_path": paths[n], "seconds": elapsed}
+                for t, n in zip(times, requested)], setup_s
 
 
 def video_inspect(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
@@ -2115,12 +2145,27 @@ def video_review(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                  and h.get("meta", {}).get("from_version") == obj["head_version"]), {})
     out["evidence"]["output"] = {"version": obj["head_version"], "hash": head["blob"]["sha256"],
                                   "preset": head["meta"].get("preset")} if head else "no current render"
+    out["version"] = obj["head_version"]
+    joins = out["evidence"].get("joins") or []
+    times = []
+    for join in joins:
+        start, cut = join["output_s"]
+        end = cut + join["overlap_s"]
+        times.extend([max(start, cut - .25), (cut + end) / 2, min(total - .05, end + .25)])
     if head.get("blob"):
         try:
             src = _media_path(ctx, _mname(head["blob"]["sha256"]))
             dur = max(1.0, ff.probe(str(src))["duration"])
             sheet = _work_dir() / f"review_{oid.replace(':', '_')}_{time.time_ns()}.png"
-            ff.run(["-i", str(src), "-vf", f"fps=12/{dur:.2f},scale=480:-2,tile=4x3", "-frames:v", "1", str(sheet)],
+            vf = f"fps=12/{dur:.2f},scale=480:-2,tile=4x3"
+            if times:
+                fps = int(prog.get("fps") or 30)
+                indices = sorted({max(0, min(int(dur * fps) - 2, round(t * fps)))
+                                  for t in times + _frame_times(12, dur)})
+                out["sample_times"] = [round(i / fps, 3) for i in indices]
+                select = "+".join(f"eq(n,{i})" for i in indices)
+                vf = f"select='{select}',scale=400:-2,tile=4x{(len(indices)+3)//4}"
+            ff.run(["-i", str(src), "-vf", vf, "-frames:v", "1", str(sheet)],
                    timeout=120, label="contact sheet")
             out["contact_sheet"] = str(sheet)
             # A regular contact sheet can miss a short interaction entirely.
@@ -2146,8 +2191,19 @@ def video_review(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
                 out["vision"] = v or "no vision model was free; look at contact_sheet yourself"
         except (ff.MediaError, BoardError) as exc:
             out["contact_sheet_error"] = str(exc)[:200]
+    elif prog["items"] and total > 0:
+        # Never present an older export as the current edit. Sample this revision once.
+        samples = sorted(set(times + _frame_times(4, total)))
+        try:
+            frames, _ = _composed_frames(ctx, prog, samples)
+            sheet = _preview_sheet(frames)
+            out.update(contact_sheet=str(sheet), sample_times=samples, preview_only=True)
+            if params.get("vision"):
+                out["vision"] = review.vision_critique(str(sheet)) or "vision unavailable"
+        except (ff.MediaError, BoardError, OSError) as exc:
+            out["contact_sheet_error"] = str(exc)[:200]
     else:
-        out["frames"] = "export it (video_export draft=true is quick) to also review the frames"
+        out["frames"] = "the timeline has no shots"
     out["ok"] = True
     out["self_review"] = review.self_review(
         out["evidence"], out.get("lints", {}).get("findings")) if out.get("contact_sheet") else out.get(

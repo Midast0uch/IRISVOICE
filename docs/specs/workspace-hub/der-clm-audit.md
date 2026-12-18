@@ -1984,3 +1984,20 @@ status and requested audio before applying delivery facts. A verified
 path is available to the final reply. These facts cannot judge taste.
 The existing cap and one-step film duration rules remain in place.
 177 targeted tests passed, one skipped. No tests modified.
+
+### KR2 - current frames and authored motion (2026-12-17)
+
+GLM's nine rendered versions revised the ending while the same two
+0.1x passages stayed in place. A style supplied implicit repeated beat
+effects after linting. Leave beat hits to the author. Read effective
+effects and normalized timing in review. A true freeze clones one frame.
+Sample held and very slow joins alongside the overview. With no matching
+export, use a current preview and label it, never pass an older sheet as
+current. Workbench preserves the last tool-produced sheet for vision.
+Replay of v30 found both joins. Four samples of the held source shared
+one hash while the moving source had four. Four out-of-order requests
+including a duplicate took 8.93 seconds in one render. The unchanged
+13-suite media/Workbench selection passed 252 checks. A checked current
+single delivery at queue completion leaves remaining facts to bounded
+continuation instead of a wholesale coverage replan. It grants no
+creative approval and does not defeat topology or failure recovery.

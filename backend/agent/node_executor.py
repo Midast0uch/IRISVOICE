@@ -399,7 +399,7 @@ _PICTURE_QUESTION = (
 _NO_EYES = ("No model in this setup can look at this picture. Judge it from the measurements above and from the "
             "sizes and positions you chose. Do not write scripts that read pixels.")
 _RENDER_TOOLS = frozenset({"image_export", "scene_render", "page_check", "board_view",
-                           "video_graphic", "video_inspect", "video_export", "video_review"})
+                           "video_graphic", "video_inspect", "video_export", "video_review", "video_edit"})
 # A place or thing that a film waits for is taken as it is after this long. iris-582: DeepSeek polished one of five
 # places for 56 minutes (10 to 18 minutes for the others) while the film stood still; nobody was there to say "enough".
 MATERIAL_S = 600.0
@@ -551,6 +551,9 @@ class NodeContext:
     # only when the helper is a different model than `role` (a model cannot
     # help itself); None = no helper. One handover per node at most.
     helper_role: Optional[str] = None
+    # A trusted callback can return a frame sheet inside a Python call.
+    # Keep the path outside the script's result and the replay log.
+    wb_sheet: str = ""
     # V8 (audit addendum 2026-10-02): the marked page screenshot that
     # browser_observe returns. `sees(role)` - the model on that role takes
     # images: it gets the screenshot itself. Otherwise `look(jpeg_b64,
@@ -3395,8 +3398,13 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                 content += ("\n\nWhat the vision model sees on the "
                                             "screenshot:\n" + reading)
                 # The export of a film it has just accepted needs no second look.
-                picture = (_made_picture(name, raw) if not failed and not shot and not delivered
-                           and content != _UNCHANGED_HINT else "")
+                nested_sheet = ctx.wb_sheet if name in ("run_python", "run_python_pair") else ""
+                ctx.wb_sheet = ""
+                video_view = name.startswith("video_") or bool(nested_sheet)
+                picture = ""
+                if not failed and not shot and not delivered and content != _UNCHANGED_HINT:
+                    picture = (_made_picture("video_review", {"contact_sheet": nested_sheet})
+                               if nested_sheet else _made_picture(name, raw))
                 if picture:
                     # iris-608: all four first pictures arrived after MATERIAL_S. Give the
                     # maker one look before accepting a late still, never a second extension.
@@ -3404,11 +3412,11 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                       ctx.required_output in ("scene_still", "code_image"))
                     if ctx.sees is not None and _safe_bool(ctx.sees, role):
                         first_view_pending |= first_material
-                        pending_shot, shot_note = picture, _PICTURE_NOTE + (_SHEET_TEXT if name.startswith("video_") else "")
+                        pending_shot, shot_note = picture, _PICTURE_NOTE + (_SHEET_TEXT if video_view else "")
                         batch_needs_read = batch_needs_read or stills <= _CORRECTIONS_MAX
                     elif looks < _LOOKS_MAX:
                         looks += 1
-                        reading = (_safe_look(ctx, picture, (_SHEET_TEXT.strip() + " " if name.startswith("video_") else "")
+                        reading = (_safe_look(ctx, picture, (_SHEET_TEXT.strip() + " " if video_view else "")
                                               + _PICTURE_QUESTION + (ctx.task or goal)[:600], page=False)
                                    if ctx.look is not None else "")
                         if reading:
