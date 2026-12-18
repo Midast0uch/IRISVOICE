@@ -1281,3 +1281,24 @@ Keep dispatch, permissions and evidence independent of provider.
   the same revision, including nested results, and keep the existing
   stale-input, expiry, turn and mutation checks. Rerun c15 and pagefix
   on both models.
+
+### KR | Unassisted media delivery and review
+
+Done when an isolated DeepSeek turn and then a fresh GLM turn have been
+checked against the same raw assets and unchanged creative brief. Record
+terminal status, elapsed time, tokens, file and board revisions, cuts,
+beat alignment, holds, logo presentation and failures independently.
+A playable export alone does not prove completion or taste.
+
+- [ ] KR1 Trace the coverage-stall replan. Preserve creation clauses
+  and admit checked, revision-bound final exports from both tool paths.
+  Never credit a draft, stale file, failed check or unrelated output.
+- [ ] KR2 Keep the review and renderer on the same composition clock
+  and effects. Eliminate implicit repeated beat hits. Review slowed
+  transitions in context. Distinguish current frames from timeline-only
+  feedback and preserve measurements across valid export reuse.
+- [ ] KR3 Run unchanged targeted contracts and both live trials.
+  Distinguish revision activity from measured improvement.
+
+No changes to tests, model-specific coaching, forced shot templates,
+runtime help, manual edits to the outputs or new D1 consumer.
