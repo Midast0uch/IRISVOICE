@@ -199,7 +199,11 @@ def _clm_menu_budget(tools: list, window: int, board_need: frozenset = frozenset
             rest.append(t)
     again.sort(key=lambda t: prev_rank[(t.get("function") or {}).get("name")])
     kept, used = [], 0
-    for t in first + core + again + rest:
+    ordered = first + core + again + rest
+    if any(t["function"]["name"] == "board_open" for t in tools):
+        # Reserve the lookup route even when a large schema fills the budget.
+        ordered.sort(key=lambda t: t["function"]["name"] != "tool_help")
+    for t in ordered:
         cost = estimate_tokens([], [t])
         if kept and used + cost > room:
             continue
@@ -3333,11 +3337,18 @@ class DerNodeMixin:
             from backend.workspace.blueprint import film_tool
 
             tools = [film_tool(t, page=_part_output == "page_plan") if t["function"]["name"] == "board_blueprint" else t for t in tools]
+        # Preserve only mode-admitted board schemas before advisory and
+        # window cuts. The script callback allow-list uses the same source.
+        _board_catalog = {t["function"]["name"]: t for t in tools
+                          if t["function"]["name"] in NODE_BOARD_TOOLS}
         # Advisory narrowing (2026-11-06): core coding tools + the Oracle's top
         # picks, so a call does not carry the whole 17-tool menu. Full menu on
         # any failure; IRIS_NODE_TOOL_MENU_K=0 disables it.
         if not _required:
-            tools = _narrow_node_tools(tools, goal)
+            narrowed = _narrow_node_tools(tools, goal)
+            if _board_catalog and not any(t["function"]["name"] == "tool_help" for t in narrowed):
+                narrowed = [*narrowed, *(t for t in tools if t["function"]["name"] == "tool_help")]
+            tools = narrowed
         # A goal worded as a repair ("Change the background ...") in a turn that is none has no
         # repair target, so no short menu either: all 60 tools, 28,726 tokens, and the step closed
         # with a full context (live iris-520, 2026-12-15).
@@ -3723,6 +3734,8 @@ class DerNodeMixin:
             format_result=lambda name, raw: self._format_tool_result_for_step(raw, name),
             tools=tools, prior_results=_prior_results, task=task, workdir=workdir,
             board_focus=_focus,
+            deferred_board={n: t for n, t in _board_catalog.items() if n not in _offered}
+                           if _broad_menu else {},
             conv_id=self.conversation_id or "", helper_role=_helper,
             on_result=_on_result, choose_tool=None if _repair else _choose_tool,
             on_call=_on_call,
@@ -3832,7 +3845,7 @@ class DerNodeMixin:
                     _wb_need = frozenset(set(_wb_need) | board_tools_for_goal(goal, _wb_allowed))
                 _wb_directory = ""
                 if _broad_menu and "tool_help" in _wb_allowed and not _wb_browser:
-                    names = [n for n in NODE_BOARD_TOOLS if n in _wb_allowed]
+                    names = [n for n in NODE_BOARD_TOOLS if n in _board_catalog and n in _wb_allowed]
                     if names:
                         _wb_directory = ". Schemas via tools.tool_help(name=...): " + ", ".join(names)
                 _wb_cb_calls: list = []
@@ -3928,6 +3941,7 @@ class DerNodeMixin:
                 _wb_ctx = _dc.replace(
                     _node_ctx,
                     execute=_wb_execute,
+                    deferred_board={},  # callbacks only, Python stays the sole function
                     workdir=workdir,
                     ground=_wb_ground,
                     memory_facts="",      # D3: in code mode the MEMORY text is the `memory` variable only

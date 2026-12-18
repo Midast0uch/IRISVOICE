@@ -1233,7 +1233,7 @@ pause/resume. Retain every safety check and the agent's choice of plan.
 See der-clm-audit.md, Plate capability audit. Preserve creative choice.
 The gates below precede reconsidering an additional Oracle consumer.
 
-- [ ] PC1 Keep the mode-authorized board catalog independent of CLM
+- [x] PC1 Keep the mode-authorized board catalog independent of CLM
   schema display. Preserve on-demand discovery and actual dispatch
   after a budget cut. Compare the Add and Put replay at small and large
   windows. Preserve native and callback restrictions, help misses, forced

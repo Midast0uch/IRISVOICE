@@ -1825,3 +1825,30 @@ node behavioral module. These checks do not establish parity across
 window sizes or creative quality. The Add/Put result above is an
 independent registry replay. No live provider run or generation was
 needed for this documentation-only audit.
+
+## PC1 | Budgeted display, mode-scoped board access (der-984)
+
+The earlier audit describes the baseline. The kernel now retains the
+board subset of its mode-filtered catalog before advisory and CLM
+cuts. Missing names remain callable through native dispatch and
+discoverable via help. The next ordinary request can show one
+requested schema with full parameter definitions. CLM counts it
+before shrinking history. Python-only contexts do not inherit this
+native allowance. Workbench callbacks keep their independent gate.
+
+The registry replay above at 8,192, 32,768 and 1,000,000 tokens covered
+all 47 board names either directly or through the directory for both
+wordings, a generic board request and a promo request. At 32K Add still
+needed help, Put exposed page_edit immediately. This checks reachability
+of names separately from live calls. The isolated D1 runs used a large
+window, not a forced small-window provider configuration.
+
+| Provider model | c15 reply s / tokens | pagefix reply s / tokens |
+| --- | --- | --- |
+| DeepSeek V4.1 Flash | 54.28 / 28,481 | 64.13 / 117,720 |
+| GLM 5.3 Flash | 58.39 / 25,396 | 113.30 / 148,062 |
+
+Both passed 10 hidden coding checks and produced one copy below the
+heading with no overflow at 390, 820 and 1280 on v3. GLM used 12
+Workbench requests and one failed page_check, with repeated reads.
+A GLM coding command alone took 20.025s. No speed claim.

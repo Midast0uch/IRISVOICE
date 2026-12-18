@@ -439,21 +439,19 @@ def _drop_old_screenshots(messages: List[Dict[str, Any]]) -> None:
             m["content"] = _OLD_SCREENSHOT
 
 
-def _discovery_menu(tools, focus, suggestion):
+def _discovery_menu(tools, focus, suggestion, omitted=()):
     """Project a schema view only. Dispatch still checks the original node menu."""
-    if not focus:
-        return tools
     families = {n.partition("_")[0] for n in focus}
     families.update(("board", "craft"))
-    if len(families) == 2:  # Generic board or craft brief, no medium yet.
+    if len(families) == 2 and not omitted:
         return tools
-    kept, deferred = [], []
+    kept, deferred = [], list(omitted)
     help_index = None
     for tool in tools:
         name = tool["function"]["name"]
         if name == "tool_help":
             help_index = len(kept)
-        if (name in NODE_BOARD_TOOLS and name != suggestion
+        if (len(families) > 2 and name in NODE_BOARD_TOOLS and name != suggestion
                 and name.partition("_")[0] not in families):
             deferred.append(name)
         else:
@@ -640,6 +638,7 @@ class NodeContext:
     session_view: Optional[Callable[[], str]] = None
     board_focus: set[str] = field(default_factory=set)
     board_suggestion: str = ""
+    deferred_board: Dict[str, dict] = field(default_factory=dict)
 
 
 @dataclass
@@ -2088,6 +2087,11 @@ _FILM_TOOLS = (
 def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     """Run one node to completion. Never raises."""
     allowed = {t.get("function", {}).get("name") for t in ctx.tools}
+    # A display cut cannot revoke a board action. Never expose callbacks
+    # as native functions inside a Python-only Workbench node.
+    deferred = {} if ctx.wb_node else ctx.deferred_board
+    allowed.update(deferred)
+    requested = ""
     # T48 observability: the RENDERED memory text this node actually receives.
     # Reading the retrieval result is not enough; the step prompt is what the
     # model sees, and a fact that never reaches it cannot be consumed.
@@ -2442,6 +2446,19 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         _view_failed(exc)
     # A code node closes by its check (or a STATUS line): no step_done / step_summary on
     # run_python (D6: the model sees code + purpose only).
+    def _board_view(menu):
+        if requested:
+            # At most one budgeted-out schema at a time. CLM sees its
+            # actual cost before rendering history. The original stays intact.
+            tool = deferred[requested]
+            fn = tool["function"]
+            # The help result already carries the full manual.
+            if len(fn.get("description") or "") > 256:
+                tool = {**tool, "function": {**fn, "description": fn["description"][:253] + "..."}}
+            menu = [*menu, *_with_close_args([tool])]
+        return _discovery_menu(menu, ctx.board_focus, ctx.board_suggestion,
+                               [n for n in deferred if n != requested])
+
     tools = ctx.tools if ctx.wb_node else _with_close_args(ctx.tools)
     if not ctx.wb_node and ctx.choose_tool is not None:
         from backend.agent.tool_choice_action_class import UNKNOWN, class_decision_enabled, classify_tool
@@ -2610,8 +2627,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     gen_tools = [t for t in tools
                                  if (t.get("function") or {}).get("name") == forced] or tools
                     gen_extra["tool_choice"] = forced
-            if ctx.board_focus and not (ctx.wb_node or malformed or gen_extra or (missing and nudged)):
-                gen_tools = _discovery_menu(gen_tools, ctx.board_focus, ctx.board_suggestion)
+            if (ctx.board_focus or deferred) and not (ctx.wb_node or gen_extra):
+                if not (malformed or (missing and nudged)) or deferred:
+                    gen_tools = _board_view(gen_tools)
             _shrink(gen_tools)
             _msgs = _outgoing()
             if (ctx.required_output == "blueprint" and 0 < ctx.window <= 32768 and _msgs
@@ -2928,7 +2946,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     last_key = None
                 # Update AFTER the pre-call shadow snapshot. The next request and
                 # D1 share the same node-local focus. A miss restores the broad view.
-                if ctx.board_focus and not ctx.wb_node:
+                if (ctx.board_focus or deferred) and not ctx.wb_node:
                     target = (params or {}).get("name") if name == "tool_help" else name
                     if name == "tool_help":
                         batch_needs_read = True
@@ -2937,7 +2955,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                             target = None if info.get("found") is False else info.get("name", target)
                         if failed or not isinstance(target, str) or target not in allowed:
                             ctx.board_focus.clear()
-                    if ctx.board_focus and target in NODE_BOARD_TOOLS and target in allowed:
+                            requested = ""
+                        else:
+                            requested = target if target in deferred else ""
+                    if target in NODE_BOARD_TOOLS and target in allowed:
                         ctx.board_focus.add(target)
                     if name == "board_open" and not failed and isinstance(raw, dict):
                         kind = raw.get("kind")
@@ -3681,8 +3702,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         # The closing call keeps the node's tool block with tool_choice="none": a chat
         # template that declares tools FIRST (Inkling) re-read the whole history when the
         # block vanished - live iris-507, 10,237 tokens in 81 s for a 193-token summary.
-        if ctx.board_focus and not ctx.wb_node:
-            tools = _discovery_menu(tools, ctx.board_focus, ctx.board_suggestion)
+        if (ctx.board_focus or deferred) and not ctx.wb_node:
+            tools = _board_view(tools)
         _shrink(tools)
         _msgs = _outgoing()
         _band(_note_peak(ctx, _msgs, tools))
