@@ -1871,10 +1871,19 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         return _err("the program is empty: add items first")
     preset = "draft" if params.get("draft") else "final"
     exp_id = f"{oid}-export" if preset == "final" else f"{oid}-draft"
-    kept = _export_current(obj, svc.read(ctx.project_id)["heads"].get(exp_id), preset)
+    head = svc.read(ctx.project_id)["heads"].get(exp_id) or {}
+    kept = _export_current(obj, head, preset)
     if kept:
-        return {"ok": True, "path": kept, "plate": bt._addr(exp_id), "reused": True,
-                "note": "the program has not changed since this export - the file is current"}
+        meta = head["meta"]
+        stamp = Path(kept).stat()
+        if meta.get("file_stamp") == [stamp.st_size, stamp.st_mtime_ns] and meta.get("checks_passed") is True:
+            return {"ok": True, "path": kept, "plate": bt._addr(exp_id), "reused": True,
+                    "version": head["n"], "from_version": meta["from_version"],
+                    "check": {k: meta.get(k) for k in ("duration", "audio", "loudness_lufs")},
+                    "critic": {"lints": (meta.get("review") or {}).get("findings", []),
+                               "lint_areas": (meta.get("review") or {}).get("areas", []),
+                               "measured": (meta.get("review") or {}).get("measured", {})},
+                    "note": "the program and checked file are unchanged"}
     tmp = Path(tempfile.mkdtemp(prefix="iris_export_", dir=_work_dir()))
     stills: list = []
     graphics: list = []
@@ -1909,22 +1918,6 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
     long_black = [s for s in check["black_spans"] if s[1] - s[0] > 1.2]
     if long_black:
         problems.append(f"black picture at {long_black}")
-    blob = svc.put_blob(ctx.project_id, out.read_bytes(), "video/mp4")
-    lay = next((o["layout"] for o in svc.read(ctx.project_id)["objects"] if o["id"] == exp_id), None)
-    res = svc.upsert(ctx.project_id, object_id=exp_id, kind="video",
-                     title=f"{obj['title']} ({'export' if preset == 'final' else 'draft'})",
-                     blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"],
-                                                           "preset": preset,
-                                                           "shot_starts": [round(t, 4) for t in reel.timeline(prog)],
-                                                           "loudness_lufs": check.get("loudness_lufs"),
-                                                           "duration": check["duration"],
-                                                           "lineage": _lineage(ctx, oid, obj, prog)},
-                     by="agent", source={"turn_id": ctx.turn_id},
-                     layout=None if lay else placement.place_new(svc.read(ctx.project_id)["objects"], "video"),
-                     group=ctx.turn_id)
-    svc.link(ctx.project_id, oid, exp_id, "produced", by="agent", group=ctx.turn_id)
-    logger.info("[video] export project=%s plate=%s preset=%s dur=%.2f took=%.1fs problems=%d",
-                ctx.project_id, oid, preset, check["duration"], took, len(problems))
     # the critic rides along with every render (A13: the turn ended before its own review step,
     # so the agent never learned its shots filmed an empty board)
     critic: Dict[str, Any] = {}
@@ -1946,6 +1939,26 @@ def video_export(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, 
         critic["lint_areas"] = lint_notes["areas"]
     if lint_notes.get("measured"):
         critic["measured"] = lint_notes["measured"]
+    stamp = out.stat()
+    blob = svc.put_blob(ctx.project_id, out.read_bytes(), "video/mp4")
+    lay = next((o["layout"] for o in svc.read(ctx.project_id)["objects"] if o["id"] == exp_id), None)
+    res = svc.upsert(ctx.project_id, object_id=exp_id, kind="video",
+                     title=f"{obj['title']} ({'export' if preset == 'final' else 'draft'})",
+                     blob=dict(blob, name=out.name), meta={"path": str(out), "from_version": obj["head_version"],
+                                                           "preset": preset,
+                                                           "shot_starts": [round(t, 4) for t in reel.timeline(prog)],
+                                                           "file_stamp": [stamp.st_size, stamp.st_mtime_ns],
+                                                           "checks_passed": not problems, "audio": check.get("audio"),
+                                                           "review": lint_notes,
+                                                           "loudness_lufs": check.get("loudness_lufs"),
+                                                           "duration": check["duration"],
+                                                           "lineage": _lineage(ctx, oid, obj, prog)},
+                     by="agent", source={"turn_id": ctx.turn_id},
+                     layout=None if lay else placement.place_new(svc.read(ctx.project_id)["objects"], "video"),
+                     group=ctx.turn_id)
+    svc.link(ctx.project_id, oid, exp_id, "produced", by="agent", group=ctx.turn_id)
+    logger.info("[video] export project=%s plate=%s preset=%s dur=%.2f took=%.1fs problems=%d",
+                ctx.project_id, oid, preset, check["duration"], took, len(problems))
     return {"ok": not problems, "path": str(out), "plate": bt._addr(exp_id), "version": res["version"],
             "from_version": obj["head_version"],
             **({"error": "exported, but the checks found problems: " + "; ".join(str(p) for p in problems)[:600]

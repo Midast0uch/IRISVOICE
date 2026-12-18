@@ -1653,6 +1653,24 @@ class DerFinalizeMixin:
                                     _gc_state["contract"].required, _gc_plates, _gc_proj)
                                 if _gc_present:
                                     _gc_state["board_facts"] = {**(_gc_state.get("board_facts") or {}), **_gc_present}
+                            # The same checked receipt is produced by native and Python callbacks.
+                            # A later edit invalidates delivery, even in a different node.
+                            if (_gc_state.get("film_seen") or
+                                    any(c.get("film_export") for c in _step_calls(item) if isinstance(c, dict))):
+                                from backend.agent.kernel.der.run import _film_delivery
+
+                                _gc_state["film_seen"] = True
+                                project = (getattr(getattr(self, "_tool_bridge", None),
+                                                   "_session_project_ids", None) or {}).get(_session) or "personal"
+                                receipt, issue = _film_delivery(
+                                    [*completed_items, item], queue, _turn_id, project, timed=False)
+                                delivery = _gc_mod2.film_delivery_facts(
+                                    _gc_state["contract"].required, plan.original_task, receipt)
+                                if delivery:
+                                    _gc_state["board_facts"] = {**(_gc_state.get("board_facts") or {}), **delivery}
+                                    _gc_state["film_path"] = receipt["path"] if receipt else ""
+                                logger.debug("[DER] turn=%s checked export facts=%d issue=%s",
+                                             _turn_id, len(delivery), issue)
                             _gc_cov = _gc_mod2.mark_coverage(
                                 _gc_state["contract"],
                                 list(_gc_state["outcomes"]),

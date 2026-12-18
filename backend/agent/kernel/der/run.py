@@ -557,7 +557,7 @@ def _film_issue_for(measured, spec):
     return ""
 
 
-def _film_delivery(items, queue, turn_id, project):
+def _film_delivery(items, queue, turn_id, project, *, timed=True):
     """Only the accepted assembly can close the film. Never use a sibling's draft."""
     from backend.agent.free_writing import film_seconds, wants_music
     from backend.workspace import blueprint, board_tools as bt
@@ -578,8 +578,11 @@ def _film_delivery(items, queue, turn_id, project):
                         if c.get("film_export")), None)
         if not receipt:
             continue
-        issue = _film_issue_for(receipt, {"seconds": film_seconds(queue.objective),
-                                           "music": wants_music(queue.objective)})
+        # An open-ended edit has no implicit ten-second target.
+        seconds = film_seconds(queue.objective) if timed else receipt.get("duration")
+        if not isinstance(seconds, (int, float)) or seconds <= 0:
+            return None, "the export has no measured duration"
+        issue = _film_issue_for(receipt, {"seconds": seconds, "music": wants_music(queue.objective)})
         if issue:
             return None, issue
         try:
@@ -590,8 +593,17 @@ def _film_delivery(items, queue, turn_id, project):
                     return None, "the timeline or export changed"
             if record.get("plate") and versions.get(record["plate"]) != record.get("plate_version"):
                 return None, "the blueprint changed"
-            if not os.path.isfile(receipt["path"]):
+            if timed and not os.path.isfile(receipt["path"]):
                 return None, "the exported file is missing"
+            if not timed:
+                meta = next((v.get("meta") or {} for k, v in heads.items()
+                             if v and bt._addr(k) == receipt["plate"]), {})
+                stat = os.stat(receipt["path"])
+                if (meta.get("preset") != "final" or meta.get("checks_passed") is not True
+                        or meta.get("path") != receipt["path"]
+                        or meta.get("from_version") != receipt["source_version"]
+                        or meta.get("file_stamp") != [stat.st_size, stat.st_mtime_ns]):
+                    return None, "the checked export no longer matches"
         except Exception:
             logger.exception("[DER] turn=%s cannot verify exported film", turn_id)
             return None, "the final versions could not be verified"
@@ -2030,6 +2042,12 @@ class DerRunMixin:
         # honesty never moves â€” only the run verdict does.
         _board_facts = (getattr(self, "_goal_contract_state", None) or {}).get("board_facts", {})
         _png = None
+        _checked_path = (getattr(self, "_goal_contract_state", None) or {}).get("film_path")
+        if _checked_path:
+            receipt, _ = _film_delivery(completed_items, queue, _turn_id, _binding[1][0] or "personal", timed=False)
+            if not receipt or receipt["path"] != _checked_path or _project_binding(self, _session) != _binding[1]:
+                _checked_path = None
+                _board_facts = {**_board_facts, "current video export": False}
         if _deliverable == "short_film":
             if _project_binding(self, _session) != _binding[1]:
                 _film_issue = "the project or working folder changed"
@@ -2357,6 +2375,8 @@ class DerRunMixin:
             return _repair.hint if verified else "I couldn't verify the requested repair. " + _repair.hint
 
         def _final_reply(text):
+            if outcome != "cancelled" and _checked_path and _checked_path not in text:
+                text = text.rstrip() + f"\n\nSaved to `{_checked_path}`."
             # Every final reply names the open marks only the user can resolve.
             return self._goal_contract_name_blocked(_with_open_marks(text, completed_items, queue))
 

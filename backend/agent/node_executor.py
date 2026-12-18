@@ -1238,6 +1238,15 @@ def call_evidence(name, params, raw, failed):
     evidence = {"kind": kind, "status": status}
     if kind in ("command", "measurement"):
         evidence["request"] = observation_key(name, params)
+    if name == "video_export" and status == "reported" and not params.get("draft") and data.get("path"):
+        check = data.get("check") or {}
+        if isinstance(check, dict) and not _failed(data):
+            return {"evidence": evidence, "film_export": {
+                "path": data["path"], "design": params.get("object_id"),
+                "source_version": data.get("from_version"), "plate": data.get("plate"),
+                "version": data.get("version"), "duration": check.get("duration"),
+                "audio": check.get("audio"),
+            }}
     if name == "page_check" and status == "reported":
         from backend.workspace.defects import page_scopes
 
@@ -3054,16 +3063,6 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                               "out": _output_excerpt(raw),
                               "args": {k: params[k] for k in _ID_KEYS
                                        if isinstance(params, dict) and params.get(k)}})
-                if name == "video_export" and not failed and isinstance(raw, dict) and not params.get("draft"):
-                    data = raw.get("result") if isinstance(raw.get("result"), dict) else raw
-                    check = data.get("check") or {}
-                    if data.get("path") and isinstance(check, dict) and not _failed(data):
-                        calls[-1]["film_export"] = {
-                            "path": data["path"], "design": params.get("object_id"),
-                            "source_version": data.get("from_version"),
-                            "plate": data.get("plate"), "version": data.get("version"),
-                            "duration": check.get("duration"), "audio": check.get("audio"),
-                        }
                 if ctx.repair:
                     ctx.repair.idle += 1
                     try:

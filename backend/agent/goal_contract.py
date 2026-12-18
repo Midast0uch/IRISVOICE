@@ -423,6 +423,14 @@ def extract_required(request: str) -> Tuple[str, ...]:
                     _subs[-1] = f"{_subs[-1]}, {_s}"
                     continue
                 _subs.append(_s)
+            # A determiner followed only by a modifier has no object yet.
+            # Keep "create a short, animated film" together, without merging
+            # noun lists such as "create a report, a poster, and a chart".
+            if len(_subs) > 1 and re.fullmatch(
+                    r"(?i)(?:make|create|build|produce|design|generate|write|render|export)\s+"
+                    r"(?:a|an|the)\s+(?:finished|final|polished|short|long|playable|complete|"
+                    r"editable|animated|interactive|responsive|new|simple|clean|professional)", _subs[0]):
+                _subs[:2] = [", ".join(_subs[:2])]
             _joined = _join_modifiers(_subs)
             # joined down to ONE clause: that clause (its short question tail is already
             # in it), not the raw text an "and" would tear it from again
@@ -595,6 +603,29 @@ def plate_content_facts(required, plates, project_id) -> Dict[str, bool]:
             if hits >= max(1, math.ceil(0.6 * len(terms))):
                 out[fact] = True
     return out
+
+
+def film_delivery_facts(required, request, receipt):
+    """One checked export proves file delivery only. Never infer visual quality from it."""
+    if not re.search(r"(?i)\b(video|film|promo|trailer|reel|mp4)\b", request):
+        return {}
+    if re.search(r"(?i)\b(two|three|multiple|separate|both|\d+)\s+(?:\w+ ){0,2}"
+                 r"(videos|films|promos|trailers|versions|edits|exports|files)\b", request):
+        return {}
+    import os
+
+    path = (receipt or {}).get("path") or ""
+    facts = {}
+    for fact in required:
+        if re.search(r"(?i)\b(?:and|then|upload|publish|send|share)\b", fact):
+            continue
+        if (re.match(r"(?i)^(?:make|create|produce|assemble|render|export|deliver|save|return)\b", fact)
+                and re.search(r"(?i)\b(?:video|film|promo|trailer|reel|mp4)\b", fact)):
+            names = re.findall(r"(?i)\b[\w.-]+\.mp4\b", fact)
+            facts[fact] = bool(path) and all(os.path.basename(path).casefold() == n.casefold() for n in names)
+        elif re.fullmatch(r"(?i)(tell|show|give) me (where (it is|it was saved)|the (file )?path)[.!]?", fact):
+            facts[fact] = bool(path)
+    return facts
 
 
 def linked_board_facts(required, calls, results):

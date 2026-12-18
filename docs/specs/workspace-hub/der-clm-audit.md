@@ -1966,3 +1966,21 @@ observe. No live cache hits on these four runs, so replay establishes
 the fix. These are individual serial trials with parallel DER disabled.
 They establish neither a speed trend nor creative quality. No new D1
 consumer or model-specific prompts.
+
+## KR1 | Delivery and stall audit
+
+The unaided krib-solo-glm trace split 24 candidate clauses and kept
+12. "Make a finished" was a fragment. "Deliver the MP4 in this project"
+and "tell me where it is" stayed open after a file existed. C stayed
+at 0.75 and the streak gate fired after s4 and steer-7. This was a
+replan, not evidence of a parent splitting the cut across workers.
+The baseline was manually stopped at the owner's request during steer-12.
+
+Native final export receipts had no equivalent on Python callbacks.
+A reused export lost its measurements and could mask a failed check.
+The common call evidence now carries receipts. Finalize checks the
+current design, export, blueprint owner, project, file stamp, check
+status and requested audio before applying delivery facts. A verified
+path is available to the final reply. These facts cannot judge taste.
+The existing cap and one-step film duration rules remain in place.
+177 targeted tests passed, one skipped. No tests modified.

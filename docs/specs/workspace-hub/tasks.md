@@ -1290,7 +1290,7 @@ terminal status, elapsed time, tokens, file and board revisions, cuts,
 beat alignment, holds, logo presentation and failures independently.
 A playable export alone does not prove completion or taste.
 
-- [ ] KR1 Trace the coverage-stall replan. Preserve creation clauses
+- [x] KR1 Trace the coverage-stall replan. Preserve creation clauses
   and admit checked, revision-bound final exports from both tool paths.
   Never credit a draft, stale file, failed check or unrelated output.
 - [ ] KR2 Keep the review and renderer on the same composition clock
