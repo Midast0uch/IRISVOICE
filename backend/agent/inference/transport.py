@@ -1324,6 +1324,11 @@ class ApiHttpxTransport:
                     if (_rt and not _grown and attempt < 2
                             and result.get("choices", [{}])[0].get("finish_reason") == "length"):
                         _grown = True
+                        # The provider billed this response even though the
+                        # caller will only receive the replacement.
+                        discarded_usage = _extract_usage(result)
+                        if discarded_usage:
+                            self._record_success("", discarded_usage)
                         # If the truncated answer already took most of the
                         # default read window, spend the two remaining windows
                         # on a single longer read. Respect explicit deadlines.
@@ -1353,6 +1358,22 @@ class ApiHttpxTransport:
                     _msg = result.get("choices", [{}])[0].get("message", {})
                     _reply = _msg.get("content") or ""
                     _tool_calls = _msg.get("tool_calls") or []
+                    if not _reply and not _tool_calls:
+                        discarded_usage = _extract_usage(result)
+                        if discarded_usage:
+                            self._record_success("", discarded_usage)
+                        if (_grown and _rt and not _long and
+                                result["choices"][0].get("finish_reason") == "length"):
+                            # A second cap exhaustion is not a transient empty.
+                            # Only use the remaining attempt if the provider
+                            # supports changing the reasoning mode for this call.
+                            option = _WRITING_WITHOUT_THINKING.get(getattr(self, "_provider_id", ""))
+                            logger.warning("[ApiHttpx] exhausted expanded response model=%s "
+                                           "attempt=%d reasoning_tokens=%d", model, attempt + 1, _rt)
+                            if option and attempt < 2 and body.get("thinking") != option.get("thinking"):
+                                body = {**body, **option}
+                                continue
+                            break
                     if not _reply and not _tool_calls and _long:
                         # Minutes of hidden thinking and no answer: the same request ends the same way. iris-581 sent
                         # it three times, 24 minutes; the caller changes something instead.
