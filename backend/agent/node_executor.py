@@ -2455,6 +2455,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
 
     shared = ""
     repeated_observations = 0
+    # A model edit supersedes only the previous focus annotation. Calls,
+    # their results and the latest edit remain in their original positions.
+    prior_focus = None
+    revised_batches = {}
 
     def _shrink(menu: List[Dict[str, Any]]) -> None:
         """CLM T2.3: at a model-call boundary, set aside the oldest complete
@@ -2528,6 +2532,10 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
     def _with_task(out: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         if not shared:
             return out
+        if revised_batches:
+            out = list(out)
+            for index, batch in revised_batches.items():
+                out[index] = {**out[index], "tool_calls": batch}
         # Project state beside the current observation. A fresh user turn
         # after every result made the model's last purpose look like a request.
         # Only the outgoing copy changes. The record, refs and pairs stay intact.
@@ -2929,6 +2937,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     summary = (summary + "\n\nTool results:\n" + last_data[0]).strip()
                 return NodeResult(ok, summary, calls, reason if not ok else "",
                                   last_command_failed=bool(last_command_failed), helped=helped)
+            batch_index = len(messages)
             _add(ASSISTANT_TOOL_CALLS, {"role": "assistant", "content": text or None, "tool_calls": tool_calls})
             # A new batch executing means every still-pending claim was NOT
             # the closing call (AC14.2: "another loop iteration follows").
@@ -2949,7 +2958,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
             _batch_claimed = False
             _batch_last: Optional[tuple] = None
             prefetched = _prefetch_siblings(ctx, tool_calls, allowed)
-            for tc in tool_calls:
+            for call_index, tc in enumerate(tool_calls):
                 fn = tc.get("function") or {}
                 name = fn.get("name", "")
                 raw_args = fn.get("arguments") or "{}"
@@ -2980,18 +2989,34 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                            ctx.conv_id, exc)
                 if isinstance(params, dict):
                     _claimed_close = params.get("step_done") is True
+                    field_name = "purpose" if ctx.wb_node else "step_summary"
+                    note = params.get(field_name)
+                    editable = ctx.revise_note and name in allowed and not _claimed_close and isinstance(note, str)
+                    if editable:
+                        note_args = {k: v for k, v in params.items() if k != field_name}
                     if params.pop("step_done", False) is True:
                         batch_done = True
                     _sum = params.pop("step_summary", None)
                     # Revise focus alongside work. Closing summaries retain
                     # their own role and cannot overwrite the working note.
-                    if ctx.revise_note and name in allowed and not _claimed_close:
-                        note = params.get("purpose") if ctx.wb_node else _sum
-                        if isinstance(note, str):
-                            try:
-                                ctx.revise_note(" ".join(note.split())[:400])
-                            except Exception as exc:
-                                logger.warning("[run_node] conv=%s working note unavailable: %r", ctx.conv_id, exc)
+                    if editable:
+                        try:
+                            normalized = " ".join(note.split())
+                            ctx.revise_note(normalized[:400])
+                            if prior_focus is not None:
+                                index, pos, fields = prior_focus
+                                if index not in revised_batches:
+                                    revised_batches[index] = list(messages[index]["tool_calls"])
+                                old = revised_batches[index][pos]
+                                func = old["function"]
+                                if isinstance(func.get("arguments"), str):
+                                    fields = json.dumps(fields, ensure_ascii=False, separators=(",", ":"))
+                                revised_batches[index][pos] = {**old, "function": {**func, "arguments": fields}}
+                            # Empty clears the focus. Oversized originals stay available.
+                            prior_focus = ((batch_index, call_index, note_args)
+                                           if ctx.session_view and 0 < len(normalized) <= 400 else None)
+                        except Exception as exc:
+                            logger.warning("[run_node] conv=%s working note unavailable: %r", ctx.conv_id, exc)
                     if isinstance(_sum, str) and _sum.strip():
                         batch_summaries.append(_sum.strip())
                 key = json.dumps([name, params], sort_keys=True, default=str) if params is not None else None
