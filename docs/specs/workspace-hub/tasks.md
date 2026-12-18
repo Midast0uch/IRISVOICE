@@ -1328,6 +1328,8 @@ A playable export alone does not prove completion or taste.
   For closure show the finding, changed interval, current render and
   independent comparison with surrounding shots, plus consistent delivery
   evidence and terminal status.
+  [Next-session handoff](kr5-handoff.md) maps each failure to the original
+  trace lines, code paths, proposed repair order and verification checks.
 
 No changes to tests, model-specific coaching, forced shot templates,
 runtime help, manual edits to the outputs or new D1 consumer.
