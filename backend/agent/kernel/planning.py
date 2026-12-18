@@ -2280,7 +2280,7 @@ Respond with a JSON object:
             )
             from backend.agent import goal_contract as _gc_cover
 
-            return {"cover_fact": True, "description": _gc_cover.cover_goal(
+            return {"description": _gc_cover.cover_goal(
                 _open[0], self._goal_contract_state.get("results") or ()
             )}
         except Exception as _cs_exc:  # noqa: BLE001 - doubt means no push
@@ -2317,6 +2317,10 @@ Respond with a JSON object:
             _blocked = set()
             try:
                 from backend.agent import goal_contract as _gc_mod3
+
+                _current = _gc_mod3.revision_coverage(_st)
+                if _current:
+                    _covered.intersection_update(str(f).strip().lower() for f in _current[0].covered)
 
                 for _bf in _st.get("blocked", []):
                     if isinstance(_bf, dict):
@@ -2571,7 +2575,7 @@ Respond with a JSON object:
             if _st is None:
                 return None
             _counters = _st.get("counters") or {}
-            if abs(float(_st.get("C", 0.0)) - 1.0) >= 1e-9:
+            if abs(float(_st.get("C", 0.0)) - 1.0) >= 1e-9 or self._goal_contract_open_facts():
                 return None
             if int(_counters.get("bonus_passes", 0)) != 0:
                 return None

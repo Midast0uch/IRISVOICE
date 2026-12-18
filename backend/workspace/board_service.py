@@ -469,6 +469,14 @@ class BoardService:
         return self._board_dir(project_id) / "blobs" / sha256
 
     # ── read ────────────────────────────────────────────────────────────────
+    def observation_stamps(self, project_id, ids):
+        """Compare already observed objects without copying bodies or recording a read."""
+        st = self._state(project_id)
+        with st.lock:
+            objects = st.data["objects"]
+            return {oid: _stamp(objects[oid]) for oid in ids
+                    if oid in objects and not objects[oid].get("removed_at")}
+
     def plate_headers(self, project_id: str, addresses) -> Dict[str, Any]:
         """Advisory metadata for named objects only. Never mark a version read."""
         with self._boards_lock:

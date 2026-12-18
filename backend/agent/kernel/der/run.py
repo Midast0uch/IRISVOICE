@@ -2069,6 +2069,12 @@ class DerRunMixin:
         # verified. failed_steps still ride the terminal event, so per-step
         # honesty never moves â€” only the run verdict does.
         _board_facts = (getattr(self, "_goal_contract_state", None) or {}).get("board_facts", {})
+        from backend.agent.goal_contract import revision_coverage
+
+        _current = revision_coverage(getattr(self, "_goal_contract_state", None) or {})
+        if _current and _current[1]:
+            _board_facts = {**_board_facts, **dict.fromkeys(_current[1], False)}
+            logger.info("[DER] turn=%s reopened %d facts after input changes", _turn_id, len(_current[1]))
         _png = None
         _checked_path = (getattr(self, "_goal_contract_state", None) or {}).get("film_path")
         if _checked_path:

@@ -711,6 +711,67 @@ def linked_board_facts(required, calls, results):
     return verdicts
 
 
+def stale_inputs(rows):
+    """Indices whose observed inputs no longer match. Sample each resource once."""
+    files, projects, heads = {}, {}, {}
+    for paths, plates in rows:
+        for key in paths:
+            files[key] = None
+        for project, oid in plates:
+            projects.setdefault(project, set()).add(oid)
+    if files:
+        from backend.mcp.builtin_servers import _stamp
+
+        for path in files:
+            try:
+                files[path] = _stamp(path)
+            except (OSError, ValueError):
+                files[path] = object()
+    if projects:
+        from backend.workspace.board_service import get_board_service
+
+        for project, ids in projects.items():
+            try:
+                stamps = get_board_service().observation_stamps(project, ids)
+                heads.update(((project, oid), stamp) for oid, stamp in stamps.items())
+            except Exception as exc:
+                logger.warning("[goal-contract] project=%s unavailable for revision check: %r", project, exc)
+    return {i for i, (paths, plates) in enumerate(rows)
+            if any(files[k] != stamp for k, stamp in paths.items())
+            or any(k not in heads or heads[k] != stamp for k, stamp in plates.items())}
+
+
+def revision_coverage(state):
+    """Project only current rows. Never rewrite the history or grant new evidence."""
+    rows = tuple(state.get("revision_inputs") or ())
+    if not rows:
+        return None
+    stale = stale_inputs(rows)
+    if not stale:
+        return None
+    contract = state["contract"]
+    outcomes = list(state["outcomes"][:len(rows)])
+    results = list(state["results"][:len(rows)])
+    board = dict(state.get("board_facts") or {})
+    original = mark_coverage(contract, outcomes, results, board_facts=board)
+    for i in stale:
+        outcomes[i], results[i] = "STALE", ""
+    if board and any(rows[i][1] for i in stale):
+        # Rebuild positive board claims from current contributors. Keep explicit
+        # negative gates, including a missing delivery, authoritative.
+        calls = [call for i, batch in enumerate(state.get("revision_calls", ())[:len(rows)])
+                 if i not in stale for call in batch]
+        plates = [c["plate"] for c in calls if c.get("plate")]
+        current = linked_board_facts(contract.required, calls, results)
+        if plates:
+            current.update(plate_content_facts(contract.required, plates, state["revision_project"]))
+        if any(c.get("film_export") for c in calls):
+            current.update(state.get("delivery_facts") or {})
+        board = {fact: bool(ok and current.get(fact)) for fact, ok in board.items()}
+    fresh = mark_coverage(contract, outcomes, results, board_facts=board)
+    return fresh, set(original.covered).difference(fresh.covered)
+
+
 def mark_coverage(
     contract: Contract,
     node_outcomes: Iterable[object],

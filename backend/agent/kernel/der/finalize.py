@@ -1633,6 +1633,14 @@ class DerFinalizeMixin:
                                 _gc_coverage_label(_verified, item, step_result)
                             )
                             _gc_state["results"].append(str(step_result or ""))
+                            # Snapshot the attempt, never its mutable observation maps.
+                            _gc_state.setdefault("revision_calls", []).append(tuple(
+                                c for c in _step_calls(item) if isinstance(c, dict)))
+                            _gc_state["revision_project"] = (getattr(getattr(self, "_tool_bridge", None),
+                                "_session_project_ids", None) or {}).get(_session) or "personal"
+                            _gc_state.setdefault("revision_inputs", []).append((
+                                dict(getattr(item, "_file_observations", None) or {}),
+                                dict(getattr(item, "_board_observations", None) or {})))
                             # Head presence is a snapshot. An empty read, removal or rollback
                             # must retire previous positives too. Rebuild linked facts separately.
                             _gc_state.pop("board_facts", None)
@@ -1677,11 +1685,13 @@ class DerFinalizeMixin:
                                 delivery = _gc_mod2.film_delivery_facts(
                                     _gc_state["contract"].required, plan.original_task, receipt)
                                 if delivery:
+                                    _gc_state["delivery_facts"] = delivery
                                     _gc_state["board_facts"] = {**(_gc_state.get("board_facts") or {}), **delivery}
                                     _gc_state["film_path"] = receipt["path"] if receipt and all(delivery.values()) else ""
                                 logger.debug("[DER] turn=%s checked export facts=%d issue=%s",
                                              _turn_id, len(delivery), issue)
-                            _gc_cov = _gc_mod2.mark_coverage(
+                            _current = _gc_mod2.revision_coverage(_gc_state)
+                            _gc_cov = _current[0] if _current else _gc_mod2.mark_coverage(
                                 _gc_state["contract"],
                                 list(_gc_state["outcomes"]),
                                 list(_gc_state["results"]),
@@ -2136,7 +2146,7 @@ class DerFinalizeMixin:
                         parallel_safe=False,
                         objective_anchor=plan.original_task,
                     )
-                    if _next_tool.get("cover_fact"):
+                    if _cover_push is not None or _next_tool.get("cover_fact"):
                         _next_item._cover_fact = True
                     queue.add_item(_next_item)
                     logger.info(
@@ -2434,7 +2444,8 @@ class DerFinalizeMixin:
                     # No answer is not "nothing left": a required fact that is still open gets
                     # its step (bounded per fact). Live iris-519 (2026-12-15): the reply spent its
                     # 400 tokens thinking, came back empty, and the turn ended undone.
-                    return AgentKernel._goal_contract_cover_step(self)
+                    _gc_push = AgentKernel._goal_contract_cover_step(self)
+                    return dict(_gc_push, cover_fact=True) if _gc_push else None
                 data = {"done": _bit_m.group(1).lower() in ("true", "yes")}
             else:
                 data = _json.loads(m.group())
@@ -2444,7 +2455,7 @@ class DerFinalizeMixin:
                 # first open fact instead of honoring the LLM's done.
                 _gc_push = AgentKernel._goal_contract_cover_step(self)
                 if _gc_push is not None:
-                    return _gc_push
+                    return dict(_gc_push, cover_fact=True)
                 # REQ-3 AC3.5: C reached 1.0 â€” permit ONE bounded bonus pass
                 # over ceiling facts, then terminate (helper owns the
                 # counter so every increment has exactly one writer).
