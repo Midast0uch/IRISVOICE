@@ -240,38 +240,37 @@ flowchart LR
 
 ### When Workspace tools become visible (2026-12-17)
 
-On broad board nodes with help, the kernel orders admitted names by
-the goal, task and planner tools before D1's candidate cap. Developer
-and vision priorities and the DELEGATE and NONE slots still apply.
-The existing `tool_choice` consumer scores each ordinary request. Its
-coding class label does not establish Workspace operation accuracy.
+Mode, node and output restrictions set the authority boundary. CLM
+budgets the ordinary presentation. Admitted board operations displaced
+by that budget remain discoverable with help and available through
+authorized Workbench callbacks. An ordinary request can surface a
+requested deferred schema. Python nodes retain the Python interface.
+Neither path bypasses dispatch checks.
 
-After shortlisting, `_discovery_menu` keeps board and craft operations,
-active families, non-board tools and an admitted Oracle suggestion.
-Other admitted Workspace names appear in `tool_help`. Its registry
-lookup supplies full documentation. Requesting or calling a tool
-promotes its family for subsequent requests. Opening a plate adds its
-typed family. The next D1 call sees the updated priorities, while the
-preceding decision is labelled against its pre-call snapshot. State
-ends with the node. A help miss disables deferral. Generic board goals
-without a recognized family, menus lacking help, forced calls and
-specialized output menus retain their original presentation.
+The kernel prioritizes the goal, task and planner tools before D1's
+candidate cap. The existing tool_choice decision uses the pre-call
+snapshot. Its coding class label cannot establish Workspace operation
+accuracy. On broad nodes with help, discovery uses active families,
+tool requests and typed plate operations. A successful board_open
+through either path supplies the plate kind and role. Explicit targets
+can use loaded board headers. Priorities change as targets change.
+Tools from other families remain reachable. Workbench lists admitted
+callbacks with bounded signature hints and can request full help.
+There is no D1 decision per Python statement.
 
-Workbench code nodes offer Python. The ordinary script path lists
-admitted board callbacks alongside the existing signature hints when
-help is available. The five signature hints use keyword notation for
-Workspace callbacks. Required nested objects get up to 600 characters
-from the tool description. Otherwise optional arguments whose registry
-documentation mentions a requirement can carry that description within
-the same bound. These are excerpts, and conditional requirements may
-still be missed. Python can query `tools.tool_help(name=...)` before
-making a callback. The callback handler independently checks the
-node's allow-list and normal tool guards. There is no D1 decision per
-Python statement. Neither discovery path grants new permissions.
+A successful open also leaves a compact observation in the call
+evidence. DER uses its existing dependency and retry history to refresh
+the session view. It keeps the first and recent addresses (six total),
+up to six bindings per observation and twelve header comparisons.
+Links and embedded source references retain their recorded revisions.
+Changed or unavailable sources require a fresh decision. Reading the
+summary never acknowledges a new version, retargets a source, loads
+a cold board or establishes visual quality. Independent branches do
+not inherit each other's private observations.
 
 ### Ordinary tool menus and prompt reuse (2026-12-17)
 
-`_clm_menu_budget` selects the allowed window-sized menu before
+`_clm_menu_budget` selects the window-sized presentation before
 deferring ancillary Workspace documentation. A tool outside the
 active families can omit optional parameter prose when its registry
 guide is available through `tool_help`. Required arguments, revision

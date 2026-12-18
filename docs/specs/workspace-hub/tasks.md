@@ -1243,7 +1243,7 @@ The gates below precede reconsidering an additional Oracle consumer.
   over word matches. Retain unrelated permitted operations on demand.
   Cover blank boards, ambiguous targets, source versus export, generic
   kinds and multiple media. Never make UI selection a global cursor.
-- [ ] PC3 Keep the objective and return address while visiting inputs.
+- [x] PC3 Keep the objective and return address while visiting inputs.
   Reuse revision stamps, typed dependencies and the existing live view.
   Refresh at model boundaries. Show changed or unavailable inputs and
   preserve pinned history, open evidence, user edits and join conflicts.
@@ -1261,3 +1261,16 @@ stage on both models on the same provider using the same isolated c15 and pagefi
 tasks and verify final content and responsive widths independently.
 Track errors, delivery, latency and tokens separately. Record replay
 limits and independent creative gates in der-clm-audit.md.
+
+### Related errors observed in PC2 and PC3
+
+- [ ] PC4 Allow an independent visible text reading on a page. Retain
+  the stricter click transition contract. Scope evidence by viewport,
+  selector and expected text so layout alone cannot settle a text claim.
+- [ ] PC5 Distinguish invalid DOM edits from runtime crashes in the
+  handler and dispatch path. Reject invalid batches atomically and
+  check selector indexing.
+
+For these page-only changes repeat pagefix on both models with the same
+independent browser checks. Use saved outputs for adverse-case replay.
+Keep dispatch, permissions and evidence independent of provider.

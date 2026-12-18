@@ -1881,3 +1881,29 @@ had one copy below heading and passed all three widths. GLM had two
 invalid page checks and one failed edit. DeepSeek used 12 ordinary
 requests, up from eight in der-984. Its higher time and token count
 remain part of the result. These are individual trials.
+
+## PC3 | Revision-bound observations (der-986)
+
+A successful board_open leaves bounded metadata in the existing
+call evidence for both paths. Reuse the CLM session view to compare
+loaded headers, including embedded graphic sources, without changing
+write authority. See DER_DAG.md for limits and dependency scope.
+
+In an isolated rehearsal of iris-611-studio-ds, video 9758e8ce2a0a
+v3 referenced graphic source 241f73ec4968 v4. A source edit to v5
+reported changed, deletion reported unavailable and restore and
+reopen retained the pinned v4 alongside current v5. The real board
+was untouched. This checks references, not scene quality.
+
+| Provider model | c15 reply s / tokens | pagefix reply s / tokens |
+| --- | --- | --- |
+| DeepSeek V4.1 Flash | 98.78 / 32,754 | 38.89 / 55,404 |
+| GLM 5.3 Flash | 57.18 / 24,275 | 87.40 / 133,227 |
+
+Both coding runs passed 10/10. Both v3 pages had one copy under the
+heading at 390, 820 and 1280 without overflow. DeepSeek and GLM logged
+4 and 7 observation refreshes respectively, zero skipped. Neither
+coding run logged a plate refresh. GLM again attempted a partial
+page_check, clicked a static heading and submitted a malformed
+set_html classified as a crash. PC4 and PC5 address these distinct
+issues. Latency remains variable.

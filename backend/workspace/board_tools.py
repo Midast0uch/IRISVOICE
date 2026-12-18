@@ -396,6 +396,14 @@ def board_open(params: Dict[str, Any], ctx: BoardToolContext) -> Dict[str, Any]:
                 program = json.loads(body)
             except (ValueError, RecursionError):
                 program = None
+            if obj["kind"] == "video" and isinstance(program, dict):
+                from backend.workspace.composition import graphic_sources
+
+                for binding in graphic_sources(program, data["objects"]):
+                    if binding.get("code_plate"):
+                        out.setdefault("graphic_sources", []).append(binding)
+                        if len(out["graphic_sources"]) >= 6:
+                            break
             keys = TEXTURE_FIELDS if obj["kind"] == "model3d" else plateref.MEDIA_KEYS
             refs = plateref.statuses(ctx.project_id, program, keys=keys) if program is not None else []
             if refs:

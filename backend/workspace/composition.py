@@ -182,6 +182,85 @@ def code_source(binding: Dict[str, Any], objects: Dict[str, Dict[str, Any]]) -> 
     return {"code_plate": oid, "code_version": used, "current_version": current, "status": status}
 
 
+def plate_read(plate):
+    """Addressed facts from a successful open, without copying text or execution state."""
+    from backend.workspace.plateref import parse
+
+    refs = []
+
+    def add(address, version, relation):
+        if isinstance(address, str) and address and len(address) <= 160:
+            oid = address if address.startswith("obj:") else "obj:" + address
+            if not re.fullmatch(r"obj:[\w:.-]+", oid):
+                return
+            row = (oid, version if type(version) is int else None, relation)
+            if row not in refs and len(refs) < 6:
+                refs.append(row)
+
+    for ref in (plate.get("references") or [])[:6]:
+        add(ref.get("plate"), ref.get("version"), "source")
+    for binding in [plate.get("code_source") or {}, *(plate.get("graphic_sources") or [])[:6]]:
+        add(binding.get("code_plate"), binding.get("code_version"), "code")
+    for tex in (plate.get("textures") or [])[:6]:
+        add(tex.get("plate"), tex.get("version"), "texture")
+        add(tex.get("design"), tex.get("design_version"), "design")
+    origin = ((plate.get("meta") or {}).get("lineage") or {}).get("program")
+    if isinstance(origin, str) and len(origin) <= 160:
+        parsed = parse(origin)
+        if parsed:
+            add(parsed[0], parsed[1], "program")
+    for link in (plate.get("links") or [])[:6]:
+        kind, _, target = link.partition("->")
+        if kind in ("depends", "produced", "user"):
+            add(target, None, kind)
+    return {"address": plate["address"], "version": plate["version"], "refs": refs}
+
+
+def plate_view(project, reads, conflicts=()):
+    """Compare a bounded working set with live heads, without acknowledging a read."""
+    if not reads:
+        return ""
+    requests = []
+    for read in reads:
+        requests.append((read["address"], read["version"], "observed"))
+    for read in reads:
+        for addr, version, role in read.get("refs", ()):
+            requests.append((addr, version, f"{role} of {read['address']}"))
+    unique = list(dict.fromkeys(requests))
+    heads = get_board_service().plate_headers(project, {r[0] for r in unique[:12]})
+    lines = []
+    for addr, version, role in unique[:12]:
+        head = heads.get(addr)
+        label = f"{role} {addr}" + (f"@v{version}" if version else "")
+        if head is None:
+            status = "unavailable"
+        else:
+            status = f"{head['kind']} head v{head['version']}"
+            if version and version != head["version"]:
+                status += " changed"
+        if addr in conflicts:
+            status += " conflicting reads"
+        lines.append(f"{label} ({status})")
+    if len(unique) > 12:
+        lines.append("more inputs omitted")
+    return "Plate observations and bindings (advisory): " + " | ".join(lines)[:1100]
+
+
+def graphic_sources(prog, objects):
+    """Reel items and overlays can carry a versioned code source without a link."""
+    by_id = {o["id"]: o for o in objects if o.get("kind") == "code"}
+    for group in ("items", "overlays"):
+        entries = prog.get(group)
+        if not isinstance(entries, list):
+            continue
+        for i, row in enumerate(entries):
+            source = row.get("graphic_source") if isinstance(row, dict) else None
+            if isinstance(source, dict):
+                yield {"group": group, "index": i, "sha256": source.get("sha256"),
+                       **({"source_camera": source["camera"]} if source.get("camera") else {}),
+                       **code_source(source, by_id)}
+
+
 def resolve_inputs(project_id, data, bindings, catalog=None, media=()):
     """Trace native clips and literal program inputs without executing a program."""
     from backend.workspace import board_tools as bt, plateref, video_tools as vt
@@ -281,12 +360,7 @@ def snapshot(project_id: str, *, turn_id: Optional[str] = None,
         out["composition"] = {"id": root_id, "version": root.get("head_version"), **resolved}
         refs = _media(prog)
         out["media"] = refs[:MEDIA_MAX]
-        sources_by_id = {o["id"]: o for o in data["objects"] if o.get("kind") == "code"}
-        bindings = [{"group": group, "index": i, "sha256": row["graphic_source"].get("sha256"),
-                     **({"source_camera": row["graphic_source"]["camera"]} if row["graphic_source"].get("camera") else {}),
-                     **code_source(row["graphic_source"], sources_by_id)}
-                    for group in ("items", "overlays") for i, row in enumerate(prog.get(group) or [])
-                    if isinstance(row, dict) and isinstance(row.get("graphic_source"), dict)]
+        bindings = list(graphic_sources(prog, data["objects"]))
         from backend.workspace import plateref
         references = plateref.statuses(project_id, prog, data)
         if references:

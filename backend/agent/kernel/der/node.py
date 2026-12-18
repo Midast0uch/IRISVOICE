@@ -3470,6 +3470,67 @@ class DerNodeMixin:
         # call of a step scored the same frame: 50.9% parity on 395 rows).
         # Read and rendered to strings AT CALL TIME: the list keeps growing.
         _node_state: Dict[str, Any] = {}
+        _wb_cb_calls: list = []
+        _plate_reads = {}
+        _progress = [0, 0]
+
+        def _remember_plates(calls):
+            for call in calls:
+                if not isinstance(call, dict):
+                    continue
+                read = call.get("plate_read")
+                if isinstance(read, dict) and isinstance(read.get("address"), str) and type(read.get("version")) is int:
+                    key = read["address"]
+                    # Keep the first address as a return point, plus recent
+                    # visits. A new read of an address replaces its old facts.
+                    if _plate_reads and key != next(iter(_plate_reads)):
+                        _plate_reads.pop(key, None)
+                    if key not in _plate_reads and len(_plate_reads) >= 6:
+                        del _plate_reads[list(_plate_reads)[1]]
+                    _plate_reads[key] = read
+
+        def _session_view():
+            base = view(item) if callable(view) else ""
+            if not _board_catalog or not _turn_live():
+                return base
+            try:
+                for i, calls in enumerate((_wb_cb_calls, _node_ctx.history)):
+                    end = len(calls)
+                    _remember_plates(calls[_progress[i]:end])
+                    _progress[i] = end
+                if not _plate_reads:
+                    return base
+                from backend.workspace.composition import plate_view
+
+                scope = getattr(self._tool_bridge, "_session_project_ids", None) or {}
+                project_id = scope.get(_session) or "personal"
+                seen = getattr(item, "_board_observations", None) or {}
+                conflicts = {oid if oid.startswith("obj:") else "obj:" + oid
+                             for (pid, oid), stamp in seen.items() if pid == project_id and stamp == ()}
+                summary = plate_view(project_id, list(_plate_reads.values()), conflicts)
+                if _node_state.get("plate_summary") != summary:
+                    _node_state["plate_summary"] = summary
+                    logger.debug("[DER] conv=%s refreshed %d plate observations, %d conflicts",
+                                 self.conversation_id, len(_plate_reads), len(conflicts))
+                open_facts = getattr(self, "_goal_contract_open_facts", None)
+                if callable(open_facts):
+                    facts = open_facts() or []
+                    if facts:
+                        summary += "\nOutstanding goal facts: " + " | ".join(map(str, facts[:2]))[:260]
+                return "\n".join(filter(None, (base, summary)))
+            except Exception as exc:
+                logger.debug("[DER] conv=%s plate context skipped: %r", self.conversation_id, exc)
+                return base
+
+        if _board_catalog:
+            deps = set(getattr(item, "depends_on", ()) or ())
+            for parent in (getattr(queue, "items", ()) or ()) if deps else ():
+                if (getattr(parent, "step_id", None) in deps and not getattr(parent, "_race_lost", "")
+                        and not getattr(parent, "_node_cancelled", "")
+                        and not str(getattr(parent, "result", "") or "").startswith("[SUPERSEDED:")):
+                    _remember_plates(getattr(parent, "node_call_log", None) or ())
+            _remember_plates(getattr(item, "node_call_log", None) or ())
+
         _done_when = str(getattr(item, "expected_output", "") or "")
 
         def _step_so_far():
@@ -3777,7 +3838,7 @@ class DerNodeMixin:
             parent_goal=str(getattr(item, "parent_description", "") or ""),
             review_note=str(getattr(item, "review_feedback", "") or ""),
             brief=_der_step_brief(item, _turn_id) if not _repair else "",
-            session_view=(lambda: view(item)) if callable(view) else None,
+            session_view=_session_view if _board_catalog or callable(view) else None,
             continuity=_der_node_evidence(item) + _attempt_evidence(getattr(item, "node_call_log", None)),
             required_output=_required, repair=_repair,
             spec=dict(getattr(item, "_part_spec", None) or {}), materials=_film_materials(item, _turn_id),
@@ -3878,7 +3939,6 @@ class DerNodeMixin:
                     names = [n for n in NODE_BOARD_TOOLS if n in _board_catalog and n in _wb_allowed]
                     if names:
                         _wb_directory = ". Schemas via tools.tool_help(name=...): " + ", ".join(names)
-                _wb_cb_calls: list = []
                 _wb_node = uuid.uuid4().hex   # F2: this node's own callback slot
                 # D3: the ground, ONCE per node - in the first message, and in the repair prompt
                 _wb_ground = _wb_ground_text(workdir, profile=True, max_chars=_wb_ground_chars(_node_ctx.window),

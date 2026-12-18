@@ -1202,6 +1202,15 @@ def call_evidence(name, params, raw, failed):
     if isinstance(data.get("result"), dict):
         data = data["result"]
         failed = failed or _failed(data)
+    if (name == "board_open" and not failed and data.get("ok") is True
+            and isinstance(data.get("address"), str) and type(data.get("version")) is int):
+        try:
+            from backend.workspace.composition import plate_read
+
+            return {"plate_read": plate_read(data)}
+        except Exception as exc:
+            logger.debug("[DER] plate=%s metadata skipped: %r", data["address"], exc)
+            return {}
     status = "failed" if failed else "unknown"
     if name in ("run_command", "read_command_output"):
         kind = "command"
