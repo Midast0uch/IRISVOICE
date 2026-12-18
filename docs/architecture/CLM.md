@@ -82,6 +82,20 @@ for the limits of model-directed reorganization.
 
 ### Result retention
 
+DER can shorten an optional background input on the outgoing request
+when offload is enabled and recall is available. The completed operation
+must be in the same evidence scope with one successful readable source,
+a checked reference, a large result and a closing summary of 1–600
+characters. Direct dependencies, unresolved work, competing results,
+bound stops and records already carrying notes or slips remain outside
+this shortcut. The verifier, Oracle and Workbench step history retain
+the original. A new scope can bring back the larger view.
+
+In the [six-sheet trials](../specs/workspace-hub/der-clm-audit.md#six-sheet-memory-and-coverage)
+both models recovered the requested codes. Neither independently chose
+`set_aside` in those trials. Automatic retention and model-directed
+organization need separate evidence.
+
 For automatic offload the result block carries its own short outcome, subject,
 revision or findings count where available, plus the existing expansion address.
 Explicit reasons and unresolved items take priority. The savings calculation
@@ -100,7 +114,7 @@ a gate, keeps an address in the record, and returns byte for byte. It is the con
 of the app's memory design; its execution surface, the Workbench (CLM-11), has its own
 document: [`WORKBENCH.md`](./WORKBENCH.md).
 
-This document describes the code as it is on branch `kernel-split-2026-11-11`. The specs
+The original implementation notes below date from `kernel-split-2026-11-11`. The specs
 are the source for intent and measurement; the code is the source for names.
 
 - Requirements: [`docs/architecture/CLM.md`](../../docs/architecture/CLM.md) (CLM-0 .. CLM-11)
@@ -174,7 +188,8 @@ none of them set, `run_node` behaves exactly as before (flag off = byte for byte
   `_expand_tool_result`), or a trigger fires inside `run_node`; the original bytes return.
   Four named failure cases (`pruned`, `reingestable`, `forgotten`, `error`) are shown,
   never an empty reply.
-- **Model edits.** `recall_memory` also takes `set_aside=[block_id...]` with a reason.
+- **Model edits.** `recall_memory` accepts `set_aside` as a string of result references
+  separated by spaces or commas, with a reason and optional summary.
   Inside a permitted Workbench script, the synchronous callback reaches the same
   node-local handler. It is bound only during execution and cleared on return or
   error. A memory move does not earn new task evidence. Outside a node the

@@ -158,6 +158,25 @@ for DER nodes, not the whiteboard.
 
 ## 3. How the agent works on the board (the DER side)
 
+### Execution and evidence across plates
+
+A node owns an operation. The queue carries the parts, hard inputs, current
+observations and open work between operations. Each inference still has a
+bounded view. A split, recovery or change of plate can change that view.
+The blueprint records intent. The board records what was actually made.
+Neither a working note nor an earlier verdict verifies a changed artifact.
+
+On ordinary nodes the active plate helps rank tools. A successful open
+through a native tool or an authorized Workbench callback can refresh that
+focus. Other admitted families remain discoverable. See
+[tool discovery](DER_DAG.md#when-workspace-tools-become-visible-2026-12-17)
+and [working memory](CLM.md#editable-focus-inside-der).
+
+Page HTML and a credentialless project preview retain their existing
+sandboxes. Hosting an external editor with persistent state and delegated
+operations is an open T11.7 integration question (proposal `pin_ebed62519b0b`).
+The existing preview grants no such authority.
+
 The board is not driven by a fixed workflow. The agent gets ONE prompt; the DER graph plans,
 grows and runs the work. What makes that work on creative tasks (all in `backend/agent/kernel/der/`,
 design in `docs/architecture/DER_DAG.md` section 10):
@@ -178,7 +197,8 @@ Tool lists for nodes (`backend/agent/node_executor.py`):
 
 - `NODE_BOARD_TOOLS` - every board tool a node may call (board_*, video_*, image_*, page_*,
   scene_*, craft_guide, board_blueprint, board_verdict, video_review).
-- `NODE_PRODUCING_TOOLS` - the calls that count as progress (they leave something behind).
+- `NODE_PRODUCING_TOOLS` identifies candidate effects. [Progress accounting](DER_DAG.md#progress-within-an-execution-attempt-2026-12-17)
+  also checks version and observation identity across native and scripted calls.
 - `_BOARD_PREFIXES` - step words that make a step a board step (screen/desktop tools stay off
   it: `node.py` `_DESKTOP_RE`).
 
@@ -405,6 +425,15 @@ PATH (`media/ffmpeg.py`; encoder libx264, else hardware, else mpeg4).
 
 ### 6.1 Video - IRIS Reel (`backend/workspace/video_tools.py`, `media/reel.py`, `media/layers.py`)
 
+Two parameters matter when comparing the plan with actual motion.
+`freeze: true` holds one frame for the item duration. The in/out
+interval therefore controls the hold, subject to overlap with adjacent
+shots. In `reel.tone`, brightness is **added** to normalized luma
+before clipping. Neutral brightness is 0. Neutral contrast is 1.
+A shot can retain moving chroma while losing nearly all luma detail.
+Inspect frames in color as well as measuring grayscale differences.
+See the [KR5 comparison](../specs/workspace-hub/der-clm-audit.md#kr5-unassisted-creative-review).
+
 - Tools: `board_view`, `board_film` (film the real board while stage moves run - fly, zoom,
   step inside a plate, pointer; returns `shows`, the features filmed up close), `board_record`,
   `video_graphic` (any HTML/CSS/JS animation, alpha), `video_text`, `video_card`, `video_voice`
@@ -554,6 +583,22 @@ Rebuilding one plate does not silently replace downstream assets.
 `fx` (`reel.audio_fx_chain`). Guard: `backend/tests/contract/test_audio_fx_contract.py`.
 
 ## 7. Critics (make, look, push)
+
+### What the agent saw
+
+`video_review` evaluates the program even when no matching render exists.
+It looks for a final export, then a draft, whose `from_version` matches
+the design head. Record the version, preset and blob hash. A result saying
+`no current render` describes the timeline. A matching hash identifies
+the render, but frame extraction can still fail. Check the actual probes.
+Sampling around joins exposes the approach, overlap and exit. Sparse
+samples cannot prove a smooth handoff or an audible beat match.
+
+For a correction, trace the finding to a change, compare that interval
+on both renders and inspect the surrounding shots on the delivered version.
+Keep a failed probe visible. Count review coverage, verified delivery and
+creative quality separately. A revision count alone establishes none of
+them. See [review across operations](DER_DAG.md#review-and-delivery-across-dag-boundaries-2026-12-18).
 
 - `video_review` -> `media/review.py review_program`: scores length (for the purpose), hook,
   motion, rhythm, layers, sources, content, transitions, sound, style (pays for ACCENTS:

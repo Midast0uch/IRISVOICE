@@ -167,7 +167,7 @@ flowchart TB
 
 | Piece | Where | Role |
 |---|---|---|
-| Loop | `_execute_plan_der` | `while not queue.is_complete()` and cycle/token budgets and no stop. Time: a **stagnation window** of 600 s (`_DER_TURN_BUDGET_S`) restarted by `der_note_progress` on every completed step AND every producing stop (§10); a backstop of 3600 s (`IRIS_DER_TURN_BACKSTOP_S`) |
+| Loop | `_execute_plan_der` | Runs while the queue has work, budgets allow it and no stop is pending. Default stagnation window 600 s since `der_note_progress`. Default wall backstop 3600 s, doubled when `_der_film` is set. |
 | `DirectorQueue.next_ready(exclude=inflight)` | `der_loop.py` | Items whose hard `depends_on` are all completed and whose `soft_depends_on` have all SETTLED (`_deps_met`); skips completed/vetoed/failed/`split_pending`; under rec==1 prefers critical items |
 | `_der_start_node` | K (module level) | One daemon thread per node; `execution.der_nodes` phase domain `enter`; resource claim; `run_step` with retry |
 | `_der_take_finished` / `_der_post_step` | K (module level) | On the loop thread: failure → `_der_route_step_failure` + `_der_handle_step_failure`; success → `_der_finalize_step`, `_der_graft_missing_artifacts`, `_der_settle_split` |
@@ -373,6 +373,20 @@ An isolated backend without lifespan startup may have no Oracle.
 See the [ordinary node audit](../specs/workspace-hub/der-clm-audit.md#ordinary-node-token-audit-after-e6a2eae6).
 
 ### Progress within an execution attempt (2026-12-17)
+
+Distinguish the attempt from the turn. The attempt measures local
+observations and effects. The turn clock in `kernel/der/run.py` reads
+`_der_last_progress`. A successful step, a first confirmed plate opening
+or a qualifying production call can refresh it. Drawing has special
+handling under the wall backstop. A Python analysis or `video_beats` read
+can succeed without refreshing that clock. The diagnostic “no plan step
+completed” reports the elapsed window. It does not mean the process was
+idle. Dispatch and transport checks can stop an unsettled operation.
+
+In [KR5](../specs/workspace-hub/der-clm-audit.md#kr5-unassisted-creative-review)
+the split restored downstream work. The next operation timed out while
+planning. For diagnosis record the last accepted progress event, tool
+outcomes, finished operations and the limit that fired separately.
 
 The existing stall window counts answers without progress. Tool calls
 batched in one answer still count as one look. A productive context fold
@@ -666,5 +680,12 @@ A checked export is tied to the design and export heads and file stamp.
 An incomplete probe cannot clear a prior complete review. Overlay geometry
 uses top-left coordinates, while text layers have their own anchor.
 Container margins alone do not establish that visible ink was clipped.
+
+Known discrepancy in KR5: a matching, checked export existed while
+coverage still reported orientation and file delivery open. The final
+text claimed completion while `turn.end` reported an error. Inspect
+the export receipt, open facts, terminal status and final text together.
+The narrative cannot override the recorded outcome. The run did not
+establish why coverage failed to consume the receipt.
 
 [Recorded trials, replay command and unresolved checks](../specs/workspace-hub/der-clm-audit.md#kr3---recorded-trials-and-offline-replay-2026-12-18).

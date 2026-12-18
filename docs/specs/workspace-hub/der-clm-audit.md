@@ -2470,3 +2470,71 @@ policies were added. A model can change its focus, and the runtime can
 compress background inputs using that model's own summary. Neither provider
 demonstrated spontaneous set_aside on these fresh tasks. Consistent
 self-directed reorganization before a repeat guard remains unproven.
+
+## KR5 unassisted creative review
+
+2026-12-18. Frozen HEAD `efc43ebf` with the same pre-existing local
+configuration changes. The harness checked HEAD and the tracked runtime
+diff at the run boundaries. Independent WebSocket turns through OpenCode
+Go, Workbench and CLM offload enabled. Each project started with the same
+25 files, including six raw captures, Ark and the Apex Loop kit. The
+unchanged request SHA-256 was
+`64056ff0553093540c5fe0b11e470564cd761f81dea15ec596547bf14a0c0dbd`.
+No prior edit, additional direction, manual repair or production code
+change. Isolated runs omit the normal speech and memory stack. Transport
+totals include repeated input and can omit discarded requests.
+
+### DeepSeek V4.1 Flash
+
+`krib-kr5-ds`, turn `46768808-53a`, **error** in 1872.32 s,
+2,170,777 recorded tokens. The final failure report included literal
+DSML for blueprint help. The run logged 12 hedges and two transport
+stall warnings. The shot search requested the same two groups of three
+clips three times. Large requests followed those calls. Request size
+alone cannot establish what the model understood.
+
+At 10:41:18 the attempt stall on s3 aborted s4–s8. Nested recovery
+resolved both splits at 10:46:19. The original s4 started immediately.
+At 10:55:22 a further audio analysis succeeded. At 10:56:19 the turn
+stopped with s4 unsettled under the 600 s stagnation check. See
+[the two progress measures](../../architecture/DER_DAG.md#progress-within-an-execution-attempt-2026-12-17).
+Recovery restored the next operation. The turn never produced the
+required edit. No board revision, draft or final movie was available.
+Source inspection supplies no evidence of review or correction of a cut.
+
+### GLM 5.3 Flash
+
+`krib-kr5-glm`, turn `5ffd09f3-681`, **error** in 1023.53 s,
+4,873,921 recorded tokens. Board revision 53. Eighteen video edits
+were rejected against changed or missing state. A second reel remained
+empty. The actual reel `obj:b513e11292ba` reached v28, with one final
+export at v1 and no draft. The project file `KRIB RUN promo.mp4`
+matched the v28 receipt, SHA-256
+`33e1632d12f851ba0a489e03da295f01443c9d15b5038422a6dae5237f428c62`.
+Independent decode confirmed 1240 frames, 41.33 s, 1920×1080, 30 fps,
+H.264 and AAC. All original input hashes remained intact on both arms.
+
+| Evidence | Independent observation |
+| --- | --- |
+| Music | Waveform correlation of the opening three seconds with Ark peaked at 24.844 s (0.991). Of 15 joins in the 16-shot program, six starts fell within 60 ms of the IRIS beat grid after applying that offset. Median distance 97 ms. This measures scheduled joins, not perceived accents. |
+| Opening | The transparent title moved over real gameplay without a rectangle. The graphic built KRIB RUN from styled letter spans. It did not use the supplied transparent logo file. |
+| Motion | Two slow shots at 0.45× and 0.5×. From v20 through v28 the freeze items s10 and s14 retained 6.0 and 5.5 s spans. Decoded 96×54 luma differences below 1/255 showed holds around 10.63–16.47 and 24.43–29.77 s. The flag and crown shots lose momentum before switching scenes. |
+| Payoff | Around 37.33–40.67 s luma barely changed despite moving footage. The final ramp shot used additive brightness +1.05. The source has detail where the output is washed out. This was not a third freeze command. |
+| Correction | Export at 11:12:34 flagged a 5.8 s freeze. No explicit video_review call, later design revision or second export. A successful video_edit return alone did not advance the head. There is no after-render showing improvement. |
+
+After two replans the assembly step steer-19 failed, steer-20 was
+aborted and the run was capped at coverage 0.583 with five facts open.
+These included landscape and project delivery despite the checked file.
+The reply claimed completion. Trace receipt propagation through coverage
+and final synthesis separately from the creative defects. Do not infer
+that all five facts were satisfied or that a model saw the warning.
+
+### Gate decision
+
+**Open.** Both runs failed end to end. One file was playable. Neither
+showed a verified correction. Preserve the unchanged brief for comparison.
+Use the local fieldwork logs `krib-kr5-ds.out` and `krib-kr5-glm.out`
+with the GLM board and the replay command above. The panel extracted
+289 and 418 events respectively. The existing integrity (1), tool
+resolution (4) and vision routing (7) discrepancies reproduced. The panel
+does not demonstrate that vision routing caused either outcome.

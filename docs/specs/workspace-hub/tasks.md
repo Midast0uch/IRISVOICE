@@ -1321,6 +1321,13 @@ A playable export alone does not prove completion or taste.
   Trials recorded in the DER/CLM audit. Neither model passed delivery.
 - [ ] Clean end-to-end acceptance on one frozen build with independently
   reviewed output. Separate this result from running the trials.
+  [KR5](der-clm-audit.md#kr5-unassisted-creative-review) ran both arms
+  on efc43ebf. DeepSeek stopped before assembly. GLM delivered a checked
+  MP4 but left the flagged freeze unchanged and ended in error. Continuous
+  creative review and correction remain open under T10.6 and T11.2.
+  For closure show the finding, changed interval, current render and
+  independent comparison with surrounding shots, plus consistent delivery
+  evidence and terminal status.
 
 No changes to tests, model-specific coaching, forced shot templates,
 runtime help, manual edits to the outputs or new D1 consumer.

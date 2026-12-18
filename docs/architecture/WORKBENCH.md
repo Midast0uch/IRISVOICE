@@ -25,6 +25,20 @@ receipts. A raw Python write has no automatic rollback.
 
 ### Changes during execution (2026-12-17)
 
+Inside a permitted script, synchronous `recall_memory(set_aside=...)`
+uses the active node's handler. The binding ends on return or exception.
+The editable focus comes from the script purpose on the Python-only path.
+The outgoing model view can replace an earlier annotation while preserving
+code, call/result pairs and the original record. Workbench keeps the full
+step results even when CLM shortens a background read in the next request.
+See [CLM retention](CLM.md#result-retention).
+
+Tool callbacks also publish observations to the same DER operation.
+Inspecting a plate through Python can update tool discovery and deliver a
+sheet to the next model request. Repeating a read in a different script
+does not itself advance the work. A script exit code alone cannot confirm
+which render was reviewed. See [delivery evidence](DER_DAG.md#review-and-delivery-across-dag-boundaries-2026-12-18).
+
 Tool callbacks and ordinary calls share the DER item's observations. FileManager
 records the resolved target's path, device, file identity, size and timestamps.
 The writer checks the observed stamp before preparing a change and again under
