@@ -1907,3 +1907,21 @@ coding run logged a plate refresh. GLM again attempted a partial
 page_check, clicked a static heading and submitted a malformed
 set_html classified as a crash. PC4 and PC5 address these distinct
 issues. Latency remains variable.
+
+## PC4 | Page evidence (der-987)
+
+Observe alone reads one visible CSS match. An optional expected_text
+compares whitespace-normalized text. Click still requires both fields
+and a transition. Separate scopes include viewport, selector and
+expected value. A bad selector is inconclusive. It cannot establish
+a mismatch or trigger a correction by itself.
+
+Rehearsing the GLM der-985 v3 page, h1 + p returned Open daily on all
+three browser sizes with no interaction proof. Adding click=h1 failed,
+as did the wrong expected text. Ambiguous, absent and null selectors
+gave no proof. The live pagefix runs both finished at v3 with one copy
+below the heading at all three widths. DeepSeek used 82,921 tokens in
+63.64s and GLM 201,770 in 171.79s. GLM still tried an invalid request.
+Its later script lost views on a repeated page_check. Isolated replay
+confirmed the third call returned the outer success/result wrapper.
+PC6 follows up on this failure separately.

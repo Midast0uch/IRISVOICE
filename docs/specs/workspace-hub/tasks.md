@@ -1264,7 +1264,7 @@ limits and independent creative gates in der-clm-audit.md.
 
 ### Related errors observed in PC2 and PC3
 
-- [ ] PC4 Allow an independent visible text reading on a page. Retain
+- [x] PC4 Allow an independent visible text reading on a page. Retain
   the stricter click transition contract. Scope evidence by viewport,
   selector and expected text so layout alone cannot settle a text claim.
 - [ ] PC5 Distinguish invalid DOM edits from runtime crashes in the
@@ -1274,3 +1274,10 @@ limits and independent creative gates in der-clm-audit.md.
 For these page-only changes repeat pagefix on both models with the same
 independent browser checks. Use saved outputs for adverse-case replay.
 Keep dispatch, permissions and evidence independent of provider.
+
+- [ ] PC6 Preserve dispatch result shape on a cache hit. In der-987
+  a repeated page_check returned an extra result envelope and the
+  Workbench script lost views. Compare fresh and replayed payloads on
+  the same revision, including nested results, and keep the existing
+  stale-input, expiry, turn and mutation checks. Rerun c15 and pagefix
+  on both models.

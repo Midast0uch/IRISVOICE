@@ -209,9 +209,13 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     observe = params.get("observe")
     expected = params.get("expected_text")
     if any(k in params for k in ("click", "observe", "expected_text")):
-        if not all(isinstance(s, str) and s.strip() and len(s) <= 300 for s in (click, observe, expected)):
-            return _err("Supply click and observe CSS selectors plus expected_text (1–300 characters each).")
-        expected = expected.strip()
+        fields = (click, observe, expected) if "click" in params else (
+            (observe, expected) if "expected_text" in params else (observe,))
+        if not all(isinstance(s, str) and s.strip() and len(s) <= 300 for s in fields):
+            return _err("Use observe (one CSS selector) for visible text, optionally with expected_text. "
+                        "A click requires click, observe and expected_text (1-300 characters each).")
+        if expected is not None:
+            expected = expected.strip()
     out_dir = Path(tempfile.gettempdir()) / "iris_media"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -273,6 +277,23 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                         except PlaywrightError as exc:
                             probe["passed"] = False
                             probe.setdefault("error", str(exc)[:240])
+                    elif observe:
+                        # Measure existing text without simulating a user action.
+                        reading = {"observe": observe, "passed": False}
+                        interaction["observation"] = reading
+                        if expected is not None:
+                            reading["expected"] = expected
+                        try:
+                            target = pg.locator("css=" + observe)
+                            reading["matches"] = await target.count()
+                            if reading["matches"] == 1 and await target.is_visible():
+                                text = " ".join((await target.inner_text(timeout=5000)).split())
+                                reading["text"] = text[:300]
+                                reading["passed"] = bool(text) if expected is None else text == " ".join(expected.split())
+                            else:
+                                reading["error"] = "Need one visible match."
+                        except PlaywrightError as exc:
+                            reading["error"] = str(exc)[:200]
                     shot = out_dir / f"page_{oid.replace(':', '_')}_{name}_{time.time_ns()}.png"
                     try:
                         await pg.screenshot(path=str(shot), full_page=bool(params.get("full_page", True)))
@@ -316,6 +337,8 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
                 v["output_ref"] = f"{bt._addr(oid)}@v{obj['head_version']}#{v['size']}:{media[6:]}"
         if click and not v["interaction"]["passed"]:
             problems.append(f"{v['size']}: click on {click} did not verify {observe}")
+        if observe and not click and not v["observation"]["passed"]:
+            problems.append(f"{v['size']}: visible text check failed for {observe}")
         if v["errors"]:
             problems.append(f"{v['size']}: {len(v['errors'])} script error(s)")
         if v["overflow_x"]:
@@ -346,11 +369,16 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
             parts.append(f"click on {click} showed \"{expected}\"" if v["interaction"]["passed"]
                          # the expected words only on a pass: a failed click is never evidence
                          else f"click on {click} did not show the expected text")
+        elif observe:
+            reading = v["observation"]
+            parts.append(f"visible text at {observe}: {reading['text']!r}" if reading["passed"]
+                         else f"visible text unverified at {observe}")
         lines.append(f"{v['size']}: " + ", ".join(parts))
     return {"output": "; ".join(lines), "ok": True, "version": obj["head_version"], "interactions": interactions,
             "problems": problems, "views": views, "accessibility": issues,
             "note": ("Check each interaction.passed and problems. Reopen the version after a repair."
-                     if click else "Layout only. For behavior, read board_open body and run page_check with "
+                     if click else "Layout and static text. Check observation.passed and problems. No click was tested."
+                     if observe else "Layout only. For behavior, read board_open body and run page_check with "
                      "click and observe CSS selectors and expected_text. Inspect images for appearance.")}
 
 

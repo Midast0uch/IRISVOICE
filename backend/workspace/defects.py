@@ -84,6 +84,16 @@ def from_tool(name: str, params: Dict[str, Any], raw: Any) -> List[Dict[str, Any
     if name == "page_check" and data.get("ok") is not False:
         for view in data.get("views") or []:
             size = view.get("size")
+            reading = view.get("observation")
+            if isinstance(reading, dict) and reading.get("passed") is False:
+                # A missing or ambiguous selector cannot establish a text mismatch.
+                measured = "text" in reading and bool(reading.get("expected"))
+                out.append(_rec(plate, version, name, {"viewport": size, "selector": reading.get("observe")},
+                                "visible_text", reading.get("text", reading.get("error")),
+                                reading.get("expected") or "one visible element", "medium" if measured else "low"))
+                if not measured:
+                    out[-1]["probe_only"] = True
+                out[-1]["probe_scope"] = _probe_scope(size, reading, "visible_text")
             inter = view.get("interaction") or {}
             if inter and inter.get("passed") is False and (inter.get("matches") or 1) > 1:
                 # The observe selector matched several elements: the probe could not measure
@@ -225,12 +235,12 @@ def measure_scope(name: str, params: Dict[str, Any]) -> str:
     return "overlap:" + "|".join(sorted(str(x) for x in pair)) if isinstance(pair, list) and pair else ""
 
 
-def _probe_scope(size, probe):
+def _probe_scope(size, probe, kind="interaction"):
     import hashlib
     import json
 
     fields = [probe.get(k) for k in ("click", "observe", "expected")]
-    return "interaction:" + str(size) + ":" + hashlib.sha256(json.dumps(fields).encode()).hexdigest()
+    return kind + ":" + str(size) + ":" + hashlib.sha256(json.dumps(fields).encode()).hexdigest()
 
 
 def page_scopes(data):
@@ -244,6 +254,9 @@ def page_scopes(data):
         probe = view.get("interaction")
         if isinstance(probe, dict) and probe.get("observe"):
             scopes.append(_probe_scope(size, probe))
+        reading = view.get("observation")
+        if isinstance(reading, dict) and reading.get("observe"):
+            scopes.append(_probe_scope(size, reading, "visible_text"))
     return scopes
 
 
@@ -293,7 +306,10 @@ def final_marks(logs: Iterable[Iterable[Dict[str, Any]]]) -> List[Dict[str, str]
             where = d.get("where") or {}
             needs = str(d.get("needs") or "")
             m = d.get("measure")
-            if d.get("probe_only"):
+            if m == "visible_text" and d.get("probe_only"):
+                say = f"Could not verify one visible text target on {where.get('viewport')}."
+                word = "unverified"
+            elif d.get("probe_only"):
                 say = (f"The {where.get('viewport')} view already showed the expected text. "
                        "The click remains unverified.")
                 word = "unverified"
@@ -360,6 +376,8 @@ def revision_goal(plate: str, defects: List[Dict[str, Any]], step_description: s
 
 def _key(d: Dict[str, Any]) -> str:
     where = ",".join(f"{k}={v}" for k, v in sorted((d.get("where") or {}).items()) if k != "bounds")
+    if d.get("measure") == "visible_text":
+        return f"{d.get('tool')}|{defect_scope(d)}"
     return f"{d.get('tool')}|{d.get('measure')}|{where}"
 
 
@@ -411,7 +429,7 @@ def defect_scope(d: Dict[str, Any]) -> str:
     where = d.get("where") or {}
     if d.get("tool") == "page_check" and where.get("viewport"):
         size = str(where["viewport"])
-        if d.get("measure") in ("interaction", "probe_selector"):
+        if d.get("measure") in ("interaction", "probe_selector", "visible_text"):
             return d.get("probe_scope") or "interaction:" + size + ":" + str(where.get("selector"))
         return "layout:" + size
     layers = (d.get("where") or {}).get("layers") if d.get("measure") == "overlap_pixels" else None
