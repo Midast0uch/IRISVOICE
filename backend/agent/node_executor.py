@@ -685,6 +685,7 @@ class NodeResult:
     # the closing STATUS text replaces `why` in `error` (B3 2026-12-07: a producing step's
     # "step call limit reached" was lost, so its same-depth continuation never fired).
     bound_stop: bool = False
+    repeat_stop: bool = False
 
     def as_step_result(self) -> str:
         lines = [self.summary.strip() or "(no summary)"]
@@ -3001,7 +3002,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         return NodeResult(False, text or "", calls,
                                           f"stuck repeating {name} {_target(params or {})}".strip(),
                                           last_command_failed=bool(last_command_failed),
-                                          helped=helped)
+                                          helped=helped, repeat_stop=True)
                     repeated_observations += 1
                     _add(TOOL_RESULT, {"role": "tool", "tool_call_id": tc.get("id") or name,
                                      "name": name, "content": _REPEAT_HINT})
@@ -3474,7 +3475,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                         return NodeResult(False, text or "", calls,
                                           f"stuck repeating {name} {_target(params or {})}".strip(),
                                           last_command_failed=bool(last_command_failed),
-                                          helped=helped)
+                                          helped=helped, repeat_stop=True)
                     content = _UNCHANGED_HINT
                 else:
                     last_res_key, repeats = res_key, 0

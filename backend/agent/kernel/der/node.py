@@ -4188,6 +4188,7 @@ class DerNodeMixin:
 
                 set_workbench_dispatch(_wb_conv, _wb_handler, _wb_node)
                 _peak_ctxs.append(_wb_ctx)
+                _wb_started = time.monotonic()
                 try:
                     result = run_node(goal, _wb_ctx)
                 finally:
@@ -4203,6 +4204,21 @@ class DerNodeMixin:
                 # G1: the verdict reads it (finalize); set per run so a re-run never keeps a stale True
                 item.wb_check_passed = getattr(result, "check_passed", False) is True
                 _why = _wb_needs_fallback(result, _wb_browser and _wb_handler.sight_poor())
+                # A repeat stop says the script strategy stalled. Reconsider the
+                # same operation once with its native menu before splitting it.
+                # Never bypass an output check or reset the operation's budget.
+                previous_scripts = []
+                if (not _why and getattr(result, "repeat_stop", False) and not check_expr
+                        and _turn_live() and result.calls and result.calls[-1].get("ok")
+                        and any(t.get("function", {}).get("name", "") not in ("", "run_python", "run_python_pair")
+                                for t in _node_ctx.tools)):
+                    remaining = _wb_ctx.budget_s - (time.monotonic() - _wb_started)
+                    left = _wb_ctx.max_calls - len(result.calls)
+                    if remaining > 0 and left > 0:
+                        _why = "repeated_observation"
+                        previous_scripts = result.calls
+                        _node_ctx.budget_s = min(remaining, _node_ctx.budget_s)
+                        _node_ctx.max_calls = min(left, _node_ctx.max_calls)
                 if _why:
                     _wb_stats["fallback"] += 1
                     logger.info("[workbench] conv=%s step=%s falls back to tools (%s)",
@@ -4214,7 +4230,7 @@ class DerNodeMixin:
                 # this step's calls too (node_call_log, the task card). After a
                 # fallback they happened BEFORE the fallback's calls, so they go first.
                 if _why:
-                    result.calls[:0] = _wb_cb_calls
+                    result.calls[:0] = previous_scripts + _wb_cb_calls
                 else:
                     result.calls.extend(_wb_cb_calls)
             else:
