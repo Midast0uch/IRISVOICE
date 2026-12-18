@@ -3317,7 +3317,8 @@ class DerNodeMixin:
         # A goal worded as a repair ("Change the background ...") in a turn that is none has no
         # repair target, so no short menu either: all 60 tools, 28,726 tokens, and the step closed
         # with a full context (live iris-520, 2026-12-15).
-        if (_required not in _OWN_MENU_OUTPUTS or (_required == "repair" and not _repair)) and _clm_offload_on():
+        _broad_menu = _required not in _OWN_MENU_OUTPUTS or (_required == "repair" and not _repair)
+        if _broad_menu and _clm_offload_on():
             tools = _clm_recall_menu(tools, catalog)
             try:
                 board_need = frozenset()
@@ -3356,6 +3357,24 @@ class DerNodeMixin:
                     "Use native tools for file edits, board operations and verification.")
                 tools = [*tools, *scripts]
         _offered = [t["function"]["name"] for t in tools]
+        # D1 scores only a prefix. Rank already offered operations before
+        # truncation, without using the five-signature Workbench display cap.
+        _focus = set()
+        if _broad_menu and "board_open" in _offered and "tool_help" in _offered:
+            from backend.agent.node_executor import board_tools_for_goal
+
+            _board = set(_offered).intersection(NODE_BOARD_TOOLS)
+            _focus.update(board_tools_for_goal(goal, _board, limit=len(_board)))
+            _focus.update(board_tools_for_goal(task, _board, limit=len(_board)))
+            _focus.update(_board.intersection(re.findall(r"\b\w+\b", f"{goal} {task}")))
+            _focus.update(_board.intersection(_wb_needed_tools(item, _board)))
+
+        def _oracle_names():
+            # One pre-call order for the chooser and its shadow. A new list
+            # keeps late shadow writes isolated from later tool discoveries.
+            if not _focus:
+                return _offered
+            return sorted(_offered, key=lambda n: n not in _focus)
 
         # The pre-call evidence, computed ONCE for this node: the previous
         # step's result (the most predictive signal for the next tool) and the
@@ -3424,7 +3443,7 @@ class DerNodeMixin:
             _c = _node_state.get("ctx")
             _n = len(_c.history) if _c is not None else 0
             got = box.choose_node_tool(
-                goal=goal, candidates=_offered,
+                goal=goal, candidates=_oracle_names(),
                 scope_key=f"{_turn_id or ''}|{getattr(item, 'step_id', '') or ''}|{goal[:80]}|{_n}",
                 last_result=_last or None, option_criteria=_hints or None,
                 calls_this_step=_hist or None, done_when=_done_when or None,
@@ -3586,7 +3605,7 @@ class DerNodeMixin:
                 # it on a daemon thread, so the node pays no latency.
                 box.record_shadow_tool_choice(
                     goal=goal, observed_tool=name, observed_params=params,
-                    candidates=_offered, last_result=_last or None,
+                    candidates=_oracle_names(), last_result=_last or None,
                     option_criteria=_hints or None,
                     calls_this_step=_hist or None, done_when=_done_when or None,
                     step_facts=_facts_now() or None,

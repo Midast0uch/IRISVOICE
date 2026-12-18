@@ -1521,3 +1521,24 @@ The callback model receives no per-action D1 shortlist. Neither the
 model menu nor the Oracle's score confers permission. Preserve controls,
 the original class map and gates, the allowed set, optional exploration,
 creative parts, and automatic repair menus. Benchmark with d1 verified.
+
+### der-981 | Put admitted relevant names before the D1 cutoff
+
+Same harness as der-980, verified D1 on 8094, one trial per cell.
+DeepSeek and GLM respectively, reply seconds / total recorded tokens
+
+- c15 36.99 / 18,799 and 72.96 / 33,501. Both passed 10 hidden checks.
+- pagefix 84.05 / 96,979 and 97.72 / 165,847. Both final v3 pages
+  passed visible copy below heading and no overflow at 390/820/1280.
+  Both intermediate v2 pages overflowed. No speed claim.
+
+All 12 logged advisory picks now named page tools. Aligning each pick
+with the first subsequent logged run_node action before the next pick
+gave 5 matches in 9 paired actions (three unpaired), previously 0/11.
+Matching an action is agreement, not independent verification of quality.
+The scorer still misses board_open and sometimes confuses editing with
+checking. GLM repeated invalid page_edit and page_check parameters in
+the separate Python path. A better top choice alone cannot fix that.
+The ordinary GLM requests still carried 56-58 schemas. The next experiment
+changes presentation only. Keep the control slots, dispatch permissions,
+class map, and calibration policy intact.
