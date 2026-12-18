@@ -2411,6 +2411,7 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         return out
 
     shared = ""
+    repeated_observations = 0
 
     def _shrink(menu: List[Dict[str, Any]]) -> None:
         """CLM T2.3: at a model-call boundary, set aside the oldest complete
@@ -2421,6 +2422,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         if ctx.session_view:
             try:
                 shared = ctx.session_view()
+                if repeated_observations:
+                    shared += (f"\nRepeated observations: {repeated_observations} consecutive calls "
+                               "returned previously seen tool evidence. This does not establish completion.")
             except Exception as exc:
                 shared = ""
                 logger.warning("[run_node] conv=%s session refresh failed: %r", ctx.conv_id, exc)
@@ -3326,12 +3330,14 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                 elif writes and not failed and name in ("board_add", "board_update") and code_address and (
                         (params or {}).get("kind") == "code" or (params or {}).get("object_id") == code_address):
                     hand = "draw"
+                repeated_product = False
                 if not ctx.repair and not failed and producing_call(name, params):
                     product = progress_identity(name, params, raw, calls[-1])
                     # File tools may return only a generic acknowledgment. Preserve
                     # their existing write credit unless a revision is observable.
                     versioned = any(type(calls[-1].get(k)) is int for k in ("plate_version", "measured_version"))
-                    if not versioned or product not in seen_products:
+                    repeated_product = versioned and product in seen_products
+                    if not repeated_product:
                         progress["last"] = len(calls)
                         seen_products.add(product)
                     if ctx.required_output in ONE_STEP_OUTPUTS:
@@ -3400,6 +3406,14 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                                     ctx.conv_id, ctx.wb_step, len(calls), bool(ctx.check), callback_delta,
                                     len(new_outputs), bool(renewed), len(calls) - progress["last"])
                     last_code_content = content
+                # Surface the same signals the progress window already uses.
+                # Changed script text or purpose alone cannot erase a repeat.
+                if callback_delta is not None:
+                    repeated_product = (callback_delta == "repeat" and not raw.get("_wb_failure")
+                                        and (name != "run_python" or not new_outputs))
+                else:
+                    repeated_product |= res_key == last_res_key
+                repeated_observations = repeated_observations + 1 if repeated_product and not failed else 0
                 if res_key == last_res_key:
                     repeats += 1
                     logger.info("[run_node] conv=%s unchanged result %s %s (%d in a row)",

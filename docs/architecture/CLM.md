@@ -43,6 +43,32 @@ record. The current note is advisory and cannot verify a goal. No private model
 reasoning is required or recorded. Prompt compression alone cannot decide which
 creative choices should survive.
 
+### Editable focus inside DER
+
+Each operation starts with its goal, visible queue inputs, outstanding facts and
+available file or plate observations. The model can maintain one short working
+note alongside that structure. This also works before any result is large enough
+to offload. In a Python-only Workbench call the existing `purpose` supplies the
+current intent. In a native tool call `step_summary` without `step_done=true`
+updates the note. Omission keeps it, an empty string clears it, and the last
+explicit value in a batch wins. A closing summary still serves closure.
+
+The latest note occupies up to 400 characters in the refreshed task view.
+Earlier call arguments remain historical. Edits describe intent and can precede
+a failed call. They confer no evidence, permissions, progress credit or long-term
+memory. A source-backed pin and a working note can coexist. A same-work retry
+inherits focus. A settled hard input can contribute a 200-character preview.
+Order-only neighbors and competing candidates cannot publish notes that way.
+The keeper restores checkpointed notes except for invalidated rows and their
+hard dependents. Edits since the last scheduling checkpoint can be lost.
+
+When the progress window recognizes repeated tool observations the next view
+shows their consecutive count, even when the script purpose was reworded.
+The model still chooses its next action. This count neither closes a step nor
+changes the stall threshold.
+
+### Result retention
+
 For automatic offload the result block carries its own short outcome, subject,
 revision or findings count where available, plus the existing expansion address.
 Explicit reasons and unresolved items take priority. The savings calculation
