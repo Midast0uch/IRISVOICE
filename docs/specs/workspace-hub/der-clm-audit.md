@@ -1627,3 +1627,60 @@ then the copy change. GLM 983 needed v4 to eliminate overflow. Keep
 verification after mutation. Fewer input tokens do not imply fewer
 generated tokens, requests, revisions or browser measurements. No
 evidence here for suppressing checks or imposing an action sequence.
+
+## Plate capability audit (2026-12-17) | ownership and traversal
+
+Scope is the existing execution path at 148bd2ba. Historical boards
+and logs demonstrate reachability only. No consumer or policy change.
+
+### 1. Who owns a capability?
+
+- BoardService.KINDS (backend/workspace/board_service.py:75) describes
+  18 stored kinds. The board's element_registry (board_tools.py:244)
+  reads lib/workspace/elements.json. Its 25 entries include camera,
+  dock, selection and other UI elements. The page actions list only
+  board_add kind=page. Media groups unlike objects. board_read offers
+  these even on a blank board, with details via elements=true.
+- The executable definitions live in tool_registry._board_tool_specs
+  and the registered catalog. The kernel intersects them with node mode
+  and workspace_output. Authorization and live domain checks still run
+  at dispatch. Neither a type nor a registry help response grants access.
+  The same kind can represent a video program and its exported blob.
+  Object role, operation and version matter alongside kind.
+- board_read returns user_context from view_report. voice_target prefers
+  holds, rejects ambiguous, removed and parked targets and expires stale
+  reports after 120 seconds. This is gesture evidence. It need not equal
+  a background worker's target. Do not make UI selection a shared cursor.
+
+### 2. Does a dependency edge move a worker to a plate?
+
+No. Each tool addresses an object. A worker can issue several calls
+within the same node. board_read and board_find expose addresses and
+outgoing link strings. board_open reads a head, board_add can link,
+and board_layout can manage links. BoardService.link records produced,
+depends, comment or user relations. None schedules another DER step.
+
+Read-only trace under D:/IRIS/scratch/alone/fieldwork, matched to
+D:/IRIS/store/boards by trial ID. In der-929-studio-ds, x3_s0 ran
+alone between node start and done. Successful actions addressed
+document 70af47b82e12, code 5b47f34e4e10 (graphic, update, reopen)
+and video 1e235d759685 (edit, export). x4 later opened the export.
+The plate switches did not require splitting x3_s0. This predates
+dynamic discovery. In der-983-pagefix-glm, s1 used Workbench callbacks
+to read, open, edit and check, including a failed check followed by a
+successful one. The enclosing Python call can succeed even when a
+callback failed. Measure both.
+
+### Why traversing only visible board links misses real work
+
+In iris-611-studio-ds the v3 video head has just one outgoing board
+link, produced to its export. Its Reel contains two media handles and
+graphic_source points to code 241f73ec4968 v4. The v3 head in
+iris-612-studio-ds also references code despite only an export link.
+iris-614-studio-ds has five distinct media handles and one export link.
+These observations come from the saved programs, without assuming the
+media is still available. Traverse typed inputs via composition.py,
+plateref and media provenance, separately from user-authored links.
+A missing edge is not proof of independence. A nearby scene is not
+proof of use in a cut. Keep explicit version pins and ambiguous or
+unavailable inputs visible.
