@@ -238,6 +238,32 @@ flowchart LR
 - Deadlines (`_der_tool_deadline`): run_command / run_python 630 s, browser and gather their
   own, a **long_running** tool (film, render, export, review) at least 900 s, else 90 s.
 
+### When Workspace tools become visible (2026-12-17)
+
+On broad board nodes with help, the kernel orders admitted names by
+the goal, task and planner tools before D1's candidate cap. Developer
+and vision priorities and the DELEGATE and NONE slots still apply.
+The existing `tool_choice` consumer scores each ordinary request. Its
+coding class label does not establish Workspace operation accuracy.
+
+After shortlisting, `_discovery_menu` keeps board and craft operations,
+active families, non-board tools and an admitted Oracle suggestion.
+Other admitted Workspace names appear in `tool_help`. Its registry
+lookup supplies full documentation. Requesting or calling a tool
+promotes its family for subsequent requests. Opening a plate adds its
+typed family. The next D1 call sees the updated priorities, while the
+preceding decision is labelled against its pre-call snapshot. State
+ends with the node. A help miss disables deferral. Generic board goals
+without a recognized family, menus lacking help, forced calls and
+specialized output menus retain their original presentation.
+
+Workbench code nodes offer Python. The ordinary script path lists
+admitted board callbacks alongside the existing signature hints when
+help is available. Python can query `tools.tool_help(name=...)` before
+making a callback. The callback handler independently checks the
+node's allow-list and normal tool guards. There is no D1 decision per
+Python statement. Neither discovery path grants new permissions.
+
 ### Ordinary tool menus and prompt reuse (2026-12-17)
 
 `_clm_menu_budget` selects the allowed window-sized menu before

@@ -1542,3 +1542,26 @@ the separate Python path. A better top choice alone cannot fix that.
 The ordinary GLM requests still carried 56-58 schemas. The next experiment
 changes presentation only. Keep the control slots, dispatch permissions,
 class map, and calibration policy intact.
+
+### der-982 | Discover additional tool families through registry help
+
+Same four verified D1 runs as der-981. DeepSeek and GLM respectively
+
+- c15 23.68s / 20,285 tokens and 42.49s / 19,197. Both passed 10/10.
+- pagefix 45.47s / 90,334 and 74.34s / 151,030. Both v3 heads passed
+  the same six viewport checks combined. Both v2 heads overflowed.
+- Estimated schemas per ordinary page request fell from 14,196 to
+  10,929 tokens and 14,455 to 11,825. Prompt cache and call counts
+  varied. The coding control also varied despite no board projection.
+  Do not attribute wall time changes to the menu alone.
+
+Registry replay on 68 tools exposed 44 definitions initially. All 24
+other names were listed and resolved through the bridge. Promoting
+scene, video and CAD families grew the view to 47, 59 and 63. Clearing
+focus returned all 68. Neither live page run queried help. GLM again
+used a positional board_open argument and guessed nested page_edit
+operations and conditional page_check parameters inside Workbench.
+A later ordinary edit used an invalid set_html argument too. Names
+alone do not communicate these contracts. These trials measure page
+repair and coding, not creative variety or readiness to enforce a
+Workspace class policy.

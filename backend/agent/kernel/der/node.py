@@ -3442,6 +3442,8 @@ class DerNodeMixin:
             _hist, _last = _step_so_far()
             _c = _node_state.get("ctx")
             _n = len(_c.history) if _c is not None else 0
+            if _c is not None:
+                _c.board_suggestion = ""
             got = box.choose_node_tool(
                 goal=goal, candidates=_oracle_names(),
                 scope_key=f"{_turn_id or ''}|{getattr(item, 'step_id', '') or ''}|{goal[:80]}|{_n}",
@@ -3457,6 +3459,8 @@ class DerNodeMixin:
             # a bad rank cannot push the model into a wrong tool. The row is
             # labelled by the call that follows (shortlist_served).
             if got[1].get("route") in ("shortlist", "class"):
+                if _c is not None:
+                    _c.board_suggestion = got[1].get("chosen") or ""
                 _decided["row"] = got[1]
                 return got[0]
             # An ENFORCED pick already cleared its calibrated threshold. A
@@ -3694,6 +3698,7 @@ class DerNodeMixin:
             generate=_generate, execute=_execute,
             format_result=lambda name, raw: self._format_tool_result_for_step(raw, name),
             tools=tools, prior_results=_prior_results, task=task, workdir=workdir,
+            board_focus=_focus,
             conv_id=self.conversation_id or "", helper_role=_helper,
             on_result=_on_result, choose_tool=None if _repair else _choose_tool,
             on_call=_on_call,
@@ -3801,6 +3806,11 @@ class DerNodeMixin:
                     from backend.agent.node_executor import board_tools_for_goal
 
                     _wb_need = frozenset(set(_wb_need) | board_tools_for_goal(goal, _wb_allowed))
+                _wb_directory = ""
+                if _broad_menu and "tool_help" in _wb_allowed and not _wb_browser:
+                    names = [n for n in NODE_BOARD_TOOLS if n in _wb_allowed]
+                    if names:
+                        _wb_directory = ". Schemas via tools.tool_help(name=...): " + ", ".join(names)
                 _wb_cb_calls: list = []
                 _wb_node = uuid.uuid4().hex   # F2: this node's own callback slot
                 # D3: the ground, ONCE per node - in the first message, and in the repair prompt
@@ -3921,6 +3931,7 @@ class DerNodeMixin:
                             _WB_SYSTEM + (_WB_CHECK_CLOSE if check_expr else _WB_STATUS_CLOSE)
                             + (_WB_TOOLS_NOTE + _wb_tool_lines(_full_tools, _wb_need)
                                           if _wb_need else "")
+                            + _wb_directory
                             + (_WB_BROWSER_NOTE if _wb_browser else "")
                             + (_WB_PAGE_SEED_NOTE if _wb_seeded else "")
                             + (_wb_self_verify_note(check_expr)

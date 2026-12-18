@@ -439,6 +439,34 @@ def _drop_old_screenshots(messages: List[Dict[str, Any]]) -> None:
             m["content"] = _OLD_SCREENSHOT
 
 
+def _discovery_menu(tools, focus, suggestion):
+    """Project a schema view only. Dispatch still checks the original node menu."""
+    if not focus:
+        return tools
+    families = {n.partition("_")[0] for n in focus}
+    families.update(("board", "craft"))
+    if len(families) == 2:  # Generic board or craft brief, no medium yet.
+        return tools
+    kept, deferred = [], []
+    help_index = None
+    for tool in tools:
+        name = tool["function"]["name"]
+        if name == "tool_help":
+            help_index = len(kept)
+        if (name in NODE_BOARD_TOOLS and name != suggestion
+                and name.partition("_")[0] not in families):
+            deferred.append(name)
+        else:
+            kept.append(tool)
+    if help_index is None or not deferred:
+        return tools
+    help_tool = kept[help_index]
+    fn = help_tool["function"]
+    desc = (fn.get("description") or "") + " Load another tool by name: " + ", ".join(deferred)
+    kept[help_index] = {**help_tool, "function": {**fn, "description": desc}}
+    return kept
+
+
 def _with_close_args(tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     out = []
     for t in tools:
@@ -610,6 +638,8 @@ class NodeContext:
     continuity: str = ""
     # One live view of this turn for the native and Workbench loops.
     session_view: Optional[Callable[[], str]] = None
+    board_focus: set[str] = field(default_factory=set)
+    board_suggestion: str = ""
 
 
 @dataclass
@@ -2580,6 +2610,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     gen_tools = [t for t in tools
                                  if (t.get("function") or {}).get("name") == forced] or tools
                     gen_extra["tool_choice"] = forced
+            if ctx.board_focus and not (ctx.wb_node or malformed or gen_extra or (missing and nudged)):
+                gen_tools = _discovery_menu(gen_tools, ctx.board_focus, ctx.board_suggestion)
             _shrink(gen_tools)
             _msgs = _outgoing()
             if (ctx.required_output == "blueprint" and 0 < ctx.window <= 32768 and _msgs
@@ -2894,6 +2926,24 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     # page open). Identical failures in a row are still caught
                     # by the unchanged-result check below.
                     last_key = None
+                # Update AFTER the pre-call shadow snapshot. The next request and
+                # D1 share the same node-local focus. A miss restores the broad view.
+                if ctx.board_focus and not ctx.wb_node:
+                    target = (params or {}).get("name") if name == "tool_help" else name
+                    if name == "tool_help":
+                        batch_needs_read = True
+                        info = raw.get("result", raw) if isinstance(raw, dict) else {}
+                        if isinstance(info, dict):
+                            target = None if info.get("found") is False else info.get("name", target)
+                        if failed or not isinstance(target, str) or target not in allowed:
+                            ctx.board_focus.clear()
+                    if ctx.board_focus and target in NODE_BOARD_TOOLS and target in allowed:
+                        ctx.board_focus.add(target)
+                    if name == "board_open" and not failed and isinstance(raw, dict):
+                        kind = raw.get("kind")
+                        family = "scene" if kind == "model3d" else kind
+                        ctx.board_focus.update(n for n in NODE_BOARD_TOOLS
+                                               if n in allowed and n.partition("_")[0] == family)
                 batch_failed = batch_failed or failed
                 batch_changed = batch_changed or (name in _CHANGE_TOOLS and not failed)
                 batch_page_moved = batch_page_moved or (not failed and _page_changed(name, raw))
@@ -3631,6 +3681,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         # The closing call keeps the node's tool block with tool_choice="none": a chat
         # template that declares tools FIRST (Inkling) re-read the whole history when the
         # block vanished - live iris-507, 10,237 tokens in 81 s for a 193-token summary.
+        if ctx.board_focus and not ctx.wb_node:
+            tools = _discovery_menu(tools, ctx.board_focus, ctx.board_suggestion)
         _shrink(tools)
         _msgs = _outgoing()
         _band(_note_peak(ctx, _msgs, tools))
