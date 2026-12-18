@@ -1140,7 +1140,15 @@ class DerRunMixin:
             for step in plan.steps
         ]
         queue = DirectorQueue(objective=plan.original_task, items=items)
-        der_seed_direction(self, queue, plan)       # creative turns: explore and direct first
+        from backend.agent.resume_ticket import checkpoint, restore_queue
+
+        recovery = getattr(plan, "_recovery", None)
+        if isinstance(recovery, dict):
+            if tuple(recovery["binding"]) != _binding[1]:
+                return "The project changed before recovery. I stopped before running any operation."
+            restore_queue(recovery, queue)
+        else:
+            der_seed_direction(self, queue, plan)       # creative turns: explore and direct first
         # Taxonomy CONTROL: the plan is accepted. Episode id = Wave E's task id.
         self._event_episode_id = f"{_session}:{_turn_id or ''}"
         _plan_rec = getattr(items[0], "node_record", None) if items else None
@@ -1522,6 +1530,7 @@ class DerRunMixin:
                     _token_budget=_token_budget, is_mature=is_mature, _live_ctx=_live_ctx,
                     from_voice=from_voice, inflight=_inflight,
                 )
+                checkpoint(_turn_id, self.conversation_id, _binding[1], queue, _inflight)
                 continue
             queue.cycle_count += 1
             verdict = None
@@ -2016,6 +2025,7 @@ class DerRunMixin:
             # the loop no longer joins it here but goes on to the next ready
             # node. _der_post_step settles each node when it finishes. â”€â”€
             item._project_binding = _binding
+            checkpoint(_turn_id, self.conversation_id, _binding[1], queue, {*_inflight, item.step_id})
             _der_start_node(self, item, _run_step, _inflight, _finished,
                                  verdict=verdict, phase=_phase)
             continue

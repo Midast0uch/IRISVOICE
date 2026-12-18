@@ -1514,6 +1514,12 @@ def _dispatch_observed(self, item, box, decision, _session, _turn_id, timeout, a
             return DispatchResult(success=False, result={"success": False, "error": error},
                                   error=error, error_type="partial_success")
         # Set before calling. A thrown exception leaves the outcome unknown.
+        from backend.agent.resume_ticket import fence_effect
+
+        if not fence_effect(_turn_id, item.step_id, name, params):
+            error = f"{name} could not be safely replayed. Check the current result before continuing."
+            return DispatchResult(success=False, result={"success": False, "error": error},
+                                  error=error, error_type="partial_success")
         receipts[key] = "unknown"
     token = None
     scope = None
@@ -4288,6 +4294,9 @@ class DerNodeMixin:
 
                             inherit_observations(item, _pit)
                         _pr = getattr(_pit, "result", None)
+                        _slips = getattr(_pit, "_recovered_slips", None)
+                        if _slips and getattr(_pit, "step_id", None) in dependencies:
+                            _pr = "Before restart (historical): " + " | ".join(_slips) + "\n" + str(_pr or "")
                         if not _pr:
                             continue
                         _prior_results.append(

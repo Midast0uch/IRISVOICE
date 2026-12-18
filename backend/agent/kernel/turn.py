@@ -1916,12 +1916,16 @@ class TurnMixin:
             except Exception as _rep_exc:
                 loud_error(_rep_exc, "workspace_repair.early_target")
 
-            _plan = None
+            from backend.agent.resume_ticket import recovered_plan
+
+            _plan = recovered_plan(task_id, self.conversation_id)
             try:
                 self._last_plan_failure = None
             except Exception:
                 pass
             for _plan_attempt in range(3):
+                if _plan is not None:
+                    break
                 _plan = self._plan_task(
                     text=_task_clean,
                     context=context,
@@ -2034,7 +2038,7 @@ class TurnMixin:
                 # (frontend strips the "websearch:" prefix). Chit-chat
                 # ("hello", "how are you") still skips DER on the fast path.
                 _web_on = get_global_internet_access()
-                _skip_der = self._should_skip_der(
+                _skip_der = not getattr(_plan, "_recovery", None) and self._should_skip_der(
                     _plan.steps, _task_clean, _web_on
                 )
                 if _skip_der:

@@ -396,6 +396,8 @@ def _result_placeholder(block: Block, unit_placeholder: str) -> str:
     parts = unit_placeholder[2:-2].split(" | ")
     domain = parts[2] if len(parts) == 4 else ""
     reason = parts[3] if len(parts) == 4 else "set aside"
+    if block.ref_reason and reason == domain:
+        reason = block.ref_reason
     return render_placeholder(block, reason, ref=block.ref, domain=domain)
 
 
@@ -435,7 +437,7 @@ def unit_saving(unit: Unit, placeholder: str, extra_tokens: int = 0) -> int:
     same messages carrying the placeholder, minus what the caller adds for it
     (digest, carried open items)."""
     now = sum(recount(b) for b in unit.results)
-    after = sum(estimate_tokens([{**m, "content": placeholder} for m in b.messages])
+    after = sum(estimate_tokens([{**m, "content": _result_placeholder(b, placeholder)} for m in b.messages])
                 for b in unit.results)
     return now - after - int(extra_tokens)
 

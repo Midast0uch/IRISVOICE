@@ -1258,6 +1258,20 @@ def call_evidence(name, params, raw, failed):
     return {"evidence": evidence}
 
 
+def _result_slip(call):
+    """A reference-sized observation for CLM and restart. No command, code or raw output."""
+    read = call.get("plate_read") or {}
+    subject = call.get("plate") or call.get("measured_plate") or read.get("address") or ""
+    version = call.get("plate_version") or call.get("measured_version") or read.get("version")
+    if not subject and call.get("tool") in ("read_file", "write_file", "edit_file", "delete_file"):
+        subject = str(call.get("target") or "").replace("\\", "/").rsplit("/", 1)[-1]
+    status = (call.get("evidence") or {}).get("status") or ("returned" if call.get("ok") else "failed")
+    if call.get("defects"):
+        status += f" findings={len(call['defects'])}"
+    stamp = f"@v{version}" if type(version) is int else ""
+    return f"{status} {str(subject)[:64]}{stamp}".strip()
+
+
 def _failed(raw: Any) -> bool:
     if isinstance(raw, dict):
         if raw.get("success") is False:
@@ -2279,7 +2293,6 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
         return None
 
     offloaded_ids: set = set()  # result ids this node set aside (PREMATURE_EVICTION)
-    plate_previews: Dict[str, str] = {}
 
     def _band(tokens: int) -> None:
         """The view's size right now, to the pill's live band. Never raises."""
@@ -2437,10 +2450,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
 
                 # AC2: an unresolved error leaves only WITH the unit's slip.
                 _open = list(unit.open_items)
-                preview = plate_previews.get(ids[0]) if len(unit.results) == len(ids) == 1 else None
                 d = offload_decision(view, unit, _whole,
                                      reason=("; ".join(_open) if _open
-                                             else preview or " ".join(unit.tool_names()) or "tool result"),
+                                             else " ".join(unit.tool_names()) or "tool result"),
                                      carried=_open)
                 if d.allowed:
                     chosen.append((unit, d.placeholder, ids, d.saving))
@@ -3476,9 +3488,6 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                             if header and len(header) <= PLACEHOLDER_MAX_CHARS:
                                 calls[-1]["board_header"] = header
                                 calls[-1]["out"] = f"{raw['address']} first line: {header}"
-                        plate_previews[_rid] = (
-                            f"{_target(params or {})} excerpt: {raw['body'][:PLACEHOLDER_MAX_CHARS]}"
-                        )
                     evidence = batch_results[-1]
                     try:
                         if ctx.ref_readable and ctx.ref_readable(_rid):
@@ -3521,8 +3530,13 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     "role": "tool", "tool_call_id": tc.get("id") or name, "name": name,
                     "content": (f"[ref tool_result:{_rid}]\n" if _rid else "") + content,
                 })
+                slip = _result_slip(calls[-1])
+                calls[-1]["slip"] = f"{name} {slip} {calls[-1].get('ref', '')}".strip()
                 if _rid and _blk is not None:
                     _blk.ref = Ref(kind="tool_result", id=_rid)
+                    _blk.ref_reason = slip
+                    if name == "board_open" and isinstance(raw, dict) and isinstance(raw.get("body"), str):
+                        _blk.ref_reason += " excerpt: " + raw["body"][:PLACEHOLDER_MAX_CHARS]
                 if name in ("run_python", "run_python_pair") and ctx.check and isinstance(raw, dict):
                     if raw.get("check_ok") is True:
                         _observe_check(ctx, check_failures + 1, True, raw)
