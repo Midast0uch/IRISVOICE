@@ -2849,7 +2849,9 @@ class ToolDecisionBox:
                         scope = file_observations.get()
                         if scope:
                             published = dict(scope[2])
-                    self._idem_cache[_ik] = (result, time.time() + _IDEMPOTENCY_TTL, published)
+                    # Both replay paths return DispatchResult.result directly.
+                    # Cache the dispatched value once, preserving nested payloads.
+                    self._idem_cache[_ik] = (dr.result, time.time() + _IDEMPOTENCY_TTL, published)
                     logger.info(
                         "[TOOL_DISPATCH] idempotency cache STORE key=%s tool=%s ttl=%ds conv=%s",
                         _ik, decision.tool, _IDEMPOTENCY_TTL, conversation_id,
@@ -2861,7 +2863,7 @@ class ToolDecisionBox:
                     if _prev and _prev[0] == _args_hash:
                         self._last_call[decision.tool] = (_args_hash, success, _prev[2])
                     if success and (decision.tool or "").startswith(_BOARD_HASH_PREFIXES):
-                        self.__dict__.setdefault("_last_ok", {})[decision.tool] = (_args_hash, result)
+                        self.__dict__.setdefault("_last_ok", {})[decision.tool] = (_args_hash, dr.result)
 
             elif decision.kind == DecisionKind.REASON:
                 prompt = reasoning_prompt or decision.rationale or ""

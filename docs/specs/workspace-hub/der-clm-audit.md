@@ -1941,3 +1941,28 @@ widths. GLM initially submitted an invalid observe, then measured
 the text successfully at all three sizes on both v2 and v3. Only v3
 passed layout. DeepSeek ran layout without a static reading. No live
 malformed set_html this round, so the category check relies on replay.
+
+## PC6 | Cache payload parity (der-989)
+
+On der-987 GLM a board repeat immediately preceded KeyError on views.
+The third identical page_check on a rehearsal of der-985 returned
+success/result instead of views at top level. The existing dispatch
+repeat fixture also returned a string on the first write and a dict
+on its retry. Both cache stores now take the already projected
+DispatchResult.result. Replaying the same inputs preserved views and
+the string. One file write executed and the third attempt remained
+blocked. Three v3 readings returned Open daily. After a local edit
+the same selector read Changed at v4 and failed the old expectation.
+
+| Provider model | c15 reply s / tokens | pagefix reply s / tokens |
+| --- | --- | --- |
+| DeepSeek V4.1 Flash | 28.86 / 20,460 | 79.20 / 91,537 |
+| GLM 5.3 Flash | 107.22 / 18,866 | 86.76 / 125,685 |
+
+88 dispatch and Workbench tests passed. Both models passed 10 hidden
+checks each. DS v3 and GLM v4 each had one copy below the heading
+without overflow at 390, 820 and 1280. GLM recovered from an invalid
+observe. No live cache hits on these four runs, so replay establishes
+the fix. These are individual serial trials with parallel DER disabled.
+They establish neither a speed trend nor creative quality. No new D1
+consumer or model-specific prompts.

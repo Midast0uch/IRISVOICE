@@ -268,6 +268,15 @@ summary never acknowledges a new version, retargets a source, loads
 a cold board or establishes visual quality. Independent branches do
 not inherit each other's private observations.
 
+### Replaying tool results (2026-12-17)
+
+Both the unchanged-board repeat guard and successful write cache store
+the value exposed by DispatchResult.result. The bridge envelope is
+consumed once on fresh dispatch. A cache hit preserves payload fields
+at the same depth for native and Workbench callers. The existing turn,
+board revision, mutation, expiry and published-file guards still decide
+when reuse applies. Reuse itself proves no new progress.
+
 ### Ordinary tool menus and prompt reuse (2026-12-17)
 
 `_clm_menu_budget` selects the window-sized presentation before

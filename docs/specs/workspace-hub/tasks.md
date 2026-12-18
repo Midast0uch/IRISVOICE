@@ -1275,7 +1275,7 @@ For these page-only changes repeat pagefix on both models with the same
 independent browser checks. Use saved outputs for adverse-case replay.
 Keep dispatch, permissions and evidence independent of provider.
 
-- [ ] PC6 Preserve dispatch result shape on a cache hit. In der-987
+- [x] PC6 Preserve dispatch result shape on a cache hit. In der-987
   a repeated page_check returned an extra result envelope and the
   Workbench script lost views. Compare fresh and replayed payloads on
   the same revision, including nested results, and keep the existing
