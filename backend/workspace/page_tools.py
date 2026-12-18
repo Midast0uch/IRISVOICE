@@ -62,6 +62,17 @@ def _apply(soup, e: Dict[str, Any]) -> int:
         raise BoardError(f"{op} requires text")
     if op not in EDIT_OPS:
         raise BoardError(f"op is one of {list(EDIT_OPS)}")
+    if op in ("set_attr", "set_style"):
+        field = "attrs" if op == "set_attr" else "style"
+        if not isinstance(e.get(field), dict) or not e[field]:
+            raise BoardError(f"{op} requires a non-empty {field} object")
+    if op == "remove_attr" and (not isinstance(e.get("names"), list) or not e["names"]
+                                or not all(isinstance(k, str) and k.strip() for k in e["names"])):
+        raise BoardError("remove_attr requires a list of attribute names")
+    if op in ("add_class", "remove_class", "add_css"):
+        field = "css" if op == "add_css" else "class"
+        if not isinstance(e.get(field), str) or not e[field].strip():
+            raise BoardError(f"{op} requires a non-empty {field} string")
     if op == "add_css":
         head = soup.head or soup.new_tag("head")
         if not soup.head:
@@ -82,7 +93,7 @@ def _apply(soup, e: Dict[str, Any]) -> int:
     found = soup.select(sel)
     if e.get("index") is not None:
         i = int(e["index"])
-        found = found[i:i + 1] if -len(found) <= i < len(found) else []
+        found = [found[i]] if -len(found) <= i < len(found) else []
     if not found:
         raise BoardError(f"no element matches {sel!r}")
     for el in found:
@@ -140,6 +151,7 @@ def _apply(soup, e: Dict[str, Any]) -> int:
 
 def page_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any]:
     from bs4 import BeautifulSoup
+    from soupsieve import SelectorSyntaxError
 
     svc = get_board_service()
     oid = bt._oid(params.get("object_id"), ctx)
@@ -148,14 +160,18 @@ def page_edit(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, Any
     except BoardError as exc:
         return _err(str(exc))
     soup = BeautifulSoup(html or "<!doctype html><html><head></head><body></body></html>", "html.parser")
-    edits = params.get("edits") if isinstance(params.get("edits"), list) else [params]
+    edits = params.get("edits", [params])
+    if not isinstance(edits, list) or not edits:
+        return _err("edits must be a non-empty list (nothing saved)", error_type="invalid_params")
     touched = []
     for i, e in enumerate(edits):
         try:
+            if not isinstance(e, dict):
+                raise BoardError("expected an edit object")
             touched.append(_apply(soup, e))
-        except (BoardError, ValueError, TypeError) as exc:
-            return _err(f"edits[{i}]: {exc} (nothing saved)")
-        except Exception as exc:  # noqa: BLE001 - a bad selector from soupsieve
+        except (BoardError, ValueError, TypeError, SelectorSyntaxError) as exc:
+            return _err(f"edits[{i}]: {exc} (nothing saved)", error_type="invalid_params")
+        except Exception as exc:  # noqa: BLE001 - preserve atomic failure on parser errors
             return _err(f"edits[{i}]: {type(exc).__name__}: {exc} (nothing saved)")
     res = svc.upsert(ctx.project_id, object_id=oid, kind="page", title=obj["title"], body=str(soup),
                      expected_head=params.get("_repair_head"),
@@ -209,11 +225,14 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     observe = params.get("observe")
     expected = params.get("expected_text")
     if any(k in params for k in ("click", "observe", "expected_text")):
-        fields = (click, observe, expected) if "click" in params else (
-            (observe, expected) if "expected_text" in params else (observe,))
-        if not all(isinstance(s, str) and s.strip() and len(s) <= 300 for s in fields):
-            return _err("Use observe (one CSS selector) for visible text, optionally with expected_text. "
-                        "A click requires click, observe and expected_text (1-300 characters each).")
+        fields = ("click", "observe", "expected_text") if "click" in params else (
+            ("observe", "expected_text") if "expected_text" in params else ("observe",))
+        for field in fields:
+            value = params.get(field)
+            if not isinstance(value, str) or not value.strip() or len(value) > 300:
+                return _err(f"{field} must be a non-empty string of at most 300 characters. "
+                            "Use observe for static text. A click requires observe and expected_text.",
+                            error_type="invalid_params")
         if expected is not None:
             expected = expected.strip()
     out_dir = Path(tempfile.gettempdir()) / "iris_media"
@@ -348,8 +367,9 @@ def page_check(params: Dict[str, Any], ctx: bt.BoardToolContext) -> Dict[str, An
     # A completed browser run can still have failed checks. Preserve that distinction
     # even when the model only sees the first part of the result.
     interactions = {v["size"]: v["interaction"]["passed"] for v in views} if click else {}
-    logger.info("[page_check] project=%s turn=%s object=%s version=%s interactions=%s problems=%d",
-                ctx.project_id, ctx.turn_id, oid, obj["head_version"], interactions, len(problems))
+    readings = {v["size"]: v["observation"]["passed"] for v in views if "observation" in v}
+    logger.info("[page_check] project=%s turn=%s object=%s version=%s interactions=%s problems=%d observations=%s",
+                ctx.project_id, ctx.turn_id, oid, obj["head_version"], interactions, len(problems), readings)
     if click:
         # The probe's own record: a failed click without its arguments and error could not be
         # diagnosed (live iris-475/477 logged only phone=False).

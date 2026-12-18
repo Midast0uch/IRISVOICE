@@ -1276,7 +1276,14 @@ def _board_tool_specs() -> List[ToolSpec]:
             "rule block, no selector), set_title {text}. index picks one of several matches. All edits apply, "
             "then ONE version is saved; the first failing edit saves nothing."),
             parameters={"object_id": {"type": "string", "description": "The page plate"},
-                        "edits": {"type": "array", "items": {"type": "object"}, "description": "[{op, selector, ...}]"},
+                        "edits": {"type": "array", "minItems": 1, "items": {
+                            "type": "object", "required": ["op"], "properties": {
+                                "op": {"type": "string"},
+                                "selector": {"type": "string"},
+                                "index": {"type": "integer"},
+                                "html": {"type": "string", "description": "Required for set_html, insert and replace"},
+                                "text": {"type": "string", "description": "Required for set_text and set_title"},
+                            }}, "description": "[{op, selector, ...}]"},
                         "base_version": {"type": "integer", "description": "The version you read", **o}},
             required=["object_id", "edits"], **ro),
         ToolSpec(name="page_check", description=(

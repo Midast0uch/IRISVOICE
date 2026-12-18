@@ -4175,7 +4175,10 @@ class AgentToolBridge:
             # {"ok": false, "problems": [...]} with no "error"; out["error"] raised KeyError and
             # the step read "Tool execution failed: 'error'" - never the problems themselves.
             _why = out.get("error") or "; ".join(str(x) for x in (out.get("problems") or out.get("fix") or [])[:6])
-            return {"success": False, "result": out, "error": _why or "the tool reported a failure"}
+            failure = {"success": False, "result": out, "error": _why or "the tool reported a failure"}
+            if out.get("error_type") == "invalid_params":
+                failure["error_type"] = "invalid_params"
+            return failure
         return {"success": True, "result": out}
 
     def bind_project_workdir(self, session_id: str, root: Optional[str]) -> None:

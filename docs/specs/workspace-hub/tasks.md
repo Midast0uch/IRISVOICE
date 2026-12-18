@@ -1267,7 +1267,7 @@ limits and independent creative gates in der-clm-audit.md.
 - [x] PC4 Allow an independent visible text reading on a page. Retain
   the stricter click transition contract. Scope evidence by viewport,
   selector and expected text so layout alone cannot settle a text claim.
-- [ ] PC5 Distinguish invalid DOM edits from runtime crashes in the
+- [x] PC5 Distinguish invalid DOM edits from runtime crashes in the
   handler and dispatch path. Reject invalid batches atomically and
   check selector indexing.
 

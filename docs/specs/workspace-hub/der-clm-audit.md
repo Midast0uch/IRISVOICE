@@ -1925,3 +1925,19 @@ below the heading at all three widths. DeepSeek used 82,921 tokens in
 Its later script lost views on a repeated page_check. Isolated replay
 confirmed the third call returned the outer success/result wrapper.
 PC6 follows up on this failure separately.
+
+## PC5 | Rejected edits and indexing (der-988)
+
+The registry exposes op and common edit fields. The bridge preserves
+invalid_params. Missing arguments now name the field. Invalid batches
+return before upsert. Index -1 selects the last matched element.
+Rehearsal through the bridge left der-985 GLM v3 intact after an empty
+batch, invalid item, malformed second edit, bad CSS selector and
+out-of-range index. A final -1 edit updated only the last paragraph.
+
+DeepSeek 68.33s / 116,179 tokens and GLM 76.79s / 102,050. Both final
+v3 pages had one copy under the heading without overflow at all three
+widths. GLM initially submitted an invalid observe, then measured
+the text successfully at all three sizes on both v2 and v3. Only v3
+passed layout. DeepSeek ran layout without a static reading. No live
+malformed set_html this round, so the category check relies on replay.
