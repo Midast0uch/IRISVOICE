@@ -469,6 +469,29 @@ class BoardService:
         return self._board_dir(project_id) / "blobs" / sha256
 
     # ── read ────────────────────────────────────────────────────────────────
+    def plate_headers(self, project_id: str, addresses) -> Dict[str, Any]:
+        """Advisory metadata for named objects only. Never mark a version read."""
+        with self._boards_lock:
+            st = self._boards.get(project_id)
+        if st is None:  # A cold project needs an actual board read.
+            return {}
+        result = {}
+        with st.lock:
+            for oid in addresses:
+                key = oid if oid in st.data["objects"] else oid.removeprefix("obj:")
+                obj = st.data["objects"].get(key)
+                if not obj or obj.get("removed_at"):
+                    continue
+                n = obj["head_version"]
+                versions = st.data["versions"].get(key, [])
+                head = versions[n - 1] if isinstance(n, int) and 0 < n <= len(versions) else None
+                if not head or head["n"] != n:
+                    head = next((v for v in reversed(versions) if v["n"] == n), {})
+                blob = head.get("blob") or {}
+                result[oid] = {"address": oid, "version": n, "kind": obj["kind"],
+                               "file": bool(blob) and not str(blob.get("mime", "")).startswith("text/")}
+        return result
+
     def read(self, project_id: str, include_removed: bool = False) -> Dict[str, Any]:
         """A copy of the board for the canvas: objects with their head version."""
         st = self._state(project_id)

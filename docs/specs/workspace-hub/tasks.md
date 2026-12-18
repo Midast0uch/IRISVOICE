@@ -1238,7 +1238,7 @@ The gates below precede reconsidering an additional Oracle consumer.
   after a budget cut. Compare the Add and Put replay at small and large
   windows. Preserve native and callback restrictions, help misses, forced
   calls, specialized menus, browser isolation and fallback.
-- [ ] PC2 Share typed operation discovery between native and Python
+- [x] PC2 Share typed operation discovery between native and Python
   paths. Prefer explicit targets and observed kinds, versions and roles
   over word matches. Retain unrelated permitted operations on demand.
   Cover blank boards, ambiguous targets, source versus export, generic

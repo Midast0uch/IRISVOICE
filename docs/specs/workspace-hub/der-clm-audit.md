@@ -1852,3 +1852,32 @@ Both passed 10 hidden coding checks and produced one copy below the
 heading with no overflow at 390, 820 and 1280 on v3. GLM used 12
 Workbench requests and one failed page_check, with repeated reads.
 A GLM coding command alone took 20.025s. No speed claim.
+
+## PC2 | Plate-aware operation discovery (der-985)
+
+Replaced ambiguous ad prefix matching with an exact short noun and
+advertising terms. In the same registry replay, both Add and Put
+immediately exposed page_edit, with all 47 names visible or listed
+at each window. Explicit unpinned addresses can prioritize applicable
+operations from already loaded board headers. Unknown and cold targets
+fall back to ordinary discovery. A board_open result carries scoped
+operation names for scripts and native callers. Python signatures
+prioritize applicable operations. A program and its rendered file
+get different suggestions. Direct reads and write guards still apply.
+
+Read-only BoardService.rehearsal on der-929, iris-611 and iris-614
+studio boards identified video_edit and video_export for editable
+programs, video_inspect for exported video, and scene operations on
+model3d. Both der-984 page boards resolved page_edit and page_check.
+No renderer or filesystem writes to those boards.
+
+| Provider model | c15 reply s / tokens | pagefix reply s / tokens |
+| --- | --- | --- |
+| DeepSeek V4.1 Flash | 53.01 / 19,212 | 117.82 / 160,020 |
+| GLM 5.3 Flash | 81.63 / 22,935 | 111.52 / 129,092 |
+
+Both coding runs passed 10/10. Final page heads (DS v4 and GLM v3)
+had one copy below heading and passed all three widths. GLM had two
+invalid page checks and one failed edit. DeepSeek used 12 ordinary
+requests, up from eight in der-984. Its higher time and token count
+remain part of the result. These are individual trials.

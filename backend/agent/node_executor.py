@@ -132,7 +132,7 @@ NODE_PRODUCING_TOOLS = frozenset({
 })
 _BOARD_PREFIXES = (
     "project_run", "project_stop", "project_ports", "preview_", "localhost",
-    "board", "whiteboard", "workspace", "plate", "video", "promo", "film", "footage", "clip", "storyboard",
+    "board", "whiteboard", "workspace", "plate", "obj:", "video", "promo", "film", "footage", "clip", "storyboard",
     "music", "soundtrack", "audio", "voiceover", "voice-over", "narrat", "trailer", "montage",
     "animat", "scene", "keyframe", "subtitle", "caption", "b-roll", "reel", "teaser", "motion",
     "poster", "banner", "thumbnail", "flyer", "mockup", "landing", "craft", "verdict",
@@ -163,7 +163,8 @@ def board_relevant(goal: str) -> bool:
     if ("server" in toks and {"dev", "project", "start", "stop", "run"}.intersection(toks)
             or "preview" in toks and {"project", "app", "port", "server", "html"}.intersection(toks)):
         return True
-    return any(t.startswith(_BOARD_PREFIXES) and not t.startswith(_NOT_BOARD) for t in toks if t)
+    return any(t.startswith(_BOARD_PREFIXES) and not t.startswith(_NOT_BOARD)
+               for t in toks if t)
 
 
 def board_repair_brief(task: str) -> str:
@@ -239,15 +240,38 @@ _BOARD_NEED = (
     (("sound", "sfx", "whoosh", "effect"), ("video_sound",)),
     (("review", "critique", "polish", "improve", "refine", "quality", "iterate"), ("video_review",)),
     (("board", "whiteboard", "plate", "feature", "capabilit", "offer", "inventory"), ("board_read", "board_open")),
-    (("poster", "banner", "thumbnail", "flyer", "cover", "design", "layout", "mockup", "social", "ad"),
+    (("poster", "banner", "thumbnail", "flyer", "cover", "design", "layout", "mockup", "social", "advert", "ads"),
      ("image_edit", "image_export")),
     (("page", "landing", "website", "site", "html", "responsive", "web"), ("board_open", "page_check", "page_edit")),
 )
 
 
+def plate_operations(plate, admitted):
+    """Operations on this observed plate, never a permission or required sequence."""
+    kind = plate.get("kind")
+    if not isinstance(kind, str):
+        return ()
+    if plate.get("file"):
+        # Exports share their program's kind but contain a blob, not a program.
+        names = ("video_inspect",) if kind == "video" else ()
+    else:
+        names = {
+            "page": ("page_edit", "page_check"),
+            "image": ("image_edit", "image_export"),
+            "model3d": ("scene_edit", "scene_render", "scene_export"),
+            "cad": ("cad_inspect", "cad_edit", "cad_export"),
+            "video": ("video_edit", "video_export"),
+            "code": ("board_update",),
+            "task": ("board_task",),
+        }.get(kind, ())
+    return tuple(n for n in names if n in admitted)
+
+
 def board_tools_for_goal(goal: str, allowed, limit: int = 5) -> frozenset:
     """The board/media tools a step's code should know about, by the words of its goal."""
     toks = [t.strip(",.?!:;()[]\"'").lower() for t in (goal or "").split()]
+    # Match the short noun exactly. Prefix matching also captured add and address.
+    toks = ["advert" if t == "ad" else t for t in toks]
     picked: list = []
     if any(t.startswith(("image", "illustrat", "drawing", "painting", "layer", "poster")) for t in toks) and any(
         t.startswith(("edit", "repair", "fix", "patch", "rebuild", "update", "chang", "adjust", "recolor", "recolour",
@@ -2946,7 +2970,8 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     last_key = None
                 # Update AFTER the pre-call shadow snapshot. The next request and
                 # D1 share the same node-local focus. A miss restores the broad view.
-                if (ctx.board_focus or deferred) and not ctx.wb_node:
+                if not ctx.wb_node and (ctx.board_focus or deferred or (
+                        name == "board_open" and isinstance(raw, dict) and raw.get("available_tools"))):
                     target = (params or {}).get("name") if name == "tool_help" else name
                     if name == "tool_help":
                         batch_needs_read = True
@@ -2961,10 +2986,9 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     if target in NODE_BOARD_TOOLS and target in allowed:
                         ctx.board_focus.add(target)
                     if name == "board_open" and not failed and isinstance(raw, dict):
-                        kind = raw.get("kind")
-                        family = "scene" if kind == "model3d" else kind
-                        ctx.board_focus.update(n for n in NODE_BOARD_TOOLS
-                                               if n in allowed and n.partition("_")[0] == family)
+                        operations = plate_operations(raw, allowed)
+                        ctx.board_focus.update(operations)
+                        requested = next((n for n in operations if n in deferred), "")
                 batch_failed = batch_failed or failed
                 batch_changed = batch_changed or (name in _CHANGE_TOOLS and not failed)
                 batch_page_moved = batch_page_moved or (not failed and _page_changed(name, raw))

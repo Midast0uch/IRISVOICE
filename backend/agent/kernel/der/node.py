@@ -974,7 +974,7 @@ _WB_RESULT_SHAPES = {
 }
 
 
-def _wb_tool_lines(tools: list, allowed) -> str:
+def _wb_tool_lines(tools: list, allowed, preferred=()) -> str:
     """Up to five signatures, including the shape of board lookup results."""
     from backend.agent.node_executor import NODE_BOARD_TOOLS
 
@@ -985,6 +985,8 @@ def _wb_tool_lines(tools: list, allowed) -> str:
             by_name[fn["name"]] = fn
     order = [n for n in _WB_TOOLS_PREFER if n in by_name]
     order += [n for n in by_name if n not in order]
+    if preferred:
+        order.sort(key=lambda n: n not in preferred)
     lines = []
     for n in order[:_WB_TOOLS_MAX]:
         schema = by_name[n].get("parameters") or {}
@@ -3215,6 +3217,12 @@ class DerNodeMixin:
                     if problem:
                         raw = dict(raw, ok=False, error=problem, fix=[problem])
             if (name == "board_open" or name in _PLATE_TOOLS) and isinstance(raw, dict) and raw.get("ok"):
+                if name == "board_open" and _broad_menu and _board_catalog:
+                    # The callback receives this result immediately, even
+                    # before its enclosing Python script returns.
+                    ops = plate_operations(raw, _board_catalog)
+                    if ops:
+                        raw = {**raw, "available_tools": list(ops)}
                 _plate = re.sub(r"-(?:draft|export|render)$", "", _plate_key(
                     params.get("object_id") or raw.get("address")))
                 if _plate:
@@ -3353,6 +3361,25 @@ class DerNodeMixin:
         # repair target, so no short menu either: all 60 tools, 28,726 tokens, and the step closed
         # with a full context (live iris-520, 2026-12-15).
         _broad_menu = _required not in _OWN_MENU_OUTPUTS or (_required == "repair" and not _repair)
+        _plate_headers = {}
+        _typed = set()
+        if _board_catalog and _broad_menu:
+            from backend.agent.node_executor import plate_operations
+
+            # Look up only explicit current addresses. Pins are historical
+            # inputs, not implicit requests to edit their live heads.
+            targets = tuple(dict.fromkeys(re.findall(
+                r"\bobj:[\w:-]+(?![\w:@-])", f"{goal or ''} {task or ''}")))[:6]
+            if targets:
+                try:
+                    from backend.workspace.board_service import get_board_service
+
+                    project = (getattr(self._tool_bridge, "_session_project_ids", None) or {}).get(_session) or "personal"
+                    _plate_headers = get_board_service().plate_headers(project, targets)
+                    for header in _plate_headers.values():
+                        _typed.update(plate_operations(header, _board_catalog))
+                except Exception as exc:
+                    logger.debug("[DER] conv=%s plate lookup unavailable: %r", self.conversation_id, exc)
         if _broad_menu and _clm_offload_on():
             tools = _clm_recall_menu(tools, catalog)
             try:
@@ -3368,6 +3395,9 @@ class DerNodeMixin:
                     board_need = named or (board_tools_for_goal(goal, _menu) | board_tools_for_goal(task, _menu))
                     board_need |= frozenset(re.findall(r"\b\w+\b", goal or "")) & set(NODE_BOARD_TOOLS)
                     board_need |= (_OUTPUT_TOOLS.get(_required, frozenset()) | set(_part_tools or ())) & _menu
+                    if _typed:
+                        board_need |= _typed
+                        tools = sorted(tools, key=lambda t: t["function"]["name"] not in _typed)
                 _prev = getattr(self, "_der_menu_prev", None) or ("", ())
                 tools = _clm_menu_budget(
                     tools, int(self.resolve_context_window_with_source("tool_execution").tokens), board_need,
@@ -3394,7 +3424,7 @@ class DerNodeMixin:
         _offered = [t["function"]["name"] for t in tools]
         # D1 scores only a prefix. Rank already offered operations before
         # truncation, without using the five-signature Workbench display cap.
-        _focus = set()
+        _focus = set(_typed)
         if _broad_menu and "board_open" in _offered and "tool_help" in _offered:
             from backend.agent.node_executor import board_tools_for_goal
 
@@ -3409,7 +3439,7 @@ class DerNodeMixin:
             # keeps late shadow writes isolated from later tool discoveries.
             if not _focus:
                 return _offered
-            return sorted(_offered, key=lambda n: n not in _focus)
+            return sorted(_offered, key=lambda n: (n not in _typed, n not in _focus))
 
         # The pre-call evidence, computed ONCE for this node: the previous
         # step's result (the most predictive signal for the next tool) and the
@@ -3842,7 +3872,7 @@ class DerNodeMixin:
                     # the board/media family is on the menu: name the ones this step's words need
                     from backend.agent.node_executor import board_tools_for_goal
 
-                    _wb_need = frozenset(set(_wb_need) | board_tools_for_goal(goal, _wb_allowed))
+                    _wb_need = _wb_need | board_tools_for_goal(goal, _wb_allowed) | (_typed & _wb_allowed)
                 _wb_directory = ""
                 if _broad_menu and "tool_help" in _wb_allowed and not _wb_browser:
                     names = [n for n in NODE_BOARD_TOOLS if n in _board_catalog and n in _wb_allowed]
@@ -3967,7 +3997,7 @@ class DerNodeMixin:
                     system=(_WB_SEE_GATHER_SYSTEM if _see_gather_on() else
                             _WB_TWO_CALL_SYSTEM if _wb_pair else
                             _WB_SYSTEM + (_WB_CHECK_CLOSE if check_expr else _WB_STATUS_CLOSE)
-                            + (_WB_TOOLS_NOTE + _wb_tool_lines(_full_tools, _wb_need)
+                            + (_WB_TOOLS_NOTE + _wb_tool_lines(_full_tools, _wb_need, _typed)
                                           if _wb_need else "")
                             + _wb_directory
                             + (_WB_BROWSER_NOTE if _wb_browser else "")
