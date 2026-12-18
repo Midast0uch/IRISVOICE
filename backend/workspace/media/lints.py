@@ -109,11 +109,31 @@ def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0, prog=None) -> 
     fps2 = min(30.0, native_fps or 30.0)
     # Reuse decoded frames. Exclude transition overlaps and comparisons across a cut.
     motion = []
+    similar = []
     if prog and prog.get("items"):
         shots = _reel.resolve_composition(prog)["shots"]
+        previous = None
+        streak = 0
         for i, shot in enumerate(shots):
             start = max(shot["start"], shots[i-1]["end"] if i else 0)
             end = min(shot["end"], shots[i+1]["start"] if i+1 < len(shots) else shot["end"])
+            # Different files can contain the same picture. Compare the
+            # existing 10 Hz fingerprints within unobscured shot interiors.
+            samples = {int((start + (end - start) * u) * 10) for u in (.25, .5, .75)}
+            indices = [k for k in sorted(samples) if 0 <= k < len(z) and not flat[k]]
+            if not indices or end - start < .1:
+                previous, streak = None, 0
+            else:
+                current = z[indices]
+                # Compare corresponding pictures across edits even when
+                # a transition shifts the shared content off the midpoint.
+                match = previous is not None and (previous @ current.T).max() >= .90 * z.shape[1]
+                streak = streak + 1 if match else 1
+                previous = current
+                if streak == 3:
+                    similar.append({"first": i - 2, "last": i, "from": shots[i-2]["start"], "to": end})
+                elif streak > 3:
+                    similar[-1].update(last=i, to=end)
             lo, hi = int(np.ceil(start * fps2)), int(np.floor(end * fps2)) - 1
             part = same[lo:hi] if hi > lo and hi <= len(same) else None
             motion.append({"shot": i, "changed_fraction": round(1 - float(part.mean()), 3)
@@ -162,7 +182,7 @@ def frame_lints(ffmpeg: str, path: str, native_fps: float = 30.0, prog=None) -> 
         actor_frames = int(sum(1 for s in skin if s.mean() > 0.01))
     except Exception:  # noqa: BLE001
         actor_frames = None
-    return {"shot_motion": motion, "hard_cuts": len(merged), "cuts_per_min": round(len(merged) / max(secs, 1e-6) * 60, 1),
+    return {"similar_shots": similar[:8], "shot_motion": motion, "hard_cuts": len(merged), "cuts_per_min": round(len(merged) / max(secs, 1e-6) * 60, 1),
             "cut_times_s": [round(c / 10.0, 1) for c in merged[:40]], "soft_changes": len(soft),
             "shots_measured": len(prints),
             "unique_looks": len(looks), "uniform_pct": round(uniform * 100, 1),
@@ -533,6 +553,10 @@ def findings(m: Dict[str, Any], purpose: str = "promo") -> List[Dict[str, str]]:
     for o in (m.get("caption_overlaps") or [])[:4]:
         add("caption", f"text '{o['text']}' at {o['at_s']} s sits on busy picture (edge {o['edge']})",
             "give it a backing plate (style.bg), move it to a calm area, or blur/dim the shot behind it")
+    for span in (m.get("similar_shots") or [])[:2]:
+        add("rhythm", f"shots {span['first'] + 1}-{span['last'] + 1} share similar sampled frames "
+            f"at {span['from']:.2f}-{span['to']:.2f} s",
+            "compare those frames for repeated source material or an intentional hold")
     if (m.get("longest_freeze_s") or 0) > FREEZE_S:
         add("freeze", f"the picture freezes for {m['longest_freeze_s']} s",
             "a still needs life: a motion push, a layer that moves, or cut sooner")

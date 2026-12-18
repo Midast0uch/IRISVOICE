@@ -1856,7 +1856,7 @@ def _export_lints(ctx: bt.BoardToolContext, prog: Dict[str, Any], path: Path,
     return {"findings": [f"{n['finding']} -> {n['fix']}" for n in (m.get("findings") or [])[:6]],
             "areas": [dict(n) for n in (m.get("findings") or [])[:6]],
             "measured": {k: m.get(k) for k in ("hard_cuts", "unique_looks", "uniform_pct", "luma_median",
-                                                "tonal_range", "longest_take_pct", "min_text_px", "shot_motion", "longest_freeze_s",
+                                                "tonal_range", "longest_take_pct", "min_text_px", "shot_motion", "similar_shots", "longest_freeze_s",
                                                 "effect_accent_shots", "effect_accent_share",
                                                 "beat_offset_p50_s", "beat_aligned_share")}}
 
