@@ -1227,3 +1227,37 @@ revision rollback, outcome labels, continuation, UI and delivery.
 Check failed and missing results, in-flight commands, different targets,
 opaque scripts, changes between read and publish, losing workers and
 pause/resume. Retain every safety check and the agent's choice of plan.
+
+## Plate capabilities across native nodes and Workbench (2026-12-17)
+
+See der-clm-audit.md, Plate capability audit. Preserve creative choice.
+The gates below precede reconsidering an additional Oracle consumer.
+
+- [ ] PC1 Keep the mode-authorized board catalog independent of CLM
+  schema display. Preserve on-demand discovery and actual dispatch
+  after a budget cut. Compare the Add and Put replay at small and large
+  windows. Preserve native and callback restrictions, help misses, forced
+  calls, specialized menus, browser isolation and fallback.
+- [ ] PC2 Share typed operation discovery between native and Python
+  paths. Prefer explicit targets and observed kinds, versions and roles
+  over word matches. Retain unrelated permitted operations on demand.
+  Cover blank boards, ambiguous targets, source versus export, generic
+  kinds and multiple media. Never make UI selection a global cursor.
+- [ ] PC3 Keep the objective and return address while visiting inputs.
+  Reuse revision stamps, typed dependencies and the existing live view.
+  Refresh at model boundaries. Show changed or unavailable inputs and
+  preserve pinned history, open evidence, user edits and join conflicts.
+
+Ripple map includes planning and steering, DAG splits and joins, native
+and nested calls, CLM offload and restoration, blueprint inventory,
+composition bindings, stale writes, fallback, undo/remove/restore,
+session isolation and final verification. Bound per-node work. Do not
+render or scan a project for every request. A dependency is not a new
+scheduled step. Permissions, approval, cancellation, verification and
+existing Oracle calibration remain authoritative. No new consumer.
+
+Run unchanged relevant contracts and behavioral checks. Benchmark each
+stage on both models on the same provider using the same isolated c15 and pagefix
+tasks and verify final content and responsive widths independently.
+Track errors, delivery, latency and tokens separately. Record replay
+limits and independent creative gates in der-clm-audit.md.
