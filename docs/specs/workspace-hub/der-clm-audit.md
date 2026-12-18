@@ -1384,3 +1384,58 @@ live additions, 18755 estimated tokens included 5738 in parameter
 descriptions and 5112 in function descriptions. video_edit alone
 retained 6544 characters of parameters even with a short introduction.
 The message history was not the dominant input on these runs.
+
+### Schema stage 977
+
+Defer optional argument descriptions for ancillary board families
+outside the node's working set when the help tool and registry entry
+are available. Preserve argument types, constraints, required help,
+object and base-version guidance. Keep menu admission and tool order
+unchanged. Full documentation remains in tool_help. No change to
+Workbench code mode. Offline comparison of page, video, image, scene,
+CAD and coding at 8192, 128000 and 1000000 tokens kept identical tool
+order and non-description schema fields in all 18 cases.
+
+| 977 trial | Reply s | Total | Ordinary calls | Ordinary prompt | Cached | Menu estimate per call |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| DeepSeek coding | 36.53 | 24750 | 3 | 17191 | 14336 | 4557 |
+| GLM coding | 59.91 | 26833 | 4 | 21438 | 13440 | 4557 |
+| DeepSeek page | 88.57 | 139397 | 7 | 125057 | 105344 | 16355 |
+| GLM page | 69.94 | 190811 | 9 | 157050 | 115360 | 16355 |
+
+Both coding runs passed ten hidden tests. Both pages passed three widths
+and placement. GLM needed v4 after v3 still measured 1408px at 390.
+GLM coding included a 24.53 s pytest dispatch. Uncached ordinary page
+prompt increased from 5289 to 19713 for DeepSeek and decreased from
+63002 to 41690 for GLM. A new prefix starts cold. The schema saving is
+15.7 percent per ordinary page request. Total tokens and speed vary.
+
+The isolated harness disables lifespan startup. main.py normally starts
+the dedicated d1 server. Both 976 and 977 logged repeated unavailable
+Oracle probes. ToolDecisionBox.choose_node_tool can return no decision,
+leaving the original menu intact. A healthy d1 still needs an eligible
+decision. Do not treat these runs as measurements of an active Oracle.
+
+### D1 control 978, same code as 977
+
+Start the standard dedicated sidecar on port 8094 for the isolated
+harness using d1_server.ensure_running. Verify the model before
+launching the four serial tasks. No override of decision thresholds.
+The coding class map protects all 47 unclassified board tools and
+tool_help on narrowed requests. That preserves access but means even
+the short menus still carry 56-59 tools on the observed page tasks.
+
+| Trial | Reply s | Total | Ordinary calls | Ordinary prompt | Cached | Uncached prompt |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| DeepSeek coding | 48.47 | 29366 | 4 | 18714 | 1152 | 17562 |
+| GLM coding | 220.08 | 36316 | 4 | 17246 | 3360 | 13886 |
+| DeepSeek page | 103.31 | 130352 | 7 | 109648 | 62080 | 47568 |
+| GLM page | 88.12 | 177728 | 9 | 137511 | 67200 | 70311 |
+
+Both coding results passed ten hidden tests and both pages passed
+the three viewport screens. GLM coding included a Workbench restart
+and overlapped the end of the regression run. Do not compare its
+latency directly. Of 199 regression cases 198 passed together and one
+scene test timed out during browser load. The same unchanged test in
+isolation passed on 09197b9e and the revised code, 32.41 and 16.71 s
+respectively for the entire pytest runs.

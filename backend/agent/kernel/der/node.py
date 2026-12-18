@@ -217,18 +217,39 @@ def _clm_menu_budget(tools: list, window: int, board_need: frozenset = frozenset
     # Only defer ancillary board prose when the registry can return it.
     if board_need and any((t.get("function") or {}).get("name") == "tool_help" for t in kept):
         from backend.agent.node_executor import NODE_BOARD_TOOLS
+        from backend.agent.tool_registry import resolve_tool
 
+        active_families = {n.partition("_")[0] for n in board_need}
         for i, tool in enumerate(kept):
             fn = tool.get("function") or {}
             name = fn.get("name")
             desc = fn.get("description") or ""
-            if name not in NODE_BOARD_TOOLS or name in board_need or len(desc) <= 1024:
+            if name not in NODE_BOARD_TOOLS or name in board_need:
+                continue
+            spec = resolve_tool(name)
+            if spec is None or spec.hidden:
+                continue
+            params = fn.get("parameters") or {}
+            # Keep the working medium's related operations, revision guards
+            # and required arguments fully documented. The help tool reads
+            # the untouched registry. Never change the validation schema.
+            props = params.get("properties") or {}
+            deferred = False
+            if name.partition("_")[0] not in active_families and props:
+                required = set(params.get("required") or ()) | {"base_version", "object_id", "op"}
+                brief = {key: value if key in required or not isinstance(value, dict) else
+                         {k: v for k, v in value.items() if k != "description"}
+                         for key, value in props.items()}
+                if brief != props:
+                    params = {**params, "properties": brief}
+                    deferred = True
+            if len(desc) <= 1024 and not deferred:
                 continue
             intro = desc.partition(". ")[0].rstrip(".")
             if len(intro) > 180:
                 intro = intro[:180].rsplit(" ", 1)[0] + ".."
             summary = f"{intro}. Full guide via tool_help(name='{name}')."
-            kept[i] = {**tool, "function": {**fn, "description": summary}}
+            kept[i] = {**tool, "function": {**fn, "description": summary, "parameters": params}}
     return kept
 
 
