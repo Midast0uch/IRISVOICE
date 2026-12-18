@@ -1142,7 +1142,9 @@ def _wb_callback_handler(execute, allowed, calls: list, count, *, browser: bool 
         from backend.agent.node_executor import progress_identity
 
         calls.append({"tool": tool, "target": _target(args), "ok": not failed, "ok_call": not failed,
-                      "_observation": progress_identity(tool, args, raw, extra),
+                      # Moving existing evidence cannot renew the progress window.
+                      "_observation": (None if tool == "recall_memory" and args.get("set_aside")
+                                       else progress_identity(tool, args, raw, extra)),
                       "out": _output_excerpt(raw), "via": "run_python",
                       "args": {k: args[k] for k in _ID_KEYS if args.get(k)}, **extra})
         try:
@@ -4176,8 +4178,18 @@ class DerNodeMixin:
                 _wb_stats["code_nodes"] += 1
                 logger.info("[workbench] conv=%s step=%s code node", self.conversation_id,
                             getattr(item, "step_id", ""))
+                def _wb_dispatch(name, params):
+                    # The callback handler already checked the step menu and deadline.
+                    # Only the owning loop can edit a live view. Other recall modes
+                    # continue through the normal bridge and its scope checks.
+                    if name == "recall_memory" and params.get("set_aside") and _turn_live():
+                        edit = _wb_ctx.callback_set_aside
+                        if edit is not None:
+                            return edit(params)
+                    return _execute(name, params)
+
                 _wb_handler = _wb_callback_handler(
-                    _execute, _wb_allowed, _wb_cb_calls, _count_tool_call,
+                    _wb_dispatch, _wb_allowed, _wb_cb_calls, _count_tool_call,
                     browser=_wb_browser,
                     wall_s=(max(0.0, _wb_ctx.budget_s - _WB_BROWSER_MARGIN_S) if _wb_browser else None),
                     on_browser_act=_wb_browser_row if _wb_browser else None)

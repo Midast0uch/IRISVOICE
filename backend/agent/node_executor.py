@@ -592,6 +592,8 @@ class NodeContext:
     # answer changed - 50.9% parity on 395 rows. Written only by run_node.
     history: List[Dict[str, Any]] = field(default_factory=list)
     callback_history: Optional[List[Dict[str, Any]]] = None
+    # Only bound while a synchronous Workbench script owns this node's view.
+    callback_set_aside: Optional[Callable[[dict], dict]] = field(default=None, init=False, repr=False)
     last_result_text: str = ""
     # THE ORACLE DECIDES THE TOOL: called before each model call; returns the
     # ONE tool the model must call this time (forced at the API - the model
@@ -786,6 +788,8 @@ def _prefetch_siblings(ctx: "NodeContext", tool_calls: List[Dict[str, Any]],
             return {}
         if not isinstance(params, dict) or name not in allowed:
             return {}
+        if name == "recall_memory" and params.get("set_aside"):
+            return {}  # a view edit must run in transcript order, never via the bridge
         params = {k: v for k, v in params.items() if k not in ("step_done", "step_summary")}
         try:
             if not ctx.parallel_ok(name, params):
@@ -3038,10 +3042,16 @@ def run_node(goal: str, ctx: NodeContext) -> NodeResult:
                     elif key in prefetched:  # a sibling that already ran side by side
                         raw = prefetched[key]
                     else:
+                        script = ctx.wb_node and name in ("run_python", "run_python_pair")
                         try:
+                            if script and ctx.window and view is not None:
+                                ctx.callback_set_aside = _model_set_aside
                             raw = ctx.execute(name, params)
                         except Exception as exc:  # noqa: BLE001 — typed result, the model reacts
                             raw = {"success": False, "error": f"{type(exc).__name__}: {exc}", "error_type": "exception"}
+                        finally:
+                            if script:
+                                ctx.callback_set_aside = None
                 failed = _failed(raw)
                 # The call's OUTCOME is now known - the post-hoc consults run
                 # (pre-call frame + this outcome as the label). Advisory only.
