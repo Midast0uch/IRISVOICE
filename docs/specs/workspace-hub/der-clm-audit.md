@@ -1499,3 +1499,25 @@ modules including menu narrowing, CLM, call closure, plate references,
 revision and Workbench. No benchmark ran alongside the final suite.
 The previously timed-out scene case passed unchanged. The temporary
 d1 sidecar ended with the benchmark process.
+
+## D1 tool discovery audit after a2777535
+
+In der-980-pagefix-ds and -glm the live decision log contained 14
+tool picks. Eleven named cad_edit or cad_inspect, two edit_file, one
+board_find. None named page_edit or page_check. These are advisory
+picks and did not mean the model ran CAD. The registry order on a
+broad board node puts CAD before page operations. _order_engine_names
+protects developer and vision priorities, then _compose_engine_menu
+takes a prefix and reserves DELEGATE and NONE. At the observed 32
+candidates only 30 ordinary names can be scored. A later tool cannot
+win. Class filtering then retains unclassified tools, so the model
+still pays to read definitions D1 never compared.
+
+Reuse the current board goal matching, explicit planner names, registry
+help, permission-filtered menu, observation history and pre-call shadow
+path. Workbench already executes through the node's callback allow-list,
+but its five signature hints are distinct from ordinary function schemas.
+The callback model receives no per-action D1 shortlist. Neither the
+model menu nor the Oracle's score confers permission. Preserve controls,
+the original class map and gates, the allowed set, optional exploration,
+creative parts, and automatic repair menus. Benchmark with d1 verified.
