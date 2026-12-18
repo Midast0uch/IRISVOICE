@@ -3340,7 +3340,8 @@ class DerNodeMixin:
         if _required == "blueprint":
             # The catalog is already in the brief. Keep room for the actual plan.
             _menu &= {"board_blueprint", "board_read", "board_open", "board_find", "board_view", "tool_help",
-                      "craft_guide", "board_library", "list_directory", "read_file", "glob_files"}
+                      "craft_guide", "board_library", "list_directory", "read_file", "glob_files",
+                      "video_inspect", "video_beats", "cad_inspect"}
         if _required == "web_page":
             _menu &= {"board_add", "board_update", "page_check"}
         if _part_output in ("film_plan", "page_plan"):
@@ -4130,6 +4131,14 @@ class DerNodeMixin:
                 else:
                     result.calls.extend(_wb_cb_calls)
             else:
+                # The planner's folder view is not inherited by native board
+                # nodes. Ground them in the bound project, never an unrelated
+                # tab's working folder. No file bodies or Workbench double read.
+                if (_board_catalog and workdir and _turn_live() and
+                        (getattr(self._tool_bridge, "_session_projects", None) or {}).get(_session) == workdir):
+                    from backend.agent.workbench.ground import ground
+
+                    _node_ctx.ground = ground(workdir, listing_only=True, max_chars=1800)
                 result = run_node(goal, _node_ctx)
                 _note_material(item, _turn_id, result.calls)
             _flush_decided()  # a last pick the step finished without calling

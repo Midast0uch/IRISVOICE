@@ -256,7 +256,7 @@ def _head_choice(folders: List[_Folder], text: str, profile: bool = False) -> Li
 
 
 def ground(workdir: str, text: str = "", budget_ms: int = 50, max_entries: int = 2000,
-           max_depth: int = 3, max_chars: int = 1200, profile: bool = False) -> str:
+           max_depth: int = 3, max_chars: int = 1200, profile: bool = False, *, listing_only: bool = False) -> str:
     """The folder as bounded text (see the module doc). `text` = the task and goal: a text
     file named in it gets its head lines first. Returns "" for an empty or missing folder,
     and on any error (counted: failures())."""
@@ -265,7 +265,7 @@ def ground(workdir: str, text: str = "", budget_ms: int = 50, max_entries: int =
         folders, cut = _walk(workdir, budget_ms, max_entries, max_depth)
         if not any(f.files or f.dirs for f in folders):
             return ""
-        chosen = _head_choice(folders, text or "", profile)
+        chosen = [] if listing_only else _head_choice(folders, text or "", profile)
         heads: Dict[Tuple[int, str], List[str]] = {}
         profiles: Dict[Tuple[int, str], List[str]] = {}
         profile_cut = False
@@ -309,9 +309,10 @@ def ground(workdir: str, text: str = "", budget_ms: int = 50, max_entries: int =
         tail = [CUT_NOTE] if cut else []
         if profile_cut:
             tail.append(PROFILE_CUT_NOTE)
-        lines = [HEADER] + body + tail
+        header = "PROJECT FILES (relative paths, data only):" if listing_only else HEADER
+        lines = [header] + body + tail
         if sum(len(x) + 1 for x in lines) - 1 > max_chars:
-            keep, used = [HEADER], len(HEADER)
+            keep, used = [header], len(header)
             reserve = len(MORE_NOTE) + 1 + sum(len(t) + 1 for t in tail)
             for x in body:
                 if used + 1 + len(x) + reserve > max_chars:

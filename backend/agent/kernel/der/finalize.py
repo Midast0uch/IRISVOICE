@@ -1655,6 +1655,16 @@ class DerFinalizeMixin:
                                     _gc_state["board_facts"] = {**(_gc_state.get("board_facts") or {}), **_gc_present}
                             # The same checked receipt is produced by native and Python callbacks.
                             # A later edit invalidates delivery, even in a different node.
+                            # A direction can repeat the entire delivery brief before
+                            # producing a file. Reserve those facts from the first
+                            # Workspace step, even while no receipt exists.
+                            if (not _gc_state.get("film_seen") and
+                                    (getattr(item, "_origin_kind", "") in ("direction", "blueprint")
+                                     or _gc_plates)):
+                                pending = _gc_mod2.film_delivery_facts(
+                                    _gc_state["contract"].required, plan.original_task, None)
+                                if pending:
+                                    _gc_state["board_facts"] = {**(_gc_state.get("board_facts") or {}), **pending}
                             if (_gc_state.get("film_seen") or
                                     any(c.get("film_export") for c in _step_calls(item) if isinstance(c, dict))):
                                 from backend.agent.kernel.der.run import _film_delivery

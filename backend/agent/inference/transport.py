@@ -1237,6 +1237,7 @@ class ApiHttpxTransport:
         result = None
         _rate_limited = False
         _grown = False
+        _retry_read = timeout_s or 60.0
         _stall = stall_bound(self._api_base_url, model, timeout_s)
         for attempt in range(3):
             _record_attempt(self)
@@ -1245,7 +1246,7 @@ class ApiHttpxTransport:
             _ta = _perf_t.perf_counter()
             _long = _writes_long(timeout_s)
             _read = (_STREAM_SILENCE_S if _long
-                     else _stall if (attempt == 0 and _stall) else (timeout_s or 60.0))
+                     else _stall if (attempt == 0 and _stall) else _retry_read)
             _hedge = hedge_delay(self._api_base_url, model, _read) if attempt == 0 and not _long else None
             try:
                 with _httpx.Client(
@@ -1323,6 +1324,11 @@ class ApiHttpxTransport:
                     if (_rt and not _grown and attempt < 2
                             and result.get("choices", [{}])[0].get("finish_reason") == "length"):
                         _grown = True
+                        # If the truncated answer already took most of the
+                        # default read window, spend the two remaining windows
+                        # on a single longer read. Respect explicit deadlines.
+                        if attempt == 0 and timeout_s is None and _perf_t.perf_counter() - _ta >= 30:
+                            _retry_read = 120.0
                         # The cut count is only a LOWER bound when the cap was
                         # tiny: the Oracle's 16-token reference call was cut at
                         # 15, resent at 46, cut again - 19 of 19 turns lost
@@ -1368,6 +1374,9 @@ class ApiHttpxTransport:
             except RuntimeError:
                 raise
             except Exception as _e:
+                if timeout_s is None and _retry_read > 60 and isinstance(_e, _httpx.ReadTimeout):
+                    logger.warning("[ApiHttpx] extended read exhausted after truncation model=%s", model)
+                    raise
                 if attempt == 0 and _stall and isinstance(_e, _httpx.ReadTimeout):
                     logger.warning(
                         "[ApiHttpx] stall: model=%s gave no answer in %.0f s "

@@ -2001,3 +2001,20 @@ including a duplicate took 8.93 seconds in one render. The unchanged
 single delivery at queue completion leaves remaining facts to bounded
 continuation instead of a wholesale coverage replan. It grants no
 creative approval and does not defeat topology or failure recovery.
+
+### KR3 - first replay, project inputs (2026-12-17)
+
+DeepSeek krib-kr2-ds (723.76 s, 524547 recorded transport tokens)
+saved a blueprint but never imported the inputs. Nine dependent steps
+were abandoned before the recovery split. Its proposal repeated enough
+request terms to show 10/12 addressed. Reserve delivery facts even before
+the first receipt. The planner and Workbench had a folder view that the
+native direction, production and recovery contexts lacked. Reuse ground
+on the matching bound project only, names/sizes without reading text
+bodies. Allow read-only inspection during direction. A separate failure
+lost 120 seconds to two identical 60-second reads after a truncated
+55.9-second response. Combine those default windows on slow truncation
+only, preserving caller deadlines. The unchanged 23-suite selection
+passed 280, skipped one. A 50ms listing cutoff truncated four of six
+heads on one loaded run (isolated baseline passed, unchanged rerun
+passed). No timing limit changed in ground.
