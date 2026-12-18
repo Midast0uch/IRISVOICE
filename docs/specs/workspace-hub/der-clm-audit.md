@@ -2381,3 +2381,92 @@ execution strategy using existing tools and evidence without adding prompt
 instructions. Fully autonomous context reorganization remains unproven.
 A stronger demonstration would show a model independently updating its
 focus and changing strategy before intervention across unseen tasks.
+
+## Working memory across operations
+
+2026-12-18. An autonomous choice needs a visible model action. A change
+made by CLM counts as runtime behavior. A scripted replay only establishes
+whether a control works.
+
+- **0268073b** connected authorized Workbench callbacks to the same
+  `set_aside` handler used by native calls. Previously the callback reached
+  the bridge's outside-node refusal. In der-autoclm01, a forced four-action
+  prefix added a 4,800-character payload and submitted an actual reference
+  from Python. Both next views carried SET ASIDE. DeepSeek finished in
+  98.3 s / 150253 tokens and GLM in 72.7 s / 115683. Both saved exactly one
+  adjacent paragraph without overflow. The script chose the reference.
+- **Rejected experiment** hid all nonclosing focus annotations from replayed
+  tool arguments. In der-autoclm02 both models then omitted purpose on the
+  next script. GLM still repeated. DeepSeek had a checked output in this
+  plan, so its next decision was not directly comparable to GLM's.
+- **fa06e578** keeps the newest model edit visible. In der-autoclm03 both
+  provider views retained one of six purposes while the record retained six.
+  DeepSeek chose board_open then closed (59.3 s / 76083). GLM repeated twice
+  and used the existing native fallback (47.7 s / 112774). Both pages passed.
+  In fresh der-free03 GLM independently changed focus from reading to rewriting
+  to testing. DeepSeek replaced native step summaries on open and edit.
+  The later GLM verification saw a passing command but ran pytest again.
+  Reconciliation logged command_inputs_unknown. No assumption of unchanged
+  command inputs was introduced.
+- **7dffb0d1** reuses a short model-authored close and a recoverable source
+  for optional settled plate reads. This changes the context presented to
+  later operations. The normal dependency, tool execution, review and
+  synthesis evidence remain intact.
+
+### Fresh WebSocket measurements
+
+Each cell shows reply seconds / summed transport tokens. DS used DeepSeek
+V4.1 Flash and GLM used GLM 5.3 Flash. Each stage ran independently on new
+projects. Stage 00 is the previous der-rethink06 baseline.
+
+| Stage | DS c15 | GLM c15 | DS page | GLM page |
+| --- | ---: | ---: | ---: | ---: |
+| 00 baseline | 39.0 / 25292 | 21.1 / 21288 | 66.9 / 175066 | 37.9 / 129977 |
+| 01 callback | 58.0 / 21614 | 25.1 / 27170 | 50.7 / 108195 | 42.2 / 113272 |
+| 02 rejected | 37.0 / 23709 | 20.2 / 15817 | 68.4 / 95363 | 38.9 / 120377 |
+| 03 retain latest | 34.1 / 24290 | 32.3 / 20706 | 55.8 / 122026 | 38.4 / 114528 |
+| 04 background reads | 46.5 / 20982 | 24.4 / 20024 | 51.4 / 126875 | 63.5 / 186466 |
+
+All 16 new trials finished successfully. Each coding result passed 13 visible
+and 10 hidden cases. Offline Edge measured one requested paragraph directly
+under the heading and zero horizontal overflow at 390, 768 and 1440 pixels.
+Single trials, transport hedges and an unavailable shared Oracle limit timing
+interpretation. These runs used isolated projects without speech or long-term
+memory. The tests did not measure film quality.
+
+### Six-sheet memory and coverage
+
+The existing pressure task reads six long sheets, returns ordered codes
+and reopens the first sheet. Each node can finish after one read. In this
+case earlier results reside in the DAG inputs, outside the active node's
+offload units. The effective window was far larger than the task.
+At the seventh opening the first user message went from 22095 to 10795
+characters for DeepSeek and 20979 to 9984 for GLM. One DeepSeek view
+held five optional records of 844–889 characters and one 3098-character
+direct input. At a scope change the larger view can return.
+
+| Stage | DS seconds / tokens | GLM seconds / tokens | DER coverage DS / GLM |
+| --- | ---: | ---: | --- |
+| der-keep03 | 124.5 / 308529 | 64.3 / 294279 | 6/6, 5/6 |
+| der-keep04 | 67.3 / 273809 | 59.1 / 263922 | 5/6, 5/6 |
+| der-keep05 | 65.6 / 250287 | 46.7 / 220114 | 6/6, 6/6 |
+
+Each run returned all six codes in order and restored seven source records
+byte for byte in the harness. The first required fact carried the request
+lead-in. Name matching selected Workspace and missed the observed address.
+**9d941ee5** uses versioned successful opens for explicit address lists.
+Where requested it checks first-visit order and reopening the first plate
+after the others. The read gate does not certify the content of the answer.
+We separately compared both final texts and observed call sequences against
+the fixture. Both final runs had zero blocked facts. Replaying the four
+prior sequences with reconstructed plate metadata, a missing or failed
+read, a missing reopen, a changed version, wrong order or an answer alone
+could not receive full read coverage.
+
+Focused runs passed 189 checks for the callback and each focus variant,
+245 for the background projection and 151 with one existing skip for
+coverage. Counts overlap. No prompts, tests, retry limits or provider-specific
+policies were added. A model can change its focus, and the runtime can
+compress background inputs using that model's own summary. Neither provider
+demonstrated spontaneous set_aside on these fresh tasks. Consistent
+self-directed reorganization before a repeat guard remains unproven.

@@ -69,6 +69,15 @@ Serial execution alone cannot prove continuity.
 
 ### Current execution
 
+For a settled background plate read, the outgoing context can use the
+model's closing summary, a small excerpt and the source reference.
+This requires a single successful read with recorded readability, the
+same evidence scope and access to recall. Direct dependencies keep their
+normal evidence budget. Recovered notes, unresolved splits, failed or
+vetoed attempts and missing references do not qualify. The original
+result remains available for verification and synthesis. See the
+[model-control measurements](../specs/workspace-hub/der-clm-audit.md#working-memory-across-operations).
+
 If the existing repeat guard stops a Workbench operation whose last call
 succeeded, DER can continue the same goal once through the native tool menu.
 This requires a live turn, available alternatives, remaining time and calls,

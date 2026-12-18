@@ -54,7 +54,11 @@ updates the note. Omission keeps it, an empty string clears it, and the last
 explicit value in a batch wins. A closing summary still serves closure.
 
 The latest note occupies up to 400 characters in the refreshed task view.
-Earlier call arguments remain historical. Edits describe intent and can precede
+When the model explicitly replaces or clears its focus, the outgoing view
+omits the superseded annotation from the earlier call. The newest annotation
+stays visible. The original transcript preserves every argument. Closing
+summaries, oversized notes, code, executable parameters, results and call IDs
+stay intact. Edits describe intent and can precede
 a failed call. They confer no evidence, permissions, progress credit or long-term
 memory. A source-backed pin and a working note can coexist. A same-work retry
 inherits focus. A settled hard input can contribute a 200-character preview.
@@ -171,8 +175,11 @@ none of them set, `run_node` behaves exactly as before (flag off = byte for byte
   Four named failure cases (`pruned`, `reingestable`, `forgotten`, `error`) are shown,
   never an empty reply.
 - **Model edits.** `recall_memory` also takes `set_aside=[block_id...]` with a reason.
-  Outside a node it returns `case: "not_in_a_node"` (`tool_bridge.py`). The harness shrink
-  works with a model that never edits.
+  Inside a permitted Workbench script, the synchronous callback reaches the same
+  node-local handler. It is bound only during execution and cleared on return or
+  error. A memory move does not earn new task evidence. Outside a node the
+  bridge returns `case: "not_in_a_node"`. The harness shrink works with a model
+  that never edits.
 - **Gauge line.** Tool results carry a one-line gauge (`_gauge_line`: used / window,
   count set aside).
 - **The band in the chat footer (2026-11-23).** The pill draws the view as a rubber band hung
