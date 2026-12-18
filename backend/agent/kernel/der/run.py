@@ -316,6 +316,34 @@ def der_expand_graph(kernel, queue, goals, *, proposer: str = "", proposer_ok: b
         goal = str((g or {}).get("goal") or "").strip() if isinstance(g, dict) else str(g or "").strip()
         if len(goal) < 8:
             continue
+        # Refine an existing dependent by identity, without creating
+        # a competing producer or losing that part's other dependencies.
+        # A loose proposal can also name the exact action + ID as its title.
+        if (origin == "blueprint" and isinstance(g, dict) and not g.get("spec")
+                and not g.get("revision") and not g.get("before") and not g.get("after")):
+            target = g.get("part")
+            title = goal.partition(":")[0].strip().casefold()
+            matches = []
+            for owner in queue.items:
+                spec = getattr(owner, "_part_spec", None) or {}
+                part = spec.get("part")
+                if not part or proposer not in (owner.depends_on or ()) or owner.step_id in started:
+                    continue
+                action = str(spec.get("make") or "").strip().partition(" ")[0]
+                if (target == part if target else action and title == f"{action} {part}".casefold()):
+                    matches.append(owner)
+            if len(matches) == 1:
+                owner = matches[0]
+                brief = str(getattr(owner, "approach", "") or "")
+                if goal[:desc_max] not in brief:
+                    owner.approach = brief + "\n" + goal[:desc_max]
+                log_amendment(task_id=task_id, kind="amend", cause="part_already_planned",
+                              detail=f"proposer={proposer} owner={owner.step_id}")
+                continue
+            if target:
+                log_amendment(task_id=task_id, kind="refused", cause="no_pending_dependent",
+                              detail=f"proposer={proposer} target={str(target)[:80]}")
+                continue
         key = _norm_goal(goal)
         if key in existing or (not exact_dedupe
                                and any(key and (key in e or e in key) for e in existing if len(e) > 20)):

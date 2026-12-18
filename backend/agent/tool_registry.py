@@ -593,7 +593,7 @@ def _plan_tool_specs() -> List[ToolSpec]:
             "default (after=[step ids] to change that); before=[step ids] makes planned steps that have not "
             "started wait for it. The goals join the plan when this step settles; then finish this step."),
             parameters={"goals": {"type": "array", "description": (
-                "Up to 4 goals: [{goal: what to do (one outcome), after: [step ids] (optional), "
+                "Up to 4 goals: [{goal: what to do (one outcome), part: pending dependent part ID to refine (optional), after: [step ids] (optional), "
                 "before: [step ids] (optional), why: what you found that needs it}]"),
                 "items": {"type": "object"}}},
             required=["goals"], **ro),

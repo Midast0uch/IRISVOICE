@@ -1733,7 +1733,7 @@ def _note_material(item, turn_id, calls) -> None:
                   str(done.get("path") or ""), str(item.description or ""), visible_bounds=done.get("visible_bounds"))
 
 
-_PROPOSAL_KEYS = ("goal", "after", "before", "why")
+_PROPOSAL_KEYS = ("goal", "after", "before", "why", "part")
 
 
 _REVISION_EDIT_TOOLS = frozenset({"board_update", "image_edit", "page_edit", "video_edit", "scene_edit"})

@@ -837,7 +837,7 @@ def write(params: Dict[str, Any], ctx) -> Dict[str, Any]:
         goals = [{"id": p["id"], "goal": _goal_text(p, address, p["id"] == bp.get("deliver"), bp.get("features"),
                                                    open_parts.get(p["id"], ())),
                   "after": [a for a in p["after"]], "why": f"blueprint part {p['id']}", "origin": "blueprint",
-                  "tools": list(p["tools"]), "check": p["check"], "spec": {"part": p["id"]}}
+                  "tools": list(p["tools"]), "check": p["check"], "spec": {"part": p["id"], "make": p["make"]}}
                  for p in new]
         done.update(p["id"] for p in new)
         if goals:

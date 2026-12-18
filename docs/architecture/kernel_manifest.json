@@ -153,7 +153,7 @@
   "function:cleanup_agent_kernel": "6950146727685eb83fa589c31e51e2253c91cd2426441d72e22665885813e85b",
   "function:creative_turn": "daa9d5fa7efdc51529a607f99b4774de59cb28636c6ee932af1aeb1b41edb765",
   "function:der_backstop": "0a619eb089de0e646a2bfa1a70356047749166ef406d7f5f2d5d3a3b504323fd",
-  "function:der_expand_graph": "f791354983363f3628a010bb3f4dc4e9cc78dd6737d152dbdae0090c874ba91b",
+  "function:der_expand_graph": "1e0339b663682be63cbf8bf00988853799c55c3b8ba816c7d9202a424efcb4f9",
   "function:der_note_progress": "510b2827a01de0bc4998070dc299c36f59f35d67ea67fbd941e68e6b6a6ee575",
   "function:der_seed_direction": "acfb392c5dfecbbac51453e590bced738793bbaf2325f6de63c9028be8f249d4",
   "function:der_settle_proposals": "8cba7b3d75c6a4c9226ed2d6c1ce2fbf27c961966a0161d5f82765abbee35b09",
