@@ -615,6 +615,11 @@ def film_delivery_facts(required, request, receipt):
     import os
 
     path = (receipt or {}).get("path") or ""
+    video = (receipt or {}).get("video") or {}
+    width, height = video.get("width"), video.get("height")
+    shape = ""
+    if isinstance(width, int) and isinstance(height, int) and min(width, height) > 0:
+        shape = "square" if width == height else "landscape" if width > height else "portrait"
     facts = {}
     for fact in required:
         if re.search(r"(?i)\b(?:and|then|upload|publish|send|share)\b", fact):
@@ -625,6 +630,10 @@ def film_delivery_facts(required, request, receipt):
             facts[fact] = bool(path) and all(os.path.basename(path).casefold() == n.casefold() for n in names)
         elif re.fullmatch(r"(?i)(tell|show|give) me (where (it is|it was saved)|the (file )?path)[.!]?", fact):
             facts[fact] = bool(path)
+        elif match := re.fullmatch(r"(?i)(?:in )?(landscape|portrait|square)(?: format)?[.!]?", fact):
+            facts[fact] = bool(path) and match[1].lower() == shape
+        elif re.fullmatch(r"(?i)(?:choose|pick) (?:the )?(?:length|duration)[.!]?", fact):
+            facts[fact] = bool(path) and bool(receipt.get("duration"))
     return facts
 
 

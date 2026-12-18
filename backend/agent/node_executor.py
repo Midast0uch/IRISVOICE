@@ -1248,6 +1248,7 @@ def call_evidence(name, params, raw, failed):
                 "path": data["path"], "design": params.get("object_id"),
                 "source_version": data.get("from_version"), "plate": data.get("plate"),
                 "version": data.get("version"), "duration": check.get("duration"),
+                "video": check.get("video"),
                 "audio": check.get("audio"),
             }}
     if name == "page_check" and status == "reported":
